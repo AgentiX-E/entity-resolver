@@ -267,9 +267,12 @@ export function extendedQGramsBlocking(
     const uniqueQGrams = [...new Set(allQGrams)].sort();
     if (uniqueQGrams.length === 0) continue;
 
-    // Generate combinations of q-grams as blocking keys
-    const numToGenerate = Math.min(maxCombos, uniqueQGrams.length);
-    const combos = generateQGramCombinations(uniqueQGrams, numToGenerate, threshold);
+    // Generate combinations of q-grams as blocking keys. The budget is the
+    // configured combination count, not the number of q-grams: capping it at
+    // `uniqueQGrams.length` made the single-q-gram list fill the budget on its
+    // own, so `results.length < maxCount` was already false on entry and the
+    // combination stage never ran.
+    const combos = generateQGramCombinations(uniqueQGrams, maxCombos, threshold);
 
     for (const combo of combos) {
       const key = combo.join('|');

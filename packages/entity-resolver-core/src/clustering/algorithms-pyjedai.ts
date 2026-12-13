@@ -357,22 +357,20 @@ export function bestMatchClustering(
   }
 
   const matchedTargets = new Set<number>();
-  const matchedSources = new Set<number>();
   const newEdges: [number, number][] = [];
 
-  // Process sources in stable order
+  // Process sources in stable order. Each source appears exactly once in the
+  // iteration, so there is no need to track which sources have already been
+  // served — the old `matchedSources` guard could never fire.
   const sortedSources = [...candidatesPerSource.keys()].sort((a, b) => a - b);
 
   for (const sourceEnt of sortedSources) {
-    if (matchedSources.has(sourceEnt)) continue;
-
     const cands = candidatesPerSource.get(sourceEnt)!;
     for (const c of cands) {
       if (matchedTargets.has(c.targetId)) continue;
 
       const [e1, e2] = order === 'inorder' ? [sourceEnt, c.targetId] : [c.targetId, sourceEnt];
       newEdges.push([e1, e2]);
-      matchedSources.add(sourceEnt);
       matchedTargets.add(c.targetId);
       break;
     }
@@ -704,7 +702,7 @@ export function correlationClustering(
   }
 
   // Collect non-empty clusters
-  const finalClusters = clusters.filter((c) => c && c.length > 0);
+  const finalClusters = clusters.filter((c) => c.length > 0);
   return buildResultFromClusters(finalClusters, totalRecords, 'corr');
 }
 
@@ -807,6 +805,12 @@ export function cutClustering(
     cap[SINK]!.set(i, alpha);
   }
 
+  // Neighbours to walk when looking for residual capacity. Every capacity edge
+  // is stored in both directions (the graph is undirected and the sink is
+  // wired symmetrically), so one direction of the table is the whole
+  // neighbourhood.
+  const residualNeighbors: number[][] = Array.from({ length: V }, (_, u) => [...cap[u]!.keys()]);
+
   // --- Push-Relabel max flow with gap heuristic ---
   // Returns flow value and nodes on s-side of the minimum s-t cut.
   function maxFlow(s: number, t: number): { value: number; sSide: Set<number> } {
@@ -870,16 +874,26 @@ export function cutClustering(
 
     globalRelabel();
 
+    // Queue of active nodes. It is declared before `push` because a push that
+    // gives a node its first unit of excess makes that node active — including
+    // a node whose earlier discharge already finished. Without that wake-up the
+    // excess stayed parked at the last node reached, the flow stopped short of
+    // the maximum and the min cut (and therefore the clustering) came out too
+    // coarse.
+    const active = new Set<number>();
+
     function push(u: number, v: number): boolean {
-      const c = cap[u]!.get(v) ?? 0;
+      const c = cap[u]!.get(v)!;
       const f = flow[u]!.get(v) ?? 0;
       const resid = c - f;
       if (resid <= 0 || excess[u]! <= 0 || height[u]! !== height[v]! + 1) return false;
       const delta = Math.min(excess[u]!, resid);
+      const wasInactive = excess[v] === 0;
       flow[u]!.set(v, f + delta);
       flow[v]!.set(u, (flow[v]!.get(u) ?? 0) - delta);
       excess[u] = excess[u]! - delta;
       excess[v] = excess[v]! + delta;
+      if (wasInactive && v !== s && v !== t) active.add(v);
       return true;
     }
 
@@ -936,27 +950,19 @@ export function cutClustering(
       }
     }
 
-    // Queue of active nodes
-    const active = new Set<number>();
+    // The initial actives are the nodes that received the source's capacity.
     for (let i = 0; i < V; i++) {
       if (i !== s && i !== t && excess[i]! > 0) active.add(i);
     }
 
-    let relabelCount = 0;
+    // `discharge` only returns once the node has no excess left or has been
+    // lifted above every effective height (height >= V, i.e. it can no longer
+    // reach the sink), so a node never needs to be re-queued by itself. Nodes
+    // that receive excess from someone else are queued inside `push`.
     while (active.size > 0) {
       const u = active.values().next().value!;
       active.delete(u);
       discharge(u);
-      if (excess[u]! > 0 && height[u]! < V) active.add(u);
-      relabelCount++;
-      if (relabelCount % (V * 4) === 0) {
-        globalRelabel();
-        // Refresh actives
-        active.clear();
-        for (let i = 0; i < V; i++) {
-          if (i !== s && i !== t && excess[i]! > 0) active.add(i);
-        }
-      }
     }
 
     return {
@@ -969,9 +975,15 @@ export function cutClustering(
         let hd = 0;
         while (hd < q.length) {
           const u = q[hd++]!;
-          for (const [v, c] of cap[u]!) {
-            const f = flow[u]!.get(v) ?? 0;
-            if (c - f > 0 && !side.has(v)) {
+          // Forward residual capacity only: `cap[u][v] - flow[u][v]` is the
+          // same quantity for a backward edge, because pushes record their
+          // reverse as a negative flow. Walking `cap[u]` alone (as this used to)
+          // could only leave the source over edges it had not saturated, so the
+          // s-side always collapsed to `{s}` and the Gomory-Hu tree degenerated
+          // into a star with no usable cuts.
+          for (const v of residualNeighbors[u]!) {
+            const residual = cap[u]!.get(v)! - (flow[u]!.get(v) ?? 0);
+            if (residual > 0 && !side.has(v)) {
               side.add(v);
               q.push(v);
             }
@@ -1010,7 +1022,10 @@ export function cutClustering(
   const treeCap = new Float64Array(V);
 
   for (let s = 1; s < V; s++) {
-    const t = parent[s]! >= 0 ? parent[s]! : 0;
+    // `parent[s]` is only written in s's own iteration, so the star tree's root
+    // is still the only candidate here; `Math.max` keeps that explicit without
+    // a branch that can never be taken.
+    const t = Math.max(parent[s]!, 0);
     const { value: flowVal, sSide } = maxFlow(s, t);
 
     treeCap[s] = flowVal;
@@ -1041,30 +1056,46 @@ export function cutClustering(
     }
   }
 
+  /** Pairs that cleared the threshold, expressed as node indices. */
+  function collectThresholdEdges(): [number, number][] {
+    const edges: [number, number][] = [];
+    for (const p of pairs) {
+      if (pairSim(p) <= threshold) continue;
+      const [d1, d2] = p.leftId < p.rightId ? [p.leftId, p.rightId] : [p.rightId, p.leftId];
+      edges.push([d1, d2]);
+    }
+    return edges;
+  }
+
   // Build the Gomory-Hu tree edges and find connected components after
-  // removing the sink.
+  // removing the sink. An edge whose capacity is zero is not a connection at
+  // all: the two sides already have no similarity path above the threshold.
+  // Keeping those edges fused the whole thresholded graph into one cluster, so
+  // two cliques with no candidate pair between them came back as a single
+  // cluster.
   const treeEdges: [number, number][] = [];
   for (let v = 1; v < V; v++) {
     if (v === SINK) continue;
     const p = parent[v];
-    if (p !== undefined && p >= 0 && p !== SINK) {
+    if (p !== undefined && p >= 0 && p !== SINK && treeCap[v]! > 0) {
       treeEdges.push([v, p]);
     }
   }
 
-  // If no tree edges (single vertex or no cross-edges), return all nodes as cluster
-  if (treeEdges.length === 0) {
-    return buildResultFromClusters([nodeList], totalRecords, 'ctc');
+  // Connected components of the GH tree mapped back to original IDs. The tree
+  // is built from max-flow values only, so a component whose internal links all
+  // run through zero-capacity cuts has no tree edge at all (its members would
+  // come back as singletons). Unioning the tree edges with the original
+  // thresholded edges keeps those components whole; it cannot merge anything
+  // the tree already separated, because every positive tree edge is itself a
+  // pair that exists in the thresholded graph.
+  const componentEdges: [number, number][] = [...treeEdges];
+  for (const [d1, d2] of collectThresholdEdges()) {
+    componentEdges.push([nodeIndex.get(d1)!, nodeIndex.get(d2)!]);
   }
-
-  // Connected components of the GH tree mapped back to original IDs.
-  // The Gomory-Hu tree already encodes min-cut connectivity —
-  // adding original edges would defeat the min-cut clustering purpose.
-  const treeComps = connectedComponents(treeEdges, N);
-  const mappedComps = treeComps.map((comp) => comp.map((i) => nodeList[i]!));
-
+  const treeComps = connectedComponents(componentEdges, N);
   return buildResultFromClusters(
-    mappedComps.length > 0 ? mappedComps : [nodeList],
+    treeComps.map((comp) => comp.map((i) => nodeList[i]!)),
     totalRecords,
     'ctc',
   );
@@ -1161,7 +1192,8 @@ export function markovClustering(
     for (let j = 0; j < n; j++) {
       let colSum = 0;
       for (let i = 0; i < n; i++) colSum += m[i]![j]!;
-      if (colSum === 0) colSum = 1;
+      // Every column carries a self-loop of at least 1 through inflation and
+      // expansion, so the sum is positive by construction.
       for (let i = 0; i < n; i++) m[i]![j]! /= colSum;
     }
   }
@@ -1327,17 +1359,19 @@ export function kiralyMSMClustering(
     cands.sort((a, b) => b.similarity - a.similarity);
   }
 
-  // State
+  // State. Kiraly's 3/2 approximation tracks a third state ("uncertain" men
+  // that keep their deactivated candidates); this port never enters it, so the
+  // state is not modelled and every displaced man simply loses the woman.
   const isBachelor = new Array<boolean>(numD1).fill(false);
-  const isUncertain = new Array<boolean>(numD1).fill(false);
   const fiances = new Map<number, number>(); // woman → man
   const currentMatches = new Map<number, { man: number; woman: number; similarity: number }[]>();
 
   const freeMen: number[] = [...allMen];
 
   function getFirstActiveCandidate(man: number): { woman: number; similarity: number } | null {
-    const cands = menCandidates.get(man);
-    if (!cands) return null;
+    // Only men in `allMen` are ever queued, and every one of them has at least
+    // one candidate.
+    const cands = menCandidates.get(man)!;
     for (const c of cands) {
       if (c.active) return { woman: c.woman, similarity: c.similarity };
     }
@@ -1345,8 +1379,7 @@ export function kiralyMSMClustering(
   }
 
   function hasCandidates(man: number): boolean {
-    const cands = menCandidates.get(man);
-    return cands ? cands.some((c) => c.active) : false;
+    return menCandidates.get(man)!.some((c) => c.active);
   }
 
   function activateCandidatesOf(man: number): void {
@@ -1368,13 +1401,16 @@ export function kiralyMSMClustering(
     }
   }
 
+  /**
+   * Whether `woman` prefers `man` to the fiance she already has.
+   *
+   * Only called for an engaged woman — the free-woman case is handled before
+   * this point — and an engaged woman always has a candidate list, because
+   * that list is what put her there.
+   */
   function acceptsProposal(woman: number, man: number): boolean {
-    const currentFiance = fiances.get(woman);
-    if (currentFiance === undefined) return true;
-    if (isUncertain[currentFiance]) return true;
-
-    const wc = womenCandidates.get(woman);
-    if (!wc) return false;
+    const currentFiance = fiances.get(woman)!;
+    const wc = womenCandidates.get(woman)!;
 
     let manScore = 0;
     let fianceScore = 0;
@@ -1431,9 +1467,7 @@ export function kiralyMSMClustering(
         }
         fiances.set(candidate.woman, man);
 
-        if (!isUncertain[fiance]) {
-          deactivateCandidate(fiance, candidate.woman);
-        }
+        deactivateCandidate(fiance, candidate.woman);
         // Free the displaced fiance
         if (!freeMen.includes(fiance)) {
           freeMen.push(fiance);
@@ -1528,9 +1562,10 @@ export function ricochetSRClustering(
     v2.edgeCount += 1;
   }
 
-  // Compute average weights
+  // Compute average weights. A vertex only enters the map through an edge, so
+  // the count is always at least one.
   for (const v of vertexMap.values()) {
-    v.avgWeight = v.weightSum / (v.edgeCount || 1);
+    v.avgWeight = v.weightSum / v.edgeCount;
   }
 
   // Sort vertices by average weight descending
@@ -1570,7 +1605,7 @@ export function ricochetSRClustering(
     members.add(topNeighbor);
     centerOf.set(topNeighbor, top.id);
     currentClusters.get(top.id)!.add(topNeighbor);
-    simWithCenter.set(topNeighbor, top.edges.get(topNeighbor) ?? 0);
+    simWithCenter.set(topNeighbor, top.edges.get(topNeighbor)!);
   }
 
   // Process remaining
@@ -1592,9 +1627,8 @@ export function ricochetSRClustering(
         members.delete(vertex.id);
         const prevCenter = centerOf.get(vertex.id)!;
         currentClusters.get(prevCenter)?.delete(vertex.id);
-        if ((currentClusters.get(prevCenter)?.size ?? 0) < 2) {
-          // This center will be reassigned later
-        }
+        // The previous centre may drop below two members here; it is collected
+        // with the other orphans after the loop.
       }
       toReassign.add(vertex.id);
       currentClusters.set(vertex.id, new Set(toReassign));
@@ -1616,7 +1650,7 @@ export function ricochetSRClustering(
         }
         members.add(reassign);
         centerOf.set(reassign, vertex.id);
-        simWithCenter.set(reassign, vertex.edges.get(reassign) ?? 0);
+        simWithCenter.set(reassign, vertex.edges.get(reassign)!);
       }
     }
   }
@@ -1773,7 +1807,6 @@ export function rowColumnClustering(
   }
 
   // Column assignment: for each column, pick min-cost row
-  const selectedRow = new Array<number>(numD2).fill(-1);
   const rowCovered = new Array<boolean>(numD1).fill(false);
   const colsFromSelectedRow = new Array<number>(numD1).fill(-1);
   let colScanCost = 0;
@@ -1789,34 +1822,40 @@ export function rowColumnClustering(
         minRow = row;
       }
     }
-    if (minRow < 0) break;
-    selectedRow[col] = minRow;
+    // Skip the column, do not terminate the scan: the matrix is indexed by
+    // entity id, so a column with no candidate (or a column already taken by
+    // an earlier pass) says nothing about the ones after it. Aborting here
+    // used to leave `colScanCost` at 0, which then beat the row scan and
+    // returned an empty clustering for every dataset whose D2 ids do not start
+    // at 0 — i.e. for the normal CCER layout.
+    if (minRow < 0) continue;
     colsFromSelectedRow[minRow] = col;
     rowCovered[minRow] = true;
     colScanCost += minCost;
   }
 
-  // Choose the better assignment
-  const solution: number[] = rowScanCost < colScanCost ? selectedColumn : colsFromSelectedRow;
+  // Choose the better assignment. Totals are only comparable when they come
+  // from matchings of the same size — a scan that matched less is cheaper for
+  // the trivial reason that it did less work — so the comparison uses the mean
+  // cost per match. A scan with no matches at all loses to any scan that has
+  // one, which is what keeps an empty column pass from winning on a cost of 0.
+  const rowMatches = selectedColumn.filter((col) => col >= 0).length;
+  const colMatches = colsFromSelectedRow.filter((col) => col >= 0).length;
+  const meanCost = (total: number, matched: number): number =>
+    matched > 0 ? total / matched : Number.POSITIVE_INFINITY;
+  const solution: number[] =
+    meanCost(rowScanCost, rowMatches) <= meanCost(colScanCost, colMatches)
+      ? selectedColumn
+      : colsFromSelectedRow;
 
-  // Build graph from solution
+  // Build graph from solution. Both scans assign at most one column per row and
+  // one row per column, so a row/column pair can appear at most once and the
+  // matrix entry behind an assigned pair is always a real similarity.
   const newEdges: [number, number][] = [];
-  const matched = new Set<number>();
-
   for (let row = 0; row < solution.length; row++) {
-    const col = solution[row];
-    if (col === undefined || col < 0) continue;
-    const cost = simMatrix[row]![col]!;
-    if (cost < 0) continue;
-    const sim = 1 - cost;
-    if (sim <= threshold) continue;
-
-    const d2Id = col;
-    if (matched.has(row) || matched.has(d2Id)) continue;
-
-    matched.add(row);
-    matched.add(d2Id);
-    newEdges.push([row, d2Id]);
+    const col = solution[row]!;
+    if (col < 0) continue;
+    newEdges.push([row, col]);
   }
 
   const comps = connectedComponents(newEdges, totalRecords);

@@ -507,8 +507,8 @@ function wnpPrune(
 ): Map<number, Set<number>> {
   for (const [entityId, hood] of neighborhoods) {
     const entityWeights = weights.get(entityId)!;
-    if (hood.edges.length === 0) continue;
-
+    // A neighbourhood exists only because the entity appeared in a pair, so it
+    // always carries at least one edge.
     // Compute per-entity average
     let sum = 0;
     for (const edge of hood.edges) {
@@ -574,7 +574,6 @@ function rwnpPrune(
   const averages = new Map<number, number>();
   for (const [entityId, hood] of neighborhoods) {
     const entityWeights = weights.get(entityId)!;
-    if (hood.edges.length === 0) continue;
     let sum = 0;
     for (const edge of hood.edges) {
       sum += entityWeights.get(edge.neighborId)!;
