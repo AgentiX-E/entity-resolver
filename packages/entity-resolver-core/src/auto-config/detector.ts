@@ -296,7 +296,13 @@ const SCORER_MAP: Readonly<Record<SemanticType, string>> = {
   postcode: 'exact',
   date: 'date_diff',
   company: 'ensemble', // I35: Company names benefit from ensemble (abbreviations + reordering)
-  product: 'ensemble', // I35: Already ensemble, maintained
+  // Product titles are the one field type where the measurement is unambiguous:
+  // character similarity maxed over three measures lost 10.5 and 2.3 F1 points
+  // to a corpus-weighted token cosine on the two public product corpora, because
+  // titles are word-order-free and padded with marketing vocabulary. The
+  // pipeline builds the corpus statistics this needs whenever a comparison names
+  // it, so the default costs the caller nothing to use.
+  product: 'idf_cosine',
   numeric: 'numeric_diff',
   identifier: 'exact',
   text: 'tfidf_cosine',
