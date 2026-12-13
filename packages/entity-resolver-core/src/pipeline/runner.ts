@@ -24,7 +24,12 @@ import { standardBlocking } from '../blocking/standard.js';
 import { estimateParameters } from '../fellegi-sunter/em.js';
 import type { EMOptions, EMResult } from '../fellegi-sunter/em.js';
 import { computeAggregateMatchWeight } from '../fellegi-sunter/match-weight.js';
-import { buildTermFrequencies, TFAdjustmentLookup } from '../fellegi-sunter/tf-adjust.js';
+import {
+  buildTermFrequencies,
+  computeTermFrequencyCorrection,
+  TFAdjustmentLookup,
+} from '../fellegi-sunter/tf-adjust.js';
+import { weightToProbability } from '../fellegi-sunter/match-weight.js';
 import { generateComparisonVectors } from '../matching/comparison.js';
 import { connectedComponents } from '../clustering/algorithms.js';
 
@@ -389,21 +394,39 @@ function computeScoredPairs(
   for (let i = 0; i < candidates.length; i++) {
     const pair = candidates[i]!;
     const a = records[pair.leftId]!;
+    const b = records[pair.rightId]!;
     const mw = computeAggregateMatchWeight(pairVectors[i]!, params);
+    const vector = pairVectors[i]!;
 
-    let adjustedProb = mw.probability;
-    if (tfLookup) {
+    // Term-frequency correction, in weight space.
+    //
+    // It used to multiply the probability by a factor below one, once per
+    // enabled field: four fields at 0.4 turned a 0.99 match into 0.025, so any
+    // user who set a fixed threshold saw a confident match disappear. The
+    // correction is evidence, and evidence adds in log-odds, so it is added to
+    // the weight here and squashed once at the end. It is also skipped for
+    // fields that did not agree, because a pair that disagrees on a common
+    // value has not earned anything from that value being common.
+    let weight = mw.totalWeight;
+    if (tfLookup !== undefined) {
       for (const c of comparisons) {
-        const adj = tfLookup.getAdjustment(c.field, a[c.field]);
-        if (adj < 1) adjustedProb *= adj;
+        const v = vector.find((entry) => entry.field === c.field);
+        if (v === undefined || v.level === 'not_match') continue;
+        weight += computeTermFrequencyCorrection(
+          tfLookup.getFrequency(c.field, a[c.field]),
+          tfLookup.getFrequency(c.field, b[c.field]),
+          tfLookup.meanFrequency(c.field),
+        );
       }
     }
 
+    const probability = weightToProbability(weight);
     pairs.push({
       leftId: pair.leftId,
       rightId: pair.rightId,
-      score: adjustedProb,
-      probability: adjustedProb,
+      score: probability,
+      probability,
+      weight,
     });
   }
 

@@ -180,6 +180,7 @@ export type { TermFrequency } from './fellegi-sunter/tf-adjust.js';
 export {
   buildTermFrequencies,
   computeTFAdjustment,
+  computeTermFrequencyCorrection,
   adjustWeightByTF,
   TFAdjustmentLookup,
 } from './fellegi-sunter/tf-adjust.js';

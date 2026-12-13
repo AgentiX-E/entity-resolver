@@ -91,20 +91,92 @@ export function adjustWeightByTF(weight: number, frequency: number, totalRecords
 }
 
 /**
+ * Evidence correction, in bits, for two records agreeing on the same value.
+ *
+ * Under independence two records agree on a value by chance with probability
+ * `df_left * df_right / N²`. Under a match they agree almost always. Comparing
+ * that chance against the *field's own average* chance — rather than against 1
+ * — is what makes the correction well scaled:
+ *
+ *   correction = log2( mean_df² / (df_left * df_right) )
+ *
+ * An average value earns nothing, a value seen twice as often as average on
+ * both sides costs about two bits, and a unique pair on both sides earns about
+ * two bits. The absolute form (`-log2(df_left * df_right / N²)`) was tried
+ * first and measured: it earned roughly `2 * log2 N` bits — 22 on these
+ * corpora — which swamped the level weights themselves and cost 0.16 F1 on
+ * Abt-Buy by inventing confidence for exact name agreements.
+ *
+ * The left and right frequencies are read separately rather than as one pooled
+ * count: a value that fills one catalogue but appears once in the other still
+ * says something, and pooling would erase that.
+ */
+export function computeTermFrequencyCorrection(
+  leftFrequency: number,
+  rightFrequency: number,
+  meanFrequency: number,
+): number {
+  if (meanFrequency <= 0) return 0;
+  const left = Math.max(1, leftFrequency);
+  const right = Math.max(1, rightFrequency);
+  return Math.log2((meanFrequency * meanFrequency) / (left * right));
+}
+
+/**
  * Pre-computed TF adjustment lookup for batch processing.
+ *
+ * Both the legacy multiplicative factor and the raw document frequency are
+ * kept. The weight-space correction reads the frequencies; the older factor is
+ * retained because the streaming SQL path still applies it and callers depend
+ * on the accessor.
  */
 export class TFAdjustmentLookup {
   private readonly lookup: Map<string, number>;
+  private readonly frequency: Map<string, number>;
+  private readonly meanFrequencyByField: Map<string, number>;
+  private readonly total: number;
 
   constructor(frequencies: Map<string, TermFrequency[]>) {
     this.lookup = new Map();
-    for (const [, freqList] of frequencies) {
+    this.frequency = new Map();
+    this.meanFrequencyByField = new Map();
+    let total = 0;
+    for (const [field, freqList] of frequencies) {
+      let occurrences = 0;
       for (const tf of freqList) {
         const key = `${tf.field}:${tf.value}`;
         const adjustment = computeTFAdjustment(tf.frequency, tf.totalRecords);
         this.lookup.set(key, adjustment);
+        this.frequency.set(key, tf.frequency);
+        occurrences += tf.frequency;
+        total = Math.max(total, tf.totalRecords);
       }
+      // Mean document frequency: the corpus' habit for this field. A field with
+      // one distinct value has a mean of N; one where every value is unique has
+      // a mean of 1.
+      this.meanFrequencyByField.set(
+        field,
+        freqList.length === 0 ? 0 : occurrences / freqList.length,
+      );
     }
+    this.total = total;
+  }
+
+  /** Average document frequency for a field, or 0 when it was never profiled. */
+  meanFrequency(field: string): number {
+    return this.meanFrequencyByField.get(field) ?? 0;
+  }
+
+  /** Document frequency of a value, or 0 when the value never occurred. */
+  getFrequency(field: string, value: unknown): number {
+    const normalized = getFieldString({ _v: value }, '_v').trim().toLowerCase();
+    if (normalized === '') return 0;
+    return this.frequency.get(`${field}:${normalized}`) ?? 0;
+  }
+
+  /** Size of the corpus the frequencies were built over. */
+  get totalRecords(): number {
+    return this.total;
   }
 
   /**

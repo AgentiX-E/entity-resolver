@@ -31,8 +31,15 @@ import {
   patchUdfVectors,
 } from '../matching/sql-comparison.js';
 import { estimateParameters } from '../fellegi-sunter/em.js';
-import { computeAggregateMatchWeight } from '../fellegi-sunter/match-weight.js';
-import { buildTermFrequencies, TFAdjustmentLookup } from '../fellegi-sunter/tf-adjust.js';
+import {
+  computeAggregateMatchWeight,
+  weightToProbability,
+} from '../fellegi-sunter/match-weight.js';
+import {
+  buildTermFrequencies,
+  computeTermFrequencyCorrection,
+  TFAdjustmentLookup,
+} from '../fellegi-sunter/tf-adjust.js';
 import { connectedComponents } from '../clustering/algorithms.js';
 import { getScorer } from '../matching/scorers/registry.js';
 import type { CandidatePair } from '../blocking/types.js';
@@ -273,17 +280,27 @@ export async function runPipelineFromSqlSource(
   const scoredPairs: ScoredPair[] = candidates.map((pair, idx) => {
     const vecs = pairVectors[idx]!;
     const mw = computeAggregateMatchWeight(vecs, emResult.parameters);
-    let prob = mw.probability;
-    if (tfLookup) {
+    // Term-frequency correction in weight space, exactly as in `runner.ts`:
+    // multiplying a probability by a factor below one, once per field, drove
+    // confident matches below any fixed threshold. Reading from `records` here
+    // was also a no-op whenever the UDF patch had not loaded the corpus; the
+    // TF-adjusted scores then silently never applied.
+    let weight = mw.totalWeight;
+    if (tfLookup !== undefined) {
+      const leftRec = tfRecords[pair.leftId]!;
+      const rightRec = tfRecords[pair.rightId]!;
       for (const c of config.pipeline.comparisons) {
-        // Reading from `records` here was a no-op whenever the UDF patch had
-        // not loaded the corpus; the TF-adjusted scores silently never applied.
-        const rec = tfRecords[pair.leftId]!;
-        const adj = tfLookup.getAdjustment(c.field, rec[c.field]);
-        if (adj < 1) prob *= adj;
+        const level = vecs.find((v) => v.field === c.field)?.level;
+        if (level === undefined || level === 'not_match') continue;
+        weight += computeTermFrequencyCorrection(
+          tfLookup.getFrequency(c.field, leftRec[c.field]),
+          tfLookup.getFrequency(c.field, rightRec[c.field]),
+          tfLookup.meanFrequency(c.field),
+        );
       }
     }
-    return { leftId: pair.leftId, rightId: pair.rightId, score: prob, probability: prob };
+    const prob = weightToProbability(weight);
+    return { leftId: pair.leftId, rightId: pair.rightId, score: prob, probability: prob, weight };
   });
 
   // ── Stage 7: Clustering ──

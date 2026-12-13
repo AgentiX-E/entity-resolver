@@ -28,6 +28,7 @@ import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
 import { weightToProbability } from '../fellegi-sunter/match-weight.js';
 import type { FSParameters } from '../fellegi-sunter/parameters.js';
 import { DEFAULT_LEVEL_THRESHOLD, resolveLevelThreshold } from '../matching/comparison.js';
+import { getFieldString } from '../types/core.js';
 import {
   NO_LEVEL,
   levelWeight,
@@ -119,6 +120,7 @@ export async function runSqlPipeline(
     leftRecords: records,
     rightRecords: records,
     lineage: 'dedupe',
+    ...(config.tfFields === undefined ? {} : { tfFields: config.tfFields }),
   });
 }
 
@@ -171,6 +173,7 @@ export async function runSqlLinkage(
     leftRecords,
     rightRecords,
     lineage: 'linkage',
+    ...(config.tfFields === undefined ? {} : { tfFields: config.tfFields }),
   });
 
   return result;
@@ -188,6 +191,8 @@ interface PipelineArgs {
   readonly leftRecords: readonly Record<string, unknown>[];
   readonly rightRecords: readonly Record<string, unknown>[];
   readonly lineage: 'dedupe' | 'linkage';
+  /** Fields whose agreement earns a term-frequency correction. */
+  readonly tfFields?: readonly string[];
 }
 
 async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult> {
@@ -281,6 +286,77 @@ JOIN ${rightTable} r ON r.__row_id = b.right_id`,
     }
     const comparisonMs = performance.now() - t1;
 
+    // ── Stage 2b: term-frequency correction ──
+    //
+    // `tfFields` is part of the public pipeline config, and the scoring SELECT
+    // has to see it or the option silently does nothing on the SQL path. The
+    // correction is evidence in log-odds, so it is a column added to the score
+    // rather than a factor multiplying the probability; see
+    // `computeTermFrequencyCorrection` for the derivation.
+    const tfComparisons = comparisons.filter((c) => args.tfFields?.includes(c.field) === true);
+    let scoringTable = levelTable;
+    let tfTerm = '';
+    if (tfComparisons.length > 0) {
+      const vfTable = `__er_vf_${stamp}`;
+      const tfTable = `__er_tf_${stamp}`;
+      tables.push(vfTable, tfTable);
+      const corpus =
+        lineage === 'linkage' ? [...args.leftRecords, ...args.rightRecords] : args.leftRecords;
+
+      const frequencies: Record<string, unknown>[] = [];
+      const meanFrequency = new Map<string, number>();
+      for (const c of tfComparisons) {
+        const counts = new Map<string, number>();
+        for (const record of corpus) {
+          // `getFieldString` is what `buildTermFrequencies` uses, so the SQL
+          // path and the JavaScript path profile the corpus identically.
+          const value = getFieldString(record, c.field).trim().toLowerCase();
+          if (value === '') continue;
+          counts.set(value, (counts.get(value) ?? 0) + 1);
+        }
+        for (const [value, df] of counts) frequencies.push({ field: c.field, value, df });
+        let occurrences = 0;
+        for (const df of counts.values()) occurrences += df;
+        meanFrequency.set(c.field, counts.size === 0 ? 0 : occurrences / counts.size);
+      }
+      await backend.createTempTable(frequencies, { name: vfTable });
+
+      const normalised = (alias: string, field: string): string =>
+        `lower(trim(CAST(${alias}."${field}" AS VARCHAR)))`;
+      const columns = tfComparisons.map((c, i) => {
+        // Every column `createTempTable` writes is VARCHAR, so the count is
+        // cast before it reaches arithmetic.
+        const leftFreq = `COALESCE(CAST(fl${i}.df AS DOUBLE), 1)`;
+        const rightFreq = `COALESCE(CAST(fr${i}.df AS DOUBLE), 1)`;
+        // Levels are stored as indices; `NO_LEVEL` is the "no level matched"
+        // sentinel, so the bonus applies exactly when the field agreed.
+        // log2(mean² / (df_l * df_r)), with the field's own mean frequency as
+        // the baseline: an average value earns nothing.
+        const mean = meanFrequency.get(c.field) ?? 0;
+        return `CASE WHEN v."${c.field}_level" <> ${NO_LEVEL}
+      THEN ln((${mean} * ${mean}) / (${leftFreq} * ${rightFreq})) / ln(2)
+      ELSE 0 END AS "${c.field}__tf"`;
+      });
+      const joins = tfComparisons.map(
+        (
+          c,
+          i,
+        ) => `LEFT JOIN ${vfTable} fl${i} ON fl${i}.field = '${c.field}' AND fl${i}.value = ${normalised('l', c.field)}
+LEFT JOIN ${vfTable} fr${i} ON fr${i}.field = '${c.field}' AND fr${i}.value = ${normalised('r', c.field)}`,
+      );
+
+      await backend.exec(
+        `CREATE TABLE ${tfTable} AS
+SELECT v.*, ${columns.join(',\n')}
+FROM ${levelTable} v
+JOIN ${leftTable} l ON l.__row_id = v.left_id
+JOIN ${rightTable} r ON r.__row_id = v.right_id
+${joins.join('\n')}`,
+      );
+      scoringTable = tfTable;
+      tfTerm = tfComparisons.map((c) => ` + COALESCE("${c.field}__tf",0)`).join('');
+    }
+
     // ── Stage 3: parameters from the candidate population ──
     const t2 = performance.now();
     const rows =
@@ -309,10 +385,10 @@ JOIN ${rightTable} r ON r.__row_id = b.right_id`,
         ? formatWeight(priorLogOdds(parameters.lambda))
         : `${formatWeight(priorLogOdds(parameters.lambda))} + (${comparisons
             .map((c) => `COALESCE(${renderWeightExpr(c, parameters)},0)`)
-            .join('+')})`;
+            .join('+')})${tfTerm}`;
 
     const scoredRows = await backend.query(
-      `SELECT left_id, right_id, ${scoreExpr} AS match_weight FROM ${levelTable}`,
+      `SELECT left_id, right_id, ${scoreExpr} AS match_weight FROM ${scoringTable}`,
     );
 
     return {
