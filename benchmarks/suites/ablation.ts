@@ -14,10 +14,7 @@ import { performance } from 'node:perf_hooks';
 import { execSync } from 'node:child_process';
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type {
-  DatasetResult,
-  ClassificationMetrics,
-} from '../lib/types.js';
+import type { DatasetResult, ClassificationMetrics } from '../lib/types.js';
 import { loadGroundTruth, computeMetrics, aggregateMetrics } from '../lib/metrics.js';
 
 const RUNS = 3;
@@ -93,7 +90,7 @@ const COMBINED: AblationConfig = {
         levels: [
           { name: 'strong_match', threshold: 0.95 },
           { name: 'moderate_match', threshold: 0.75 },
-          { name: 'weak_match', threshold: 0.50 },
+          { name: 'weak_match', threshold: 0.5 },
         ],
       },
       { field: 'year', scorerName: 'exact', levels: [{ label: 'match', isExact: true }] },
@@ -117,8 +114,14 @@ async function main() {
   console.log('  Entity Resolver — Ablation Study (I35-I40)');
   console.log('═══════════════════════════════════════════════════\n');
 
-  const corePath = resolve(import.meta.dirname || '.', '../../packages/entity-resolver-core/dist/index.js');
-  const nodePath = resolve(import.meta.dirname || '.', '../../packages/entity-resolver-node/dist/duckdb-backend.js');
+  const corePath = resolve(
+    import.meta.dirname || '.',
+    '../../packages/entity-resolver-core/dist/index.js',
+  );
+  const nodePath = resolve(
+    import.meta.dirname || '.',
+    '../../packages/entity-resolver-node/dist/duckdb-backend.js',
+  );
 
   const core = await import(corePath);
   const nodeMod = await import(nodePath);
@@ -128,7 +131,13 @@ async function main() {
   // Load data once
   const dblpPath = resolve(import.meta.dirname || '.', '..', 'datasets', 'DBLP-ACM', 'DBLP2.csv');
   const acmPath = resolve(import.meta.dirname || '.', '..', 'datasets', 'DBLP-ACM', 'ACM.csv');
-  const mapPath = resolve(import.meta.dirname || '.', '..', 'datasets', 'DBLP-ACM', 'DBLP-ACM_perfectMapping.csv');
+  const mapPath = resolve(
+    import.meta.dirname || '.',
+    '..',
+    'datasets',
+    'DBLP-ACM',
+    'DBLP-ACM_perfectMapping.csv',
+  );
 
   const leftRecords = loadCsvViaPython(dblpPath, 'latin1');
   const rightRecords = loadCsvViaPython(acmPath, 'latin1');
@@ -139,7 +148,8 @@ async function main() {
     if ((leftRecords[i] as any).id === undefined) (leftRecords[i] as any).id = String(i);
   }
   for (let i = 0; i < rightRecords.length; i++) {
-    if ((rightRecords[i] as any).id === undefined) (rightRecords[i] as any).id = String(i + leftRecords.length);
+    if ((rightRecords[i] as any).id === undefined)
+      (rightRecords[i] as any).id = String(i + leftRecords.length);
   }
   const leftIds = leftRecords.map((r: any) => String(r.id ?? ''));
   const rightIds = rightRecords.map((r: any) => String(r.id ?? ''));
@@ -154,7 +164,9 @@ async function main() {
     config: autoCfg.config,
   });
 
-  console.log(`Dataset: DBLP-ACM (${leftRecords.length}+${rightRecords.length} records, ${groundTruth.size} truth pairs)`);
+  console.log(
+    `Dataset: DBLP-ACM (${leftRecords.length}+${rightRecords.length} records, ${groundTruth.size} truth pairs)`,
+  );
   console.log(`Runs per config: ${RUNS}`);
   console.log('');
 
@@ -208,7 +220,9 @@ async function main() {
       const metrics = computeMetrics(pairs, groundTruth, leftIds, rightIds, DEFAULT_THRESHOLD);
       metricsRuns.push(metrics);
 
-      console.log(`    F1=${metrics.f1.toFixed(4)} P=${metrics.precision.toFixed(4)} R=${metrics.recall.toFixed(4)} pairs=${pairs.length} time=${(elapsed / 1000).toFixed(1)}s`);
+      console.log(
+        `    F1=${metrics.f1.toFixed(4)} P=${metrics.precision.toFixed(4)} R=${metrics.recall.toFixed(4)} pairs=${pairs.length} time=${(elapsed / 1000).toFixed(1)}s`,
+      );
 
       await backend.close();
     }
@@ -259,28 +273,47 @@ async function main() {
   console.log('\n═══════════════════════════════════════════════════');
   console.log('  Ablation Study Results — DBLP-ACM');
   console.log('═══════════════════════════════════════════════════');
-  console.log('| Config              | F1        | Δ F1    | Precision | Recall    | Pairs | Time   |');
-  console.log('|---------------------|-----------|---------|-----------|-----------|-------|--------|');
+  console.log(
+    '| Config              | F1        | Δ F1    | Precision | Recall    | Pairs | Time   |',
+  );
+  console.log(
+    '|---------------------|-----------|---------|-----------|-----------|-------|--------|',
+  );
 
   for (const r of results) {
-    const delta = r.config === 'A_Baseline' ? '—' : (r.f1Delta >= 0 ? `+${r.f1Delta.toFixed(4)}` : `${r.f1Delta.toFixed(4)}`);
-    console.log(`| ${r.config.padEnd(20)}| ${r.f1.toFixed(4)}±${r.f1StdDev.toFixed(4)} | ${delta.padEnd(7)} | ${r.precision.toFixed(4)}   | ${r.recall.toFixed(4)}   | ${String(r.pairs).padStart(5)} | ${String(r.timeMs).padStart(5)}ms |`);
+    const delta =
+      r.config === 'A_Baseline'
+        ? '—'
+        : r.f1Delta >= 0
+          ? `+${r.f1Delta.toFixed(4)}`
+          : `${r.f1Delta.toFixed(4)}`;
+    console.log(
+      `| ${r.config.padEnd(20)}| ${r.f1.toFixed(4)}±${r.f1StdDev.toFixed(4)} | ${delta.padEnd(7)} | ${r.precision.toFixed(4)}   | ${r.recall.toFixed(4)}   | ${String(r.pairs).padStart(5)} | ${String(r.timeMs).padStart(5)}ms |`,
+    );
   }
 
   // Write JSON report
   const reportPath = resolve(OUT_DIR, 'ablation-study.json');
-  writeFileSync(reportPath, JSON.stringify({
-    timestamp: new Date().toISOString(),
-    dataset: 'DBLP-ACM',
-    records: leftRecords.length + rightRecords.length,
-    trueMatches: groundTruth.size,
-    runs: RUNS,
-    results,
-  }, null, 2));
+  writeFileSync(
+    reportPath,
+    JSON.stringify(
+      {
+        timestamp: new Date().toISOString(),
+        dataset: 'DBLP-ACM',
+        records: leftRecords.length + rightRecords.length,
+        trueMatches: groundTruth.size,
+        runs: RUNS,
+        results,
+      },
+      null,
+      2,
+    ),
+  );
   console.log(`\nReport saved: ${reportPath}`);
 
   // ── Key findings ──
-  const best = results.filter(r => !['GoldenMatch v3.10', 'Splink v4.0.16'].includes(r.config))
+  const best = results
+    .filter((r) => !['GoldenMatch v3.10', 'Splink v4.0.16'].includes(r.config))
     .sort((a, b) => b.f1 - a.f1)[0];
   console.log(`\nBest config: ${best!.config} (F1=${best!.f1.toFixed(4)})`);
   console.log(`Gap to GoldenMatch: ${(0.9641 - best!.f1).toFixed(4)}`);
@@ -289,7 +322,10 @@ async function main() {
 /** Load CSV via Python pandas. */
 function loadCsvViaPython(path: string, encoding: string): Array<Record<string, string>> {
   const code = `import pandas as pd,json; d=pd.read_csv('${path}',encoding='${encoding}',dtype=str).fillna(''); recs=[{k:str(v) for k,v in r.items()} for _,r in d.iterrows()]; print(json.dumps(recs))`;
-  const output = execSync(`python3 -c "${code}"`, { encoding: 'utf-8', maxBuffer: 100 * 1024 * 1024 }).trim();
+  const output = execSync(`python3 -c "${code}"`, {
+    encoding: 'utf-8',
+    maxBuffer: 100 * 1024 * 1024,
+  }).trim();
   return JSON.parse(output);
 }
 

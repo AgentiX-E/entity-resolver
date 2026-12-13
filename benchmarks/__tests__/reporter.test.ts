@@ -128,9 +128,21 @@ function buildSampleReport(): BenchmarkReport {
       tools: ['entity-resolver', 'splink', 'goldenmatch'],
       rows: {
         'DBLP-ACM': {
-          'entity-resolver': { f1: 0.884, f1StdDev: 0.002, precision: 0.8854, recall: 0.8826, timeMeanMs: 200 },
-          'splink': { f1: 0.728, f1StdDev: 0, precision: 0.646, recall: 0.834, timeMeanMs: 3400 },
-          'goldenmatch': { f1: 0.918, f1StdDev: 0, precision: 0.891, recall: 0.945, timeMeanMs: 6200 },
+          'entity-resolver': {
+            f1: 0.884,
+            f1StdDev: 0.002,
+            precision: 0.8854,
+            recall: 0.8826,
+            timeMeanMs: 200,
+          },
+          splink: { f1: 0.728, f1StdDev: 0, precision: 0.646, recall: 0.834, timeMeanMs: 3400 },
+          goldenmatch: {
+            f1: 0.918,
+            f1StdDev: 0,
+            precision: 0.891,
+            recall: 0.945,
+            timeMeanMs: 6200,
+          },
         },
       },
     },

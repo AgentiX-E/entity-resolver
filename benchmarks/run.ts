@@ -18,10 +18,7 @@ import { generateHtmlReport, generateJsonReport } from './lib/reporter.js';
 import { runEntityResolverAccuracyBenchmarks } from './suites/accuracy.js';
 import { runSplinkBenchmarks, runGoldenMatchBenchmarks } from './suites/competitors.js';
 
-const OUTPUT_DIR = resolve(
-  new URL('.', import.meta.url).pathname,
-  'output',
-);
+const OUTPUT_DIR = resolve(new URL('.', import.meta.url).pathname, 'output');
 const ENTITY_RESOLVER_VERSION = '0.1.0-beta'; // TODO: read from package.json
 
 async function main(): Promise<void> {
@@ -101,8 +98,12 @@ async function main(): Promise<void> {
   console.log('\n═══════════════════════════════════════════════════');
   console.log('  Benchmark Complete');
   console.log('═══════════════════════════════════════════════════');
-  console.log('| Dataset          | ER F1        | Splink F1    | GoldenMatch F1 | Winner        |');
-  console.log('|------------------|--------------|--------------|----------------|---------------|');
+  console.log(
+    '| Dataset          | ER F1        | Splink F1    | GoldenMatch F1 | Winner        |',
+  );
+  console.log(
+    '|------------------|--------------|--------------|----------------|---------------|',
+  );
 
   for (const ds of datasets) {
     const er = erResults.find((r) => r.dataset === ds);
@@ -113,11 +114,7 @@ async function main(): Promise<void> {
     const spF1 = sp ? sp.metrics.f1.toFixed(4) : '—';
     const gmF1 = gm ? gm.metrics.f1.toFixed(4) : '—';
 
-    const best = Math.max(
-      er?.metrics.f1 ?? 0,
-      sp?.metrics.f1 ?? 0,
-      gm?.metrics.f1 ?? 0,
-    );
+    const best = Math.max(er?.metrics.f1 ?? 0, sp?.metrics.f1 ?? 0, gm?.metrics.f1 ?? 0);
     let winner = '—';
     if (er && er.metrics.f1 >= best - 0.0001) winner = 'Entity Resolver 🏆';
     else if (gm && gm.metrics.f1 >= best - 0.0001) winner = 'GoldenMatch 🏆';

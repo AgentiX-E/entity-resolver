@@ -41,7 +41,9 @@ export function runSplinkBenchmarks(): DatasetResult[] {
       }).trim();
       const parsed = JSON.parse(output) as CompetitorResult;
       results.push(parsed);
-      console.log(`    F1=${parsed.f1.toFixed(4)} P=${parsed.precision.toFixed(4)} R=${parsed.recall.toFixed(4)}`);
+      console.log(
+        `    F1=${parsed.f1.toFixed(4)} P=${parsed.precision.toFixed(4)} R=${parsed.recall.toFixed(4)}`,
+      );
     } catch (err: any) {
       console.error(`    Splink failed for ${ds.name}: ${err.message}`);
       // Return a zero-result so the comparison matrix is complete
@@ -82,7 +84,9 @@ export function runGoldenMatchBenchmarks(): DatasetResult[] {
       }).trim();
       const parsed = JSON.parse(output) as CompetitorResult;
       results.push(parsed);
-      console.log(`    F1=${parsed.f1.toFixed(4)} P=${parsed.precision.toFixed(4)} R=${parsed.recall.toFixed(4)}`);
+      console.log(
+        `    F1=${parsed.f1.toFixed(4)} P=${parsed.precision.toFixed(4)} R=${parsed.recall.toFixed(4)}`,
+      );
     } catch (err: any) {
       console.error(`    GoldenMatch failed for ${ds.name}: ${err.message}`);
       results.push({
@@ -103,11 +107,7 @@ export function runGoldenMatchBenchmarks(): DatasetResult[] {
 }
 
 /** Convert competitor raw results to standard DatasetResult format. */
-function toDatasetResults(
-  raw: CompetitorResult[],
-  tool: string,
-  version: string,
-): DatasetResult[] {
+function toDatasetResults(raw: CompetitorResult[], tool: string, version: string): DatasetResult[] {
   return raw.map((r) => {
     const singleMetrics: AggregatedMetrics = {
       precision: r.precision,
@@ -170,7 +170,7 @@ function getGoldenMatchVersion(): string {
 }
 
 /** Generate a self-contained Python script for Splink benchmarking. */
-function generateSplinkScript(ds: typeof STANDARD_DATASETS[number]): string {
+function generateSplinkScript(ds: (typeof STANDARD_DATASETS)[number]): string {
   const renamePart = ds.renameColumns
     ? Object.entries(ds.renameColumns)
         .map(([k, v]) => `right_df = right_df.rename(columns={"${k}": "${v}"})`)
@@ -251,7 +251,7 @@ print(json.dumps(result))
 }
 
 /** Generate a self-contained Python script for GoldenMatch benchmarking. */
-function generateGoldenMatchScript(ds: typeof STANDARD_DATASETS[number]): string {
+function generateGoldenMatchScript(ds: (typeof STANDARD_DATASETS)[number]): string {
   const renamePart = ds.renameColumns
     ? Object.entries(ds.renameColumns)
         .map(([k, v]) => `right_df = right_df.rename(columns={"${k}": "${v}"})`)

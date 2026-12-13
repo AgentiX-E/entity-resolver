@@ -31,17 +31,14 @@ export async function runEntityResolverAccuracyBenchmarks(
   const results: DatasetResult[] = [];
 
   // Dynamic imports — resolve from built dist
-  const coreUrl = new URL(
-    '../../packages/entity-resolver-core/dist/index.js',
-    import.meta.url,
-  );
+  const coreUrl = new URL('../../packages/entity-resolver-core/dist/index.js', import.meta.url);
   const nodeBackendUrl = new URL(
     '../../packages/entity-resolver-node/dist/duckdb-backend.js',
     import.meta.url,
   );
 
-  const core = await import(coreUrl.href) as any;
-  const nodeMod = await import(nodeBackendUrl.href) as any;
+  const core = (await import(coreUrl.href)) as any;
+  const nodeMod = (await import(nodeBackendUrl.href)) as any;
   const { runPipeline, runSqlLinkage, autoConfigure } = core;
   const { NodeDuckDBBackend } = nodeMod;
 
@@ -86,7 +83,9 @@ export async function runEntityResolverAccuracyBenchmarks(
       if (ds.mode === 'linkage') {
         result = await runSqlLinkage(leftRecords, rightRecords, config, backend);
       } else {
-        result = await runPipeline([...leftRecords, ...rightRecords], config, { sqlBackend: backend });
+        result = await runPipeline([...leftRecords, ...rightRecords], config, {
+          sqlBackend: backend,
+        });
       }
 
       const elapsed = performance.now() - t0;
@@ -98,32 +97,39 @@ export async function runEntityResolverAccuracyBenchmarks(
       // For JS pipeline linkage: filter cross-source pairs only
       let filteredPairs = pairs;
       if (ds.mode === 'linkage' && !result.pairs && result.scoredPairs) {
-        filteredPairs = pairs.filter(
-          (p) => p.leftId < leftRecords.length && p.rightId >= leftRecords.length,
-        ).map((p) => ({
-          leftId: p.leftId,
-          rightId: p.rightId - leftRecords.length,
-          score: p.score,
-          probability: p.probability,
-        }));
+        filteredPairs = pairs
+          .filter((p) => p.leftId < leftRecords.length && p.rightId >= leftRecords.length)
+          .map((p) => ({
+            leftId: p.leftId,
+            rightId: p.rightId - leftRecords.length,
+            score: p.score,
+            probability: p.probability,
+          }));
       }
 
-      const metrics = computeMetrics(filteredPairs, groundTruth, leftIds, rightIds, DEFAULT_THRESHOLD);
+      const metrics = computeMetrics(
+        filteredPairs,
+        groundTruth,
+        leftIds,
+        rightIds,
+        DEFAULT_THRESHOLD,
+      );
       metricsRuns.push(metrics);
       await backend.close();
 
       console.log(
         `    F1=${metrics.f1.toFixed(4)} P=${metrics.precision.toFixed(4)} ` +
-        `R=${metrics.recall.toFixed(4)} pairs=${filteredPairs.length} ` +
-        `time=${(elapsed / 1000).toFixed(1)}s`,
+          `R=${metrics.recall.toFixed(4)} pairs=${filteredPairs.length} ` +
+          `time=${(elapsed / 1000).toFixed(1)}s`,
       );
     }
 
     const aggregated = aggregateMetrics(metricsRuns);
     const meanMs = timingRuns.reduce((a, b) => a + b, 0) / timingRuns.length;
-    const timingStdDev = timingRuns.length > 1
-      ? Math.sqrt(timingRuns.reduce((s, t) => s + (t - meanMs) ** 2, 0) / (timingRuns.length - 1))
-      : 0;
+    const timingStdDev =
+      timingRuns.length > 1
+        ? Math.sqrt(timingRuns.reduce((s, t) => s + (t - meanMs) ** 2, 0) / (timingRuns.length - 1))
+        : 0;
 
     const timingStats: TimingStats = {
       meanMs: Math.round(meanMs),
@@ -180,16 +186,17 @@ export async function runEntityResolverAccuracyBenchmarks(
 
       console.log(
         `    F1=${metrics.f1.toFixed(4)} P=${metrics.precision.toFixed(4)} ` +
-        `R=${metrics.recall.toFixed(4)} pairs=${pairs.length} ` +
-        `time=${(elapsed / 1000).toFixed(1)}s`,
+          `R=${metrics.recall.toFixed(4)} pairs=${pairs.length} ` +
+          `time=${(elapsed / 1000).toFixed(1)}s`,
       );
     }
 
     const aggregated = aggregateMetrics(metricsRuns);
     const meanMs = timingRuns.reduce((a, b) => a + b, 0) / timingRuns.length;
-    const timingStdDev = timingRuns.length > 1
-      ? Math.sqrt(timingRuns.reduce((s, t) => s + (t - meanMs) ** 2, 0) / (timingRuns.length - 1))
-      : 0;
+    const timingStdDev =
+      timingRuns.length > 1
+        ? Math.sqrt(timingRuns.reduce((s, t) => s + (t - meanMs) ** 2, 0) / (timingRuns.length - 1))
+        : 0;
 
     results.push({
       dataset: fb.name,
@@ -241,16 +248,28 @@ function getDatasetPipelineConfig(name: string): any {
     case 'DBLP-ACM':
       return {
         comparisons: [
-          { field: 'title', scorerName: 'jaro_winkler', levels: [
-            { name: 'strong_match', threshold: 0.95 },
-            { name: 'moderate_match', threshold: 0.8 },
-            { name: 'weak_match', threshold: 0.6 },
-          ]},
-          { field: 'venue', scorerName: 'jaro_winkler', levels: [
-            { name: 'strong_match', threshold: 0.9 },
-            { name: 'moderate_match', threshold: 0.6 },
-          ]},
-          { field: 'year', scorerName: 'exact', levels: [{ label: 'match', isExact: true as any }] },
+          {
+            field: 'title',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { name: 'strong_match', threshold: 0.95 },
+              { name: 'moderate_match', threshold: 0.8 },
+              { name: 'weak_match', threshold: 0.6 },
+            ],
+          },
+          {
+            field: 'venue',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { name: 'strong_match', threshold: 0.9 },
+              { name: 'moderate_match', threshold: 0.6 },
+            ],
+          },
+          {
+            field: 'year',
+            scorerName: 'exact',
+            levels: [{ label: 'match', isExact: true as any }],
+          },
         ],
         blocking: {
           passes: [
@@ -271,7 +290,11 @@ function getDatasetPipelineConfig(name: string): any {
               { name: 'weak_match', threshold: 0.4 },
             ],
           },
-          { field: 'price', scorerName: 'exact', levels: [{ label: 'match', isExact: true as any }] },
+          {
+            field: 'price',
+            scorerName: 'exact',
+            levels: [{ label: 'match', isExact: true as any }],
+          },
         ],
         blocking: {
           passes: [

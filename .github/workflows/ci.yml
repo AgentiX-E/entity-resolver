@@ -1,4 +1,4 @@
-name: CI — Build, Test, Benchmark
+name: CI — Build, Test, Gate
 
 on:
   push:
@@ -7,54 +7,93 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test:
+  verify:
+    name: Verify (build · typecheck · lint · tests · coverage)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: 'pnpm' }
-      - run: pnpm install
-      - run: pnpm build
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - name: Core tests
-        run: cd packages/entity-resolver-core && pnpm vitest run --reporter=dot
 
-  wasm-bench:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: 'pnpm' }
-      - uses: dtolnay/rust-toolchain@stable
-        with: { targets: wasm32-unknown-unknown }
-      - name: Install wasm-pack (cargo)
-        run: cargo install wasm-pack
-      - name: Build WASM ensemble scorer
-        run: |
-          export PATH="$HOME/.cargo/bin:$PATH"
-          cd packages/entity-resolver-core/src/matching/scorers/wasm/rust-scorer
-          cargo build --target wasm32-unknown-unknown --release --lib 2>&1 | tail -5
-          wasm-pack build --target bundler --out-dir ../scorers --release 2>&1 | tail -5
-      - name: Commit WASM artifacts
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add packages/entity-resolver-core/src/matching/scorers/wasm/scorers/
-          git diff --staged --quiet || (git commit -m "build(wasm): CI auto-build ensemble scorer binary" && git push)
 
-  rust-test:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      # Every package runs its own vitest coverage gate: 95% in all four
+      # dimensions (statements, branches, functions, lines). A package that
+      # drops below its gate fails the job — there is no continue-on-error
+      # escape hatch.
+      - name: Tests with coverage gates
+        run: pnpm -r test
+
+      - name: Formatting
+        run: pnpm format
+
+  wasm:
+    name: WASM scorer reproducibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-pack
+        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+
+      # The loader imports the nodejs-target glue (`fs`-based wasm loading), so
+      # the build must match it. Artifacts are verified, never committed: the
+      # binary in the tree is reviewed like any other source change.
+      - name: Rebuild the scorer bundle
+        working-directory: packages/entity-resolver-core/src/matching/scorers/wasm/rust-scorer
+        run: wasm-pack build --target nodejs --out-dir ../scorers --release
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm --filter @agentix-e/entity-resolver-core build
+
+      - name: WASM carrier tests
+        run: pnpm --filter @agentix-e/entity-resolver-core exec vitest run src/__tests__/wasm-loader.test.ts
+
+  rust:
+    name: Rust native crate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Test Rust ensemble scorer
-        run: cd packages/entity-resolver-native && cargo test
-      - name: Build Rust release
-        run: cd packages/entity-resolver-native && cargo build --release
+      - name: Test
+        run: cargo test
+        working-directory: packages/entity-resolver-native
+      - name: Build release
+        run: cargo build --release
+        working-directory: packages/entity-resolver-native

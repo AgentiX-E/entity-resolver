@@ -5,12 +5,7 @@
  * so they can be fast and deterministic.
  */
 import { describe, it, expect } from 'vitest';
-import {
-  loadGroundTruth,
-  computeMetrics,
-  aggregateMetrics,
-  mcnemarTest,
-} from '../lib/metrics.js';
+import { loadGroundTruth, computeMetrics, aggregateMetrics, mcnemarTest } from '../lib/metrics.js';
 import { generateFebrlRecords } from '../configs/standard.js';
 import type { ClassificationMetrics, MatchPair } from '../lib/types.js';
 import * as fs from 'node:fs';
@@ -133,9 +128,36 @@ describe('computeMetrics', () => {
 describe('aggregateMetrics', () => {
   it('computes mean and stdDev across 3 runs', () => {
     const runs: ClassificationMetrics[] = [
-      { precision: 0.9, recall: 0.8, f1: 0.85, truePositives: 80, falsePositives: 10, falseNegatives: 20, predictedPairs: 90, truePairs: 100 },
-      { precision: 0.92, recall: 0.82, f1: 0.87, truePositives: 82, falsePositives: 8, falseNegatives: 18, predictedPairs: 90, truePairs: 100 },
-      { precision: 0.88, recall: 0.78, f1: 0.83, truePositives: 78, falsePositives: 12, falseNegatives: 22, predictedPairs: 90, truePairs: 100 },
+      {
+        precision: 0.9,
+        recall: 0.8,
+        f1: 0.85,
+        truePositives: 80,
+        falsePositives: 10,
+        falseNegatives: 20,
+        predictedPairs: 90,
+        truePairs: 100,
+      },
+      {
+        precision: 0.92,
+        recall: 0.82,
+        f1: 0.87,
+        truePositives: 82,
+        falsePositives: 8,
+        falseNegatives: 18,
+        predictedPairs: 90,
+        truePairs: 100,
+      },
+      {
+        precision: 0.88,
+        recall: 0.78,
+        f1: 0.83,
+        truePositives: 78,
+        falsePositives: 12,
+        falseNegatives: 22,
+        predictedPairs: 90,
+        truePairs: 100,
+      },
     ];
     const agg = aggregateMetrics(runs);
     expect(agg.f1).toBeCloseTo(0.85, 2);
@@ -146,7 +168,16 @@ describe('aggregateMetrics', () => {
 
   it('handles single run without stdDev', () => {
     const runs: ClassificationMetrics[] = [
-      { precision: 0.9, recall: 0.8, f1: 0.85, truePositives: 80, falsePositives: 10, falseNegatives: 20, predictedPairs: 90, truePairs: 100 },
+      {
+        precision: 0.9,
+        recall: 0.8,
+        f1: 0.85,
+        truePositives: 80,
+        falsePositives: 10,
+        falseNegatives: 20,
+        predictedPairs: 90,
+        truePairs: 100,
+      },
     ];
     const agg = aggregateMetrics(runs);
     expect(agg.f1).toBeCloseTo(0.85, 2);

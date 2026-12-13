@@ -74,11 +74,19 @@ export function aggregateMetrics(runs: ClassificationMetrics[]): AggregatedMetri
   const n = runs.length;
   if (n === 0) {
     return {
-      precision: 0, recall: 0, f1: 0,
-      truePositives: 0, falsePositives: 0, falseNegatives: 0,
-      predictedPairs: 0, truePairs: 0,
-      f1StdDev: 0, precisionStdDev: 0, recallStdDev: 0,
-      runs: 0, f1Values: [],
+      precision: 0,
+      recall: 0,
+      f1: 0,
+      truePositives: 0,
+      falsePositives: 0,
+      falseNegatives: 0,
+      predictedPairs: 0,
+      truePairs: 0,
+      f1StdDev: 0,
+      precisionStdDev: 0,
+      recallStdDev: 0,
+      runs: 0,
+      f1Values: [],
     };
   }
 
@@ -141,9 +149,7 @@ export function mcnemarTest(
   }
 
   // McNemar statistic with Yates continuity correction
-  const statistic = b + c > 0
-    ? ((Math.abs(b - c) - 1) ** 2) / (b + c)
-    : 0;
+  const statistic = b + c > 0 ? (Math.abs(b - c) - 1) ** 2 / (b + c) : 0;
 
   // Chi-square 1-df p-value approximation
   const pValue = 1 - chi2Cdf(statistic, 1);
@@ -174,6 +180,6 @@ function normalCdf(x: number): number {
   const sign = x < 0 ? -1 : 1;
   x = Math.abs(x) / Math.sqrt(2);
   const t = 1 / (1 + p * x);
-  const y = 1 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
+  const y = 1 - ((((a5 * t + a4) * t + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
   return 0.5 * (1 + sign * y);
 }

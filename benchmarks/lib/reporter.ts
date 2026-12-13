@@ -10,10 +10,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import type { BenchmarkReport, DatasetResult } from './types.js';
 
 /** Generate an HTML benchmark report and write it to disk. */
-export function generateHtmlReport(
-  report: BenchmarkReport,
-  outputPath: string,
-): void {
+export function generateHtmlReport(report: BenchmarkReport, outputPath: string): void {
   const dir = outputPath.substring(0, outputPath.lastIndexOf('/'));
   mkdirSync(dir, { recursive: true });
 
@@ -117,11 +114,7 @@ function generateKeyFindings(report: BenchmarkReport): string {
   for (const er of erResults) {
     const gm = gmResults.find((r) => r.dataset === er.dataset);
     const sp = spResults.find((r) => r.dataset === er.dataset);
-    const best = Math.max(
-      er.metrics.f1,
-      gm?.metrics.f1 ?? 0,
-      sp?.metrics.f1 ?? 0,
-    );
+    const best = Math.max(er.metrics.f1, gm?.metrics.f1 ?? 0, sp?.metrics.f1 ?? 0);
 
     let status = '';
     if (er.metrics.f1 >= best - 0.001) {
@@ -134,9 +127,9 @@ function generateKeyFindings(report: BenchmarkReport): string {
 
     lines.push(
       `<li><strong>${er.dataset}:</strong> ER F1 = ${er.metrics.f1.toFixed(4)} ± ${er.metrics.f1StdDev.toFixed(4)}` +
-      (gm ? ` vs GoldenMatch ${gm.metrics.f1.toFixed(4)}` : '') +
-      (sp ? ` vs Splink ${sp.metrics.f1.toFixed(4)}` : '') +
-      ` ${status}</li>`,
+        (gm ? ` vs GoldenMatch ${gm.metrics.f1.toFixed(4)}` : '') +
+        (sp ? ` vs Splink ${sp.metrics.f1.toFixed(4)}` : '') +
+        ` ${status}</li>`,
     );
   }
 
@@ -194,10 +187,12 @@ function generateF1Table(report: BenchmarkReport): string {
 }
 
 function generateDetailedTable(report: BenchmarkReport): string {
-  let html = '<table><thead><tr><th>Dataset</th><th>Tool</th><th>Precision</th><th>Recall</th><th>F1</th><th>Pairs</th><th>Time (ms)</th></tr></thead><tbody>';
+  let html =
+    '<table><thead><tr><th>Dataset</th><th>Tool</th><th>Precision</th><th>Recall</th><th>F1</th><th>Pairs</th><th>Time (ms)</th></tr></thead><tbody>';
 
   for (const r of report.results) {
-    const cls = r.tool === 'entity-resolver' ? 'tool-er' : r.tool === 'splink' ? 'tool-splink' : 'tool-gm';
+    const cls =
+      r.tool === 'entity-resolver' ? 'tool-er' : r.tool === 'splink' ? 'tool-splink' : 'tool-gm';
     html += `<tr>
 <td>${r.dataset}</td>
 <td class="${cls}">${formatToolName(r.tool)}</td>
@@ -241,18 +236,19 @@ function generateMethodologySection(): string {
 
 function formatToolName(tool: string): string {
   switch (tool) {
-    case 'entity-resolver': return 'Entity Resolver';
-    case 'splink': return 'Splink';
-    case 'goldenmatch': return 'GoldenMatch';
-    default: return tool;
+    case 'entity-resolver':
+      return 'Entity Resolver';
+    case 'splink':
+      return 'Splink';
+    case 'goldenmatch':
+      return 'GoldenMatch';
+    default:
+      return tool;
   }
 }
 
 /** Write the full JSON report for programmatic consumption. */
-export function generateJsonReport(
-  report: BenchmarkReport,
-  outputPath: string,
-): void {
+export function generateJsonReport(report: BenchmarkReport, outputPath: string): void {
   const dir = outputPath.substring(0, outputPath.lastIndexOf('/'));
   mkdirSync(dir, { recursive: true });
   writeFileSync(outputPath, JSON.stringify(report, null, 2), 'utf-8');

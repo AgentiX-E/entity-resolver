@@ -53,7 +53,9 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     source: 'Leipzig Group (real cross-retailer)',
     leftPath: repoPath('benchmarks/datasets/Amazon-Google/Amazon.csv'),
     rightPath: repoPath('benchmarks/datasets/Amazon-Google/GoogleProducts.csv'),
-    mappingPath: repoPath('benchmarks/datasets/Amazon-Google/Amzon_GoogleProducts_perfectMapping.csv'),
+    mappingPath: repoPath(
+      'benchmarks/datasets/Amazon-Google/Amzon_GoogleProducts_perfectMapping.csv',
+    ),
     encoding: 'latin1',
     renameColumns: { name: 'title' },
   },
@@ -67,8 +69,8 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
  */
 export interface FebrlConfig {
   name: string;
-  scale: number;       // base record count
-  dupRate: number;     // fraction of records that have duplicates
+  scale: number; // base record count
+  dupRate: number; // fraction of records that have duplicates
   seed: number;
 }
 
@@ -83,7 +85,10 @@ export const FEBRL_CONFIGS: FebrlConfig[] = [
  * Uses a Lehmer random number generator (Park-Miller minimal standard)
  * for bit-exact reproducibility across runs and platforms.
  */
-export function generateFebrlRecords(scale: number, seed: number): {
+export function generateFebrlRecords(
+  scale: number,
+  seed: number,
+): {
   records: Array<Record<string, string>>;
   groundTruth: Set<string>;
 } {
@@ -96,25 +101,125 @@ export function generateFebrlRecords(scale: number, seed: number): {
   const pick = <T>(arr: readonly T[]): T => arr[Math.floor(nf() * arr.length)]!;
 
   const firstNames = [
-    'James', 'Mary', 'John', 'Patricia', 'Robert', 'Jennifer', 'Michael', 'Linda',
-    'William', 'Elizabeth', 'David', 'Barbara', 'Richard', 'Susan', 'Joseph', 'Jessica',
-    'Thomas', 'Sarah', 'Charles', 'Karen', 'Christopher', 'Nancy', 'Daniel', 'Lisa',
-    'Matthew', 'Betty', 'Anthony', 'Margaret', 'Mark', 'Sandra', 'Donald', 'Ashley',
-    'Steven', 'Dorothy', 'Paul', 'Kimberly', 'Andrew', 'Emily', 'Joshua', 'Donna',
-    'Kenneth', 'Michelle', 'Kevin', 'Carol', 'Brian', 'Amanda', 'George', 'Melissa',
+    'James',
+    'Mary',
+    'John',
+    'Patricia',
+    'Robert',
+    'Jennifer',
+    'Michael',
+    'Linda',
+    'William',
+    'Elizabeth',
+    'David',
+    'Barbara',
+    'Richard',
+    'Susan',
+    'Joseph',
+    'Jessica',
+    'Thomas',
+    'Sarah',
+    'Charles',
+    'Karen',
+    'Christopher',
+    'Nancy',
+    'Daniel',
+    'Lisa',
+    'Matthew',
+    'Betty',
+    'Anthony',
+    'Margaret',
+    'Mark',
+    'Sandra',
+    'Donald',
+    'Ashley',
+    'Steven',
+    'Dorothy',
+    'Paul',
+    'Kimberly',
+    'Andrew',
+    'Emily',
+    'Joshua',
+    'Donna',
+    'Kenneth',
+    'Michelle',
+    'Kevin',
+    'Carol',
+    'Brian',
+    'Amanda',
+    'George',
+    'Melissa',
   ];
   const lastNames = [
-    'Smith', 'Johnson', 'Williams', 'Brown', 'Jones', 'Garcia', 'Miller', 'Davis',
-    'Rodriguez', 'Martinez', 'Hernandez', 'Lopez', 'Gonzalez', 'Wilson', 'Anderson',
-    'Thomas', 'Taylor', 'Moore', 'Jackson', 'Martin', 'Lee', 'Perez', 'Thompson',
-    'White', 'Harris', 'Sanchez', 'Clark', 'Ramirez', 'Lewis', 'Robinson', 'Walker',
-    'Young', 'Allen', 'King', 'Wright', 'Scott', 'Torres', 'Nguyen', 'Hill',
-    'Flores', 'Green', 'Adams', 'Nelson', 'Baker', 'Hall', 'Rivera', 'Campbell',
+    'Smith',
+    'Johnson',
+    'Williams',
+    'Brown',
+    'Jones',
+    'Garcia',
+    'Miller',
+    'Davis',
+    'Rodriguez',
+    'Martinez',
+    'Hernandez',
+    'Lopez',
+    'Gonzalez',
+    'Wilson',
+    'Anderson',
+    'Thomas',
+    'Taylor',
+    'Moore',
+    'Jackson',
+    'Martin',
+    'Lee',
+    'Perez',
+    'Thompson',
+    'White',
+    'Harris',
+    'Sanchez',
+    'Clark',
+    'Ramirez',
+    'Lewis',
+    'Robinson',
+    'Walker',
+    'Young',
+    'Allen',
+    'King',
+    'Wright',
+    'Scott',
+    'Torres',
+    'Nguyen',
+    'Hill',
+    'Flores',
+    'Green',
+    'Adams',
+    'Nelson',
+    'Baker',
+    'Hall',
+    'Rivera',
+    'Campbell',
   ];
   const cities = [
-    'New York', 'Los Angeles', 'Chicago', 'Houston', 'Phoenix', 'Philadelphia',
-    'San Antonio', 'San Diego', 'Dallas', 'Austin', 'Boston', 'Seattle', 'Denver',
-    'Portland', 'Atlanta', 'Miami', 'Detroit', 'Minneapolis', 'Tampa', 'Orlando',
+    'New York',
+    'Los Angeles',
+    'Chicago',
+    'Houston',
+    'Phoenix',
+    'Philadelphia',
+    'San Antonio',
+    'San Diego',
+    'Dallas',
+    'Austin',
+    'Boston',
+    'Seattle',
+    'Denver',
+    'Portland',
+    'Atlanta',
+    'Miami',
+    'Detroit',
+    'Minneapolis',
+    'Tampa',
+    'Orlando',
   ];
 
   // Build base records with unique IDs + unique-per-record email for blocking
@@ -140,12 +245,19 @@ export function generateFebrlRecords(scale: number, seed: number): {
 
     switch (vt) {
       case 0: // Adjacent character transposition
-        first = orig.first.length > 3
-          ? orig.first.slice(0, 1) + orig.first.charAt(2) + orig.first.charAt(1) + orig.first.slice(3)
-          : orig.first + 'x';
-        last = orig.last.length > 3
-          ? orig.last.slice(0, -2) + orig.last.charAt(orig.last.length - 1) + orig.last.charAt(orig.last.length - 2)
-          : orig.last;
+        first =
+          orig.first.length > 3
+            ? orig.first.slice(0, 1) +
+              orig.first.charAt(2) +
+              orig.first.charAt(1) +
+              orig.first.slice(3)
+            : orig.first + 'x';
+        last =
+          orig.last.length > 3
+            ? orig.last.slice(0, -2) +
+              orig.last.charAt(orig.last.length - 1) +
+              orig.last.charAt(orig.last.length - 2)
+            : orig.last;
         break;
       case 1: // Drop last character
         first = orig.first.length > 2 ? orig.first.slice(0, -1) : orig.first;
