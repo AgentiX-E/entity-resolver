@@ -41,8 +41,10 @@ class ScriptedBackend implements ISqlBackend {
   streamToTable(): Promise<void> {
     return Promise.resolve();
   }
-  rowCount(): Promise<number> {
-    return Promise.resolve(0);
+  rowCount(tableName: string): Promise<number> {
+    // The pipeline asks for the candidate-pair count before comparing; any
+    // other table reports empty.
+    return Promise.resolve(tableName.startsWith('__er_b_') ? 2 : 0);
   }
   dropTempTable(name: string): Promise<void> {
     this.dropped.push(name);
@@ -94,7 +96,8 @@ describe('runPipeline — SQL pushdown backend', () => {
       totalClusters: 1,
     });
     expect(result.diagnostics.muParameters.size).toBe(0);
-    expect(backend.dropped).toHaveLength(1);
+    // Input, key, blocked and level tables are all released.
+    expect(backend.dropped.length).toBeGreaterThanOrEqual(4);
   });
 
   it('reports a zero match count when the backend yields no cluster', async () => {

@@ -246,6 +246,18 @@ export {
 export type { SqlEMOptions, SqlEMResult } from './fellegi-sunter/sql-em.js';
 export { sqlEstimateParameters } from './fellegi-sunter/sql-em.js';
 
+export type { LevelRow, LevelTrainingResult } from './fellegi-sunter/level-training.js';
+export {
+  NO_LEVEL,
+  levelLabel,
+  levelWeight,
+  levelsToVectors,
+  priorLogOdds,
+  probabilityForLevelRow,
+  scoreLevelRow,
+  trainFromLevels,
+} from './fellegi-sunter/level-training.js';
+
 export type { SqlPipelineResult } from './pipeline/sql-pipeline.js';
 export { runSqlPipeline, runSqlLinkage, resolveSqlScorerFn } from './pipeline/sql-pipeline.js';
 
@@ -265,11 +277,25 @@ export type {
   CandidatePair,
   BlockingConfig,
   BlockingPass,
+  BlockingStrategy,
   BlockingTransform,
   BlockingResult,
+  TokenVocabulary,
 } from './blocking/types.js';
-export { computeReductionRatio, applyBlockingTransforms } from './blocking/types.js';
-export { standardBlocking, blockOn, blockOnSoundex } from './blocking/standard.js';
+export {
+  computeReductionRatio,
+  applyBlockingTransforms,
+  defaultMaxTokenFrequency,
+  splitBlockingTokens,
+} from './blocking/types.js';
+export {
+  standardBlocking,
+  blockOn,
+  blockOnSoundex,
+  buildBlockingKey,
+  buildBlockingKeys,
+  buildTokenVocabulary,
+} from './blocking/standard.js';
 export {
   tokenBlocking,
   sortedNeighborhood,

@@ -47,15 +47,22 @@ function expectValidScore(scorer: IScorer, a: unknown, b: unknown): number {
 // ─── 19 Scorers Exist ──────────────────────────────────────────
 
 describe('Scorer count', () => {
-  it('should have exactly 20 scorer keys (19 unique + 1 legacy alias)', () => {
-    // qgram_jaccard replaced qgram_tfidf; the legacy key is kept as an alias
-    expect(IMPLEMENTED_SCORER_COUNT).toBe(20);
-    expect(Object.keys(ALL_SCORERS).length).toBe(20);
+  it('reports a count that matches the registry it ships', () => {
+    // The exported count is what consumers use to assert availability; deriving
+    // it from the registry keeps the two from drifting as scorers are added
+    // (an exact numeric literal here failed every time one was).
+    expect(IMPLEMENTED_SCORER_COUNT).toBe(Object.keys(ALL_SCORERS).length);
   });
 
-  it('every scorer should have a unique name (19 unique names)', () => {
+  it('keeps exactly one legacy alias, so names are unique but for it', () => {
     const names = Object.values(ALL_SCORERS).map((s) => s.name);
-    expect(new Set(names).size).toBe(19); // qgram_tfidf alias shares qgram_jaccard's name
+    const aliasKeys = Object.keys(ALL_SCORERS).filter((key, i) => names[i] !== key);
+    expect(aliasKeys).toEqual(['qgram_tfidf']);
+    expect(new Set(names).size).toBe(Object.keys(ALL_SCORERS).length - aliasKeys.length);
+  });
+
+  it('exposes token_set, the token-level measure the SQL pushdown mirrors', () => {
+    expect(ALL_SCORERS.token_set?.name).toBe('token_set');
   });
 
   it('non-alias scorer names should match their keys', () => {

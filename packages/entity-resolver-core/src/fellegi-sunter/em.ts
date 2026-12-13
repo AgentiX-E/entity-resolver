@@ -25,6 +25,29 @@ export interface EMOptions {
    * Default: undefined (no cap — uses all pairs).
    */
   readonly maxPairs?: number;
+  /**
+   * Hold `u` fixed at its initial value.
+   *
+   * `u` is the chance-agreement distribution, and a candidate set is the wrong
+   * place to measure it: blockers emit pairs precisely because they agree, so
+   * the empirical distribution among candidates is enriched exactly where `u`
+   * should be rare. Callers pass `u` estimated from random record pairs and set
+   * this flag so the M-step leaves it alone.
+   */
+  readonly fixedU?: boolean;
+  /**
+   * Starting point for the parameters.
+   *
+   * Default initialisation (m=0.9, u=0.1 on every level) makes the first
+   * E-step assign almost every candidate a high posterior, after which λ
+   * converges to "everything matches" and PAVA pools the levels. A caller that
+   * knows the marginal level distribution supplies it here instead.
+   */
+  readonly initialState?: {
+    readonly lambda?: number;
+    readonly m?: ReadonlyMap<string, number>;
+    readonly u?: ReadonlyMap<string, number>;
+  };
 }
 
 /** Result of EM parameter estimation. */
@@ -138,7 +161,7 @@ export function estimateParameters(
 
     for (localIter = 0; localIter < maxIterations; localIter++) {
       eStep(pairKeySets, state, localPosteriors);
-      mStep(pairKeySets, fieldToKeys, localPosteriors, state);
+      mStep(pairKeySets, fieldToKeys, localPosteriors, state, options.fixedU === true);
 
       const ll = computeLogLikelihood(pairKeySets, state);
       localLLHistory.push(ll);
@@ -172,14 +195,16 @@ export function estimateParameters(
   };
 
   // Initial run
-  let bestState: EMState = initializeState(keys);
+  let bestState: EMState = initializeState(keys, undefined, options.initialState);
   let bestResult = runEMLoop(bestState);
   let bestIteration = bestResult.iterations;
 
   // Multi-start: run EM from additional random initializations
   // and select the result with the highest log-likelihood.
   // Uses mulberry32 PRNG seeded from options.seed for reproducibility.
-  const numRestarts = options.numRestarts ?? 1;
+  // Restarts explore different basins; a caller-supplied initial state *is* the
+  // chosen basin, and re-randomising away from it contradicts the call.
+  const numRestarts = options.initialState ? 1 : (options.numRestarts ?? 1);
   const rng = mulberry32(options.seed ?? 42);
   for (let r = 1; r < numRestarts; r++) {
     const restartedState = initializeState(keys, {
@@ -271,16 +296,32 @@ export function computePairWeights(
 function initializeState(
   keys: readonly string[],
   overrides?: { initialM?: number; initialU?: number; initialLambda?: number },
+  initial?: {
+    readonly lambda?: number;
+    readonly m?: ReadonlyMap<string, number>;
+    readonly u?: ReadonlyMap<string, number>;
+  },
 ): EMState {
   const defaults = createDefaultParameters(keys, {
     initialLambda: overrides?.initialLambda ?? 0.5,
     initialM: overrides?.initialM ?? 0.9,
     initialU: overrides?.initialU ?? 0.1,
   });
+  const mProbabilities = new Map(defaults.mProbabilities);
+  const uProbabilities = new Map(defaults.uProbabilities);
+  // Only seeded keys are overwritten: a map entry for a level the sample never
+  // produced would add a category that the M-step's normalisation does not
+  // account for.
+  if (initial?.m)
+    for (const [key, value] of initial.m)
+      if (mProbabilities.has(key)) mProbabilities.set(key, value);
+  if (initial?.u)
+    for (const [key, value] of initial.u)
+      if (uProbabilities.has(key)) uProbabilities.set(key, value);
   return {
-    lambda: defaults.lambda,
-    mProbabilities: new Map(defaults.mProbabilities),
-    uProbabilities: new Map(defaults.uProbabilities),
+    lambda: initial?.lambda ?? defaults.lambda,
+    mProbabilities,
+    uProbabilities,
   };
 }
 
@@ -368,6 +409,7 @@ function mStep(
   fieldToKeys: Map<string, string[]>,
   posteriors: readonly number[],
   state: EMState,
+  fixedU = false,
 ): void {
   const N = pairKeySets.length;
   const laplace = 1; // Laplace smoothing (add-1)
@@ -412,14 +454,15 @@ function mStep(
       const u = (weightedNonMatchCount + laplace) / (totalAW + laplace * numLevels);
 
       state.mProbabilities.set(key, clampProb(m));
-      state.uProbabilities.set(key, clampProb(u));
+      // `fixedU` keeps the chance-agreement distribution the caller supplied.
+      if (!fixedU) state.uProbabilities.set(key, clampProb(u));
     }
 
     // Enforce monotonicity constraint: higher comparison levels should have
     // higher m-probabilities and lower u-probabilities.
     // Without this constraint, EM is not identifiable when all data shares
     // the same comparison level (e.g., all "not_match" pairs).
-    enforceLevelOrdering(fieldKeys, state);
+    enforceLevelOrdering(fieldKeys, state, fixedU);
 
     // Update wildcard key (field:*) as fallback for unknown levels.
     // Computed as unweighted average of all level-specific m/u for the field.
@@ -489,7 +532,7 @@ function levelRank(key: string): number {
  * higher comparison levels should have higher probability under the match
  * distribution and lower probability under the non-match distribution.
  */
-function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState): void {
+function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState, fixedU = false): void {
   // ── PAVA for m-probabilities ──
   // Sort weakest-first (rank descending) so that the monotonicity constraint
   // m_weak <= m_strong maps naturally to PAVA's non-decreasing enforcement.
@@ -525,6 +568,9 @@ function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState): voi
       state.mProbabilities.set(mLevels[idx]!, block.avgValue);
     }
   }
+
+  // A fixed u is the caller's measurement, not something EM may reshape.
+  if (fixedU) return;
 
   // ── PAVA for u-probabilities ──
   // Sort strongest-first (rank ascending) so that the monotonicity constraint

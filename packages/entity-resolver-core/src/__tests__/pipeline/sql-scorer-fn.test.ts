@@ -26,12 +26,23 @@ describe('resolveSqlScorerFn', () => {
     expect(resolveSqlScorerFn('exact')).toBe('__exact__');
   });
 
-  it('maps jaccard to jaccard', () => {
-    expect(resolveSqlScorerFn('jaccard')).toBe('jaccard');
+  it('rejects jaccard, whose JavaScript form has no SQL equivalent', () => {
+    // The JS `jaccard` is a character n-gram measure; DuckDB has no such
+    // function, and silently substituting a token-level one would make the SQL
+    // comparison mean something different from the in-memory one.
+    expect(() => resolveSqlScorerFn('jaccard')).toThrow(/character n-gram/);
   });
 
-  it('maps dice to dice_coefficient', () => {
-    expect(resolveSqlScorerFn('dice')).toBe('dice_coefficient');
+  it('rejects dice for the same reason', () => {
+    expect(() => resolveSqlScorerFn('dice')).toThrow(/character n-gram/);
+  });
+
+  it('maps token_set to the token-Jaccard marker', () => {
+    expect(resolveSqlScorerFn('token_set')).toBe('__token_jaccard__');
+  });
+
+  it('maps ensemble to the macro the backend registers', () => {
+    expect(resolveSqlScorerFn('ensemble')).toBe('ensemble_similarity');
   });
 
   it('maps hamming to hamming', () => {
@@ -45,9 +56,8 @@ describe('resolveSqlScorerFn', () => {
     );
   });
 
-  it('maps token_sort to jaro_winkler_similarity (composite fallback)', () => {
-    // P1: token_sort is now supported — maps to jaro_winkler_similarity
-    expect(resolveSqlScorerFn('token_sort')).toBe('jaro_winkler_similarity');
+  it('maps token_sort to the backend macro that sorts tokens first', () => {
+    expect(resolveSqlScorerFn('token_sort')).toBe('token_sort_similarity');
   });
 
   it('throws for unsupported scorer double_metaphone', () => {
@@ -89,8 +99,8 @@ describe('resolveSqlScorerFn', () => {
       expect(msg).toContain('levenshtein');
       expect(msg).toContain('damerau_levenshtein');
       expect(msg).toContain('exact');
-      expect(msg).toContain('jaccard');
-      expect(msg).toContain('dice');
+      expect(msg).toContain('token_set');
+      expect(msg).toContain('ensemble');
       expect(msg).toContain('hamming');
     }
   });

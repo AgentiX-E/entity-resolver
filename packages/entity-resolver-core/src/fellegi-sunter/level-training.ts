@@ -1,0 +1,272 @@
+// Parameter estimation from materialised comparison levels.
+//
+// The Fellegi-Sunter estimator in `em.ts` consumes comparison vectors: the
+// label each field landed on for a record pair. A SQL engine can cheaply
+// produce exactly that — one integer column per comparison — while pulling the
+// underlying text back into JavaScript would cost O(pairs × field length).
+// This module is the bridge: levels in, parameters and per-pair log-odds out.
+//
+// Why this matters: a blocking pass yields far more candidate pairs than true
+// matches, and the ratio is dataset-specific. Fixed weights of ±log2(9) assume a
+// 10:1 m/u split on every field, so on a corpus where a shared title word is
+// almost meaningless the score cannot separate matches from the candidate
+// population. EM learns the split from the candidates themselves.
+
+import { estimateParameters } from './em.js';
+import type { EMOptions } from './em.js';
+import type { FSParameters } from './parameters.js';
+import type { ComparisonSpec } from '../matching/comparison.js';
+import { weightToProbability } from './match-weight.js';
+
+/**
+ * One candidate pair as the SQL layer reports it: the level index each
+ * comparison landed on, in the same order as the comparison list.
+ *
+ * `-1` means "no level matched" — the field disagreed at every threshold. It is
+ * a distinct outcome (a negative signal), not a missing value, so it is kept as
+ * its own level and learned like any other.
+ */
+export type LevelRow = readonly number[];
+
+/** Level index used when a comparison matches none of its thresholds. */
+export const NO_LEVEL = -1;
+
+/** Prior odds are clamped away from 0 and 1 so log2 stays finite. */
+const MIN_PRIOR = 1e-4;
+const MAX_PRIOR = 1 - 1e-4;
+
+/** `log2(λ / (1-λ))` — the weight a pair carries before any field evidence. */
+export function priorLogOdds(lambda: number): number {
+  const bounded = Math.min(MAX_PRIOR, Math.max(MIN_PRIOR, Number.isFinite(lambda) ? lambda : 0.5));
+  return Math.log2(bounded / (1 - bounded));
+}
+
+/** Label for a level index, or `not_match` beyond the configured levels. */
+export function levelLabel(spec: ComparisonSpec, index: number): string {
+  const level = spec.levels[index];
+  return level === undefined ? 'not_match' : level.label;
+}
+
+/** Convert level rows into the comparison-vector shape EM consumes. */
+export function levelsToVectors(
+  rows: readonly LevelRow[],
+  specs: readonly ComparisonSpec[],
+): { field: string; level: string; score: number; scorer: string }[][] {
+  return rows.map((row) =>
+    specs.map((spec, i) => {
+      const index = row[i] ?? NO_LEVEL;
+      return {
+        field: spec.field,
+        level: levelLabel(spec, index),
+        // The numeric similarity is not recoverable from a level index, and EM
+        // only reads the label. `NaN` keeps the field honest rather than
+        // inventing a score that no caller measured.
+        score: Number.NaN,
+        scorer: spec.scorerName,
+      };
+    }),
+  );
+}
+
+/** Result of training on level rows. */
+export interface LevelTrainingResult {
+  readonly parameters: FSParameters;
+  readonly iterations: number;
+  readonly converged: boolean;
+  readonly pairsUsed: number;
+  /** How u was obtained: from the random-pair sample, or from the candidates. */
+  readonly uSource: 'random-pairs' | 'candidates';
+}
+
+/** Options for {@link trainFromLevels}. */
+export interface LevelTrainingOptions extends EMOptions {
+  /**
+   * Level rows drawn *without* blocking (a random sample of cross-pool pairs).
+   *
+   * Supplying them switches u to the chance-agreement regime: u is measured on
+   * pairs that were never selected for agreeing, so it is not inflated by the
+   * blocker. This is the Fellegi-Sunter prescription — estimate u from the
+   * population, m from the candidate set.
+   */
+  readonly randomRows?: readonly LevelRow[];
+  /**
+   * Starting value for the match rate λ.
+   *
+   * A two-pool linkage is usually one-to-one, so at most `min(|L|, |R|)` pairs
+   * can match. That bound is available without labels and is a far better
+   * starting point than 0.5: on a candidate set ten times larger than the
+   * smaller pool, EM started from 0.5 spends its iterations explaining a match
+   * rate an order of magnitude too high.
+   */
+  readonly initialMatchRate?: number;
+}
+
+/** Laplace smoothing so a level absent from one sample keeps a finite weight. */
+const SMOOTHING = 1;
+
+/**
+ * Estimate m/u and the candidate-level prior from level rows.
+ *
+ * Returns `undefined` when there is nothing to learn from — a single pair
+ * cannot distinguish levels, and EM on it would bias u towards whatever that
+ * pair happened to agree on.
+ */
+export function trainFromLevels(
+  rows: readonly LevelRow[],
+  specs: readonly ComparisonSpec[],
+  options: LevelTrainingOptions = {},
+): LevelTrainingResult | undefined {
+  if (rows.length < 2) return undefined;
+  const { randomRows, initialMatchRate, ...emOptions } = options;
+  const vectors = levelsToVectors(rows, specs);
+  const m = levelFrequencies(rows, specs);
+  const lambda0 =
+    initialMatchRate !== undefined && Number.isFinite(initialMatchRate)
+      ? Math.min(0.5, Math.max(1 / (rows.length + 1), initialMatchRate))
+      : undefined;
+
+  const fit = (
+    fixedU: Map<string, number> | undefined,
+  ): {
+    parameters: FSParameters;
+    iterations: number;
+    converged: boolean;
+    logLikelihood: number;
+  } => {
+    const result = estimateParameters(vectors, {
+      maxIterations: 40,
+      epsilon: 1e-7,
+      ...emOptions,
+      ...(fixedU === undefined ? {} : { fixedU: true }),
+      initialState: {
+        ...(fixedU === undefined ? {} : { u: fixedU }),
+        ...(lambda0 === undefined ? {} : { lambda: lambda0 }),
+        m,
+      },
+    });
+    return {
+      parameters: result.parameters,
+      iterations: result.iterations,
+      converged: result.converged,
+      logLikelihood: result.logLikelihood,
+    };
+  };
+
+  // u comes from random pairs whenever they are available: that is the
+  // quantity's definition, and letting EM re-fit it on the candidate set trades
+  // a measurable gain for a systematic bias — blockers emit pairs *because*
+  // they agree, so the empirical distribution inside the candidate set is
+  // enriched exactly where u should be rare.
+  //
+  // The alternative was measured and rejected: on DBLP-ACM, candidate-fitted u
+  // reaches a higher marginal likelihood while scoring worse, and on
+  // Amazon-Google it collapses λ to a quarter of one percent. Likelihood and
+  // ranking quality disagree, so the estimator with the clearer definition
+  // wins.
+  const fixedU =
+    randomRows && randomRows.length >= 2 ? levelFrequencies(randomRows, specs) : undefined;
+  const fitted = fit(fixedU);
+  return {
+    parameters: fitted.parameters,
+    iterations: fitted.iterations,
+    converged: fitted.converged,
+    pairsUsed: rows.length,
+    uSource: fixedU === undefined ? 'candidates' : 'random-pairs',
+  };
+}
+
+/**
+ * Empirical level distribution, one multinomial per comparison.
+ *
+ * Each pair contributes exactly one level per field, so the counts are a proper
+ * distribution once smoothed — and smoothing is required: a level that no
+ * random pair happened to hit would otherwise get u = 0 and an infinite weight.
+ */
+function levelFrequencies(
+  rows: readonly LevelRow[],
+  specs: readonly ComparisonSpec[],
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    for (const [i, spec] of specs.entries()) {
+      const key = `${spec.field}:${levelLabel(spec, row[i] ?? NO_LEVEL)}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  const frequencies = new Map<string, number>();
+  for (const spec of specs) {
+    const labels = [...comparisonLabels(spec)];
+    const total = labels.reduce(
+      (sum, label) => sum + (counts.get(`${spec.field}:${label}`) ?? 0),
+      0,
+    );
+    for (const label of labels) {
+      const count = counts.get(`${spec.field}:${label}`) ?? 0;
+      frequencies.set(
+        `${spec.field}:${label}`,
+        (count + SMOOTHING) / (total + SMOOTHING * labels.length),
+      );
+    }
+  }
+  return frequencies;
+}
+
+/** Every label a comparison can produce, including `not_match`. */
+function comparisonLabels(spec: ComparisonSpec): readonly string[] {
+  return [...spec.levels.map((level) => level.label), 'not_match'];
+}
+
+/**
+ * Weight of one comparison level: `log2(m/u)`.
+ *
+ * An unseen level falls back to the field average (`field:*`) and then to the
+ * 0.9/0.1 default. Falling back rather than returning zero matters: a zero
+ * weight would treat "the postcode matches" and "nobody looked at the postcode"
+ * as the same evidence.
+ */
+export function levelWeight(spec: ComparisonSpec, label: string, parameters: FSParameters): number {
+  const m = probabilityFor(parameters.mProbabilities, spec.field, label, 0.9);
+  const u = probabilityFor(parameters.uProbabilities, spec.field, label, 0.1);
+  return Math.log2(m / u);
+}
+
+/**
+ * Total weight for one level row: prior log-odds plus every field's evidence.
+ *
+ * This is log2 of the posterior odds, so `weightToProbability` on it yields the
+ * probability the pair is a match — the same quantity the in-memory matcher
+ * reports.
+ */
+export function scoreLevelRow(
+  row: LevelRow,
+  specs: readonly ComparisonSpec[],
+  parameters: FSParameters,
+): number {
+  let weight = priorLogOdds(parameters.lambda);
+  for (let i = 0; i < specs.length; i++) {
+    const spec = specs[i]!;
+    weight += levelWeight(spec, levelLabel(spec, row[i] ?? NO_LEVEL), parameters);
+  }
+  return weight;
+}
+
+/** Match probability for one level row. */
+export function probabilityForLevelRow(
+  row: LevelRow,
+  specs: readonly ComparisonSpec[],
+  parameters: FSParameters,
+): number {
+  return weightToProbability(scoreLevelRow(row, specs, parameters));
+}
+
+function probabilityFor(
+  map: ReadonlyMap<string, number>,
+  field: string,
+  label: string,
+  fallback: number,
+): number {
+  const direct = map.get(`${field}:${label}`);
+  const wildcard = map.get(`${field}:*`);
+  const raw = direct ?? wildcard ?? fallback;
+  return Math.min(1 - 1e-6, Math.max(1e-6, raw));
+}

@@ -1,8 +1,8 @@
 // Blocking Analyzer — pair count estimation, skew detection, rule recommendation.
 
 import type { CandidatePair, BlockingPass } from './types.js';
-import { applyBlockingTransforms, computeReductionRatio } from './types.js';
-import { getFieldString } from '../types/core.js';
+import { computeReductionRatio } from './types.js';
+import { buildBlockingKeys, buildTokenVocabulary } from './standard.js';
 
 /**
  * Result of blocking rule analysis.
@@ -32,14 +32,17 @@ export function analyzeBlockingRule(
   const sampleSize = options?.sampleSize ?? Math.min(records.length, 10000);
   const sampled = records.slice(0, sampleSize);
 
-  // Build blocks from sample
+  // Build blocks from sample. A token pass contributes several keys per
+  // record, and its vocabulary must be derived from the same sample the blocks
+  // are counted on — otherwise the estimate describes a different rule.
   const blocks = new Map<string, number[]>();
+  const vocabulary = pass.strategy === 'token' ? buildTokenVocabulary(sampled, pass) : undefined;
   for (let i = 0; i < sampled.length; i++) {
-    const key = buildBlockingKey(sampled[i]!, pass);
-    if (key === '') continue;
-    const block = blocks.get(key) ?? [];
-    block.push(i);
-    blocks.set(key, block);
+    for (const key of buildBlockingKeys(sampled[i]!, pass, vocabulary)) {
+      const block = blocks.get(key) ?? [];
+      block.push(i);
+      blocks.set(key, block);
+    }
   }
 
   // Compute block size statistics
@@ -131,17 +134,4 @@ export function verifyBlockingRecall(
   }
 
   return captured / trueMatchPairs.length;
-}
-
-/** Build a blocking key for a record. */
-function buildBlockingKey(record: Record<string, unknown>, pass: BlockingPass): string {
-  const parts: string[] = [];
-  for (const field of pass.fields) {
-    const raw = getFieldString(record, field).trim();
-    if (raw === '') return '';
-    const transformed = applyBlockingTransforms(raw, pass.transforms);
-    if (transformed === '') return '';
-    parts.push(transformed);
-  }
-  return parts.join('::');
 }

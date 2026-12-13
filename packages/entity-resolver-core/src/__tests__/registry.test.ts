@@ -2,6 +2,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
+  IMPLEMENTED_SCORER_COUNT,
   initScorers,
   getScorers,
   getScorer,
@@ -15,9 +16,9 @@ describe('ScorerRegistry', () => {
     resetScorerCache();
   });
 
-  it('getScorers returns all 20 scorer entries (19 unique + 1 legacy alias)', () => {
+  it('getScorers returns the whole registry', () => {
     const scorers = getScorers();
-    expect(Object.keys(scorers).length).toBe(20);
+    expect(Object.keys(scorers).length).toBe(IMPLEMENTED_SCORER_COUNT);
   });
 
   it('getScorer returns a specific scorer by name', () => {
@@ -29,8 +30,8 @@ describe('ScorerRegistry', () => {
     expect(() => getScorer('nonexistent')).toThrow('Unknown scorer');
   });
 
-  it('scorerCount returns 20', () => {
-    expect(scorerCount()).toBe(20);
+  it('scorerCount matches the shipped registry size', () => {
+    expect(scorerCount()).toBe(IMPLEMENTED_SCORER_COUNT);
   });
 
   it('caches scorer map after first call', () => {
@@ -46,7 +47,7 @@ describe('ScorerRegistry', () => {
     expect(Object.keys(first)).toEqual(Object.keys(second)); // Different object reference after reset
   });
 
-  it('validateScorerRegistry reports all 20 scorer entries as valid', () => {
+  it('validateScorerRegistry reports every scorer entry as valid', () => {
     const result = validateScorerRegistry();
     expect(result.valid).toBe(true);
     expect(result.errors).toHaveLength(0);
@@ -77,7 +78,7 @@ describe('Registry edge cases', () => {
   it('resetScorerCache and re-validate', () => {
     resetScorerCache();
     const scorers = getScorers();
-    expect(Object.keys(scorers).length).toBe(20);
+    expect(Object.keys(scorers).length).toBe(IMPLEMENTED_SCORER_COUNT);
   });
 
   it('getScorer throws for unknown scorer name', () => {

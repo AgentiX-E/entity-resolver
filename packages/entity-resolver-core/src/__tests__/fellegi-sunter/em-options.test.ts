@@ -98,3 +98,65 @@ describe('scoring unseen levels', () => {
     expect(Number.isFinite(weight.totalWeight)).toBe(true);
   });
 });
+
+describe('fixedU', () => {
+  it('leaves the chance-agreement distribution untouched', () => {
+    const u = new Map([
+      ['name:exact_match', 0.07],
+      ['name:not_match', 0.93],
+      ['name:*', 0.5],
+    ]);
+    const result = estimateParameters(DATASET, {
+      fixedU: true,
+      initialState: { u },
+      maxIterations: 5,
+    });
+    expect(result.parameters.uProbabilities.get('name:exact_match')).toBe(0.07);
+    expect(result.parameters.uProbabilities.get('name:not_match')).toBe(0.93);
+  });
+
+  it('still re-fits m and the prior', () => {
+    const u = new Map([
+      ['name:exact_match', 0.07],
+      ['name:not_match', 0.93],
+    ]);
+    const result = estimateParameters(DATASET, { fixedU: true, initialState: { u } });
+    // Half of this sample is an exact match, so the match distribution must put
+    // most of its mass there.
+    expect(result.parameters.mProbabilities.get('name:exact_match')).toBeGreaterThan(0.5);
+  });
+});
+
+describe('initialState', () => {
+  it('seeds m, u and the prior', () => {
+    const result = estimateParameters(DATASET, {
+      maxIterations: 1,
+      initialState: {
+        lambda: 0.25,
+        m: new Map([['name:exact_match', 0.6]]),
+        u: new Map([['name:exact_match', 0.4]]),
+      },
+    });
+    // One E/M round moves the values, so the assertion is on direction: the
+    // seeded prior below even odds must not come out at the default 0.5.
+    expect(result.parameters.lambda).not.toBeCloseTo(0.5, 3);
+  });
+
+  it('ignores a seed for a level the sample never produced', () => {
+    // Seeding an unobserved category would add mass the M-step cannot normalise
+    // away.
+    const result = estimateParameters(DATASET, {
+      maxIterations: 1,
+      initialState: { m: new Map([['name:never_seen', 0.9]]) },
+    });
+    expect(result.parameters.mProbabilities.has('name:never_seen')).toBe(false);
+  });
+
+  it('runs a single start, since the caller already chose the basin', () => {
+    // Restarts re-randomise away from the supplied state; with a fixed seed the
+    // two runs must be identical rather than luck-dependent.
+    const a = estimateParameters(DATASET, { initialState: { lambda: 0.3 }, numRestarts: 5 });
+    const b = estimateParameters(DATASET, { initialState: { lambda: 0.3 }, numRestarts: 5 });
+    expect(a.logLikelihood).toBe(b.logLikelihood);
+  });
+});

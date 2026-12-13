@@ -228,6 +228,34 @@ export const tokenSortScorer: IScorer = {
 };
 
 /**
+ * Token Set Ratio: Jaccard index over the two token sets.
+ *
+ * Distinct from `token_sort`, which compares the joined sorted strings and so
+ * still pays for length differences. `token_set` asks only how much of the
+ * vocabulary is shared — the measure product titles need, where "Canon SD500"
+ * and "SD500 Canon PowerShot" share one token out of three and score 0.33 here
+ * but far higher by character similarity.
+ *
+ * The SQL pushdown implements exactly this formula, so a config that names
+ * `token_set` means the same thing on both backends.
+ */
+export const tokenSetScorer: IScorer = {
+  name: 'token_set',
+  kernelized: false,
+  score(a: unknown, b: unknown, _field: FieldMetadata): number {
+    const sa = toString(a).trim();
+    const sb = toString(b).trim();
+    if (sa === sb) return 1;
+    const setA = new Set(tokenize(sa));
+    const setB = new Set(tokenize(sb));
+    if (setA.size === 0 || setB.size === 0) return 0;
+    let shared = 0;
+    for (const token of setA) if (setB.has(token)) shared++;
+    return shared / (setA.size + setB.size - shared);
+  },
+};
+
+/**
  * TF-IDF Cosine similarity using character bigrams as tokens.
  * Best for: product names, short text where bigram patterns matter.
  */
@@ -440,6 +468,7 @@ export const ALL_SCORERS: Readonly<Record<string, IScorer>> = Object.freeze({
   soundex: soundexScorer,
   double_metaphone: doubleMetaphoneScorer,
   token_sort: tokenSortScorer,
+  token_set: tokenSetScorer,
   tfidf_cosine: tfidfCosineScorer,
   qgram_tfidf: qgramJaccardScorer, // legacy alias — use qgram_jaccard for clarity
   qgram_jaccard: qgramJaccardScorer,

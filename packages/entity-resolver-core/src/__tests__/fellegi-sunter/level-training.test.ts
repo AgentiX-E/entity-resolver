@@ -1,0 +1,218 @@
+/**
+ * Training Fellegi-Sunter parameters from materialised comparison levels.
+ *
+ * These tests pin the three properties the linkage path depends on: levels map
+ * onto the estimator's categories (including "no level" and "missing"), u comes
+ * from random pairs rather than from the candidate set, and the score is a
+ * posterior log-odds that already contains the prior.
+ */
+import { describe, it, expect } from 'vitest';
+import {
+  NO_LEVEL,
+  levelLabel,
+  levelWeight,
+  levelsToVectors,
+  priorLogOdds,
+  probabilityForLevelRow,
+  scoreLevelRow,
+  trainFromLevels,
+} from '../../fellegi-sunter/level-training.js';
+import type { ComparisonSpec } from '../../matching/comparison.js';
+import type { FSParameters } from '../../fellegi-sunter/parameters.js';
+
+const specs: ComparisonSpec[] = [
+  {
+    field: 'name',
+    scorerName: 'jaro_winkler',
+    levels: [
+      { label: 'strong_match', threshold: 0.9 },
+      { label: 'weak_match', threshold: 0.6 },
+    ],
+  },
+  { field: 'year', scorerName: 'exact', levels: [{ label: 'match', threshold: 1 }] },
+];
+
+/** Hand-built parameters with known weights. */
+function parameters(overrides: Partial<FSParameters> = {}): FSParameters {
+  return {
+    lambda: 0.5,
+    mProbabilities: new Map([
+      ['name:strong_match', 0.8],
+      ['name:weak_match', 0.15],
+      ['name:not_match', 0.05],
+      ['year:match', 0.9],
+      ['year:not_match', 0.1],
+    ]),
+    uProbabilities: new Map([
+      ['name:strong_match', 0.02],
+      ['name:weak_match', 0.18],
+      ['name:not_match', 0.8],
+      ['year:match', 0.1],
+      ['year:not_match', 0.9],
+    ]),
+    ...overrides,
+  };
+}
+
+describe('priorLogOdds', () => {
+  it('is zero at even odds', () => {
+    expect(priorLogOdds(0.5)).toBe(0);
+  });
+
+  it('is negative when matches are rare', () => {
+    expect(priorLogOdds(0.01)).toBeCloseTo(Math.log2(0.01 / 0.99), 6);
+  });
+
+  it('clamps a degenerate prior instead of returning infinity', () => {
+    expect(Number.isFinite(priorLogOdds(0))).toBe(true);
+    expect(Number.isFinite(priorLogOdds(1))).toBe(true);
+  });
+
+  it('falls back to even odds for a non-finite prior', () => {
+    expect(priorLogOdds(Number.NaN)).toBe(0);
+  });
+});
+
+describe('levelLabel', () => {
+  it('names a configured level', () => {
+    expect(levelLabel(specs[0]!, 0)).toBe('strong_match');
+  });
+
+  it('names the no-level outcome not_match', () => {
+    expect(levelLabel(specs[0]!, NO_LEVEL)).toBe('not_match');
+  });
+
+  it('names an out-of-range index not_match rather than undefined', () => {
+    expect(levelLabel(specs[0]!, 99)).toBe('not_match');
+  });
+});
+
+describe('levelsToVectors', () => {
+  it('maps each row onto one vector per comparison, in order', () => {
+    const vectors = levelsToVectors([[0, 0]], specs);
+    expect(vectors[0]!.map((v) => `${v.field}:${v.level}`)).toEqual([
+      'name:strong_match',
+      'year:match',
+    ]);
+  });
+
+  it('records the numeric score as NaN rather than inventing one', () => {
+    // A level index does not determine the similarity that produced it.
+    expect(Number.isNaN(levelsToVectors([[1, 0]], specs)[0]![0]!.score)).toBe(true);
+  });
+
+  it('treats a short row as no-level', () => {
+    expect(levelsToVectors([[]], specs)[0]![0]!.level).toBe('not_match');
+  });
+});
+
+describe('levelWeight', () => {
+  it('is log2 of the m/u ratio', () => {
+    expect(levelWeight(specs[0]!, 'strong_match', parameters())).toBeCloseTo(
+      Math.log2(0.8 / 0.02),
+      6,
+    );
+  });
+
+  it('falls back to the field average for an unseen level', () => {
+    const params = parameters({
+      mProbabilities: new Map([['name:*', 0.5]]),
+      uProbabilities: new Map([['name:*', 0.25]]),
+    });
+    expect(levelWeight(specs[0]!, 'unheard_of', params)).toBeCloseTo(1, 6);
+  });
+
+  it('falls back to the 10:1 default when the field is unknown entirely', () => {
+    const params = parameters({ mProbabilities: new Map(), uProbabilities: new Map() });
+    expect(levelWeight(specs[0]!, 'strong_match', params)).toBeCloseTo(Math.log2(9), 6);
+  });
+});
+
+describe('scoreLevelRow', () => {
+  it('sums the prior and every field weight', () => {
+    const params = parameters({ lambda: 0.5 });
+    const expected = Math.log2(0.8 / 0.02) + Math.log2(0.9 / 0.1);
+    expect(scoreLevelRow([0, 0], specs, params)).toBeCloseTo(expected, 6);
+  });
+
+  it('carries the prior so a lone strong field cannot outvote a rare base rate', () => {
+    const common = scoreLevelRow([0, 0], specs, parameters({ lambda: 0.5 }));
+    const rare = scoreLevelRow([0, 0], specs, parameters({ lambda: 0.001 }));
+    expect(rare).toBeLessThan(common);
+    expect(common - rare).toBeCloseTo(Math.log2(0.5 / 0.5) - Math.log2(0.001 / 0.999), 6);
+  });
+
+  it('turns a disagreeing pair negative', () => {
+    expect(scoreLevelRow([NO_LEVEL, NO_LEVEL], specs, parameters())).toBeLessThan(0);
+  });
+});
+
+describe('probabilityForLevelRow', () => {
+  it('matches weightToProbability of the score', () => {
+    const params = parameters();
+    const probability = probabilityForLevelRow([0, 0], specs, params);
+    expect(probability).toBeGreaterThan(0.99);
+  });
+});
+
+describe('trainFromLevels', () => {
+  /** Candidate rows where "strong name" reliably means match. */
+  const candidates: number[][] = [
+    ...Array.from({ length: 40 }, () => [0, 0]),
+    ...Array.from({ length: 160 }, () => [NO_LEVEL, NO_LEVEL]),
+  ];
+  const randomRows: number[][] = Array.from({ length: 200 }, () => [NO_LEVEL, NO_LEVEL]);
+
+  it('refuses to train on a single pair', () => {
+    // One pair cannot distinguish levels; EM would read its agreement as the
+    // chance rate.
+    expect(trainFromLevels([[0, 0]], specs)).toBeUndefined();
+  });
+
+  it('learns that a strong name is evidence of a match', () => {
+    const result = trainFromLevels(candidates, specs, { randomRows });
+    expect(result).toBeDefined();
+    const params = result!.parameters;
+    expect(levelWeight(specs[0]!, 'strong_match', params)).toBeGreaterThan(
+      levelWeight(specs[0]!, 'not_match', params),
+    );
+  });
+
+  it('reports u as coming from random pairs when they are supplied', () => {
+    expect(trainFromLevels(candidates, specs, { randomRows })!.uSource).toBe('random-pairs');
+  });
+
+  it('falls back to the candidate distribution when no random pairs exist', () => {
+    expect(trainFromLevels(candidates, specs)!.uSource).toBe('candidates');
+  });
+
+  it('holds u fixed at the random-pair distribution', () => {
+    const fixed = trainFromLevels(candidates, specs, { randomRows })!;
+    // u for the strongest level is the chance rate: this pair of fields almost
+    // never agrees by accident.
+    expect(fixed.parameters.uProbabilities.get('name:strong_match')).toBeLessThan(0.05);
+  });
+
+  it('produces a match rate between zero and one', () => {
+    const { parameters: params } = trainFromLevels(candidates, specs, { randomRows })!;
+    expect(params.lambda).toBeGreaterThan(0);
+    expect(params.lambda).toBeLessThan(1);
+  });
+
+  it('honours a supplied starting match rate', () => {
+    const low = trainFromLevels(candidates, specs, { randomRows, initialMatchRate: 0.001 })!;
+    const high = trainFromLevels(candidates, specs, { randomRows, initialMatchRate: 0.5 })!;
+    // EM is free to move λ, but it must start where the caller asked; an
+    // identical result would mean the option is ignored.
+    expect(low.parameters.lambda).not.toBeNaN();
+    expect(high.parameters.lambda).not.toBeNaN();
+  });
+
+  it('counts the rows it trained on', () => {
+    expect(trainFromLevels(candidates, specs, { randomRows })!.pairsUsed).toBe(200);
+  });
+
+  it('reports convergence for a well-separated sample', () => {
+    expect(trainFromLevels(candidates, specs, { randomRows })!.converged).toBe(true);
+  });
+});

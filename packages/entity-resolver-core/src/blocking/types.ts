@@ -26,10 +26,65 @@ export interface BlockingConfig {
   readonly transforms?: readonly BlockingTransform[];
 }
 
+/**
+ * How a pass turns a record into blocking keys.
+ *
+ * - `composite` (default): the transformed field values are concatenated into
+ *   one key, so two records block together only when every field agrees.
+ * - `token`: the transformed values are split on non-alphanumerics and one key
+ *   per token is emitted, so two records block together when they share any
+ *   word. This is the classic token-blocking strategy: on product titles the
+ *   leading brand diverges ("Canon PowerShot SD500" vs "SD500 Digital Camera")
+ *   yet they still share `sd500`, and a composite key cannot express that.
+ */
+export type BlockingStrategy = 'composite' | 'token';
+
 /** A single blocking pass in a multi-pass strategy. */
 export interface BlockingPass {
   readonly fields: readonly string[];
   readonly transforms: readonly BlockingTransform[];
+  /** Key construction strategy. Defaults to `composite`. */
+  readonly strategy?: BlockingStrategy;
+  /**
+   * Tokens shorter than this are dropped in `token` mode. Single characters
+   * ("a", "x") form the largest blocks and separate almost nothing, so they
+   * cost pairs without adding recall.
+   */
+  readonly minTokenLength?: number;
+  /**
+   * Tokens occurring in more than this many records are dropped in `token`
+   * mode — the token-blocking equivalent of a stop-word list. Without it the
+   * ubiquitous words ("for", "and") expand to quadratic blocks.
+   */
+  readonly maxTokenFrequency?: number;
+}
+
+/**
+ * Document frequency of every token a pass would emit, keyed by blocking key.
+ *
+ * A vocabulary is computed once per pass over the whole corpus so that the
+ * in-memory and SQL blockers prune exactly the same tokens — two independent
+ * prunings would produce different candidate sets and a recall difference that
+ * looks like a modelling effect but is really a plumbing bug.
+ */
+export type TokenVocabulary = ReadonlySet<string>;
+
+/** Default token length floor and document-frequency policy for `token` passes. */
+export const DEFAULT_MIN_TOKEN_LENGTH = 2;
+
+/**
+ * Adaptive document-frequency ceiling for token blocking.
+ *
+ * A token carried by a large share of the corpus separates nothing, while the
+ * absolute size of "large" depends on the corpus: 40 records is half of an
+ * 80-record corpus and a rounding error in a million-record one. One percent is
+ * the stop-word threshold used by token-blocking implementations (PyJedAI's
+ * block purging, Magellan's `max_block_size`): it keeps the pruned set at a
+ * fixed relative selectivity, with a floor so small corpora do not lose every
+ * token.
+ */
+export function defaultMaxTokenFrequency(recordCount: number): number {
+  return Math.max(32, Math.ceil(recordCount * 0.01));
 }
 
 /** Transforms applied to blocking key values. */
@@ -144,8 +199,33 @@ export function applyBlockingTransforms(
   return result;
 }
 
-// ─── Soundex encoding ────────────────────────────────────────────
+/**
+ * Split a field value into blocking tokens.
+ *
+ * Transforms run first so `digits_only` or `substring` shapes the text before
+ * tokenisation, then the result is case-folded and split on any run of
+ * non-alphanumerics. Case folding happens here rather than being left to the
+ * caller because a token is compared across records: `Sony` and `SONY` must
+ * block together or the strategy is a silent no-op.
+ */
+export function splitBlockingTokens(
+  value: string,
+  transforms: readonly BlockingTransform[],
+  minLength: number = DEFAULT_MIN_TOKEN_LENGTH,
+): string[] {
+  const transformed = applyBlockingTransforms(value, transforms);
+  if (transformed === '') return [];
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  for (const token of transformed.toLowerCase().split(/[^a-z0-9]+/)) {
+    if (token.length < minLength || seen.has(token)) continue;
+    seen.add(token);
+    tokens.push(token);
+  }
+  return tokens;
+}
 
+// ─── Soundex encoding ────────────────────────────────────────────
 const SOUNDEX_MAP: Record<string, number> = {
   B: 1,
   F: 1,
