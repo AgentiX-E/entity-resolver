@@ -63,6 +63,7 @@ describe('extractDocument — provider throws a non-Error', () => {
       id: 'test:failing',
       model: 'stub',
       // Some HTTP stacks reject with a plain string.
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
       complete: () => Promise.reject('socket hang up'),
     };
 
