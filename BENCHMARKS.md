@@ -53,9 +53,9 @@ Latest run: 2026-12-13, GitHub Actions, Node 22, 3 runs per dataset
 
 | Dataset       | Records | True pairs | entity-resolver F1 |      P |      R | Splink F1 | GoldenMatch F1 | Winner          |
 | ------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
-| DBLP-ACM      |   4,910 |      2,224 | **0.9560** ±0.0000 | 0.9647 | 0.9474 |    0.8618 |         0.9332 | entity-resolver |
+| DBLP-ACM      |   4,910 |      2,224 | **0.9560** ±0.0000 | 0.9647 | 0.9474 |    0.8804 |         0.9332 | entity-resolver |
 | Abt-Buy       |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 |    0.3259 |         0.3865 | entity-resolver |
-| Amazon-Google |   4,589 |      1,300 | **0.5343** ±0.0000 | 0.4239 | 0.7223 |    0.1510 |         0.3168 | entity-resolver |
+| Amazon-Google |   4,589 |      1,300 | **0.5343** ±0.0000 | 0.4239 | 0.7223 |    0.2582 |         0.3168 | entity-resolver |
 | FEBRL-1000    |   1,200 |        200 | **0.9975** ±0.0000 | 0.9950 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000    |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 
@@ -63,15 +63,15 @@ Wall-clock for the same run (fit + score):
 
 | Dataset       | entity-resolver | Splink | GoldenMatch |
 | ------------- | --------------: | -----: | ----------: |
-| DBLP-ACM      |           3.70s |  0.46s |       3.65s |
-| Abt-Buy       |           2.10s |  0.32s |       3.28s |
-| Amazon-Google |           7.30s |  1.38s |       4.52s |
+| DBLP-ACM      |           3.08s |  0.46s |       3.39s |
+| Abt-Buy       |           1.58s |  0.31s |       1.87s |
+| Amazon-Google |           7.39s |  1.49s |       2.76s |
 | FEBRL-5000    |          23.89s |      — |           — |
 
 ### What the numbers mean
 
 - **DBLP-ACM** is the cleanest signal in the field: two bibliographic catalogues,
-  ~2.2k true pairs. entity-resolver leads by 2.3 points over GoldenMatch and 9.4
+  ~2.2k true pairs. entity-resolver leads by 2.3 points over GoldenMatch and 7.6
   over Splink. Splink's pairs are ranked and cut at its own best operating point,
   exactly as ours are, so the gap is a gap in ranking quality rather than in
   where the cut was placed. Every competitor row is re-measured on each run; the
@@ -100,17 +100,19 @@ Wall-clock for the same run (fit + score):
   DeepMatcher) still reach ~0.6, but only by training on labelled pairs from the
   same distribution; we report the unsupervised number and do not compare it to
   supervised work as if it were the same task.
-- **Splink's product-dataset figure moves between runs.** Across two consecutive
-  CI runs it scored 0.2294 and 0.1510 on Amazon-Google — its chance-agreement
-  estimation samples pairs, and on a corpus this noisy the sample decides where
-  the optimum lands. The table reports the latest run; the conservative reading
-  is a gap of at least 0.11, not the 0.19 the point estimate suggests. Our own
-  figure is deterministic (σ = 0.0000), which is what makes the comparison
-  asymmetric rather than flattering.
+- **Splink's figures move between runs, and the table reports the last one.**
+  Across three consecutive CI runs it scored 0.2294, 0.1510 and 0.2582 on
+  Amazon-Google, and 0.8618 / 0.8804 on DBLP-ACM: its chance-agreement estimation
+  samples pairs, so on a noisy corpus the sample decides where the optimum lands.
+  The conservative reading of the Amazon-Google gap takes Splink's *best*
+  observed score, 0.2582, which still leaves it 27.6 points behind. Our own figure is
+  deterministic (σ = 0.0000), which is what makes the comparison asymmetric
+  rather than flattering.
 - **Amazon-Google** was the one dataset where GoldenMatch led, by 0.0023, before
   titles were weighted. It now trails by 21.8 points. Two changes matter here:
-  the weighted title raises recall from 0.28 to 0.72 at a *higher* precision
-  (0.42 against 0.43), and the price comparison became relative instead of
+  the weighted title raises recall from 0.28 to 0.72 at essentially unchanged
+  precision (0.4239 against 0.4335 — the old optimum bought precision by
+  declining to match), and the price comparison became relative instead of
   exact, because the two catalogues quote different currencies and shipping and
   a string match almost never fires even when the price agrees. Price is worth
   2.1 points on this dataset and exactly 0 on Abt-Buy, where prices rarely
