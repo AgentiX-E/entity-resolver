@@ -254,7 +254,7 @@ describe('normalizePhoneValue — country inference', () => {
 
   it('covers the plan province by province, not just the capitals', () => {
     // One code per region, including prefecture cities that are easy to forget.
-    const cases: ReadonlyArray<readonly [string, string]> = [
+    const cases: readonly (readonly [string, string])[] = [
       ['0310 302 1234', '+863103021234'],
       ['0359 202 1234', '+863592021234'],
       ['0470 823 1234', '+864708231234'],

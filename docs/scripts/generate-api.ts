@@ -52,6 +52,12 @@ const PACKAGES: PackageEntry[] = [
     description:
       'Framework-agnostic diagnostic components (3-layer: Data API + Headless + Web Components).',
   },
+  {
+    name: 'extract',
+    dir: 'packages/entity-resolver-extract',
+    description:
+      'Schema-driven entity extraction from unstructured text — pattern first, LLM last.',
+  },
 ];
 
 console.log('Generating API documentation...\n');

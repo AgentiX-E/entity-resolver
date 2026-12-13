@@ -25,6 +25,7 @@ export default defineConfig({
           { text: 'server', link: '/api/server/' },
           { text: 'cli', link: '/api/cli/' },
           { text: 'visual', link: '/api/visual/' },
+          { text: 'extract', link: '/api/extract/' },
         ],
       },
       {
@@ -66,6 +67,7 @@ export default defineConfig({
             { text: 'server — HTTP/gRPC/MCP API', link: '/api/server/' },
             { text: 'cli — Command-Line Tool', link: '/api/cli/' },
             { text: 'visual — Visualization', link: '/api/visual/' },
+            { text: 'extract — Extraction Engine', link: '/api/extract/' },
           ],
         },
       ],
@@ -120,6 +122,15 @@ export default defineConfig({
           items: [
             { text: 'Overview', link: '/api/visual/' },
             { text: 'API Reference', link: '/api/visual/reference' },
+          ],
+        },
+      ],
+      '/api/extract/': [
+        {
+          text: '@agentix-e/entity-resolver-extract',
+          items: [
+            { text: 'Overview', link: '/api/extract/' },
+            { text: 'API Reference', link: '/api/extract/reference' },
           ],
         },
       ],

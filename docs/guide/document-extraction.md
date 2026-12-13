@@ -45,7 +45,7 @@ behaviour, not a special mode — see [cost](#cost).
 
 ## The field specification
 
-Each field is a [`FieldSpec`](/api/extract/interfaces/FieldSpec). The
+Each field is a [`FieldSpec`](/api/extract/reference#fieldspec). The
 `description` is not documentation for humans — it is the only schema the model
 sees, so write it as an instruction.
 
