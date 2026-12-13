@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
     inputs:
       scale:
-        description: 'Scale: 100K, 500K, 1M'
-        default: '500K'
+        description: 'Scale: 1K, 10K, 50K, 100K, 500K, 1M'
+        default: '100K'
 
 permissions:
   contents: read
@@ -39,13 +39,13 @@ jobs:
       - name: Run ER benchmark
         id: bench
         run: |
-          SCALE="${{ inputs.scale || '500K' }}"
+          SCALE="${{ inputs.scale || '100K' }}"
           echo "Scale: $SCALE"
           mkdir -p benchmarks/output
-          node benchmarks/staged.mjs
+          node benchmarks/staged.mjs --scale "$SCALE"
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 

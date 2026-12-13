@@ -30,6 +30,24 @@ export interface ComparisonSpec {
 }
 
 /**
+ * Threshold applied to a level that does not declare one.
+ *
+ * Configs are plain JSON at runtime, so a level can arrive without a usable
+ * threshold. Defaulting here keeps the in-memory matcher and the SQL pushdown
+ * in agreement — otherwise `undefined` reaches the SQL generator and DuckDB
+ * reports `Referenced column "undefined" not found`.
+ */
+export const DEFAULT_LEVEL_THRESHOLD = 0.7;
+
+/** Resolve a level's threshold, defaulting when it is absent or unusable. */
+export function resolveLevelThreshold(level: { readonly threshold?: number }): number {
+  const { threshold } = level;
+  return typeof threshold === 'number' && Number.isFinite(threshold)
+    ? threshold
+    : DEFAULT_LEVEL_THRESHOLD;
+}
+
+/**
  * A comparison vector — the comparison result for a single field
  * between two records.
  */
@@ -73,7 +91,7 @@ export function generateComparisonVectors(
     let matchedLevel = 'not_match';
     for (const level of spec.levels) {
       const levelName = level.label;
-      if (rawScore >= level.threshold) {
+      if (rawScore >= resolveLevelThreshold(level)) {
         matchedLevel = levelName;
         break;
       }

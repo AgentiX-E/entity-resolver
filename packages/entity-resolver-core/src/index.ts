@@ -94,6 +94,8 @@ export {
 export type { ComparisonLevel, ComparisonSpec, ComparisonVector } from './matching/comparison.js';
 
 export {
+  DEFAULT_LEVEL_THRESHOLD,
+  resolveLevelThreshold,
   generateComparisonVectors,
   COMPARISON_LEVELS,
   nameComparisonSpec,

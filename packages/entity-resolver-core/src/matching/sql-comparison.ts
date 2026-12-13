@@ -12,6 +12,7 @@
  * matching comparison level, producing a ComparisonVector.
  */
 
+import { resolveLevelThreshold } from './comparison.js';
 import type { ComparisonSpec, ComparisonLevel, ComparisonVector } from './comparison.js';
 import type { SqlRow } from '../interfaces/ISqlBackend.js';
 import { getFieldString } from '../types/core.js';
@@ -107,7 +108,7 @@ function buildLevelCase(
   }
 
   const whenClauses = levels
-    .map((l) => `    WHEN (${scoreExpr}) >= ${l.threshold} THEN '${l.label}'`)
+    .map((l) => `    WHEN (${scoreExpr}) >= ${resolveLevelThreshold(l)} THEN '${l.label}'`)
     .join('\n');
 
   return `CASE\n${whenClauses}\n    ELSE 'not_match'\n  END as "${field}__level"`;
@@ -311,7 +312,7 @@ export function patchUdfVectors(
       // Find first matching level
       let level = 'not_match';
       for (const lv of spec.levels) {
-        if (rawScore >= lv.threshold) {
+        if (rawScore >= resolveLevelThreshold(lv)) {
           level = lv.label;
           break;
         }

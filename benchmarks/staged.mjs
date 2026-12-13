@@ -44,7 +44,17 @@ async function main() {
   const { runPipeline } = await import(corePath);
   const { NodeDuckDBBackend } = await import(nodePath);
 
-  const scales = { '1K': 1000, '10K': 10000, '50K': 50000, '100K': 100000, '500K': 500000, '1M': 1000000 };
+  const ALL_SCALES = { '1K': 1000, '10K': 10000, '50K': 50000, '100K': 100000, '500K': 500000, '1M': 1000000 };
+  // `--scale <label>` restricts the run so CI can stay inside its job timeout
+  // while heavier scales remain available on demand.
+  const flag = process.argv.indexOf('--scale');
+  const requested = flag >= 0 ? process.argv[flag + 1] : undefined;
+  if (requested !== undefined && !(requested in ALL_SCALES)) {
+    console.error(`Unknown scale "${requested}". Choose one of: ${Object.keys(ALL_SCALES).join(', ')}`);
+    process.exit(1);
+  }
+  const scales = requested !== undefined ? { [requested]: ALL_SCALES[requested] } : ALL_SCALES;
+  console.log(`Scales: ${Object.keys(scales).join(', ')}`);
   const ITERATIONS = 3;
   const results = [];
 

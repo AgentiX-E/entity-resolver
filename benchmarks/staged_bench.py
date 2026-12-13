@@ -58,8 +58,40 @@ def run_recordlinkage(df, label):
     return {"tool": "recordlinkage", "records": len(df), "timeSec": f"{elapsed:.1f}", "timeMs": int(elapsed*1000), "pairs": len(pairs)}
 
 # ── Run at all scales ──
-scales = {"1K": 1000, "10K": 10000, "50K": 50000, "100K": 100000, "500K": 500000}
+ALL_SCALES = {"1K": 1000, "10K": 10000, "50K": 50000, "100K": 100000, "500K": 500000}
+# recordlinkage materialises the full candidate feature frame, which exhausts
+# memory above 100K records; skip it there instead of dying mid-run.
+RECORDLINKAGE_MAX = 100000
+
+
+def parse_scales(argv):
+    """`--scale <label>` (repeatable) narrows the run; default is every scale."""
+    selected = []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--scale":
+            if i + 1 >= len(argv):
+                raise SystemExit("--scale requires a value")
+            selected.append(argv[i + 1])
+            i += 2
+            continue
+        if arg.startswith("--scale="):
+            selected.append(arg.split("=", 1)[1])
+            i += 1
+            continue
+        raise SystemExit(f"unknown argument: {arg}")
+    if not selected:
+        return dict(ALL_SCALES)
+    unknown = [label for label in selected if label not in ALL_SCALES]
+    if unknown:
+        raise SystemExit(f"unknown scale(s): {', '.join(unknown)}; choose from {', '.join(ALL_SCALES)}")
+    return {label: ALL_SCALES[label] for label in selected}
+
+
+scales = parse_scales(sys.argv[1:])
 results = []
+print(f"Scales: {', '.join(scales)}")
 
 for label, n in scales.items():
     print(f"\n=== {label} ({n} records) ===")
@@ -68,13 +100,15 @@ for label, n in scales.items():
     r = run_splink(df, label); r["scale"] = label; results.append(r)
     print(f"  Splink:        {r['timeSec']}s, {r['pairs']} pairs")
 
+    if n > RECORDLINKAGE_MAX:
+        print(f"  recordlinkage: skipped (above {RECORDLINKAGE_MAX} records)")
+        continue
+
     try:
         r2 = run_recordlinkage(df, label); r2["scale"] = label; results.append(r2)
         print(f"  recordlinkage: {r2['timeSec']}s, {r2['pairs']} pairs")
     except Exception as e:
         print(f"  recordlinkage: ERR - {e}")
-
-    # Omit > 100K for recordlinkage (OOM)
 
 os.makedirs("benchmarks/output", exist_ok=True)
 with open("benchmarks/output/staged-results.json", "w") as f:

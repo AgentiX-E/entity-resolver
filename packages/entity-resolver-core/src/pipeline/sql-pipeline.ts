@@ -15,7 +15,11 @@ import type { ComparisonLevel, ComparisonSpec } from '../matching/comparison.js'
 import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
 import { estimateParameters } from '../fellegi-sunter/em.js';
 import type { FSParameters } from '../fellegi-sunter/parameters.js';
-import { generateComparisonVectors } from '../matching/comparison.js';
+import {
+  DEFAULT_LEVEL_THRESHOLD,
+  generateComparisonVectors,
+  resolveLevelThreshold,
+} from '../matching/comparison.js';
 import { jsJaroWinkler } from '../matching/scorers/native-js.js';
 import { standardBlocking } from '../blocking/standard.js';
 import type { FieldMetadata } from '../types/core.js';
@@ -287,7 +291,7 @@ function estimateUFromRandomPairs(
         const key = `${comp.field}:${level.label}`;
         // Level agreement mirrors the SQL comparison layer: equality is an
         // exact hit, everything else is a Jaro-Winkler threshold test.
-        const agrees = valA === valB || jsJaroWinkler(valA, valB) >= level.threshold;
+        const agrees = valA === valB || jsJaroWinkler(valA, valB) >= resolveLevelThreshold(level);
         if (agrees) counts.set(key, (counts.get(key) ?? 0) + 1);
         totalObserved++;
       }
@@ -325,9 +329,11 @@ function buildScoreProjection(parts: readonly ScoreProjection[]): string {
 }
 
 /** Levels a comparison is scored against. A comparison without levels is
- *  treated as a single exact-ish match at 0.7 — the same default the JS
- *  matcher applies. */
-const DEFAULT_LEVELS: readonly ComparisonLevel[] = [{ label: 'match', threshold: 0.7 }];
+ *  treated as a single exact-ish match at the shared default threshold — the
+ *  same default the JS matcher applies. */
+const DEFAULT_LEVELS: readonly ComparisonLevel[] = [
+  { label: 'match', threshold: DEFAULT_LEVEL_THRESHOLD },
+];
 
 function comparisonLevels(c: ComparisonSpec): readonly ComparisonLevel[] {
   return c.levels.length > 0 ? c.levels : DEFAULT_LEVELS;
@@ -347,7 +353,8 @@ function renderLevelExpr(c: ComparisonSpec): string {
     } else if (l.isNull) {
       caseSql += ` WHEN l."${f}" IS NULL OR r."${f}" IS NULL THEN ${i}`;
     } else {
-      caseSql += ` WHEN ${dbFn(c.scorerName)}(CAST(l."${f}" AS VARCHAR),CAST(r."${f}" AS VARCHAR))>=${l.threshold} THEN ${i}`;
+      const threshold = resolveLevelThreshold(l);
+      caseSql += ` WHEN ${dbFn(c.scorerName)}(CAST(l."${f}" AS VARCHAR),CAST(r."${f}" AS VARCHAR))>=${threshold} THEN ${i}`;
     }
   }
   return `${caseSql} ELSE -1 END AS ${f}_level`;
