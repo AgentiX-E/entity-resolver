@@ -155,10 +155,15 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # Two tiers on the dataset where precision is the binding constraint, and
+      # the cheap tier on the other: comparing tiers only means something when
+      # both ran on the same pairs, but paying for a second tier everywhere
+      # buys the same answer twice.
       - name: Rerank the product leaderboard
         run: |
-          node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --top 400
-          node --import tsx benchmarks/rerank.ts --dataset Amazon-Google --top 400
+          node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --top 300 --model deepseek-chat
+          node --import tsx benchmarks/rerank.ts --dataset Amazon-Google --top 300 --model deepseek-chat
+          node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --top 300 --model deepseek-reasoner --out benchmarks/output/rerank-Abt-Buy-reasoner.json
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 
