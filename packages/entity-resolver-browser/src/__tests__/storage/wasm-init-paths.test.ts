@@ -81,7 +81,7 @@ describe('DuckDBWasmStore init paths', () => {
     // Both are constructed with `new`; arrow mocks are not constructors.
     vi.stubGlobal(
       'Worker',
-      vi.fn(function MockWorker() {
+      vi.fn(function MockWorker(this: { onmessage: null }) {
         // The store only needs a constructible handle; no worker messages are
         // exchanged on this path.
         this.onmessage = null;
