@@ -201,22 +201,27 @@ completion arrived in one shot.
 The pipeline is pattern-first by design, and the benchmark shows what that
 buys. On the 24-document corpus in `benchmarks/datasets/doc-extract`:
 
+Two runs, because the tiers are closer to each other than a run is to the next:
+
 | Mode | Micro F1 | Tokens | Cost per 24 documents | Latency |
 |---|---:|---:|---:|---:|
 | patterns only | 0.4845 | 0 | $0.0000 | < 1 ms |
-| `deepseek-chat` | 0.8421 | 16,957 | $0.0054 | 0.9 s/doc |
-| `deepseek-reasoner` | 0.8263 | 46,833 | $0.0175 | 5.1 s/doc |
+| `deepseek-chat` | 0.8421 – 0.8485 | 16,138 – 16,957 | ~$0.005 | ~0.9 s/doc |
+| `deepseek-reasoner` | 0.8263 – 0.8421 | 46,833 – 51,080 | ~$0.018 | ~5.5 s/doc |
 
 Email extraction is essentially free: patterns reach F1 0.98 and the model is
 never asked. The tokens are spent on names, titles, organizations and
 addresses, which no pattern finds reliably.
 
 The reasoning model is **not** the better extractor here, and that is measured
-rather than assumed: it takes 2.8× the tokens and 5.6× the wall clock to finish
-1.6 F1 points behind, winning none of the five field slots where the two tiers
-disagree. Use `deepseek-chat` for extraction; reach for a reasoning model when
-the task is diagnosis rather than field filling. If you do, the pipeline treats
-a reply cut at the token cap as a request for more room and retries once, so set
+rather than assumed: it takes about 3× the tokens and 5.7× the wall clock to
+finish level with or slightly behind the chat model, and the run-to-run spread
+(up to 1.6 F1 points) is the same size as the gap between them. On the paired
+field slots it won none and lost five in the first run.
+
+Use `deepseek-chat` for extraction; reach for a reasoning model when the task is
+diagnosis rather than field filling. If you do, the pipeline treats a reply cut
+at the token cap as a request for more room and retries once, so set
 `maxTokensPerCall` only when you need a hard ceiling.
 
 Knobs, in the order that matters:

@@ -131,11 +131,22 @@ reports are attached to the run as `extraction-report`, and each report carries
 one row per document: status, values, gold, the pipeline's reason, and the
 model's replies verbatim. A failing run therefore explains itself.
 
-| Mode            | Micro F1 | Macro F1 | Exact |  Tokens |     USD | ms/doc |
-| --------------- | -------: | -------: | ----: | ------: | ------: | -----: |
-| `deterministic` |   0.4845 |   0.3483 |  0.04 |       0 |  0.0000 |      0 |
-| `weak`          |   0.8421 |   0.8461 |  0.33 |  16,957 |  0.0054 |    911 |
-| `strong`        |   0.8263 |   0.8263 |  0.29 |  46,833 |  0.0175 |  5,110 |
+Two consecutive runs, because the difference between the tiers is smaller than
+the difference between runs:
+
+| Run     | Mode            | Micro F1 | Macro F1 | Exact |  Tokens |     USD | ms/doc |
+| ------- | --------------- | -------: | -------: | ----: | ------: | ------: | -----: |
+| `0b137e8` | `deterministic` |   0.4845 |   0.3483 |  0.04 |       0 |  0.0000 |      0 |
+| `0b137e8` | `weak`          |   0.8421 |   0.8461 |  0.33 |  16,957 |  0.0054 |    911 |
+| `0b137e8` | `strong`        |   0.8263 |   0.8263 |  0.29 |  46,833 |  0.0175 |  5,110 |
+| `d5e069a` | `deterministic` |   0.4845 |   0.3483 |  0.04 |       0 |  0.0000 |      0 |
+| `d5e069a` | `weak`          |   0.8485 |   0.8533 |  0.38 |  16,138 |  0.0051 |    971 |
+| `d5e069a` | `strong`        |   0.8421 |   0.8415 |  0.33 |  51,080 |  0.0191 |  5,559 |
+
+The deterministic row is stable to four decimals because nothing about it is
+sampled. The model rows move by up to 1.6 points between runs on the same
+commit, which is the same order as the gap between the tiers — so the gap is not
+a result, and the reading below treats it as "no advantage".
 
 Per field, F1:
 
@@ -155,13 +166,14 @@ Reading the numbers:
   numbers (invoice totals, order ids) and precision stays at 0.57 for every
   tier, because the model is asked only about fields the patterns could not
   settle.
-- **The reasoning tier is not a free win on this task.** It takes 2.8× the
-  tokens and 5.6× the wall clock and finishes 1.6 points behind, inside the
-  tolerance but consistently: on the paired slots it wins none and loses five
-  (McNemar p = 0.0625). It is more precise on names (0.91 against 0.85) and
-  noticeably less complete on job titles (recall 0.85 against 1.00). The chat
-  tier is the one to ship for extraction; the reasoning tier earns its price on
-  diagnosis, not on field filling.
+- **The reasoning tier is not a free win on this task.** It takes 3× the
+  tokens and 5.7× the wall clock, and it lands where the chat tier lands: 1.6
+  points behind on one run, 0.6 behind on the next, with the paired slots 5–0
+  against it on the first (McNemar p = 0.0625) and closer on the second. It is
+  more precise on names (0.91 against 0.85 on the first run) and less complete
+  on job titles (recall 0.85 against 1.00). No run supports paying three times
+  the tokens for it, so the chat tier is the one to ship for extraction; the
+  reasoning tier earns its price on diagnosis, not on field filling.
 - **`invalid_schema` is still the failure mode of record** for the reasoning
   tier: four documents end in it even after the pipeline buys a larger
   completion budget once. Those are replies that never closed their JSON, and
