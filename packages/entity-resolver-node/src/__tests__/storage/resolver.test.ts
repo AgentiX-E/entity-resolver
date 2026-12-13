@@ -1,7 +1,11 @@
 // Storage resolver tests.
 import { describe, it, expect } from 'vitest';
 import { resolveStorage } from '../../storage-resolver.js';
-import { buildPoolConfig, ER_SCHEMA_SQL } from '../../storage/pg-store.js';
+import {
+  buildPoolConfig,
+  DEFAULT_CONNECT_TIMEOUT_MS,
+  ER_SCHEMA_SQL,
+} from '../../storage/pg-store.js';
 import { MemoryEntityStore } from '@agentix-e/entity-resolver-core';
 
 describe('resolveStorage', () => {
@@ -36,12 +40,18 @@ describe('resolveStorage', () => {
   }, 10000);
 
   it('postgres falls back to memory on unreachable host', async () => {
+    // 10.255.255.1 is a blackhole: SYNs are dropped rather than refused, so
+    // without a connect budget this call blocks for the kernel's full
+    // SYN-retry cycle. The budget must bound it.
+    const started = Date.now();
     const result = await resolveStorage({
       backend: 'postgres',
-      pgConfig: { database: 'test', host: '10.255.255.1', port: 5432 },
+      pgConfig: { database: 'test', host: '10.255.255.1', port: 5432, connectTimeoutMs: 250 },
     });
-    expect(['postgres', 'memory']).toContain(result.backend);
-  }, 30000);
+    expect(result.backend).toBe('memory');
+    expect(result.store).toBeInstanceOf(MemoryEntityStore);
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 20000);
 
   it('store implements IEntityStore', async () => {
     const result = await resolveStorage({ backend: 'memory' });
@@ -127,6 +137,18 @@ describe('buildPoolConfig', () => {
   it('no password when not provided', () => {
     const config = buildPoolConfig({ database: 'test' });
     expect(config.password).toBeUndefined();
+  });
+
+  it('bounds connection attempts with a default budget', () => {
+    expect(buildPoolConfig({ database: 'test' }).connectionTimeoutMillis).toBe(
+      DEFAULT_CONNECT_TIMEOUT_MS,
+    );
+  });
+
+  it('honours an explicit connect budget', () => {
+    expect(
+      buildPoolConfig({ database: 'test', connectTimeoutMs: 750 }).connectionTimeoutMillis,
+    ).toBe(750);
   });
 });
 

@@ -3,7 +3,12 @@
 
 // PostgreSQL storage with mTLS
 export type { PgTlsConfig, PgStoreConfig } from './storage/pg-store.js';
-export { PgEntityStore, ER_SCHEMA_SQL, buildPoolConfig } from './storage/pg-store.js';
+export {
+  PgEntityStore,
+  ER_SCHEMA_SQL,
+  buildPoolConfig,
+  DEFAULT_CONNECT_TIMEOUT_MS,
+} from './storage/pg-store.js';
 
 // DuckDB embedded storage
 export type { DuckDBStoreConfig } from './storage/duckdb-store.js';

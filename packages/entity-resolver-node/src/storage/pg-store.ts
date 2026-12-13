@@ -33,9 +33,20 @@ export interface PgStoreConfig {
   readonly password?: string;
   readonly tls?: PgTlsConfig;
   readonly poolSize?: number;
+  /** TCP connect budget in milliseconds. Default: {@link DEFAULT_CONNECT_TIMEOUT_MS}. */
+  readonly connectTimeoutMs?: number;
   /** Schema name for ER tables. Default: 'public'. */
   readonly _schema?: string;
 }
+
+/**
+ * Budget for establishing a single pool connection.
+ *
+ * `pg` defaults this to `0` (wait forever), which means a blackholed host —
+ * a firewall DROP rather than a RST — keeps the caller blocked for the whole
+ * kernel SYN-retry cycle (130 s on Linux). Startup must fail fast instead.
+ */
+export const DEFAULT_CONNECT_TIMEOUT_MS = 5_000;
 
 /** Shape of a row returned from pg query. */
 interface PgEntityRow {
@@ -82,6 +93,7 @@ export function buildPoolConfig(config: PgStoreConfig, logger: ILogger = NoopLog
     user: config.user ?? process.env.PGUSER ?? 'postgres',
     password: config.password ?? process.env.PGPASSWORD,
     max: config.poolSize ?? 10,
+    connectionTimeoutMillis: config.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS,
   };
 
   // mTLS configuration

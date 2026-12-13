@@ -27,6 +27,8 @@ export interface PgOptions {
   readonly database: string;
   readonly user?: string;
   readonly password?: string;
+  /** TCP connect budget in milliseconds before falling back to memory. */
+  readonly connectTimeoutMs?: number;
 }
 
 /** Resolver configuration. */
@@ -76,6 +78,7 @@ export async function resolveStorage(
         ...(pgConfig?.port ? { port: pgConfig.port } : {}),
         ...(pgConfig?.user ? { user: pgConfig.user } : {}),
         ...(pgConfig?.password ? { password: pgConfig.password } : {}),
+        ...(pgConfig?.connectTimeoutMs ? { connectTimeoutMs: pgConfig.connectTimeoutMs } : {}),
       });
       return { backend: 'postgres', store };
     } catch (err) {
