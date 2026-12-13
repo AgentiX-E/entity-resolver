@@ -20,6 +20,7 @@ import {
   bestOperatingPoint,
 } from '../lib/metrics.js';
 import { STANDARD_DATASETS, FEBRL_CONFIGS, generateFebrlRecords } from '../configs/standard.js';
+import { loadCsvViaPython } from '../lib/csv.js';
 
 /** Number of repeated runs per dataset for statistical significance. */
 const RUNS = 3;
@@ -260,26 +261,6 @@ export async function runEntityResolverAccuracyBenchmarks(
   return results;
 }
 
-/** Load CSV via Python pandas for robust encoding handling. */
-function loadCsvViaPython(
-  path: string,
-  encoding: string,
-  renames?: Record<string, string>,
-): Array<Record<string, string>> {
-  let code = `import pandas as pd,json; d=pd.read_csv('${path}',encoding='${encoding}',dtype=str).fillna('')`;
-  if (renames) {
-    for (const [k, v] of Object.entries(renames)) {
-      code += `; d=d.rename(columns={'${k}':'${v}'})`;
-    }
-  }
-  code += `; recs=[{k:str(v) for k,v in r.items()} for _,r in d.iterrows()]; print(json.dumps(recs))`;
-  const output = execSync(`python3 -c "${code}"`, {
-    encoding: 'utf-8',
-    maxBuffer: 100 * 1024 * 1024,
-  }).trim();
-  return JSON.parse(output) as Array<Record<string, string>>;
-}
-
 /**
  * Recommended pipeline configuration per dataset family.
  *
@@ -288,7 +269,7 @@ function loadCsvViaPython(
  * DBLP-ACM. Per-dataset tuning would report how well a configuration was fitted
  * to a benchmark rather than how well the pipeline resolves entities.
  */
-function getDatasetPipelineConfig(name: string): any {
+export function getDatasetPipelineConfig(name: string): any {
   switch (name) {
     case 'DBLP-ACM':
       return {
@@ -333,6 +314,13 @@ function getDatasetPipelineConfig(name: string): any {
             { fields: ['venue'], transforms: ['strip', 'lowercase'] },
           ],
         },
+        // Bibliographic values repeat: venues number in the hundreds across
+        // thousands of papers and author names recur constantly, so agreement
+        // on a common one is weak evidence. Measured: 0.9408 → 0.9558 F1.
+        // The product configs leave this off — their titles are near-unique, so
+        // the correction evaluates to zero on Abt-Buy (0.3920 either way) and
+        // costs 0.0049 on Amazon-Google.
+        tfFields: ['title', 'authors', 'venue'],
         matchThreshold: 0.5,
       };
     case 'Abt-Buy':

@@ -61,6 +61,14 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=7168
 
+      # What each module is worth, measured the same way the leaderboard is:
+      # every variant is the shipped config with exactly one thing removed, so
+      # the row is the module's contribution rather than a hand-written
+      # baseline's distance from it. The step fails when a variant is not
+      # reproducible, because an ablation with spread is not a measurement.
+      - name: Module ablation
+        run: node --import tsx benchmarks/ablation.ts
+
       - name: Upload benchmark artifact
         uses: actions/upload-artifact@v7
         with:
@@ -69,6 +77,8 @@ jobs:
             benchmarks/output/benchmark-report.json
             benchmarks/output/benchmark-report.html
             benchmarks/output/benchmark-matrix.csv
+            benchmarks/output/ablation-report.json
+            benchmarks/output/ablation-report.md
           retention-days: 7
 
   # Non-templated document extraction: the product's other half. Runs the real

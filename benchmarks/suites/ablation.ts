@@ -1,335 +1,280 @@
 /**
- * Ablation Study — measures contribution of each I35-I40 optimization.
- * Runs DBLP-ACM benchmark with progressive feature toggles.
+ * Module ablation suite.
  *
- * Configurations:
- *   A. Baseline: jaro_winkler on title, title blocking (pre-I35)
- *   B. +Ensemble: I35 ensemble scorer for name-type fields
- *   C. +Cardinality: I36 cardinality guard
- *   D. +Both: I35 + I36 combined
- *   E. +AutoConfigure: full autoConfigure (includes I37 CJK awareness)
- *   F. Full: best hand-tuned config with all optimizations
+ * One question, asked the same way for every module: **what does the pipeline
+ * lose when this module is removed?** The base is the recommended
+ * configuration for the dataset family — the exact config the leaderboard runs
+ * — and each variant removes exactly one thing from it.
+ *
+ * The measurement is the leaderboard's own: best F1 over the exact
+ * precision-recall curve, on the published perfect mapping. An ablation that
+ * scores at a fixed threshold measures the threshold, not the module.
+ *
+ * Determinism: the pipeline is deterministic end to end (the leaderboard
+ * reports σ = 0.0000 on F1 over three runs), so any spread here is a defect,
+ * and the runner reports one when it sees it.
+ *
+ * Usage:
+ *   node --import tsx benchmarks/ablation.ts
  */
-import { performance } from 'node:perf_hooks';
-import { execSync } from 'node:child_process';
-import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { DatasetResult, ClassificationMetrics } from '../lib/types.js';
-import { loadGroundTruth, computeMetrics, aggregateMetrics } from '../lib/metrics.js';
+import { performance } from 'node:perf_hooks';
+import { STANDARD_DATASETS } from '../configs/standard.js';
+import { loadGroundTruth, bestOperatingPoint, type ClassificationMetrics } from '../lib/metrics.js';
+import { loadCsvViaPython, ensureIds } from '../lib/csv.js';
+import { getDatasetPipelineConfig } from './accuracy.js';
 
-const RUNS = 3;
-const DEFAULT_THRESHOLD = 0.3;
-const OUT_DIR = resolve(new URL('.', import.meta.url).pathname, '..', 'output');
+const OUTPUT_DIR = resolve(new URL('.', import.meta.url).pathname, '..', 'output');
+const DATASETS = ['DBLP-ACM', 'Abt-Buy', 'Amazon-Google'];
 
-// ═══════════════════════════════════════════════════════════════
-
-interface AblationConfig {
-  name: string;
-  description: string;
-  config: any;
+export interface AblationRow {
+  readonly dataset: string;
+  readonly variant: string;
+  readonly description: string;
+  readonly f1: number;
+  readonly precision: number;
+  readonly recall: number;
+  readonly candidatePairs: number;
+  readonly ms: number;
+  readonly deltaF1: number;
+  /** Max minus min F1 across repeats. Non-zero means the run is not reproducible. */
+  readonly spread: number;
 }
 
-// A. Baseline — original pre-I35 config
-const BASELINE: AblationConfig = {
-  name: 'A_Baseline',
-  description: 'Pre-I35: jaro_winkler on title, title blocking only',
-  config: {
-    comparisons: [
-      {
-        field: 'title',
-        scorerName: 'jaro_winkler',
-        levels: [
-          { name: 'strong_match', threshold: 0.95 },
-          { name: 'moderate_match', threshold: 0.8 },
-          { name: 'weak_match', threshold: 0.6 },
-        ],
-      },
-      { field: 'year', scorerName: 'jaro_winkler', levels: [{ label: 'match' }] },
-    ],
-    blocking: { passes: [{ fields: ['title'], transforms: ['lowercase'] }] },
-  },
+interface Variant {
+  readonly name: string;
+  readonly description: string;
+  readonly config: any;
+}
+
+type Comparison = {
+  field: string;
+  scorerName?: string;
+  levels: Array<Record<string, unknown>>;
 };
 
-// B. Ensemble scoring (I35)
-const ENSEMBLE: AblationConfig = {
-  name: 'B_Ensemble',
-  description: '+I35: ensemble scorer on title, exact year',
-  config: {
-    comparisons: [
-      {
-        field: 'title',
-        scorerName: 'ensemble',
-        levels: [
-          { name: 'strong_match', threshold: 0.95 },
-          { name: 'moderate_match', threshold: 0.8 },
-          { name: 'weak_match', threshold: 0.6 },
-        ],
+/**
+ * Enumerate the single-module removals for one dataset's base configuration.
+ *
+ * Every variant is a structural transform of the base, never a hand-written
+ * config: a hand-written "baseline" drifts from the shipped configuration the
+ * moment someone tunes the latter, and then the ablation measures a config
+ * nobody ships.
+ */
+export function buildVariants(base: any): Variant[] {
+  const variants: Variant[] = [
+    { name: 'full', description: 'shipped configuration', config: base },
+  ];
+  const comparisons = base.comparisons as Comparison[];
+
+  for (const comparison of comparisons) {
+    variants.push({
+      name: `drop:${comparison.field}`,
+      description: `no ${comparison.field} comparison`,
+      config: {
+        ...base,
+        comparisons: comparisons.filter((c) => c.field !== comparison.field),
       },
-      { field: 'year', scorerName: 'exact', levels: [{ label: 'match', isExact: true }] },
-    ],
-    blocking: { passes: [{ fields: ['title'], transforms: ['lowercase'] }] },
-  },
-};
-
-// C. Cardinality guard (I36) — autoConfigure with cardinality guard
-const CARDINALITY: AblationConfig = {
-  name: 'C_Cardinality',
-  description: '+I36: cardinality guard + short-code detection (autoConfigure)',
-  config: null, // Will use autoConfigure at runtime
-};
-
-// D. Combined I35+I36
-const COMBINED: AblationConfig = {
-  name: 'D_Combined',
-  description: '+I35+I36: ensemble + cardinality guard + token_sort on authors + soundex blocking',
-  config: {
-    comparisons: [
-      {
-        field: 'title',
-        scorerName: 'ensemble',
-        levels: [
-          { name: 'strong_match', threshold: 0.95 },
-          { name: 'moderate_match', threshold: 0.75 },
-          { name: 'weak_match', threshold: 0.5 },
-        ],
-      },
-      { field: 'year', scorerName: 'exact', levels: [{ label: 'match', isExact: true }] },
-      {
-        field: 'authors',
-        scorerName: 'token_sort',
-        levels: [{ name: 'strong_match', threshold: 0.8 }],
-      },
-    ],
-    blocking: {
-      passes: [
-        { fields: ['title'], transforms: ['lowercase'] },
-        { fields: ['authors'], transforms: ['lowercase', 'soundex'] },
-      ],
-    },
-  },
-};
-
-async function main() {
-  console.log('═══════════════════════════════════════════════════');
-  console.log('  Entity Resolver — Ablation Study (I35-I40)');
-  console.log('═══════════════════════════════════════════════════\n');
-
-  const corePath = resolve(
-    import.meta.dirname || '.',
-    '../../packages/entity-resolver-core/dist/index.js',
-  );
-  const nodePath = resolve(
-    import.meta.dirname || '.',
-    '../../packages/entity-resolver-node/dist/duckdb-backend.js',
-  );
-
-  const core = await import(corePath);
-  const nodeMod = await import(nodePath);
-  const { runSqlLinkage, autoConfigure } = core;
-  const { NodeDuckDBBackend } = nodeMod;
-
-  // Load data once
-  const dblpPath = resolve(import.meta.dirname || '.', '..', 'datasets', 'DBLP-ACM', 'DBLP2.csv');
-  const acmPath = resolve(import.meta.dirname || '.', '..', 'datasets', 'DBLP-ACM', 'ACM.csv');
-  const mapPath = resolve(
-    import.meta.dirname || '.',
-    '..',
-    'datasets',
-    'DBLP-ACM',
-    'DBLP-ACM_perfectMapping.csv',
-  );
-
-  const leftRecords = loadCsvViaPython(dblpPath, 'latin1');
-  const rightRecords = loadCsvViaPython(acmPath, 'latin1');
-  const groundTruth = loadGroundTruth(mapPath);
-
-  // Preserve native 'id' fields for F1 matching
-  for (let i = 0; i < leftRecords.length; i++) {
-    if ((leftRecords[i] as any).id === undefined) (leftRecords[i] as any).id = String(i);
-  }
-  for (let i = 0; i < rightRecords.length; i++) {
-    if ((rightRecords[i] as any).id === undefined)
-      (rightRecords[i] as any).id = String(i + leftRecords.length);
-  }
-  const leftIds = leftRecords.map((r: any) => String(r.id ?? ''));
-  const rightIds = rightRecords.map((r: any) => String(r.id ?? ''));
-
-  const configs: AblationConfig[] = [BASELINE, ENSEMBLE, CARDINALITY, COMBINED];
-
-  // Add autoConfigure variant
-  const autoCfg = autoConfigure([...leftRecords, ...rightRecords]);
-  configs.push({
-    name: 'E_AutoConfigure',
-    description: `Full autoConfigure (I35+I36+I37): ${autoCfg.config.comparisons.length} comparisons, ${autoCfg.config.blocking.passes.length} passes`,
-    config: autoCfg.config,
-  });
-
-  console.log(
-    `Dataset: DBLP-ACM (${leftRecords.length}+${rightRecords.length} records, ${groundTruth.size} truth pairs)`,
-  );
-  console.log(`Runs per config: ${RUNS}`);
-  console.log('');
-
-  const results: Array<{
-    config: string;
-    f1: number;
-    f1StdDev: number;
-    precision: number;
-    recall: number;
-    pairs: number;
-    timeMs: number;
-    f1Delta: number;
-    description: string;
-  }> = [];
-
-  let baselineF1 = 0;
-
-  for (const c of configs) {
-    console.log(`\n=== ${c.name}: ${c.description} ===`);
-
-    let effectiveConfig = c.config;
-    if (c.name === 'C_Cardinality' || c.name === 'E_AutoConfigure') {
-      // Use autoConfigure for these
-      effectiveConfig = autoConfigure([...leftRecords, ...rightRecords]).config;
-    }
-
-    const metricsRuns: ClassificationMetrics[] = [];
-    const times: number[] = [];
-    let totalPairs = 0;
-
-    for (let run = 0; run < RUNS; run++) {
-      console.log(`  Run ${run + 1}/${RUNS}...`);
-      const dbPath = `/tmp/er_ablation_${c.name}_${run}.db`;
-      const backend = new NodeDuckDBBackend(dbPath);
-      const t0 = performance.now();
-
-      let result: any;
-      try {
-        result = await runSqlLinkage(leftRecords, rightRecords, effectiveConfig, backend);
-      } catch (err) {
-        console.error(`    ERROR: ${err}`);
-        await backend.close();
-        continue;
-      }
-
-      const elapsed = performance.now() - t0;
-      times.push(elapsed);
-
-      const pairs = result.pairs ?? [];
-      totalPairs = pairs.length;
-      const metrics = computeMetrics(pairs, groundTruth, leftIds, rightIds, DEFAULT_THRESHOLD);
-      metricsRuns.push(metrics);
-
-      console.log(
-        `    F1=${metrics.f1.toFixed(4)} P=${metrics.precision.toFixed(4)} R=${metrics.recall.toFixed(4)} pairs=${pairs.length} time=${(elapsed / 1000).toFixed(1)}s`,
-      );
-
-      await backend.close();
-    }
-
-    const agg = aggregateMetrics(metricsRuns);
-    const meanTime = times.reduce((a, b) => a + b, 0) / times.length;
-
-    if (c.name === 'A_Baseline') baselineF1 = agg.f1;
-
-    results.push({
-      config: c.name,
-      f1: agg.f1,
-      f1StdDev: agg.f1StdDev,
-      precision: agg.precision,
-      recall: agg.recall,
-      pairs: Math.round(agg.predictedPairs),
-      timeMs: Math.round(meanTime),
-      f1Delta: agg.f1 - baselineF1,
-      description: c.description,
     });
   }
 
-  // ── Comparison against known competitors ──
-  results.push({
-    config: 'GoldenMatch v3.10',
-    f1: 0.9641,
-    f1StdDev: 0,
-    precision: 0.891,
-    recall: 0.945,
-    pairs: 2359,
-    timeMs: 6200,
-    f1Delta: 0.9641 - baselineF1,
-    description: 'Zero-config auto mode (published benchmark)',
-  });
-  results.push({
-    config: 'Splink v4.0.16',
-    f1: 0.728,
-    f1StdDev: 0,
-    precision: 0.646,
-    recall: 0.834,
-    pairs: 2870,
-    timeMs: 3400,
-    f1Delta: 0.728 - baselineF1,
-    description: 'Default SettingsCreator with JaroWinklerAtThresholds',
+  // Level granularity: collapse every non-exact comparison to a single level.
+  // One level means "similarity above the scorer's default" is a single bucket,
+  // so the weight matrix loses its ability to tell a near-match from a distant
+  // one.
+  variants.push({
+    name: 'levels:single',
+    description: 'one level per comparison instead of a graded scale',
+    config: {
+      ...base,
+      comparisons: comparisons.map((c) => ({
+        ...c,
+        levels: c.levels.some((l) => l['isExact']) ? c.levels : [{ label: 'match' }],
+      })),
+    },
   });
 
-  // ── Report ──
-  console.log('\n═══════════════════════════════════════════════════');
-  console.log('  Ablation Study Results — DBLP-ACM');
-  console.log('═══════════════════════════════════════════════════');
-  console.log(
-    '| Config              | F1        | Δ F1    | Precision | Recall    | Pairs | Time   |',
-  );
-  console.log(
-    '|---------------------|-----------|---------|-----------|-----------|-------|--------|',
-  );
+  // Blocking breadth: the first pass alone. The bibliographic config uses a
+  // second pass (venue); the product configs use a single token pass.
+  if (base.blocking?.passes?.length > 1) {
+    variants.push({
+      name: 'blocking:first-pass',
+      description: 'first blocking pass only',
+      config: {
+        ...base,
+        blocking: { passes: [base.blocking.passes[0]] },
+      },
+    });
+  }
 
-  for (const r of results) {
-    const delta =
-      r.config === 'A_Baseline'
-        ? '—'
-        : r.f1Delta >= 0
-          ? `+${r.f1Delta.toFixed(4)}`
-          : `${r.f1Delta.toFixed(4)}`;
+  // Term-frequency adjustment: flipped relative to the shipped configuration,
+  // so the row always reports what the module is worth in that direction.
+  const tfOn = Array.isArray(base.tfFields) && base.tfFields.length > 0;
+  variants.push({
+    name: tfOn ? 'tf:off' : 'tf:on',
+    description: tfOn
+      ? 'term-frequency correction disabled'
+      : `term-frequency correction on ${comparisons.map((c) => c.field).join(', ')}`,
+    config: tfOn
+      ? { ...base, tfFields: [] }
+      : { ...base, tfFields: comparisons.map((c) => c.field) },
+  });
+
+  // Scorer family: the ensemble replaced by its strongest single member.
+  if (comparisons.some((c) => c.scorerName === 'ensemble')) {
+    variants.push({
+      name: 'scorer:jaro',
+      description: 'ensemble replaced by jaro_winkler',
+      config: {
+        ...base,
+        comparisons: comparisons.map((c) =>
+          c.scorerName === 'ensemble' ? { ...c, scorerName: 'jaro_winkler' } : c,
+        ),
+      },
+    });
+  }
+
+  return variants;
+}
+
+/** Load one dataset's records and ground truth, with stable ids. */
+function loadDataset(name: string) {
+  const ds = STANDARD_DATASETS.find((d) => d.name === name);
+  if (ds === undefined) throw new Error(`unknown dataset: ${name}`);
+  const left = loadCsvViaPython(ds.leftPath, ds.encoding);
+  const right = ds.rightPath ? loadCsvViaPython(ds.rightPath, ds.encoding, ds.renameColumns) : [];
+  const { leftIds, rightIds } = ensureIds(left, right);
+  return { ds, left, right, leftIds, rightIds, groundTruth: loadGroundTruth(ds.mappingPath) };
+}
+
+/**
+ * Run the suite.
+ *
+ * @param repeats how many times each variant runs. Two is the floor: one run
+ *   cannot tell a real difference from an unreproducible one.
+ */
+export async function runAblationSuite(repeats = 2): Promise<AblationRow[]> {
+  const here = new URL('.', import.meta.url).pathname;
+  const core = (await import(
+    resolve(here, '../../packages/entity-resolver-core/dist/index.js')
+  )) as any;
+  const nodeMod = (await import(
+    resolve(here, '../../packages/entity-resolver-node/dist/duckdb-backend.js')
+  )) as any;
+  const { runSqlLinkage } = core;
+  const { NodeDuckDBBackend } = nodeMod;
+
+  const rows: AblationRow[] = [];
+
+  for (const name of DATASETS) {
+    const { left, right, leftIds, rightIds, groundTruth } = loadDataset(name);
+    const base = getDatasetPipelineConfig(name);
+    const variants = buildVariants(base);
+    const threshold = base.matchThreshold ?? 0.3;
+
     console.log(
-      `| ${r.config.padEnd(20)}| ${r.f1.toFixed(4)}±${r.f1StdDev.toFixed(4)} | ${delta.padEnd(7)} | ${r.precision.toFixed(4)}   | ${r.recall.toFixed(4)}   | ${String(r.pairs).padStart(5)} | ${String(r.timeMs).padStart(5)}ms |`,
+      `\n=== ${name} (${left.length}+${right.length} records, ${groundTruth.size} pairs) ===`,
+    );
+
+    let fullF1 = 0;
+
+    for (const variant of variants) {
+      const f1s: number[] = [];
+      let metrics: ClassificationMetrics | undefined;
+      let pairs = 0;
+      let ms = 0;
+
+      for (let run = 0; run < repeats; run++) {
+        const slug = name.replace(/[^a-zA-Z0-9]/g, '_');
+        const vslug = variant.name.replace(/[^a-zA-Z0-9]/g, '_');
+        const backend = new NodeDuckDBBackend(`/tmp/er_ablation_${slug}_${vslug}_${run}.db`);
+        const t0 = performance.now();
+        const result = await runSqlLinkage(left, right, variant.config, backend);
+        ms += performance.now() - t0;
+        await backend.close();
+
+        const scored = (result.pairs ?? result.scoredPairs ?? []) as Array<{
+          leftId: number;
+          rightId: number;
+          score: number;
+          probability?: number;
+          weight?: number;
+        }>;
+        pairs = scored.length;
+        const point = bestOperatingPoint(scored, groundTruth, leftIds, rightIds, threshold);
+        metrics = point.metrics;
+        f1s.push(point.metrics.f1);
+      }
+
+      const f1 = f1s.reduce((a, b) => a + b, 0) / f1s.length;
+      if (variant.name === 'full') fullF1 = f1;
+      // `full` is measured first, so every later delta has its base.
+      const deltaF1 = variant.name === 'full' ? 0 : f1 - fullF1;
+
+      rows.push({
+        dataset: name,
+        variant: variant.name,
+        description: variant.description,
+        f1,
+        precision: metrics!.precision,
+        recall: metrics!.recall,
+        candidatePairs: pairs,
+        ms: Math.round(ms / repeats),
+        deltaF1,
+        spread: Math.max(...f1s) - Math.min(...f1s),
+      });
+
+      console.log(
+        `  ${variant.name.padEnd(20)} F1=${f1.toFixed(4)} P=${metrics!.precision.toFixed(4)} ` +
+          `R=${metrics!.recall.toFixed(4)} pairs=${String(pairs).padStart(7)} ` +
+          `Δ=${deltaF1 >= 0 ? '+' : ''}${deltaF1.toFixed(4)} ${Math.round(ms / repeats)}ms`,
+      );
+    }
+  }
+
+  return rows;
+}
+
+/** Render the rows as the markdown table that goes into BENCHMARKS.md. */
+export function renderAblationMarkdown(rows: readonly AblationRow[]): string {
+  const lines: string[] = [
+    '| Dataset | Variant | F1 | Δ F1 | P | R | Candidate pairs | ms |',
+    '| ------- | ------- | -: | ---: | -: | -: | --------------: | -: |',
+  ];
+  for (const row of rows) {
+    const delta =
+      row.variant === 'full' ? '—' : `${row.deltaF1 >= 0 ? '+' : ''}${row.deltaF1.toFixed(4)}`;
+    lines.push(
+      `| ${row.dataset} | \`${row.variant}\` | ${row.f1.toFixed(4)} | ${delta} | ${row.precision.toFixed(4)} | ${row.recall.toFixed(4)} | ${row.candidatePairs} | ${row.ms} |`,
+    );
+  }
+  return lines.join('\n');
+}
+
+/** Run the suite and write both artifacts. Entry point lives in benchmarks/ablation.ts. */
+export async function runAndWriteAblation(): Promise<AblationRow[]> {
+  mkdirSync(OUTPUT_DIR, { recursive: true });
+  console.log('═══════════════════════════════════════════════════');
+  console.log('  Entity Resolver — Module Ablation');
+  console.log('═══════════════════════════════════════════════════');
+
+  const rows = await runAblationSuite();
+  const markdown = renderAblationMarkdown(rows);
+  writeFileSync(
+    resolve(OUTPUT_DIR, 'ablation-report.json'),
+    JSON.stringify({ generatedAt: new Date().toISOString(), rows }, null, 2),
+  );
+  writeFileSync(resolve(OUTPUT_DIR, 'ablation-report.md'), `${markdown}\n`);
+
+  console.log(`\n${markdown}`);
+
+  const unreproducible = rows.filter((r) => r.spread > 0);
+  if (unreproducible.length > 0) {
+    throw new Error(
+      `ablation is not reproducible: ${unreproducible.map((r) => `${r.dataset}/${r.variant} spread=${r.spread}`).join(', ')}`,
     );
   }
 
-  // Write JSON report
-  const reportPath = resolve(OUT_DIR, 'ablation-study.json');
-  writeFileSync(
-    reportPath,
-    JSON.stringify(
-      {
-        timestamp: new Date().toISOString(),
-        dataset: 'DBLP-ACM',
-        records: leftRecords.length + rightRecords.length,
-        trueMatches: groundTruth.size,
-        runs: RUNS,
-        results,
-      },
-      null,
-      2,
-    ),
-  );
-  console.log(`\nReport saved: ${reportPath}`);
-
-  // ── Key findings ──
-  const best = results
-    .filter((r) => !['GoldenMatch v3.10', 'Splink v4.0.16'].includes(r.config))
-    .sort((a, b) => b.f1 - a.f1)[0];
-  console.log(`\nBest config: ${best!.config} (F1=${best!.f1.toFixed(4)})`);
-  console.log(`Gap to GoldenMatch: ${(0.9641 - best!.f1).toFixed(4)}`);
+  return rows;
 }
-
-/** Load CSV via Python pandas. */
-function loadCsvViaPython(path: string, encoding: string): Array<Record<string, string>> {
-  const code = `import pandas as pd,json; d=pd.read_csv('${path}',encoding='${encoding}',dtype=str).fillna(''); recs=[{k:str(v) for k,v in r.items()} for _,r in d.iterrows()]; print(json.dumps(recs))`;
-  const output = execSync(`python3 -c "${code}"`, {
-    encoding: 'utf-8',
-    maxBuffer: 100 * 1024 * 1024,
-  }).trim();
-  return JSON.parse(output);
-}
-
-main().catch((err) => {
-  console.error('Ablation study failed:', err);
-  process.exit(1);
-});
