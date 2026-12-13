@@ -1,7 +1,7 @@
 // Auto-configuration — zero-config semantic field detection and pipeline setup.
 // Analyzes dataset structure and generates optimal blocking, comparison, and threshold configs.
 
-import type { BlockingPass } from '../blocking/types.js';
+import type { BlockingPass, BlockingTransform } from '../blocking/types.js';
 import type { ComparisonSpec } from '../matching/comparison.js';
 import type { PipelineConfig } from '../pipeline/runner.js';
 import { getFieldString } from '../types/core.js';
@@ -59,10 +59,24 @@ const PATTERNS: Readonly<Record<SemanticType, readonly RegExp[]>> = {
     /^full_name$/i,
     /^fullname$/i,
     /^given_name$/i,
+    /^given$/i,
     /^first_name$/i,
     /^firstname$/i,
+    /^first$/i,
+    /^forename$/i,
+    /^fname$/i,
+    /^middle$/i,
   ],
-  surname: [/^surname$/i, /^last_name$/i, /^lastname$/i, /^family_name$/i, /^middle_name$/i],
+  surname: [
+    /^surname$/i,
+    /^last_name$/i,
+    /^lastname$/i,
+    /^last$/i,
+    /^family_name$/i,
+    /^family$/i,
+    /^middle_name$/i,
+    /^lname$/i,
+  ],
   address: [/^address$/i, /^addr$/i, /^street$/i, /^location$/i],
   city: [/^city$/i, /^town$/i, /^municipality$/i, /^state$/i, /^province$/i, /^region$/i],
   postcode: [/^zip$/i, /^zipcode$/i, /^zip_code$/i, /^postcode$/i, /^postal_code$/i, /^postal$/i],
@@ -309,7 +323,7 @@ export function autoConfigure(records: readonly RawRecord[]): AutoConfigResult {
   }
 
   // Recommend blocking passes
-  const passes = recommendBlockingPasses(detected);
+  const passes = recommendBlockingPasses(detected, records.length);
 
   // Generate comparison specs
   const comparisons = generateComparisons(detected);
@@ -345,39 +359,83 @@ export function autoConfigure(records: readonly RawRecord[]): AutoConfigResult {
   };
 }
 
-function recommendBlockingPasses(fields: readonly DetectedField[]): BlockingPass[] {
+/**
+ * Semantic types whose values are short human-readable words.
+ *
+ * Soundex maps a value to a four-character phonetic code. That is a useful
+ * grouping for names — "Smith" and "Smyth" collide on purpose — but over an
+ * email address, an identifier or a date the first letter is the only part that
+ * survives, so every value in the corpus collapses onto a handful of codes and
+ * one block swallows the whole dataset.
+ */
+const PHONETIC_TYPES: ReadonlySet<SemanticType> = new Set(['name', 'surname', 'company']);
+
+/**
+ * Corpus size from which a fully-unique column is recognised as unblockable.
+ *
+ * Below this size every column tends to be unique simply because the fixture is
+ * tiny, and evaluating all pairs costs nothing — dropping the passes there would
+ * trade a free full comparison for zero candidate pairs.
+ */
+const UNIQUENESS_MIN_RECORDS = 50;
+
+function recommendBlockingPasses(
+  fields: readonly DetectedField[],
+  recordCount: number,
+): BlockingPass[] {
   // Prefer high-cardinality fields for blocking.
   // For small datasets (<10 unique values total), relax cardinality threshold.
   const maxCardinality = Math.max(1, ...fields.map((f) => f.cardinality));
   const minCardinality = maxCardinality <= 5 ? 1 : 3;
+  // A pass whose average block holds more than this share of the corpus prunes
+  // almost nothing, yet still pays the quadratic cost of every block it forms.
+  // Without the ceiling a constant column — a country, a state, a coarse
+  // category — expands to n²/2 comparisons, which is both the slowest and the
+  // least accurate thing a blocking strategy can do.
+  const maxMeanBlockSize = Math.max(8, Math.ceil(recordCount * 0.02));
 
   const candidates = fields
-    .filter((f) => f.cardinality >= minCardinality && f.semanticType !== 'text')
+    .filter((f) => {
+      if (f.semanticType === 'text') return false;
+      if (f.cardinality < minCardinality) return false;
+      // A column that is unique across the corpus — a surrogate key, a row hash,
+      // a UUID — puts every record in its own block, so the pass yields zero
+      // candidate pairs while costing a full scan. Detect that from the data
+      // rather than from the semantic type: a *near*-unique column still blocks
+      // well, because the duplicates it does contain are exactly the pairs
+      // worth comparing.
+      if (recordCount >= UNIQUENESS_MIN_RECORDS && f.cardinality >= recordCount) return false;
+      return recordCount / Math.max(1, f.cardinality) <= maxMeanBlockSize;
+    })
     .sort((a, b) => b.cardinality - a.cardinality);
 
   const passes: BlockingPass[] = [];
   const used = new Set<string>();
 
-  // ── Strategy 1: Exact match on strong identifiers ──
-  // Emails, phone numbers, and structured IDs are near-unique —
-  // block on them first with exact matching (no transforms needed).
+  // ── Strategy 1: exact match on a strong identifier ──
+  // An email, phone number or member id that repeats somewhere in the corpus is
+  // the cheapest possible key: no transforms, and it groups exactly the records
+  // that share it. A column whose values are all distinct is skipped — its only
+  // block would hold one record, so the pass is pure cost.
   for (const f of candidates) {
     if (
-      f.semanticType === 'email' ||
-      f.semanticType === 'phone' ||
-      f.semanticType === 'identifier'
+      f.semanticType !== 'email' &&
+      f.semanticType !== 'phone' &&
+      f.semanticType !== 'identifier'
     ) {
-      passes.push({ fields: [f.name], transforms: ['strip', 'lowercase'] });
-      used.add(f.name);
-      break;
+      continue;
     }
+    if (recordCount / Math.max(1, f.cardinality) <= 1) continue;
+    passes.push({ fields: [f.name], transforms: ['strip', 'lowercase'] });
+    used.add(f.name);
+    break;
   }
 
-  // ── Strategy 2: Name + surname combination ──
+  // ── Strategy 1: Name + surname combination ──
   // Most entity resolution datasets benefit from blocking on name fields.
   // Use exact+phonetic alternation for robustness against typos.
   const nameFields = candidates.filter(
-    (f) => (f.semanticType === 'name' || f.semanticType === 'surname') && !used.has(f.name),
+    (f) => f.semanticType === 'name' || f.semanticType === 'surname',
   );
   if (nameFields.length >= 2) {
     // Two name fields: block on both (exact match)
@@ -385,43 +443,49 @@ function recommendBlockingPasses(fields: readonly DetectedField[]): BlockingPass
       fields: nameFields.slice(0, 2).map((f) => f.name),
       transforms: ['strip', 'lowercase'],
     });
-    // Also add soundex pass on single name field for typo resilience
+    // Two typo-tolerance passes on the first name, because the two common
+    // mutations need different keys: soundex collides on phonetic variants
+    // ("Smith"/"Smyth"), while a short prefix collides on truncation and
+    // suffix edits ("james"/"jame"), which soundex does *not* catch —
+    // J520 and J500 are different codes.
     passes.push({
       fields: [nameFields[0]!.name],
       transforms: ['strip', 'lowercase', 'soundex'],
     });
-    nameFields.forEach((f) => used.add(f.name));
+    passes.push({
+      fields: [nameFields[0]!.name],
+      transforms: ['strip', 'lowercase', 'substring:0:3'],
+    });
+    nameFields.slice(0, 2).forEach((f) => used.add(f.name));
   } else if (nameFields.length === 1) {
-    // Single name: exact + phonetic + token passes
+    // Single name: exact + phonetic passes
     passes.push({ fields: [nameFields[0]!.name], transforms: ['strip', 'lowercase'] });
     passes.push({ fields: [nameFields[0]!.name], transforms: ['strip', 'lowercase', 'soundex'] });
+    passes.push({
+      fields: [nameFields[0]!.name],
+      transforms: ['strip', 'lowercase', 'substring:0:3'],
+    });
     used.add(nameFields[0]!.name);
   }
 
-  // ── Strategy 3: Location fields ──
-  // Cities, states, and postcodes provide geographic blocking.
+  // ── Strategy 2: Location fields ──
+  // Cities and street addresses provide geographic blocking. Only fields that
+  // passed the mean-block ceiling reach this point, so a column that is nearly
+  // constant across the corpus is already excluded.
   for (const f of candidates) {
     if (used.has(f.name)) continue;
-    if (f.semanticType === 'city' || f.semanticType === 'postcode') {
+    if (f.semanticType === 'city' || f.semanticType === 'address') {
       passes.push({ fields: [f.name], transforms: ['strip', 'lowercase'] });
       used.add(f.name);
       break;
     }
   }
 
-  // ── Strategy 4: Product title blocking (for e-commerce) ──
-  const productFields = candidates.filter((f) => f.semanticType === 'product' && !used.has(f.name));
-  if (productFields.length > 0) {
-    // Product titles: use soundex for phonetic variant matching
-    // across different retailer naming conventions.
-    passes.push({
-      fields: [productFields[0]!.name],
-      transforms: ['strip', 'lowercase', 'soundex'],
-    });
-    used.add(productFields[0]!.name);
-  }
-
-  // ── Strategy 5: Date blocking ──
+  // ── Strategy 3: Date blocking ──
+  // A date groups records that share a day, which is a real signal for
+  // birthdays and order dates. Only the raw value is used: applying a phonetic
+  // or prefix transform to `1990-01-15` keeps the leading digit and merges
+  // every record from the same decade into one block.
   for (const f of candidates) {
     if (used.has(f.name)) continue;
     if (f.semanticType === 'date') {
@@ -431,17 +495,38 @@ function recommendBlockingPasses(fields: readonly DetectedField[]): BlockingPass
     }
   }
 
-  // ── Strategy 6: Remaining high-cardinality fields ──
-  const remaining = candidates.filter((f) => !used.has(f.name));
-  if (remaining.length > 0) {
+  // ── Strategy 3: Product title blocking (for e-commerce) ──
+  const productFields = candidates.filter((f) => f.semanticType === 'product' && !used.has(f.name));
+  if (productFields.length > 0) {
+    // Product titles repeat the leading brand word across retailers, so a
+    // phonetic code on that word groups the same product line even when the
+    // tail of the title differs.
     passes.push({
-      fields: [remaining[0]!.name],
+      fields: [productFields[0]!.name],
       transforms: ['strip', 'lowercase', 'soundex'],
     });
-    used.add(remaining[0]!.name);
+    used.add(productFields[0]!.name);
   }
 
-  // Strategy 6 already emits a pass for any remaining candidate, so `passes`
+  // ── Strategy 4: Remaining high-cardinality fields ──
+  const remaining = candidates.filter((f) => !used.has(f.name));
+  if (remaining.length > 0) {
+    const fallback = remaining[0]!;
+    // Free text and product names share leading words, so a short prefix is the
+    // useful signal. Names take a phonetic code. Everything else — emails,
+    // identifiers, dates, postcodes — is blocked on its exact value: any
+    // lossy transform there merges the entire corpus into one block.
+    let transforms: BlockingTransform[] = ['strip', 'lowercase'];
+    if (PHONETIC_TYPES.has(fallback.semanticType)) {
+      transforms = ['strip', 'lowercase', 'soundex'];
+    } else if (fallback.semanticType === 'text' || fallback.semanticType === 'product') {
+      transforms = ['strip', 'lowercase', 'substring:0:3'];
+    }
+    passes.push({ fields: [fallback.name], transforms });
+    used.add(fallback.name);
+  }
+
+  // Strategy 4 already emits a pass for any remaining candidate, so `passes`
   // is non-empty whenever the corpus has a blockable column.
   return passes;
 }

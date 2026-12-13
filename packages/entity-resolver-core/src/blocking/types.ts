@@ -2,6 +2,7 @@
 // Blocking reduces O(n²) pairwise comparisons to near O(n).
 
 import type { RecordId } from '../types/core.js';
+import { BlockingError } from '../errors/hierarchy.js';
 
 /** A candidate pair of record IDs to be compared in the matching phase. */
 export interface CandidatePair {
@@ -39,8 +40,15 @@ export type BlockingTransform =
   | 'digits_only'
   | 'alpha_only'
   | 'soundex'
-  | 'substring:0:3' // First 3 characters
-  | 'substring:0:1' // First character
+  /**
+   * `substring:<start>:<length>` — keep `<length>` characters from `<start>`.
+   *
+   * The literal type accepts any pair of offsets. Enumerating only `0:3` and
+   * `0:1` meant every other length fell through the switch and was quietly
+   * ignored, so `substring:0:6` blocked on the whole string: an exact match
+   * where a prefix was asked for, with no diagnostic.
+   */
+  | `substring:${number}:${number}`
   | 'metaphone';
 
 /** Result of a blocking operation. */
@@ -103,19 +111,34 @@ export function applyBlockingTransforms(
         result = result.replace(/[^a-zA-Z]/g, '');
         break;
       case 'substring:0:3':
-        result = result.slice(0, 3);
+      case 'substring:0:1': {
+        // Kept as explicit cases so the common prefixes stay readable; both are
+        // handled by the same offset parser below.
+        const [, start, length] = /^substring:(\d+):(\d+)$/.exec(transform)!;
+        result = result.slice(Number(start), Number(start) + Number(length));
         break;
-      case 'substring:0:1':
-        result = result.slice(0, 1);
-        break;
+      }
       case 'soundex':
         result = computeSoundex(result);
         break;
       case 'metaphone':
         result = computeMetaphone(result);
         break;
-      default:
+      default: {
+        const match = /^substring:(\d+):(\d+)$/.exec(transform);
+        if (match === null) {
+          // Silently dropping an unknown transform changes the key without
+          // saying so — the failure surfaces much later as missing matches.
+          throw new BlockingError(
+            `Unsupported blocking transform "${transform}". ` +
+              `Supported: lowercase, uppercase, strip, digits_only, alpha_only, ` +
+              `soundex, metaphone, substring:<start>:<length>.`,
+          );
+        }
+        const start = Number(match[1]);
+        result = result.slice(start, start + Number(match[2]));
         break;
+      }
     }
   }
   return result;

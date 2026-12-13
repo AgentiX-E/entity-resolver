@@ -495,8 +495,18 @@ describe('blocking utilities', () => {
     expect(r.length).toBe(3);
   });
 
-  it('unknown transform is no-op', () => {
-    expect(applyBlockingTransforms('test', ['unknown_transform' as any])).toBe('test');
+  it('rejects an unknown transform instead of ignoring it', () => {
+    // Silently dropping the transform leaves the key unchanged, so a typo in a
+    // runtime config degrades to full-string equality and surfaces much later
+    // as unexplained missing matches.
+    expect(() => applyBlockingTransforms('test', ['unknown_transform' as any])).toThrow(
+      /Unsupported blocking transform/,
+    );
+  });
+
+  it('applies any substring offset pair', () => {
+    expect(applyBlockingTransforms('alpha-beta', ['substring:0:6'])).toBe('alpha-');
+    expect(applyBlockingTransforms('alpha-beta', ['substring:6:4'])).toBe('beta');
   });
 
   it('metaphone produces output for any input', () => {
