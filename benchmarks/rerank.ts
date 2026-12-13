@@ -42,8 +42,13 @@ interface Args {
   readonly out?: string;
   readonly maxNeutralRatio: number;
   readonly maxTokens: number;
-  /** Score band to send, `lo,hi`. Defaults to the top-N by score. */
-  readonly band?: { readonly lo: number; readonly hi: number };
+  /**
+   * `top` sends the highest-scoring pairs; `around` sends the pairs nearest the
+   * F1-optimal cut, which is where the pipeline's errors actually live.
+   */
+  readonly mode: 'top' | 'around';
+  /** Stop after selection: proves the plumbing without spending tokens. */
+  readonly dryRun: boolean;
 }
 
 function parseArgs(argv: readonly string[]): Args {
@@ -59,22 +64,7 @@ function parseArgs(argv: readonly string[]): Args {
     } else flags.set(name!, 'true');
   }
 
-  const bandFlag = flags.get('band');
-  const band =
-    bandFlag === undefined
-      ? undefined
-      : (() => {
-          const [lo, hi] = bandFlag.split(',').map(Number);
-          if (
-            lo === undefined ||
-            hi === undefined ||
-            !Number.isFinite(lo) ||
-            !Number.isFinite(hi)
-          ) {
-            throw new Error(`--band expects "lo,hi", got "${bandFlag}"`);
-          }
-          return { lo, hi };
-        })();
+  const mode = flags.get('around') === 'true' ? 'around' : 'top';
 
   return {
     dataset: flags.get('dataset') ?? 'Abt-Buy',
@@ -83,8 +73,23 @@ function parseArgs(argv: readonly string[]): Args {
     out: flags.get('out'),
     maxNeutralRatio: Number(flags.get('max-neutral-ratio') ?? 0.1),
     maxTokens: Number(flags.get('max-tokens') ?? 200),
-    ...(band === undefined ? {} : { band }),
+    mode,
+    dryRun: flags.get('dry-run') === 'true',
   };
+}
+
+/** Score spread, so a band or a cut can be chosen from data next time. */
+function quartiles(values: readonly number[]): {
+  min: number;
+  p50: number;
+  p90: number;
+  max: number;
+} {
+  if (values.length === 0) return { min: 0, p50: 0, p90: 0, max: 0 };
+  const sorted = [...values].sort((a, b) => a - b);
+  const at = (q: number): number =>
+    sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
+  return { min: sorted[0]!, p50: at(0.5), p90: at(0.9), max: sorted.at(-1)! };
 }
 
 function normalizePair(left: string, right: string): string {
@@ -107,11 +112,6 @@ function zeroMetrics(): ClassificationMetrics {
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const apiKey = process.env['DEEPSEEK_API_KEY'];
-  if (!apiKey) {
-    throw new Error(
-      'DEEPSEEK_API_KEY is required: a reranking run without a model measures nothing',
-    );
-  }
 
   const dataset = STANDARD_DATASETS.find((d) => d.name === args.dataset);
   if (dataset === undefined) {
@@ -179,21 +179,20 @@ async function main(): Promise<void> {
     .sort((a, b) => b.score - a.score);
   // The pairs worth asking about are the ones the ranking cannot separate, and
   // they are not the highest-scoring ones: the top of the curve is where the
-  // pipeline is already right. A band around the operating point is where the
-  // false positives and the missed matches both live.
+  // pipeline is already right. The boundary is the F1-optimal cut — the place
+  // where a pair's fate depends on a number nobody can defend. A fixed numeric
+  // band cannot find it: EM posteriors saturate, so on Abt-Buy almost every
+  // pair sits above 0.95 or below 0.05 and a "0.4-0.8" band is empty.
   const selected =
-    args.band === undefined
-      ? rankedWithIndex.slice(0, args.top)
-      : rankedWithIndex
-          .filter((entry) => entry.score >= args.band!.lo && entry.score <= args.band!.hi)
-          // The most ambiguous pairs first: nearest the middle of the band, where
-          // a mistake either way is cheapest to make. Capped by --top, because a
-          // band can hold thousands of pairs and the bill is per pair.
-          .sort((a, b) => {
-            const mid = (args.band!.lo + args.band!.hi) / 2;
-            return Math.abs(a.score - mid) - Math.abs(b.score - mid);
-          })
-          .slice(0, args.top);
+    args.mode === 'around'
+      ? rankedWithIndex
+          .slice()
+          .sort(
+            (a, b) =>
+              Math.abs(a.score - baseline.threshold) - Math.abs(b.score - baseline.threshold),
+          )
+          .slice(0, args.top)
+      : rankedWithIndex.slice(0, args.top);
 
   // One array for the prompt, both pools in it: the scorer indexes records by
   // the pair's own ids, so the right-hand side is offset rather than copied.
@@ -201,6 +200,21 @@ async function main(): Promise<void> {
     ...leftRecords.map((record) => project(record, dataset.name)),
     ...rightRecords.map((record) => project(record, dataset.name)),
   ];
+
+  if (args.dryRun) {
+    console.log(
+      `dry run: ${String(selected.length)} of ${String(pairs.length)} pairs selected, ` +
+        `optimum at ${baseline.threshold.toFixed(4)}, ` +
+        `scores ${JSON.stringify(quartiles(ranked.map((pair) => pair.score)))}`,
+    );
+    return;
+  }
+
+  if (apiKey === undefined) {
+    throw new Error(
+      'DEEPSEEK_API_KEY is required: a reranking run without a model measures nothing',
+    );
+  }
 
   const promptPairs = selected.map((entry) => ({
     leftId: entry.pair.leftId,
@@ -238,11 +252,10 @@ async function main(): Promise<void> {
     dataset: dataset.name,
     generatedAt: new Date().toISOString(),
     model: args.model ?? 'deepseek default',
-    selection:
-      args.band === undefined
-        ? { kind: 'top', n: args.top }
-        : { kind: 'band', lo: args.band.lo, hi: args.band.hi },
+    selection: { kind: args.mode, n: args.top },
     selected: selected.length,
+    baselineThreshold: baseline.threshold,
+    scoreQuartiles: quartiles(ranked.map((pair) => pair.score)),
     pairsAvailable: pairs.length,
     pairsSent: usage.pairs,
     pipelineMs,

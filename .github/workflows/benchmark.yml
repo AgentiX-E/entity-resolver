@@ -171,11 +171,15 @@ jobs:
       # the cheap tier on the other: comparing tiers only means something when
       # both ran on the same pairs, but paying for a second tier everywhere
       # buys the same answer twice.
+      #
+      # `--around` sends the pairs nearest the F1-optimal cut. A fixed numeric
+      # band cannot: the posteriors are bimodal (Abt-Buy p50 is 0.0038 and the
+      # optimum is 0.9437), so the interesting pairs are not in the middle.
       - name: Rerank the product leaderboard
         run: |
-          node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --band 0.4,0.8 --top 600 --model deepseek-chat
-          node --import tsx benchmarks/rerank.ts --dataset Amazon-Google --band 0.4,0.8 --top 600 --model deepseek-chat
-          node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --band 0.4,0.8 --top 300 --model deepseek-reasoner --max-tokens 900 --out benchmarks/output/rerank-Abt-Buy-reasoner.json
+          node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --around --top 600 --model deepseek-chat
+          node --import tsx benchmarks/rerank.ts --dataset Amazon-Google --around --top 600 --model deepseek-chat
+          node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --around --top 300 --model deepseek-reasoner --max-tokens 900 --out benchmarks/output/rerank-Abt-Buy-reasoner.json
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 
