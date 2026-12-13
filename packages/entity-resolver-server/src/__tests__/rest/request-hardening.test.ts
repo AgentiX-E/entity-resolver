@@ -167,7 +167,9 @@ describe('drainConnections', () => {
 });
 
 describe('benchmark and extraction routes', () => {
-  it('runs the first benchmark when no dataset is named', async () => {
+  // The route drives a whole benchmark — dataset load, blocking, EM, scoring —
+  // so the default 5s budget only holds on a warm local machine.
+  it('runs the first benchmark when no dataset is named', { timeout: 60_000 }, async () => {
     const app = createApp();
     const res = await post(app, '/api/v1/benchmarks/run', JSON.stringify({}));
 
