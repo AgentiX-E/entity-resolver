@@ -143,8 +143,6 @@ const integerMatcher: PatternMatcher = {
     const cleaned = raw.replace(/[,_\s]/g, '');
     const parsed = parseInt(cleaned, 10);
 
-    if (isNaN(parsed)) return [];
-
     return [
       {
         value: parsed,
@@ -178,7 +176,6 @@ const numberMatcher: PatternMatcher = {
       .trim();
 
     const parsed = parseFloat(cleaned);
-    if (isNaN(parsed)) return [];
 
     let value: unknown = parsed;
     if (isPercent) value = parsed / 100;
@@ -311,7 +308,7 @@ const dateMatcher: PatternMatcher = {
       const [, year, month, day, hour, minute, second] = isoMatch;
       const dateStr = `${year}-${month}-${day}`;
       if (hour !== undefined) {
-        const timeStr = `${hour ?? '00'}:${minute ?? '00'}:${second ?? '00'}`;
+        const timeStr = `${hour}:${minute ?? '00'}:${second ?? '00'}`;
         return [
           {
             value: new Date(`${dateStr}T${timeStr}Z`),

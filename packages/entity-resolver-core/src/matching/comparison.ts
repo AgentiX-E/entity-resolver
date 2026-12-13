@@ -10,6 +10,13 @@ export interface ComparisonLevel {
   readonly label: string;
   /** Score threshold for this level. Values >= threshold are assigned to this level. */
   readonly threshold: number;
+  /**
+   * SQL pushdown hint: compare with native equality instead of a similarity
+   * function. Set by auto-configuration for identifier-like fields.
+   */
+  readonly isExact?: boolean;
+  /** SQL pushdown hint: treat missing values as this level. */
+  readonly isNull?: boolean;
 }
 
 /** Configuration for comparing a single field. */

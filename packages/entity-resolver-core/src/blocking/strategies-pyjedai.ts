@@ -36,10 +36,9 @@ function suffixes(token: string, minLength: number): string[] {
 }
 
 /** Generate all substrings (ngrams) of a token in the given size range. */
-function ngrams(token: string, minSize: number, maxSize?: number): string[] {
+function ngrams(token: string, minSize: number): string[] {
   const result: string[] = [];
-  const max = maxSize ?? token.length;
-  for (let size = minSize; size <= Math.min(max, token.length); size++) {
+  for (let size = minSize; size <= token.length; size++) {
     for (let i = 0; i <= token.length - size; i++) {
       result.push(token.slice(i, i + size));
     }
@@ -68,7 +67,8 @@ function blocksToPairs(blocks: Map<string, number[]>): CandidatePair[] {
       const a = entities[i]!;
       for (let j = i + 1; j < entities.length; j++) {
         const b = entities[j]!;
-        const key = a < b ? `${a}:${b}` : `${b}:${a}`;
+        // Ids are appended to a block in ascending record order, so `a < b`.
+        const key = `${a}:${b}`;
         if (!pairSet.has(key)) {
           pairSet.add(key);
           pairs.push({ leftId: a, rightId: b });
@@ -186,7 +186,7 @@ export function extendedSuffixArraysBlocking(
 
       // Add all substrings >= minLength
       if (token.length > minLen) {
-        for (const ngram of ngrams(token, minLen, token.length)) {
+        for (const ngram of ngrams(token, minLen)) {
           const nkey = ngram.toLowerCase();
           if (!seen.has(nkey)) {
             seen.add(nkey);

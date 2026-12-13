@@ -31,11 +31,16 @@ export type ScorerInitResult = 'wasm' | 'js';
  *
  * @returns 'wasm' if WASM scorers loaded, 'js' if pure JS fallback is used.
  */
-export async function initScorers(logger?: ILogger): Promise<ScorerInitResult> {
+export async function initScorers(
+  logger?: ILogger,
+  loader: (
+    logger?: ILogger,
+  ) => Promise<Readonly<Record<string, IScorer>> | null> = tryLoadWasmScorers,
+): Promise<ScorerInitResult> {
   if (_wasmInitialized) return _wasmActive ? 'wasm' : 'js';
 
   try {
-    const wasmScorers = await tryLoadWasmScorers(logger);
+    const wasmScorers = await loader(logger);
     if (wasmScorers && Object.keys(wasmScorers).length > 0) {
       // Merge WASM scorers with JS fallback: WASM takes priority,
       // keeping pure JS scorers for names not in the WASM set
@@ -101,10 +106,16 @@ export function resetScorerCache(): void {
   _wasmActive = false;
 }
 
-/** Validate that all scorers are loaded and functional. */
-export function validateScorerRegistry(): { valid: boolean; errors: string[] } {
+/**
+ * Validate that all scorers are loaded and functional.
+ *
+ * @param scorers — registry to inspect; defaults to the active scorer map.
+ */
+export function validateScorerRegistry(scorers: Readonly<Record<string, IScorer>> = getScorers()): {
+  valid: boolean;
+  errors: string[];
+} {
   const errors: string[] = [];
-  const scorers = getScorers();
   const names = Object.keys(scorers);
 
   if (names.length < IMPLEMENTED_SCORER_COUNT) {

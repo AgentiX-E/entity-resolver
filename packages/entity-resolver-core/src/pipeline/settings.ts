@@ -16,6 +16,7 @@ import type { BlockingPass } from '../blocking/types.js';
 import type { ComparisonSpec } from '../matching/comparison.js';
 import type { PipelineConfig } from '../pipeline/runner.js';
 import type { RawRecord } from '../types/core.js';
+import { autoConfigure } from '../auto-config/detector.js';
 
 // ═══════════════════════════════════════════════════════════════
 // Link type — determines which pairs are compared
@@ -152,9 +153,7 @@ export class SettingsCreator {
    * Configure all settings from an auto-detection result.
    * Accepts the output of autoConfigure() for zero-config usage.
    */
-  fromAutoConfig(autoResult: {
-    readonly config: PipelineConfig;
-  }): this {
+  fromAutoConfig(autoResult: { readonly config: PipelineConfig }): this {
     const cfg = autoResult.config;
     this._comparisons = [...cfg.comparisons];
     this._blockingRules = [...(cfg.blocking?.passes ?? [])];
@@ -174,10 +173,14 @@ export class SettingsCreator {
       throw new Error('SettingsCreator: at least one comparison is required. Use addComparison().');
     }
     if (this._blockingRules.length === 0) {
-      throw new Error('SettingsCreator: at least one blocking rule is required. Use addBlockingRule().');
+      throw new Error(
+        'SettingsCreator: at least one blocking rule is required. Use addBlockingRule().',
+      );
     }
     if (this._matchThreshold < 0 || this._matchThreshold > 1) {
-      throw new Error(`SettingsCreator: matchThreshold must be in [0,1], got ${this._matchThreshold}`);
+      throw new Error(
+        `SettingsCreator: matchThreshold must be in [0,1], got ${this._matchThreshold}`,
+      );
     }
 
     return {
@@ -211,16 +214,13 @@ export class SettingsCreator {
  * existing runPipeline() / runSqlLinkage() entry points.
  */
 export function toPipelineConfig(settings: PipelineSettings): PipelineConfig {
-  const cfg = {
+  return {
     blocking: { passes: settings.blockingRules },
     comparisons: settings.comparisons,
     matchThreshold: settings.matchThreshold,
-    autoConfigure: false as const,
-  } as PipelineConfig;
-  if (settings.tfFields) {
-    (cfg as any).tfFields = settings.tfFields;
-  }
-  return cfg;
+    autoConfigure: false,
+    ...(settings.tfFields === undefined ? {} : { tfFields: settings.tfFields }),
+  };
 }
 
 /**
@@ -246,9 +246,7 @@ export function fromPipelineConfig(
 export function settingsFromJSON(json: string): PipelineSettings {
   const raw = JSON.parse(json) as Record<string, unknown>;
 
-  const creator = new SettingsCreator(
-    (raw.linkType as LinkType) ?? 'dedupe_only',
-  );
+  const creator = new SettingsCreator((raw.linkType as LinkType) ?? 'dedupe_only');
 
   const comparisons = raw.comparisons as ComparisonSpec[] | undefined;
   if (comparisons) creator.addComparisons(comparisons);
@@ -300,10 +298,6 @@ export function linkageSettings(): SettingsCreator {
  * Analyzes the provided records and returns a pre-configured builder.
  */
 export function autoSettings(records: readonly RawRecord[]): SettingsCreator {
-  // Dynamic import to avoid circular dependency with auto-config module
-  const { autoConfigure } = require('../auto-config/detector.js') as {
-    autoConfigure: (r: readonly RawRecord[]) => { config: PipelineConfig };
-  };
   const autoResult = autoConfigure(records);
   return new SettingsCreator('dedupe_only').fromAutoConfig(autoResult);
 }

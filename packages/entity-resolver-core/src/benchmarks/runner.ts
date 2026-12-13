@@ -150,11 +150,23 @@ function buildRefClusters(dataset: BenchmarkDataset): Map<EntityId, Cluster> {
   return refClusters;
 }
 
-export async function runAllBenchmarks(logger?: ILogger): Promise<{
+export interface RunAllBenchmarksOptions {
+  /**
+   * Dataset selection. Defaults to the full benchmark corpus; callers that
+   * only need to exercise the orchestration (unit tests, smoke runs) pass a
+   * small synthetic subset instead of paying for the whole corpus.
+   */
+  readonly datasets?: readonly BenchmarkDataset[];
+}
+
+export async function runAllBenchmarks(
+  logger?: ILogger,
+  options: RunAllBenchmarksOptions = {},
+): Promise<{
   results: BenchmarkResult[];
   totalTimeMs: number;
 }> {
-  const datasets = loadAllBenchmarks();
+  const datasets = options.datasets ?? loadAllBenchmarks();
   const results: BenchmarkResult[] = [];
   const totalStart = Date.now();
   for (const dataset of datasets) {

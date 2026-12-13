@@ -1,0 +1,773 @@
+/**
+ * Document extraction orchestrator.
+ *
+ * Responsibility split:
+ *   - deterministic layer produces candidates for grammar-bound fields;
+ *   - the model is asked only about fields that remain unresolved, and only
+ *     about chunks that plausibly contain them;
+ *   - the verifier has the final say, and it accepts a value only when the
+ *     evidence occurs in the source text and the value passes normalization.
+ *
+ * Consequences that matter in production: a document whose contacts are all
+ * machine-readable costs zero tokens, and a confidently wrong model answer is
+ * reported as `unaligned` instead of being returned as data.
+ */
+
+import type {
+  Chunk,
+  CostReport,
+  DocumentExtractionResult,
+  DocumentIR,
+  FieldResult,
+  FieldSpec,
+  Provenance,
+} from './types.js';
+import { candidatesForField, type Candidate } from './candidates.js';
+import { chunkDocument, irFromPages, irFromText, pageAt, type ChunkOptions, type PageInput } from './chunker.js';
+import { alignEvidence, evidenceSupportsValue } from './grounding.js';
+import {
+  isValidCnId,
+  isValidUscc,
+  normalizeDateValue,
+  normalizeEmailValue,
+  normalizeOrganization,
+  normalizePersonName,
+  normalizePhoneValue,
+} from './normalize.js';
+import {
+  buildExtractionSchema,
+  parseJsonObject,
+  readPayloadFields,
+  validateExtractionPayload,
+} from './schema.js';
+import { cosineSimilarity, estimateCostUsd, type EmbeddingProvider, type LLMProvider, type Pricing } from './providers.js';
+
+export interface DocumentExtractOptions {
+  readonly fields: readonly FieldSpec[];
+  /** Omit to run in deterministic-only mode (no network, no tokens). */
+  readonly provider?: LLMProvider;
+  readonly chunking?: ChunkOptions;
+  /** Maximum chunks sent to the model per document. Default 3. */
+  readonly maxLlmChunks?: number;
+  /** Maximum total characters sent to the model per document. Default 6000. */
+  readonly maxLlmChars?: number;
+  /** Fields below this confidence are reported as abstained. Default 0.5. */
+  readonly minConfidence?: number;
+  /** One corrective retry when the payload fails schema validation. Default true. */
+  readonly reaskOnInvalid?: boolean;
+  readonly schemaVersion?: string;
+  /** Optional chunk ranking signal. Falls back to lexical scoring. */
+  readonly embeddingProvider?: EmbeddingProvider;
+  /** Cost table used for reporting; defaults to zero. */
+  readonly pricing?: Pricing;
+  readonly maxTokensPerCall?: number;
+}
+
+const DEFAULT_MAX_CHUNKS = 3;
+const DEFAULT_MAX_CHARS = 6000;
+const DEFAULT_MIN_CONFIDENCE = 0.5;
+
+interface LlmCandidate {
+  readonly field: string;
+  readonly value: string | number | boolean | readonly string[];
+  readonly evidence: string | null;
+  readonly confidence: number;
+  readonly status: 'ok' | 'unaligned' | 'invalid_schema' | 'invalid';
+}
+
+interface VerificationOutcome {
+  readonly status: FieldResult['status'];
+  readonly value: unknown;
+  readonly confidence: number;
+  readonly missingReason?: string;
+}
+
+/** Build the compact prompt used for extraction. */
+export function buildExtractionPrompt(
+  fields: readonly FieldSpec[],
+  chunkText: string,
+): { system: string; user: string } {
+  const system = [
+    'You extract structured data from unstructured business documents.',
+    'Return a single JSON object and nothing else.',
+    'Copy evidence verbatim from the text: it must be an exact substring.',
+    'If a field is absent, set value to null and evidence to an empty string.',
+    'Never invent values. Never translate. Keep the original writing system.',
+  ].join(' ');
+
+  const fieldLines = fields.map((field) => {
+    const label = field.label ? `${field.name} (${field.label})` : field.name;
+    const flags = [field.required ? 'required' : 'optional'];
+    if (field.enumValues) flags.push(`one of: ${field.enumValues.join('|')}`);
+    if (field.multi) flags.push('array');
+    return `- ${label}: ${field.description} [${flags.join(', ')}]`;
+  });
+
+  const shape =
+    '{"fields":{"<field>":{"value":<string|number|null>,"evidence":"<exact quote>","confidence":<0..1>}}}';
+
+  const user = [
+    'Task: fill every listed field from TEXT.',
+    `Output JSON shape: ${shape}`,
+    'Fields:',
+    ...fieldLines,
+    'TEXT:',
+    '"""',
+    chunkText,
+    '"""',
+  ].join('\n');
+
+  return { system, user };
+}
+
+/** Number of contact-ish signals in a chunk; a cheap relevance prior. */
+function signalScore(chunk: Chunk, fields: readonly FieldSpec[]): number {
+  let score = 0;
+  const text = chunk.text;
+  if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(text)) score += 3;
+  if (/(?:\+?86)?1[3-9]\d{9}/.test(text.replace(/[\s-]/g, ''))) score += 3;
+  if (/(?:电话|手机|邮箱|邮件|联系人|姓名|公司|地址|tel|phone|email|contact|name|address)/i.test(text)) score += 2;
+  if (/\d/.test(text)) score += 1;
+  for (const field of fields) {
+    if (field.type === 'person_name' && /[\u4e00-\u9fa5]{2,4}(?:先生|女士)/.test(text)) score += 1;
+  }
+  return score;
+}
+
+interface RankedChunk {
+  readonly chunk: Chunk;
+  readonly score: number;
+}
+
+/** Rank chunks for the model, respecting the per-document budget. */
+async function selectChunks(
+  chunks: readonly Chunk[],
+  fields: readonly FieldSpec[],
+  options: DocumentExtractOptions,
+): Promise<Chunk[]> {
+  const maxChunks = Math.max(0, options.maxLlmChunks ?? DEFAULT_MAX_CHUNKS);
+  if (maxChunks === 0) return [];
+  const maxChars = Math.max(200, options.maxLlmChars ?? DEFAULT_MAX_CHARS);
+
+  const ranked: RankedChunk[] = [];
+  const lexical = chunks.map((chunk) => ({ chunk, score: signalScore(chunk, fields) }));
+
+  const embedder = options.embeddingProvider;
+  if (embedder) {
+    const query = fields.map((field) => `${field.name} ${field.description}`).join(' ');
+    const [queryVector, ...chunkVectors] = await embedder.embed([
+      query,
+      ...chunks.map((chunk) => chunk.text),
+    ]);
+    for (let i = 0; i < lexical.length; i++) {
+      const vector = chunkVectors[i];
+      const similarity = queryVector && vector ? cosineSimilarity(queryVector, vector) : 0;
+      ranked.push({
+        chunk: lexical[i]!.chunk,
+        score: lexical[i]!.score + similarity * 5,
+      });
+    }
+  } else {
+    ranked.push(...lexical);
+  }
+
+  ranked.sort((a, b) => b.score - a.score || a.chunk.charStart - b.chunk.charStart);
+
+  const selected: Chunk[] = [];
+  let charBudget = maxChars;
+  for (const entry of ranked) {
+    if (selected.length >= maxChunks) break;
+    if (entry.chunk.text.length > charBudget) {
+      if (selected.length === 0) selected.push(entry.chunk);
+      break;
+    }
+    selected.push(entry.chunk);
+    charBudget -= entry.chunk.text.length;
+  }
+  return selected.sort((a, b) => a.charStart - b.charStart);
+}
+
+/** Normalize and validate a candidate value against its field contract. */
+function verifyValue(field: FieldSpec, value: unknown): VerificationOutcome {
+  if (value === null) {
+    return { status: 'missing', value: null, confidence: 0, missingReason: 'no candidate' };
+  }
+
+  switch (field.type) {
+    case 'email': {
+      const normalized = typeof value === 'string' ? normalizeEmailValue(value) : null;
+      if (!normalized) return { status: 'invalid', value: null, confidence: 0, missingReason: 'invalid email syntax' };
+      return { status: 'ok', value: normalized, confidence: 1 };
+    }
+    case 'phone': {
+      if (typeof value !== 'string') return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string phone' };
+      const normalized = normalizePhoneValue(value);
+      if (normalized.digits.length < 7) {
+        return { status: 'invalid', value: null, confidence: 0, missingReason: 'phone has too few digits' };
+      }
+      return {
+        status: 'ok',
+        value: normalized.e164 ?? normalized.digits,
+        confidence: normalized.e164 ? 0.95 : 0.8,
+      };
+    }
+    case 'date': {
+      const normalized = typeof value === 'string' ? normalizeDateValue(value) : null;
+      if (!normalized) {
+        return { status: 'invalid', value: null, confidence: 0, missingReason: 'unparseable or impossible date' };
+      }
+      return { status: 'ok', value: normalized, confidence: 1 };
+    }
+    case 'id': {
+      if (typeof value !== 'string') return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string identifier' };
+      const trimmed = value.trim().toUpperCase();
+      if (isValidUscc(trimmed) || isValidCnId(trimmed)) {
+        return { status: 'ok', value: trimmed, confidence: 1 };
+      }
+      return { status: 'invalid', value: null, confidence: 0, missingReason: 'checksum failed' };
+    }
+    case 'number': {
+      const text = typeof value === 'number' ? String(value) : typeof value === 'string' ? value : '';
+      const cleaned = text.replace(/[^\d.+-]/g, '');
+      const numeric = cleaned.length === 0 ? Number.NaN : Number(cleaned);
+      if (!Number.isFinite(numeric)) {
+        return { status: 'invalid', value: null, confidence: 0, missingReason: 'not numeric' };
+      }
+      return { status: 'ok', value: numeric, confidence: 1 };
+    }
+    case 'person_name': {
+      if (typeof value !== 'string') return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string name' };
+      const normalized = normalizePersonName(value);
+      if (normalized.length < 2) {
+        return { status: 'invalid', value: null, confidence: 0, missingReason: 'name too short' };
+      }
+      return { status: 'ok', value: normalized, confidence: 1 };
+    }
+    case 'organization': {
+      if (typeof value !== 'string') return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string organization' };
+      const normalized = normalizeOrganization(value);
+      if (normalized.length < 2) {
+        return { status: 'invalid', value: null, confidence: 0, missingReason: 'organization too short' };
+      }
+      return { status: 'ok', value: normalized, confidence: 1 };
+    }
+    case 'url':
+    case 'string': {
+      if (typeof value !== 'string') {
+        if (typeof value === 'number') return { status: 'ok', value: String(value), confidence: 0.9 };
+        return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string value' };
+      }
+      const trimmed = value.trim();
+      return { status: 'ok', value: trimmed, confidence: 1 };
+    }
+    default:
+      return { status: 'invalid', value: null, confidence: 0, missingReason: 'unsupported field type' };
+  }
+}
+
+function provenanceFor(doc: DocumentIR, charStart: number, charEnd: number): Provenance {
+  const page = pageAt(doc, charStart);
+  return page === null ? { charStart, charEnd } : { charStart, charEnd, page };
+}
+
+/**
+ * Extract fields from a document.
+ *
+ * Accepts raw text or a pre-parsed {@link DocumentIR}. Set `provider` to enable
+ * the model layer; without it the call is fully offline and deterministic.
+ */
+export async function extractDocument(
+  input: string | DocumentIR,
+  options: DocumentExtractOptions,
+): Promise<DocumentExtractionResult> {
+  const schemaVersion = options.schemaVersion ?? '1.0.0';
+  const minConfidence = options.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
+  const doc = typeof input === 'string' ? irFromText(input) : input;
+  const chunks = chunkDocument(doc, options.chunking);
+
+  const deterministic = new Map<string, Candidate[]>();
+  for (const field of options.fields) {
+    deterministic.set(field.name, candidatesForField(field, doc));
+  }
+
+  const resolvedDeterministically = new Set<string>();
+  for (const field of options.fields) {
+    const best = deterministic.get(field.name)?.[0];
+    if (best && best.confidence >= 0.9) resolvedDeterministically.add(field.name);
+  }
+
+  const unresolved = options.fields.filter((field) => !resolvedDeterministically.has(field.name));
+  const llmCandidates = new Map<string, LlmCandidate[]>();
+  let cost: CostReport = { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, estimatedUsd: 0 };
+
+  const provider = options.provider;
+  if (provider && unresolved.length > 0 && chunks.length > 0) {
+    const selected = await selectChunks(chunks, unresolved, options);
+    const jsonSchema = buildExtractionSchema(unresolved, schemaVersion);
+    let calls = 0;
+    let promptTokens = 0;
+    let completionTokens = 0;
+    let estimatedUsd = 0;
+
+    for (const chunk of selected) {
+      const remaining = unresolved.filter((field) => {
+        const accepted = llmCandidates.get(field.name) ?? [];
+        return accepted.every((candidate) => candidate.status !== 'ok');
+      });
+      if (remaining.length === 0) break;
+
+      const prompt = buildExtractionPrompt(remaining, chunk.text);
+      try {
+        const response = await provider.complete({
+          system: prompt.system,
+          user: prompt.user,
+          jsonSchema,
+          ...(options.maxTokensPerCall !== undefined
+            ? { maxTokens: options.maxTokensPerCall }
+            : {}),
+        });
+        calls++;
+        promptTokens += response.usage.promptTokens;
+        completionTokens += response.usage.completionTokens;
+        if (options.pricing) {
+          estimatedUsd += estimateCostUsd(response.usage, options.pricing);
+        }
+        const parsedResponse = parseModelResponse(response.content, remaining, doc, chunk);
+        mergeLlmCandidates(llmCandidates, parsedResponse.candidates);
+
+        const missingAfter = remaining.filter((field) => {
+          const list = llmCandidates.get(field.name) ?? [];
+          return !list.some((candidate) => candidate.status === 'ok');
+        });
+        // Re-ask only when the contract was violated. A model that legitimately
+        // reports "not present" must not trigger a second paid call.
+        if (!parsedResponse.schemaValid && missingAfter.length > 0 && (options.reaskOnInvalid ?? true)) {
+          const repair = await provider.complete({
+            system: prompt.system,
+            user: `${prompt.user}\n\nYour previous answer was rejected. Missing or invalid fields: ${missingAfter
+              .map((field) => field.name)
+              .join(', ')}. Return the full JSON object again.`,
+            jsonSchema,
+            ...(options.maxTokensPerCall !== undefined ? { maxTokens: options.maxTokensPerCall } : {}),
+          });
+          calls++;
+          promptTokens += repair.usage.promptTokens;
+          completionTokens += repair.usage.completionTokens;
+          if (options.pricing) estimatedUsd += estimateCostUsd(repair.usage, options.pricing);
+          const repaired = parseModelResponse(repair.content, remaining, doc, chunk);
+          mergeLlmCandidates(llmCandidates, repaired.candidates);
+        }
+      } catch (error) {
+        // A transport failure is recorded, never disguised as a missing field.
+        const message = error instanceof Error ? error.message : String(error);
+        cost = {
+          calls,
+          promptTokens,
+          completionTokens,
+          totalTokens: promptTokens + completionTokens,
+          estimatedUsd: Number(estimatedUsd.toFixed(8)),
+        };
+        return finalize(
+          doc,
+          options.fields,
+          deterministic,
+          llmCandidates,
+          schemaVersion,
+          minConfidence,
+          cost,
+          chunks.length,
+          message,
+        );
+      }
+    }
+
+    cost = {
+      calls,
+      promptTokens,
+      completionTokens,
+      totalTokens: promptTokens + completionTokens,
+      estimatedUsd: Number(estimatedUsd.toFixed(8)),
+    };
+  }
+
+  return finalize(
+    doc,
+    options.fields,
+    deterministic,
+    llmCandidates,
+    schemaVersion,
+    minConfidence,
+    cost,
+    chunks.length,
+  );
+}
+
+interface ParsedModelResponse {
+  readonly candidates: LlmCandidate[];
+  /** False when the payload was unparseable or violated the schema. */
+  readonly schemaValid: boolean;
+}
+
+function parseModelResponse(
+  content: string,
+  fields: readonly FieldSpec[],
+  doc: DocumentIR,
+  chunk: Chunk,
+): ParsedModelResponse {
+  const payload = parseJsonObject(content);
+  if (!payload) {
+    return {
+      schemaValid: false,
+      candidates: fields.map((field) => ({
+        field: field.name,
+        value: '',
+        evidence: null,
+        confidence: 0,
+        status: 'invalid_schema' as const,
+      })),
+    };
+  }
+  const validation = validateExtractionPayload(payload, fields);
+  const out: LlmCandidate[] = [];
+  for (const entry of readPayloadFields(payload, fields)) {
+    if (!validation.valid) {
+      const relevant = validation.issues.some((issue) => issue.path.includes(`.${entry.name}`));
+      if (relevant) {
+        out.push({
+          field: entry.name,
+          value: '',
+          evidence: entry.evidence,
+          confidence: 0,
+          status: 'invalid_schema',
+        });
+        continue;
+      }
+    }
+    if (entry.value === null) {
+      out.push({
+        field: entry.name,
+        value: '',
+        evidence: entry.evidence,
+        confidence: 0,
+        status: 'invalid',
+      });
+      continue;
+    }
+    const items = Array.isArray(entry.value)
+      ? entry.value.map((item) => String(item))
+      : [String(entry.value)];
+    if (entry.evidence === null || entry.evidence.trim().length === 0) {
+      out.push({
+        field: entry.name,
+        value: entry.value,
+        evidence: null,
+        confidence: entry.confidence ?? 0.5,
+        status: 'unaligned',
+      });
+      continue;
+    }
+    const evidence = entry.evidence;
+    const alignment = alignEvidence(doc.text, evidence);
+    if (alignment.status !== 'ok') {
+      out.push({
+        field: entry.name,
+        value: entry.value,
+        evidence,
+        confidence: entry.confidence ?? 0.5,
+        status: 'unaligned',
+      });
+      continue;
+    }
+    // Every reported value must be supported by the cited span. Checking the
+    // items individually (rather than a joined string) is what makes a
+    // multi-valued answer verifiable at all.
+    const supports =
+      items.length > 0 && items.every((item) => evidenceSupportsValue(doc.text, evidence, item));
+    out.push({
+      field: entry.name,
+      value: entry.value,
+      evidence,
+      confidence: supports ? (entry.confidence ?? 0.6) : 0.25,
+      status: supports ? 'ok' : 'unaligned',
+    });
+  }
+  // Keep chunk provenance discoverable for debugging without leaking it into
+  // the result: the verifier re-derives offsets from evidence.
+  void chunk;
+  // A required field that the model reports as absent is not a contract
+  // violation, and re-asking for it would burn tokens for nothing. Only
+  // structural problems justify a repair round.
+  const structural = validation.issues.filter(
+    (issue) => !issue.message.includes('required field missing'),
+  );
+  return { schemaValid: structural.length === 0, candidates: out };
+}
+
+function mergeLlmCandidates(
+  store: Map<string, LlmCandidate[]>,
+  accepted: readonly LlmCandidate[],
+): void {
+  for (const candidate of accepted) {
+    const list = store.get(candidate.field) ?? [];
+    const existing = list.findIndex((item) => item.value === candidate.value);
+    if (existing >= 0) {
+      if (candidate.confidence > (list[existing]?.confidence ?? 0)) list[existing] = candidate;
+    } else {
+      list.push(candidate);
+    }
+    store.set(candidate.field, list);
+  }
+}
+
+function finalize(
+  doc: DocumentIR,
+  fields: readonly FieldSpec[],
+  deterministic: Map<string, Candidate[]>,
+  llmCandidates: Map<string, LlmCandidate[]>,
+  schemaVersion: string,
+  minConfidence: number,
+  cost: CostReport,
+  chunkCount: number,
+  transportError?: string,
+): DocumentExtractionResult {
+  const results: Record<string, FieldResult> = {};
+
+  for (const field of fields) {
+    const threshold = field.threshold ?? minConfidence;
+    const patternCandidates = deterministic.get(field.name) ?? [];
+    const modelCandidates = (llmCandidates.get(field.name) ?? []).filter(
+      (candidate) => candidate.status === 'ok',
+    );
+
+    const schemaRejected = (llmCandidates.get(field.name) ?? []).some(
+      (candidate) => candidate.status === 'invalid_schema',
+    );
+
+    if (field.multi) {
+      results[field.name] = finalizeMulti(
+        doc,
+        field,
+        patternCandidates,
+        modelCandidates,
+        schemaVersion,
+        threshold,
+        schemaRejected,
+      );
+      continue;
+    }
+
+    const bestPattern = patternCandidates[0];
+    const bestModel = [...modelCandidates].sort((a, b) => b.confidence - a.confidence)[0];
+
+    const patternVerified = bestPattern ? verifyValue(field, bestPattern.value) : undefined;
+    const modelVerified = bestModel ? verifyValue(field, bestModel.value) : undefined;
+
+    const patternUsable = patternVerified?.status === 'ok';
+    const modelConfidence = bestModel?.confidence ?? 0;
+    const patternConfidence = bestPattern?.confidence ?? 0;
+    const preferModel =
+      modelVerified?.status === 'ok' &&
+      (!patternUsable || modelConfidence > patternConfidence);
+
+    if (preferModel && bestModel && modelVerified) {
+      const confidence = Math.min(0.99, modelConfidence);
+      const alignment = bestModel.evidence ? alignEvidence(doc.text, bestModel.evidence) : null;
+      const provenance: Provenance =
+        alignment?.status === 'ok'
+          ? provenanceFor(doc, alignment.charStart, alignment.charEnd)
+          : { charStart: 0, charEnd: 0 };
+      results[field.name] = buildResult(
+        modelVerified,
+        'llm',
+        provenance,
+        schemaVersion,
+        threshold,
+        bestModel.evidence ?? undefined,
+        confidence,
+      );
+      continue;
+    }
+
+    if (bestPattern && patternVerified) {
+      results[field.name] = buildResult(
+        patternVerified,
+        bestPattern.extractor,
+        provenanceFor(doc, bestPattern.charStart, bestPattern.charEnd),
+        schemaVersion,
+        threshold,
+        bestPattern.evidence,
+        bestPattern.confidence,
+      );
+      continue;
+    }
+
+    if (!bestPattern && !bestModel && schemaRejected) {
+      results[field.name] = {
+        value: null,
+        confidence: 0,
+        status: 'invalid_schema',
+        extractor: 'llm',
+        provenance: {},
+        schemaVersion,
+        missingReason: 'model payload violated the field schema',
+      };
+      continue;
+    }
+
+    if (!bestPattern && bestModel && modelVerified && modelVerified.status !== 'ok') {
+      results[field.name] = {
+        value: null,
+        confidence: 0,
+        status: modelVerified.status,
+        extractor: 'llm',
+        provenance: {},
+        schemaVersion,
+        ...(modelVerified.missingReason !== undefined
+          ? { missingReason: modelVerified.missingReason }
+          : {}),
+      };
+      continue;
+    }
+
+    // No usable candidate. Report the most specific reason available.
+    const reason =
+      transportError ??
+      (modelCandidates.length > 0 && modelVerified ? modelVerified.missingReason : undefined) ??
+      'no grounded candidate';
+    results[field.name] = {
+      value: null,
+      confidence: 0,
+      status: 'missing',
+      extractor: 'none',
+      provenance: {},
+      schemaVersion,
+      missingReason: reason,
+    };
+  }
+
+  return { fields: results, text: doc.text, schemaVersion, chunks: chunkCount, cost };
+}
+
+function buildResult(
+  verified: VerificationOutcome,
+  extractor: string,
+  provenance: Provenance,
+  schemaVersion: string,
+  threshold: number,
+  evidence: string | undefined,
+  confidence: number,
+): FieldResult {
+  const effective = Math.min(confidence, verified.confidence);
+  if (effective < threshold) {
+    return {
+      value: null,
+      confidence: effective,
+      status: 'abstained',
+      extractor,
+      provenance,
+      schemaVersion,
+      ...(evidence !== undefined ? { evidence } : {}),
+      missingReason: `confidence ${effective.toFixed(3)} below threshold ${threshold.toFixed(3)}`,
+    };
+  }
+  return {
+    value: verified.value,
+    confidence: effective,
+    status: 'ok',
+    extractor,
+    provenance,
+    schemaVersion,
+    ...(evidence !== undefined ? { evidence } : {}),
+  };
+}
+
+function finalizeMulti(
+  doc: DocumentIR,
+  field: FieldSpec,
+  patternCandidates: readonly Candidate[],
+  modelCandidates: readonly LlmCandidate[],
+  schemaVersion: string,
+  threshold: number,
+  schemaRejected: boolean,
+): FieldResult {
+  const values: string[] = [];
+  const provenance: Provenance[] = [];
+  let confidence = 0;
+  let extractor = 'none';
+
+  for (const candidate of patternCandidates) {
+    const verified = verifyValue(field, candidate.value);
+    if (verified.status !== 'ok') continue;
+    const normalized = String(verified.value);
+    if (values.includes(normalized)) continue;
+    values.push(normalized);
+    provenance.push(provenanceFor(doc, candidate.charStart, candidate.charEnd));
+    confidence = Math.max(confidence, Math.min(candidate.confidence, verified.confidence));
+    extractor = candidate.extractor;
+  }
+  for (const candidate of modelCandidates) {
+    const items = Array.isArray(candidate.value) ? candidate.value : [];
+    for (const item of items) {
+      const verified = verifyValue(field, item);
+      if (verified.status !== 'ok') continue;
+      const normalized = String(verified.value);
+      if (values.includes(normalized)) continue;
+      values.push(normalized);
+      confidence = Math.max(confidence, candidate.confidence);
+      extractor = 'llm';
+    }
+  }
+
+  if (values.length === 0) {
+    // Surface a schema violation instead of flattening it into "missing";
+    // callers must be able to tell a bad answer from an absent value.
+    if (schemaRejected) {
+      return {
+        value: null,
+        confidence: 0,
+        status: 'invalid_schema',
+        extractor: 'llm',
+        provenance: {},
+        schemaVersion,
+        missingReason: 'model payload violated the field schema',
+      };
+    }
+    return {
+      value: null,
+      confidence: 0,
+      status: 'missing',
+      extractor: 'none',
+      provenance: {},
+      schemaVersion,
+      missingReason: 'no grounded candidate',
+    };
+  }
+  if (confidence < threshold) {
+    return {
+      value: null,
+      confidence,
+      status: 'abstained',
+      extractor,
+      provenance: provenance[0] ?? {},
+      schemaVersion,
+      missingReason: `confidence ${confidence.toFixed(3)} below threshold ${threshold.toFixed(3)}`,
+    };
+  }
+  return {
+    value: values,
+    confidence,
+    status: 'ok',
+    extractor,
+    provenance: provenance[0] ?? {},
+    schemaVersion,
+  };
+}
+
+/** Convenience wrapper for positioned pages (PDF text layer, OCR output). */
+export async function extractDocumentFromPages(
+  pages: readonly PageInput[],
+  options: DocumentExtractOptions,
+  source: 'pages' | 'pdf' = 'pages',
+): Promise<DocumentExtractionResult> {
+  return extractDocument(irFromPages(pages, source), options);
+}

@@ -204,7 +204,7 @@ describe('overlap scorer', () => {
   });
 });
 
-// ──��� LCS ──────────────────────────────────────────────────────
+// ─── LCS ──────────────────────────────────────────────────────
 
 describe('lcs scorer', () => {
   it('returns 1 for identical strings', () => {
@@ -309,11 +309,11 @@ describe('ensemble scorer', () => {
   it('max-of-three beats any single scorer for mixed variation', () => {
     // Mixed variation: typo + reordering + phonetic
     // Ensemble should pick the best signal
-    const pairs: Array<[string, string]> = [
-      ['Robert Williams', 'Rupert Williams'],   // phonetic → soundex helps
-      ['Acme Corp', 'ACME Corporation'],        // token_sort via word reorder
-      ['Steven', 'Stephen'],                     // typo → jaro_winkler
-      ['Jon Smyth', 'John Smith'],              // mixed → ensemble picks best
+    const pairs: [string, string][] = [
+      ['Robert Williams', 'Rupert Williams'], // phonetic → soundex helps
+      ['Acme Corp', 'ACME Corporation'], // token_sort via word reorder
+      ['Steven', 'Stephen'], // typo → jaro_winkler
+      ['Jon Smyth', 'John Smith'], // mixed → ensemble picks best
     ];
 
     for (const [a, b] of pairs) {
@@ -331,7 +331,7 @@ describe('ensemble scorer', () => {
   });
 
   it('ensemble is never worse than jaro_winkler alone', () => {
-    const pairs: Array<[string, string]> = [
+    const pairs: [string, string][] = [
       ['John', 'Jon'],
       ['David', 'Dave'],
       ['Elizabeth', 'Elisabeth'],

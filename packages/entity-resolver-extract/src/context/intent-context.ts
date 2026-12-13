@@ -360,7 +360,7 @@ export function applyIntentContext(
   const boosted = { ...confidence };
   for (const [field, boost] of Object.entries(context.boosts)) {
     if (field in boosted && boosted[field]! > 0) {
-      boosted[field] = Math.min((boosted[field] ?? 0) + boost, 1.0);
+      boosted[field] = Math.min(boosted[field]! + boost, 1.0);
     }
   }
   return boosted;

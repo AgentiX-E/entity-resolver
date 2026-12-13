@@ -1,7 +1,13 @@
 // CSV parsing and datasets edge case tests.
 import { describe, it, expect } from 'vitest';
 import { runBenchmark, runAllBenchmarks } from '../../benchmarks/runner.js';
-import { loadDblpAcm, loadFebrl, loadAllBenchmarks } from '../../benchmarks/datasets.js';
+import {
+  loadDblpAcm,
+  loadFebrl,
+  loadAllBenchmarks,
+  type BenchmarkDataset,
+} from '../../benchmarks/datasets.js';
+import type { RawRecord } from '../../types/core.js';
 import {
   generateFebrlDataset,
   generateCoraDataset,
@@ -105,15 +111,30 @@ describe('Benchmark runner edge cases', () => {
     expect(result.completeness).toBe(0);
   });
 
-  it('runs all benchmarks end-to-end', async () => {
-    const { results, totalTimeMs } = await runAllBenchmarks();
-    expect(results.length).toBe(8);
-    expect(totalTimeMs).toBeGreaterThan(0);
+  it('orchestrates a run over a supplied dataset list', async () => {
+    // The unit suite exercises the orchestration only. The full eight-dataset
+    // corpus runs for ~15 minutes and belongs to the benchmark workflow.
+    const dataset = (name: string, records: RawRecord[]): BenchmarkDataset => ({
+      name,
+      description: '',
+      type: 'deduplication',
+      recordCount: records.length,
+      trueMatchCount: 1,
+      records,
+      groundTruth: new Map([['0', [0, 1]]]),
+    });
+    const small = [
+      dataset('tiny-a', [{ name: 'Ann Lee' }, { name: 'Ann Lee' }]),
+      dataset('tiny-b', [{ name: 'Bob Ray' }, { name: 'Bob Ray' }]),
+    ];
+    const { results, totalTimeMs } = await runAllBenchmarks(undefined, { datasets: small });
+    expect(results).toHaveLength(small.length);
+    expect(totalTimeMs).toBeGreaterThanOrEqual(0);
     for (const r of results) {
       expect(r.purity).toBeGreaterThanOrEqual(0);
       expect(r.completeness).toBeGreaterThanOrEqual(0);
     }
-  }, 30000);
+  });
 });
 
 describe('CSV parsing edges', () => {

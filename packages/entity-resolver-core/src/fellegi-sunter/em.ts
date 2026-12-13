@@ -305,6 +305,12 @@ function extractKeys(pairVectors: readonly (readonly ComparisonVector[])[]): {
   return { keys: [...keySet], fieldToKeys };
 }
 
+// INVARIANT: `extractKeys` runs on the exact vector set used for training and
+// every key it returns (plus its `field:*` wildcard) is seeded into both
+// probability maps before the first E-step. Keys are never removed afterwards,
+// so the `!` lookups below document a real invariant rather than hiding a
+// missing case behind a silent default.
+
 // ─── E-step: Per-pair posterior computation ─────────────────────
 
 /**
@@ -325,10 +331,8 @@ function eStep(pairKeySets: readonly string[][], state: EMState, posteriors: num
     let logNonMatchProb = 0;
 
     for (const key of pairKeys) {
-      const m = state.mProbabilities.get(key) ?? 0.5;
-      const u = state.uProbabilities.get(key) ?? 0.5;
-      logMatchProb += safeLog(m);
-      logNonMatchProb += safeLog(u);
+      logMatchProb += safeLog(state.mProbabilities.get(key)!);
+      logNonMatchProb += safeLog(state.uProbabilities.get(key)!);
     }
 
     const logNumerator = logPrior + logMatchProb;
@@ -389,12 +393,12 @@ function mStep(
     const field = fieldFromKey(sampleKey);
 
     // Total weight across ALL pairs for this field
-    const totalW = fieldTotalMatch.get(field) ?? 0;
-    const totalAW = fieldTotalNonMatch.get(field) ?? 0;
+    const totalW = fieldTotalMatch.get(field)!;
+    const totalAW = fieldTotalNonMatch.get(field)!;
 
     for (const key of fieldKeys) {
-      const weightedMatchCount = keyMatchWeight.get(key) ?? 0;
-      const weightedNonMatchCount = keyNonMatchWeight.get(key) ?? 0;
+      const weightedMatchCount = keyMatchWeight.get(key)!;
+      const weightedNonMatchCount = keyNonMatchWeight.get(key)!;
 
       const m = (weightedMatchCount + laplace) / (totalW + laplace * numLevels);
       const u = (weightedNonMatchCount + laplace) / (totalAW + laplace * numLevels);
@@ -450,12 +454,12 @@ export function fieldFromKey(key: string): string {
  *  Custom levels not listed here receive the lowest priority (99). */
 const LEVEL_RANK: Readonly<Record<string, number>> = {
   exact_match: 0,
-  match: 0,           // same rank as exact_match (our default label)
+  match: 0, // same rank as exact_match (our default label)
   strong_match: 1,
   moderate_match: 2,
   within_30_days: 2,
   weak_match: 3,
-  partial: 3,         // same rank as weak_match (our partial label)
+  partial: 3, // same rank as weak_match (our partial label)
   not_match: 99,
 };
 
@@ -463,8 +467,9 @@ const LEVEL_RANK: Readonly<Record<string, number>> = {
  *  Extracts the level portion from composite key using lastIndexOf(':')
  *  to handle field names containing colons. */
 function levelRank(key: string): number {
-  const idx = key.lastIndexOf(':');
-  const level = idx >= 0 ? key.slice(idx + 1) : key;
+  // A key without a separator is its own level name; `lastIndexOf` returns -1
+  // and `slice(0)` yields the whole key.
+  const level = key.slice(key.lastIndexOf(':') + 1);
   return LEVEL_RANK[level] ?? 99;
 }
 
@@ -487,7 +492,7 @@ function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState): voi
   const mBlocks: { indices: number[]; avgValue: number; totalWeight: number }[] = [];
   for (let i = 0; i < mLevels.length; i++) {
     const key = mLevels[i]!;
-    const mVal = state.mProbabilities.get(key) ?? 0.5;
+    const mVal = state.mProbabilities.get(key)!;
     mBlocks.push({ indices: [i], avgValue: mVal, totalWeight: 1 });
 
     // Merge backward while violation exists (PAVA)
@@ -523,7 +528,7 @@ function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState): voi
   const uBlocks: { indices: number[]; avgValue: number; totalWeight: number }[] = [];
   for (let i = 0; i < uLevels.length; i++) {
     const key = uLevels[i]!;
-    const uVal = state.uProbabilities.get(key) ?? 0.1;
+    const uVal = state.uProbabilities.get(key)!;
     uBlocks.push({ indices: [i], avgValue: uVal, totalWeight: 1 });
 
     while (uBlocks.length >= 2) {
@@ -554,20 +559,13 @@ function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState): voi
   let mSum = 0;
   let uSum = 0;
   for (const key of fieldKeys) {
-    mSum += state.mProbabilities.get(key) ?? 0;
-    uSum += state.uProbabilities.get(key) ?? 0;
+    mSum += state.mProbabilities.get(key)!;
+    uSum += state.uProbabilities.get(key)!;
   }
-  if (mSum > 0) {
-    for (const key of fieldKeys) {
-      const mVal = state.mProbabilities.get(key);
-      if (mVal !== undefined) state.mProbabilities.set(key, clampProb(mVal / mSum));
-    }
-  }
-  if (uSum > 0) {
-    for (const key of fieldKeys) {
-      const uVal = state.uProbabilities.get(key);
-      if (uVal !== undefined) state.uProbabilities.set(key, clampProb(uVal / uSum));
-    }
+  // Probabilities are strictly positive (Laplace-smoothed), so both sums are.
+  for (const key of fieldKeys) {
+    state.mProbabilities.set(key, clampProb(state.mProbabilities.get(key)! / mSum));
+    state.uProbabilities.set(key, clampProb(state.uProbabilities.get(key)! / uSum));
   }
 }
 
@@ -588,10 +586,8 @@ function computeLogLikelihood(pairKeySets: readonly string[][], state: EMState):
     let logNonMatchProb = 0;
 
     for (const key of pairKeys) {
-      const m = state.mProbabilities.get(key) ?? 0.5;
-      const u = state.uProbabilities.get(key) ?? 0.5;
-      logMatchProb += safeLog(m);
-      logNonMatchProb += safeLog(u);
+      logMatchProb += safeLog(state.mProbabilities.get(key)!);
+      logNonMatchProb += safeLog(state.uProbabilities.get(key)!);
     }
 
     ll += logSumExp(logPrior + logMatchProb, log1MinusPrior + logNonMatchProb);

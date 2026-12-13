@@ -8,6 +8,7 @@
  * Reference: Schnell et al. (2009), "Privacy-preserving record
  * linkage using Bloom filters"
  */
+import { getFieldString } from '../types/core.js';
 
 export interface BloomFilterConfig {
   readonly ngramSize?: number;
@@ -25,15 +26,26 @@ export function tokenizeForCLK(text: string, ngramSize = 2): string[] {
   return tokens;
 }
 
-function computeHashes(token: string, numHashes: number, filterSize: number, hmacKey?: string): number[] {
+function computeHashes(
+  token: string,
+  numHashes: number,
+  filterSize: number,
+  hmacKey?: string,
+): number[] {
   const keyed = hmacKey ? hmacKey + ':' + token : token;
   let h1 = 2166136261;
-  for (let i = 0; i < keyed.length; i++) { h1 ^= keyed.charCodeAt(i); h1 = Math.imul(h1, 16777619); }
+  for (let i = 0; i < keyed.length; i++) {
+    h1 ^= keyed.charCodeAt(i);
+    h1 = Math.imul(h1, 16777619);
+  }
   let h2 = 0;
-  for (let i = 0; i < keyed.length; i++) { h2 = ((h2 << 5) - h2) + keyed.charCodeAt(i); h2 |= 0; }
+  for (let i = 0; i < keyed.length; i++) {
+    h2 = (h2 << 5) - h2 + keyed.charCodeAt(i);
+    h2 |= 0;
+  }
   const hashes: number[] = [];
   for (let k = 0; k < numHashes; k++) {
-    hashes.push(((Math.abs(h1) + k * Math.abs(h2)) % filterSize));
+    hashes.push((Math.abs(h1) + k * Math.abs(h2)) % filterSize);
   }
   return hashes;
 }
@@ -51,7 +63,7 @@ export function encodeBloomFilter(
   const filter = new Uint8Array(filterBytes);
 
   for (const field of fields) {
-    const value = String(record[field] ?? '');
+    const value = getFieldString(record, field);
     if (value === '') continue;
     for (const token of tokenizeForCLK(value, ngramSize)) {
       for (const pos of computeHashes(token, numHashes, filterSize, hmacKey)) {
@@ -74,7 +86,9 @@ export function encodeBloomFilters(
 
 export function diceCoefficient(filterA: string, filterB: string): number {
   if (filterA.length !== filterB.length) return 0;
-  let intersection = 0, popA = 0, popB = 0;
+  let intersection = 0,
+    popA = 0,
+    popB = 0;
   for (let i = 0; i < filterA.length; i += 2) {
     const byteA = parseInt(filterA.slice(i, i + 2), 16);
     const byteB = parseInt(filterB.slice(i, i + 2), 16);
@@ -83,10 +97,17 @@ export function diceCoefficient(filterA: string, filterB: string): number {
     popA += popcount(byteA);
     popB += popcount(byteB);
   }
-  return (popA + popB) > 0 ? (2 * intersection) / (popA + popB) : 0;
+  return popA + popB > 0 ? (2 * intersection) / (popA + popB) : 0;
 }
 
-function popcount(n: number): number { let c = 0; while (n) { c += n & 1; n >>= 1; } return c; }
+function popcount(n: number): number {
+  let c = 0;
+  while (n) {
+    c += n & 1;
+    n >>= 1;
+  }
+  return c;
+}
 
 export function diceMatrix(fA: readonly string[], fB: readonly string[]): number[][] {
   return fA.map((a) => fB.map((b) => diceCoefficient(a, b)));
@@ -100,7 +121,9 @@ export function estimateThreshold(
   const scores: number[] = [];
   const n = Math.min(filtersA.length, filtersB.length);
   for (let i = 0; i < Math.min(sampleSize, n); i++) {
-    scores.push(diceCoefficient(filtersA[i % filtersA.length]!, filtersB[(i + 1) % filtersB.length]!));
+    scores.push(
+      diceCoefficient(filtersA[i % filtersA.length]!, filtersB[(i + 1) % filtersB.length]!),
+    );
   }
   if (scores.length === 0) return 0.85;
   scores.sort((a, b) => a - b);
@@ -108,9 +131,26 @@ export function estimateThreshold(
 }
 
 export function autoTuneFilter(avgLen: number): Required<BloomFilterConfig> {
-  if (avgLen < 8) return { ngramSize: 2, filterSize: 512, hashFunctions: 15, hmacKey: undefined as unknown as string };
-  if (avgLen < 20) return { ngramSize: 2, filterSize: 1024, hashFunctions: 20, hmacKey: undefined as unknown as string };
-  return { ngramSize: 3, filterSize: 2048, hashFunctions: 25, hmacKey: undefined as unknown as string };
+  if (avgLen < 8)
+    return {
+      ngramSize: 2,
+      filterSize: 512,
+      hashFunctions: 15,
+      hmacKey: undefined as unknown as string,
+    };
+  if (avgLen < 20)
+    return {
+      ngramSize: 2,
+      filterSize: 1024,
+      hashFunctions: 20,
+      hmacKey: undefined as unknown as string,
+    };
+  return {
+    ngramSize: 3,
+    filterSize: 2048,
+    hashFunctions: 25,
+    hmacKey: undefined as unknown as string,
+  };
 }
 
 export function averageFieldLength(
@@ -118,9 +158,13 @@ export function averageFieldLength(
   fields: readonly string[],
 ): number {
   if (records.length === 0 || fields.length === 0) return 0;
-  let total = 0, count = 0;
+  let total = 0,
+    count = 0;
   for (const r of records) {
-    for (const f of fields) { total += (String(r[f] ?? '')).length; count++; }
+    for (const f of fields) {
+      total += getFieldString(r, f).length;
+      count++;
+    }
   }
   return count > 0 ? total / count : 0;
 }

@@ -106,9 +106,10 @@ export function parseTemporal(text: string, options: ParseTemporalOptions = {}):
 /**
  * Convert a Chinese numeral string to a number.
  * Handles: 一二三, 十, 二十, 三十五, 一百二十三, 二百, 三千
- * Returns null if the string is not a recognizable numeral.
+ * Returns NaN if the string is not a recognizable numeral, so callers can use
+ * one failure test (`Number.isNaN`) for both script families.
  */
-function parseChineseNumeral(str: string): number | null {
+function parseChineseNumeral(str: string): number {
   // Regular numeric string
   if (/^\d+$/.test(str.trim())) {
     return parseInt(str.trim(), 10);
@@ -121,7 +122,7 @@ function parseChineseNumeral(str: string): number | null {
     const val = CHINESE_NUMERALS[char];
     if (val === undefined) {
       // Unknown character — abort
-      return null;
+      return Number.NaN;
     }
 
     if (val >= 10000) {
@@ -138,8 +139,7 @@ function parseChineseNumeral(str: string): number | null {
     }
   }
 
-  const result = section + current;
-  return result > 0 ? result : null;
+  return section + current;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────
@@ -195,9 +195,9 @@ function parseAbsoluteCJKDate(text: string, _now: Date, results: TemporalResult[
   if (!match) return;
 
   const eraStr = match[1] ?? '';
-  const year = parseChineseNumeral(match[2]!) ?? parseInt(match[2]!, 10);
-  const month = parseChineseNumeral(match[3]!) ?? parseInt(match[3]!, 10);
-  const day = parseChineseNumeral(match[4]!) ?? parseInt(match[4]!, 10);
+  const year = parseChineseNumeral(match[2]!);
+  const month = parseChineseNumeral(match[3]!);
+  const day = parseChineseNumeral(match[4]!);
 
   if (isNaN(year) || isNaN(month) || isNaN(day)) return;
   if (month < 1 || month > 12 || day < 1 || day > 31) return;
@@ -220,8 +220,6 @@ function parseAbsoluteCJKDate(text: string, _now: Date, results: TemporalResult[
 
   // Regular year
   date = new Date(year, month - 1, day);
-  if (isNaN(date.getTime())) return;
-
   pushDateResult(results, date, match, 0.95, 'day');
 }
 
@@ -232,10 +230,11 @@ function parseAbsoluteCJKTime(text: string, _now: Date, results: TemporalResult[
   if (!match) return;
 
   const ampmStr = match[1] ?? '';
-  let hours = parseChineseNumeral(match[2]!) ?? parseInt(match[2]!, 10);
-  let minutes = match[3] ? (parseChineseNumeral(match[3]) ?? parseInt(match[3], 10)) : 0;
-  const seconds = match[4] ? (parseChineseNumeral(match[4]) ?? parseInt(match[4], 10)) : 0;
-  const halfOrQuarter = match[5];
+  let hours = parseChineseNumeral(match[2]!);
+  let minutes = match[3] ? parseChineseNumeral(match[3]) : 0;
+  const seconds = match[4] ? parseChineseNumeral(match[4]) : 0;
+  const quarterMark = match[5];
+  const halfMark = match[6];
 
   if (isNaN(hours) || isNaN(minutes) || isNaN(seconds)) return;
 
@@ -252,10 +251,10 @@ function parseAbsoluteCJKTime(text: string, _now: Date, results: TemporalResult[
     }
   }
 
-  // Handle 半 (half past) and 刻 (quarter)
-  if (halfOrQuarter === '半') {
+  // Handle 半 (half past) and 刻 / quarter ("三点一刻").
+  if (halfMark !== undefined) {
     minutes = 30;
-  } else if (halfOrQuarter === '刻' || halfOrQuarter === 'quarter') {
+  } else if (quarterMark !== undefined) {
     minutes = 15;
   }
 
@@ -269,7 +268,7 @@ function parseAbsoluteCJKTime(text: string, _now: Date, results: TemporalResult[
   let confidence = 0.85;
   if (ampmStr) confidence = 0.9;
   if (seconds > 0) confidence += 0.02;
-  if (halfOrQuarter) confidence += 0.03;
+  if (quarterMark !== undefined || halfMark !== undefined) confidence += 0.03;
 
   results.push({
     date: null,
@@ -393,8 +392,6 @@ function parseLunarDate(text: string, now: Date, results: TemporalResult[]): voi
         date = new Date(targetYear + 1, monthNum - 1, dayNum);
       }
 
-      if (isNaN(date.getTime())) continue;
-
       const matchStr = `农历${monthName}${dayName}`;
       const startIdx = text.indexOf(matchStr);
 
@@ -427,8 +424,6 @@ function parseDangiYear(text: string, _now: Date, results: TemporalResult[]): vo
 
   const gregYear = dangiYear - KOREAN_DANGI_OFFSET;
   const date = new Date(gregYear, 0, 1); // Dangi year -> Jan 1 of Gregorian
-
-  if (isNaN(date.getTime())) return;
 
   results.push({
     date: toISODate(date),

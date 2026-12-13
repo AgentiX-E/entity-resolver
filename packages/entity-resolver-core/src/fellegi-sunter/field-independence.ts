@@ -82,12 +82,8 @@ function computeCramersV(
   const table = new Map<string, Map<string, number>>();
 
   for (const record of records) {
-    const a = getFieldString(record, fieldA)
-      .trim()
-      .toLowerCase();
-    const b = getFieldString(record, fieldB)
-      .trim()
-      .toLowerCase();
+    const a = getFieldString(record, fieldA).trim().toLowerCase();
+    const b = getFieldString(record, fieldB).trim().toLowerCase();
     if (a === '' || b === '') continue;
 
     rows.add(a);
@@ -121,18 +117,17 @@ function computeCramersV(
     }
   }
 
-  if (n === 0) return 0;
-
   let chiSquared = 0;
   for (const [row, rowMap] of table) {
-    const rowTotal = rowTotals.get(row) ?? 0;
-    if (rowTotal === 0) continue;
-    for (const [col, observed] of rowMap) {
-      const colTotal = colTotals.get(col) ?? 0;
-      const expected = (rowTotal * colTotal) / n;
-      if (expected > 0) {
-        chiSquared += (observed - expected) ** 2 / expected;
-      }
+    const rowTotal = rowTotals.get(row)!;
+    // Iterate over every column, not just the observed cells: a zero-count
+    // cell still contributes (0 - E)²/E to the statistic. Skipping empties
+    // under-reported association — a perfectly diagonal 2×2 table scored
+    // V = 0.71 instead of 1.0.
+    for (const col of cols) {
+      const observed = rowMap.get(col) ?? 0;
+      const expected = (rowTotal * colTotals.get(col)!) / n;
+      chiSquared += (observed - expected) ** 2 / expected;
     }
   }
 

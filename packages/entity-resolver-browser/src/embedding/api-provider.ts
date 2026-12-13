@@ -22,7 +22,10 @@ export class BrowserApiEmbeddingProvider implements IEmbeddingProvider {
     this._cfg = cfg;
   }
 
-  async initialize(): Promise<void> { this._ok = true; }
+  initialize(): Promise<void> {
+    this._ok = true;
+    return Promise.resolve();
+  }
 
   async embed(texts: readonly string[]): Promise<Float32Array[]> {
     if (!this._ok) await this.initialize();
@@ -35,7 +38,9 @@ export class BrowserApiEmbeddingProvider implements IEmbeddingProvider {
       const body = JSON.stringify(this._cfg.buildRequest(batch));
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeout);
+      const timer = setTimeout(() => {
+        controller.abort();
+      }, timeout);
 
       const res = await fetch(this._cfg.endpoint, {
         method: 'POST',
@@ -46,12 +51,15 @@ export class BrowserApiEmbeddingProvider implements IEmbeddingProvider {
       clearTimeout(timer);
 
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text().catch(() => '')}`);
-      const json = await res.json() as Record<string, unknown>;
+      const json = (await res.json()) as Record<string, unknown>;
       for (const v of this._cfg.parseResponse(json)) out.push(v);
     }
 
     return out;
   }
 
-  async dispose(): Promise<void> { this._ok = false; }
+  dispose(): Promise<void> {
+    this._ok = false;
+    return Promise.resolve();
+  }
 }

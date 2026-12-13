@@ -1,0 +1,332 @@
+/**
+ * Tests for the provider abstraction.
+ *
+ * `fetch` is stubbed at the global level: that is the process boundary the
+ * module talks to, so the tests assert the exact request the provider builds
+ * and how it interprets every response shape — success, protocol violation,
+ * retryable and fatal transport errors.
+ */
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import {
+  createLLMProvider,
+  createEmbeddingProvider,
+  createHashingEmbeddingProvider,
+  cosineSimilarity,
+  estimateTokens,
+  estimateCostUsd,
+  LLMProviderError,
+  PROVIDER_PRESETS,
+} from '../../llm/providers.js';
+
+interface Captured {
+  url: string;
+  init: RequestInit;
+  body: Record<string, unknown>;
+  headers: Record<string, string>;
+}
+
+function stubFetch(handler: (call: Captured) => Response | Promise<Response>): Captured[] {
+  const calls: Captured[] = [];
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>;
+    const headers = (init.headers ?? {}) as Record<string, string>;
+    const captured: Captured = { url, init, body, headers };
+    calls.push(captured);
+    return Promise.resolve(handler(captured));
+  });
+  return calls;
+}
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('token and cost estimation', () => {
+  it('counts CJK characters more densely than latin text', () => {
+    expect(estimateTokens('中文')).toBe(2);
+    expect(estimateTokens('hello world')).toBe(3);
+    expect(estimateTokens('')).toBe(0);
+  });
+
+  it('prices prompt and completion tokens per million', () => {
+    const cost = estimateCostUsd(
+      { promptTokens: 1_000_000, completionTokens: 500_000 },
+      { inputPerMillionUsd: 0.28, outputPerMillionUsd: 0.42 },
+    );
+    expect(cost).toBeCloseTo(0.49, 6);
+  });
+
+  it('rounds to eight decimal places so reports stay stable', () => {
+    const cost = estimateCostUsd(
+      { promptTokens: 3, completionTokens: 7 },
+      { inputPerMillionUsd: 1, outputPerMillionUsd: 1 },
+    );
+    expect(cost).toBe(0.00001);
+  });
+});
+
+describe('createLLMProvider', () => {
+  it('rejects an empty model id', () => {
+    expect(() => createLLMProvider({ kind: 'custom', model: '  ' })).toThrow(LLMProviderError);
+  });
+
+  it('derives the endpoint and identifier from the preset', () => {
+    const provider = createLLMProvider({ kind: 'deepseek', model: 'deepseek-chat', apiKey: 'k' });
+    expect(provider.id).toBe('deepseek:deepseek-chat');
+    expect(provider.model).toBe('deepseek-chat');
+  });
+
+  it('posts an OpenAI-compatible chat body with auth and JSON mode', async () => {
+    const calls = stubFetch(() =>
+      jsonResponse({
+        choices: [{ message: { content: '{"a":1}' } }],
+        usage: { prompt_tokens: 11, completion_tokens: 4 },
+      }),
+    );
+    const provider = createLLMProvider({
+      kind: 'deepseek',
+      model: 'deepseek-chat',
+      apiKey: 'secret',
+      extraHeaders: { 'X-Trace': 'abc' },
+    });
+    const response = await provider.complete({ system: 'sys', user: 'usr' });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('https://api.deepseek.com/v1/chat/completions');
+    expect(calls[0]!.headers.Authorization).toBe('Bearer secret');
+    expect(calls[0]!.headers['X-Trace']).toBe('abc');
+    expect(calls[0]!.body.response_format).toStrictEqual({ type: 'json_object' });
+    expect(calls[0]!.body.stream).toBe(false);
+    expect(response.content).toBe('{"a":1}');
+    expect(response.usage).toStrictEqual({ promptTokens: 11, completionTokens: 4 });
+  });
+
+  it('omits the auth header when no key is configured', async () => {
+    const calls = stubFetch(() => jsonResponse({ choices: [{ message: { content: 'x' } }] }));
+    const provider = createLLMProvider({
+      kind: 'custom',
+      model: 'local',
+      baseUrl: 'http://host/v1/',
+    });
+    await provider.complete({ system: 's', user: 'u' });
+    expect(calls[0]!.url).toBe('http://host/v1/chat/completions');
+    expect(calls[0]!.headers.Authorization).toBeUndefined();
+  });
+
+  it('passes a JSON schema and per-call overrides through', async () => {
+    const calls = stubFetch(() => jsonResponse({ choices: [{ message: { content: '{}' } }] }));
+    const provider = createLLMProvider({ kind: 'custom', model: 'm', jsonMode: false });
+    await provider.complete({
+      system: 's',
+      user: 'u',
+      jsonSchema: { type: 'object' },
+      temperature: 0.7,
+      maxTokens: 12,
+    });
+    expect(calls[0]!.body.json_schema).toStrictEqual({ type: 'object' });
+    expect(calls[0]!.body.temperature).toBe(0.7);
+    expect(calls[0]!.body.max_tokens).toBe(12);
+    expect(calls[0]!.body.response_format).toBeUndefined();
+  });
+
+  it('estimates usage when the provider omits it', async () => {
+    stubFetch(() => jsonResponse({ choices: [{ message: { content: 'abcd' } }] }));
+    const provider = createLLMProvider({ kind: 'custom', model: 'm' });
+    const response = await provider.complete({ system: 'sys', user: 'user' });
+    expect(response.usage.completionTokens).toBe(1);
+    expect(response.usage.promptTokens).toBeGreaterThan(0);
+  });
+
+  it('falls back to the configured model name when the response omits one', async () => {
+    stubFetch(() => jsonResponse({ choices: [{ message: { content: 'x' } }], model: 'other' }));
+    const provider = createLLMProvider({ kind: 'custom', model: 'm' });
+    const response = await provider.complete({ system: 's', user: 'u' });
+    expect(response.model).toBe('m');
+  });
+
+  it('retries a retryable failure and then succeeds', async () => {
+    let attempt = 0;
+    const calls = stubFetch(() => {
+      attempt++;
+      return attempt === 1
+        ? new Response('busy', { status: 429 })
+        : jsonResponse({ choices: [{ message: { content: 'ok' } }] });
+    });
+    const provider = createLLMProvider({ kind: 'custom', model: 'm', maxRetries: 1 });
+    const response = await provider.complete({ system: 's', user: 'u' });
+    expect(response.content).toBe('ok');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('surfaces the status of an exhausted retry budget', async () => {
+    stubFetch(() => new Response('down', { status: 503 }));
+    const provider = createLLMProvider({ kind: 'custom', model: 'm', maxRetries: 0 });
+    await expect(provider.complete({ system: 's', user: 'u' })).rejects.toMatchObject({
+      status: 503,
+      retryable: true,
+    });
+  });
+
+  it('does not retry a client error', async () => {
+    const calls = stubFetch(() => new Response('bad request', { status: 400 }));
+    const provider = createLLMProvider({ kind: 'custom', model: 'm', maxRetries: 3 });
+    await expect(provider.complete({ system: 's', user: 'u' })).rejects.toMatchObject({
+      status: 400,
+      retryable: false,
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('rejects a response with no message content', async () => {
+    stubFetch(() => jsonResponse({ choices: [] }));
+    const provider = createLLMProvider({ kind: 'custom', model: 'm', maxRetries: 0 });
+    await expect(provider.complete({ system: 's', user: 'u' })).rejects.toThrow(/no content/);
+  });
+
+  it('rejects a non-object payload', async () => {
+    stubFetch(() => jsonResponse(null));
+    const provider = createLLMProvider({ kind: 'custom', model: 'm', maxRetries: 0 });
+    await expect(provider.complete({ system: 's', user: 'u' })).rejects.toThrow(/not an object/);
+  });
+
+  it('wraps a thrown transport error as retryable', async () => {
+    vi.stubGlobal('fetch', () => {
+      throw new Error('socket hang up');
+    });
+    const provider = createLLMProvider({ kind: 'custom', model: 'm', maxRetries: 0 });
+    await expect(provider.complete({ system: 's', user: 'u' })).rejects.toMatchObject({
+      message: 'socket hang up',
+      retryable: true,
+    });
+  });
+});
+
+describe('createEmbeddingProvider', () => {
+  it('returns an empty list without calling the network', async () => {
+    const calls = stubFetch(() => jsonResponse({ data: [] }));
+    const provider = createEmbeddingProvider({ kind: 'custom', model: 'e' });
+    await expect(provider.embed([])).resolves.toStrictEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('posts to the /embeddings endpoint and parses vectors', async () => {
+    const calls = stubFetch(() =>
+      jsonResponse({ data: [{ embedding: [1, 2] }, { embedding: [3, 4] }] }),
+    );
+    const provider = createEmbeddingProvider({
+      kind: 'zhipu',
+      model: 'embedding-3',
+      apiKey: 'k',
+      dimensions: 2,
+    });
+    const vectors = await provider.embed(['a', 'b']);
+    expect(vectors).toStrictEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+    expect(calls[0]!.url).toBe('https://open.bigmodel.cn/api/paas/v4/embeddings');
+    expect(provider.dimensions).toBe(2);
+  });
+
+  it('rejects a count mismatch', async () => {
+    stubFetch(() => jsonResponse({ data: [{ embedding: [1] }] }));
+    const provider = createEmbeddingProvider({ kind: 'custom', model: 'e' });
+    await expect(provider.embed(['a', 'b'])).rejects.toThrow(/expected 2 embeddings/);
+  });
+
+  it('rejects a non-array embedding entry', async () => {
+    stubFetch(() => jsonResponse({ data: [{ embedding: 'nope' }] }));
+    const provider = createEmbeddingProvider({ kind: 'custom', model: 'e' });
+    await expect(provider.embed(['a'])).rejects.toThrow(/not an array/);
+  });
+
+  it('maps an HTTP failure to a provider error', async () => {
+    stubFetch(() => new Response('nope', { status: 401 }));
+    const provider = createEmbeddingProvider({ kind: 'custom', model: 'e' });
+    await expect(provider.embed(['a'])).rejects.toMatchObject({ status: 401, retryable: false });
+  });
+});
+
+describe('createHashingEmbeddingProvider', () => {
+  it('produces L2-normalised, deterministic vectors', async () => {
+    const provider = createHashingEmbeddingProvider(64);
+    const [first] = await provider.embed(['Ann Lee']);
+    const [second] = await provider.embed(['Ann Lee']);
+    expect(first).toStrictEqual(second);
+    const norm = Math.sqrt((first ?? []).reduce((sum, value) => sum + value * value, 0));
+    expect(norm).toBeCloseTo(1, 6);
+  });
+
+  it('clamps the minimum dimensionality', () => {
+    expect(createHashingEmbeddingProvider(4).dimensions).toBe(16);
+  });
+
+  it('embeds CJK bigrams so Chinese text is not empty', async () => {
+    const provider = createHashingEmbeddingProvider(32);
+    const [vector] = await provider.embed(['张三丰']);
+    expect((vector ?? []).some((value) => value !== 0)).toBe(true);
+  });
+
+  it('returns a zero vector for text with no tokens', async () => {
+    const provider = createHashingEmbeddingProvider(16);
+    const [vector] = await provider.embed(['   ']);
+    expect(vector).toStrictEqual(new Array<number>(16).fill(0));
+  });
+
+  it('is exposed under a stable identity', () => {
+    const provider = createHashingEmbeddingProvider();
+    expect(provider.id).toBe('hashing:lexical');
+    expect(provider.model).toBe('hashing-ngram');
+  });
+});
+
+describe('cosineSimilarity', () => {
+  it('returns 1 for parallel vectors and 0 for orthogonal ones', () => {
+    expect(cosineSimilarity([1, 0], [2, 0])).toBeCloseTo(1, 6);
+    expect(cosineSimilarity([1, 0], [0, 1])).toBe(0);
+  });
+
+  it('returns 0 when either vector is all zeros', () => {
+    expect(cosineSimilarity([0, 0], [1, 1])).toBe(0);
+  });
+
+  it('truncates to the shorter vector', () => {
+    expect(cosineSimilarity([1], [1, 5, 9])).toBeCloseTo(1, 6);
+  });
+});
+
+describe('PROVIDER_PRESETS', () => {
+  it('documents a base URL and pricing for every hosted kind', () => {
+    for (const kind of ['deepseek', 'zhipu', 'openai', 'openai-compatible'] as const) {
+      const preset = PROVIDER_PRESETS[kind];
+      expect(preset.baseUrl).toMatch(/^https?:\/\//);
+      expect(preset.pricing.inputPerMillionUsd).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+describe('protocol violations', () => {
+  it('reports a response with no data array as a count mismatch', async () => {
+    stubFetch(() => jsonResponse({}));
+    const provider = createEmbeddingProvider({ kind: 'custom', model: 'e' });
+    await expect(provider.embed(['a'])).rejects.toThrow(/expected 1 embeddings, received 0/);
+  });
+
+  it('wraps a rejection that is not an Error', async () => {
+    // HTTP client libraries occasionally reject with a bare string; the
+    // provider must still surface a message, so the non-Error path is
+    // deliberately exercised here.
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+    vi.stubGlobal('fetch', () => Promise.reject('socket closed'));
+    const provider = createLLMProvider({ kind: 'custom', model: 'm', maxRetries: 0 });
+    await expect(provider.complete({ system: 's', user: 'u' })).rejects.toThrow(/socket closed/);
+  });
+});

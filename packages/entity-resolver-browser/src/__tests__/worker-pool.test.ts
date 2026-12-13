@@ -2,7 +2,7 @@
  * Worker Pool tests — covers BrowserWorkerPool creation, task execution,
  * worker lifecycle, shutdown, and edge cases.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { BrowserWorkerPool } from '../worker-pool.js';
 
 // ─── Mocks ──────────────────────────────────────────────────────
@@ -98,10 +98,25 @@ describe('BrowserWorkerPool', () => {
         return this;
       }
     };
-    // Set navigator.hardwareConcurrency
-    if (typeof navigator === 'undefined') {
-      (globalThis as Record<string, unknown>).navigator = { hardwareConcurrency: 4 };
-    }
+    // Pin the reported core count so the default pool size is deterministic
+    // across machines (it is derived from hardwareConcurrency - 1).
+    Object.defineProperty(navigator, 'hardwareConcurrency', {
+      value: 4,
+      configurable: true,
+    });
+    // jsdom ships no object-URL support, but every browser the pool targets
+    // does. The pool revokes each URL immediately after spawning the worker,
+    // so a constant string is a faithful stand-in.
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: () => 'blob:mock-worker',
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      value: () => undefined,
+      configurable: true,
+      writable: true,
+    });
   });
 
   afterEach(() => {
@@ -162,7 +177,7 @@ describe('BrowserWorkerPool', () => {
     expect(results.size).toBe(3);
   });
 
-  it('6. large batch (>=50) uses worker distribution', async () => {
+  it('6. executeAll honours the processor for a large batch', async () => {
     const pool = new BrowserWorkerPool({ maxWorkers: 3 });
     const tasks = Array.from({ length: 60 }, (_, i) => ({
       id: i,
@@ -176,7 +191,27 @@ describe('BrowserWorkerPool', () => {
     expect(results.size).toBe(60);
     expect(results.get(0)).toBe(0);
     expect(results.get(59)).toBe(177); // 59 + 118
-    expect(workerInstances.length).toBeGreaterThan(0); // Workers were created
+  });
+
+  it('6b. scorePairs distributes pair scoring across workers', async () => {
+    const pool = new BrowserWorkerPool({ maxWorkers: 3 });
+    const tasks = Array.from({ length: 60 }, (_, i) => ({
+      id: i,
+      payload: { left: { value: i }, right: { value: i * 2 } },
+    }));
+    const results = await pool.scorePairs(tasks);
+    expect(results.size).toBe(60);
+    // Record 0 compares 0 with 0, so every field agrees.
+    expect(results.get(0)!.score).toBe(1);
+    expect(results.get(1)!.score).toBe(0);
+    expect(workerInstances.length).toBeGreaterThan(0);
+  });
+
+  it('6c. scorePairs returns without spawning workers for an empty batch', async () => {
+    const pool = new BrowserWorkerPool({ maxWorkers: 2 });
+    const results = await pool.scorePairs([]);
+    expect(results.size).toBe(0);
+    expect(workerInstances).toHaveLength(0);
   });
 
   it('7. terminate — graceful shutdown', () => {
@@ -219,16 +254,16 @@ describe('BrowserWorkerPool', () => {
       id: i,
       payload: { left: { value: i }, right: { value: i } },
     }));
-    const processor = async (p: unknown) => (p as { left: { value: number } }).left.value;
 
-    await pool.executeAll(tasks1, processor);
+    await pool.scorePairs(tasks1);
     const workersAfterFirst = workerInstances.length;
+    expect(workersAfterFirst).toBeGreaterThan(0);
 
     const tasks2 = Array.from({ length: 50 }, (_, i) => ({
       id: i + 100,
       payload: { left: { value: i + 100 }, right: { value: i + 100 } },
     }));
-    const results2 = await pool.executeAll(tasks2, processor);
+    const results2 = await pool.scorePairs(tasks2);
     expect(results2.size).toBe(50);
     // Workers should be reused, not recreated (same pool)
     expect(workerInstances.length).toBeLessThanOrEqual(workersAfterFirst + pool.maxWorkers);
@@ -472,10 +507,146 @@ describe('BrowserWorkerPool', () => {
 
     // The timeout is 60s — we won't wait that long
     // Just verify the pool created the worker
-    void pool.executeAll(tasks, async () => 0);
+    void pool.scorePairs(tasks);
     expect(pool.activeWorkers).toBe(1);
 
     // Cleanup — the promise will eventually reject (but we can't wait 60s)
     pool.terminate();
   }, 1000);
+});
+
+describe('BrowserWorkerPool — timers', () => {
+  let created: MockWorker[];
+
+  beforeEach(() => {
+    created = [];
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: () => 'blob:mock-worker',
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      value: () => undefined,
+      configurable: true,
+      writable: true,
+    });
+    (globalThis as Record<string, unknown>).Worker = class extends (MockWorker as unknown as new () => Worker) {
+      constructor() {
+        super();
+        created.push(this as unknown as MockWorker);
+        return this;
+      }
+    };
+  });
+
+  it('drops idle workers after the idle timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const pool = new BrowserWorkerPool({ maxWorkers: 1 });
+      const pending = pool.scorePairs([{ id: 0, payload: { left: { a: 1 }, right: { a: 1 } } }]);
+      await vi.advanceTimersByTimeAsync(10);
+      const results = await pending;
+      expect(results.size).toBe(1);
+      expect(created).toHaveLength(1);
+
+      const terminated: string[] = [];
+      created[0]!.terminate = () => {
+        terminated.push('terminated');
+      };
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(terminated).toStrictEqual(['terminated']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects when a worker never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const pool = new BrowserWorkerPool({ maxWorkers: 1 });
+      (globalThis as Record<string, unknown>).Worker = class extends (MockWorker as unknown as new () => Worker) {
+        override postMessage() {
+          // Never responds — the pool must time out.
+        }
+      };
+      const pending = pool.scorePairs([{ id: 0, payload: { left: {}, right: {} } }]);
+      const assertion = expect(pending).rejects.toThrow('Worker timeout');
+      await vi.advanceTimersByTimeAsync(60_000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('BrowserWorkerPool — environment and worker replies', () => {
+  it('assumes four cores when the platform reports none', () => {
+    vi.stubGlobal('navigator', undefined);
+    expect(new BrowserWorkerPool().maxWorkers).toBe(3);
+    vi.stubGlobal('navigator', {});
+    expect(new BrowserWorkerPool().maxWorkers).toBe(3);
+    vi.unstubAllGlobals();
+  });
+
+  it('propagates a worker-reported error', async () => {
+    const FailingWorker = class {
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      addEventListener(_t: string, h: (e: MessageEvent) => void) {
+        this.onmessage = h;
+      }
+      removeEventListener() {}
+      postMessage() {
+        setTimeout(() => this.onmessage?.({ data: { error: 'worker exploded' } } as MessageEvent), 0);
+      }
+      terminate() {}
+    };
+    vi.stubGlobal('Worker', FailingWorker);
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: () => 'blob:mock',
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      value: () => undefined,
+      configurable: true,
+      writable: true,
+    });
+
+    const pool = new BrowserWorkerPool({ maxWorkers: 1 });
+    await expect(pool.scorePairs([{ id: 0, payload: { left: {}, right: {} } }])).rejects.toThrow(
+      'worker exploded',
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it('treats a reply without results as an empty batch', async () => {
+    const EmptyWorker = class {
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      addEventListener(_t: string, h: (e: MessageEvent) => void) {
+        this.onmessage = h;
+      }
+      removeEventListener() {}
+      postMessage() {
+        setTimeout(() => this.onmessage?.({ data: {} } as MessageEvent), 0);
+      }
+      terminate() {}
+    };
+    vi.stubGlobal('Worker', EmptyWorker);
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: () => 'blob:mock',
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      value: () => undefined,
+      configurable: true,
+      writable: true,
+    });
+
+    const pool = new BrowserWorkerPool({ maxWorkers: 1 });
+    expect(await pool.scorePairs([{ id: 0, payload: { left: {}, right: {} } }])).toStrictEqual(
+      new Map(),
+    );
+    vi.unstubAllGlobals();
+  });
 });

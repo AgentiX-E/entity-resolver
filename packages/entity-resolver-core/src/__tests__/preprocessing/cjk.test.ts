@@ -29,13 +29,13 @@ describe('isCJK', () => {
   });
 
   it('detects Japanese characters', () => {
-    expect(isCJK('あ')).toBe(true);  // hiragana
-    expect(isCJK('ア')).toBe(true);  // katakana
-    expect(isCJK('日')).toBe(true);  // kanji
+    expect(isCJK('あ')).toBe(true); // hiragana
+    expect(isCJK('ア')).toBe(true); // katakana
+    expect(isCJK('日')).toBe(true); // kanji
   });
 
   it('detects Korean characters', () => {
-    expect(isCJK('한')).toBe(true);  // hangul
+    expect(isCJK('한')).toBe(true); // hangul
     expect(isCJK('글')).toBe(true);
   });
 
@@ -90,7 +90,7 @@ describe('cjkTokenize', () => {
     const tokens = cjkTokenize('John Smith');
     expect(tokens).toContain('john');
     expect(tokens).toContain('smith');
-    expect(tokens).not.toContain('jo');  // No Latin bigrams
+    expect(tokens).not.toContain('jo'); // No Latin bigrams
   });
 
   it('handles mixed CJK+Latin text', () => {
@@ -242,7 +242,7 @@ describe('parseCJKName', () => {
   });
 
   it('parses common surnames correctly', () => {
-    const names: Array<[string, string, string]> = [
+    const names: [string, string, string][] = [
       ['李四', '李', '四'],
       ['张三丰', '张', '三丰'],
       ['司马光', '司马', '光'],

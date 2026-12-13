@@ -1,0 +1,412 @@
+/**
+ * Deterministic candidate generation.
+ *
+ * Most contact data does not need a model: emails, phone numbers, URLs, and
+ * credit codes have grammars and checksums. Extracting them with code is free,
+ * exact, and auditable, and it removes them from the LLM prompt entirely —
+ * which is both a cost and an accuracy win, because models transcribe digits
+ * unreliably.
+ *
+ * Names and organizations are harder. The heuristics below target
+ * non-templated documents: labelled mentions ("联系人：张三"), signature blocks,
+ * honorifics ("张三先生"), email local parts, and organization suffixes. They are
+ * deliberately conservative — a candidate with weak support is returned with
+ * low confidence rather than dropped, and the verifier decides.
+ */
+
+import type { DocumentIR, FieldSpec } from './types.js';
+import { isValidCnId, isValidUscc, normalizeEmailValue, normalizePersonName } from './normalize.js';
+
+export interface Candidate {
+  readonly value: string;
+  readonly raw: string;
+  readonly charStart: number;
+  readonly charEnd: number;
+  readonly confidence: number;
+  readonly extractor: string;
+  readonly evidence: string;
+}
+
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+const URL_RE = /https?:\/\/[^\s<>"'）)】\]]+/g;
+const PHONE_RE = /(?:\+|00)?\d[\d\s\-().]{5,20}\d/g;
+const USCC_RE = /\b[0-9A-HJ-NPQRTUWXY]{18}\b/g;
+const CN_ID_RE = /\b\d{17}[\dXx]\b/g;
+
+/**
+ * Push a candidate unless the identical span from the same extractor was
+ * already recorded. Two extractors may legitimately report the same span
+ * (a labelled name and a signature line), so the extractor is part of the key.
+ */
+function push(out: Candidate[], candidate: Candidate): void {
+  const duplicate = out.some(
+    (existing) =>
+      existing.charStart === candidate.charStart && existing.extractor === candidate.extractor,
+  );
+  if (duplicate) return;
+  out.push(candidate);
+}
+
+/** Extract emails with validated syntax. */
+export function findEmails(text: string): Candidate[] {
+  const out: Candidate[] = [];
+  for (const match of text.matchAll(EMAIL_RE)) {
+    const raw = match[0];
+    const start = match.index;
+    const normalized = normalizeEmailValue(raw);
+    if (!normalized) continue;
+    push(out, {
+      value: normalized,
+      raw,
+      charStart: start,
+      charEnd: start + raw.length,
+      confidence: 0.98,
+      extractor: 'pattern:email',
+      evidence: raw,
+    });
+  }
+  return out;
+}
+
+/** Extract URLs. */
+export function findUrls(text: string): Candidate[] {
+  const out: Candidate[] = [];
+  for (const match of text.matchAll(URL_RE)) {
+    const raw = match[0].replace(/[.,;]+$/, '');
+    const start = match.index;
+    push(out, {
+      value: raw,
+      raw,
+      charStart: start,
+      charEnd: start + raw.length,
+      confidence: 0.95,
+      extractor: 'pattern:url',
+      evidence: raw,
+    });
+  }
+  return out;
+}
+
+/**
+ * Extract phone-number-like spans.
+ *
+ * A span is accepted when it contains 7-15 digits and does not look like a
+ * date, a money amount, or a longer identifier. Confidence reflects the
+ * evidence: labelled context and a valid mobile prefix score higher.
+ */
+export function findPhones(text: string): Candidate[] {
+  const out: Candidate[] = [];
+  for (const match of text.matchAll(PHONE_RE)) {
+    const raw = match[0].trim();
+    const start = match.index + (match[0].length - match[0].trimStart().length);
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length < 7 || digits.length > 15) continue;
+    if (/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(raw)) continue;
+    const labelled = /(?:tel|phone|mobile|contact|电话|手机|联系方式|传真)\s*[:：]?\s*$/i.test(
+      text.slice(Math.max(0, start - 14), start),
+    );
+    const mobile = /^1[3-9]\d{9}$/.test(digits);
+    const confidence = labelled ? 0.95 : mobile ? 0.85 : 0.7;
+    push(out, {
+      value: raw,
+      raw,
+      charStart: start,
+      charEnd: start + raw.length,
+      confidence,
+      extractor: 'pattern:phone',
+      evidence: raw,
+    });
+  }
+  return out;
+}
+
+/** Extract validated Chinese credit codes and resident IDs. */
+export function findIdentifiers(text: string): Candidate[] {
+  const out: Candidate[] = [];
+  for (const match of text.matchAll(USCC_RE)) {
+    const raw = match[0];
+    if (!isValidUscc(raw)) continue;
+    const start = match.index;
+    push(out, {
+      value: raw,
+      raw,
+      charStart: start,
+      charEnd: start + raw.length,
+      confidence: 0.99,
+      extractor: 'pattern:uscc',
+      evidence: raw,
+    });
+  }
+  for (const match of text.matchAll(CN_ID_RE)) {
+    const raw = match[0];
+    if (!isValidCnId(raw)) continue;
+    const start = match.index;
+    push(out, {
+      value: raw.toUpperCase(),
+      raw,
+      charStart: start,
+      charEnd: start + raw.length,
+      confidence: 0.99,
+      extractor: 'pattern:cn-id',
+      evidence: raw,
+    });
+  }
+  return out;
+}
+
+const CJK_NAME_LABEL =
+  /(?:姓名|联系人|法定代表人|法人代表|负责人|经办人|委托人|收件人|客户姓名|签约人|甲方代表|乙方代表|签字|签名)\s*[:：]?\s*([\u4e00-\u9fa5]{2,4})/g;
+const CJK_HONORIFIC =
+  /((?:欧阳|司马|上官|诸葛|东方|独孤|南宫|慕容|司徒|夏侯)[\u4e00-\u9fa5]{1,2}|[\u4e00-\u9fa5]{2,3}?)(?=\s*(?:先生|女士|小姐))/g;
+const LATIN_NAME_LABEL =
+  /(?:full\s*name|name|contact(?:\s*person)?|customer|client|attn|attention|prepared\s*by|signed)\s*[:：]\s*([A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+){1,2})/gi;
+
+const TRAILING_LABELS = new Set([
+  'tel',
+  'telephone',
+  'phone',
+  'mobile',
+  'email',
+  'mail',
+  'address',
+  'date',
+  'fax',
+  'dept',
+  'department',
+]);
+
+/**
+ * Drop trailing field labels captured by the greedy Latin-name pattern.
+ * "Contact: John Smith Tel: ..." must yield "John Smith", not "John Smith Tel".
+ */
+function trimTrailingLabels(name: string): string {
+  const tokens = name.trim().split(/\s+/);
+  while (tokens.length > 1) {
+    const last = tokens.at(-1)!;
+    if (!TRAILING_LABELS.has(last.toLowerCase().replace(/[.:]$/, ''))) break;
+    tokens.pop();
+  }
+  return tokens.join(' ');
+}
+
+const LEADING_PARTICLES = new Set([
+  '由',
+  '是',
+  '为',
+  '和',
+  '与',
+  '跟',
+  '同',
+  '让',
+  '请',
+  '找',
+  '给',
+  '将',
+  '把',
+  '被',
+  '对',
+  '向',
+  '在',
+  '从',
+  '到',
+  '的',
+  '了',
+]);
+
+/**
+ * Strip a grammatically bound leading character from a 3-character name.
+ *
+ * "本次由李四先生负责" must yield "李四", not "由李四". A 3-character name that
+ * follows punctuation or whitespace ("。王小明先生") is left intact.
+ */
+function stripLeadingParticle(text: string, name: string, start: number): string {
+  if (name.length !== 3) return name;
+  const first = name[0] ?? '';
+  if (!LEADING_PARTICLES.has(first)) return name;
+  const before = start > 0 ? text[start - 1] : undefined;
+  if (before === undefined || /[\s\u3000。！？；，、,.!?;]/.test(before)) return name;
+  return name.slice(1);
+}
+
+/** Heuristic person-name extraction for non-templated documents. */
+export function findPersonNames(text: string): Candidate[] {
+  const out: Candidate[] = [];
+
+  for (const match of text.matchAll(CJK_NAME_LABEL)) {
+    const name = match[1]!;
+    const start = match.index + match[0].lastIndexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.92,
+      extractor: 'pattern:person-name',
+      evidence: match[0],
+    });
+  }
+
+  for (const match of text.matchAll(CJK_HONORIFIC)) {
+    const captured = match[1]!;
+    const matchStart = match.index;
+    const name = stripLeadingParticle(text, captured, matchStart);
+    const start = matchStart + (captured.length - name.length);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.9,
+      extractor: 'pattern:person-name',
+      evidence: match[0],
+    });
+  }
+
+  for (const match of text.matchAll(LATIN_NAME_LABEL)) {
+    const name = trimTrailingLabels(match[1]!);
+    if (name.length === 0) continue;
+    const start = match.index + match[0].lastIndexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.9,
+      extractor: 'pattern:person-name',
+      evidence: match[0],
+    });
+  }
+
+  // Signature blocks: a short line of 2-4 CJK characters near the end of the
+  // document, optionally followed by a title line.
+  const lines = text.split('\n');
+  let offset = 0;
+  const total = text.length;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const start = offset + line.indexOf(trimmed);
+    offset += line.length + 1;
+    if (trimmed.length < 2 || trimmed.length > 4) continue;
+    if (!/^[\u4e00-\u9fa5]{2,4}$/.test(trimmed)) continue;
+    if (start < total * 0.6) continue;
+    push(out, {
+      value: normalizePersonName(trimmed),
+      raw: trimmed,
+      charStart: start,
+      charEnd: start + trimmed.length,
+      confidence: 0.55,
+      extractor: 'pattern:signature',
+      evidence: trimmed,
+    });
+  }
+
+  return out;
+}
+
+const ORG_SUFFIX_ZH =
+  /([\u4e00-\u9fa5A-Za-z0-9（）()·&\s]{2,40}?(?:股份有限公司|有限责任公司|有限公司|集团|事务所|研究院|研究所|大学|学院|医院|银行|中心))/g;
+const ORG_SUFFIX_EN =
+  /\b([A-Z][A-Za-z&.'-]*(?:\s+[A-Za-z&.'-]+){0,5}\s+(?:Inc\.?|LLC|Ltd\.?|Limited|Corp\.?|Corporation|GmbH|Co\.|LLP|PLC|University|Bank))\b/g;
+
+/** Heuristic organization-name extraction. */
+export function findOrganizations(text: string): Candidate[] {
+  const out: Candidate[] = [];
+
+  for (const match of text.matchAll(ORG_SUFFIX_ZH)) {
+    const raw = match[1]!.trim();
+    const cleaned = raw.replace(/^(?:甲方|乙方|客户|公司名称|单位名称|名称)\s*[:：]?\s*/, '');
+    if (cleaned.length < 4) continue;
+    const start = match.index + match[0].lastIndexOf(cleaned);
+    push(out, {
+      value: cleaned,
+      raw,
+      charStart: start,
+      charEnd: start + cleaned.length,
+      confidence: cleaned === raw ? 0.9 : 0.95,
+      extractor: 'pattern:organization',
+      evidence: raw,
+    });
+  }
+
+  for (const match of text.matchAll(ORG_SUFFIX_EN)) {
+    const raw = match[1]!.trim();
+    const start = match.index;
+    push(out, {
+      value: raw,
+      raw,
+      charStart: start,
+      charEnd: start + raw.length,
+      confidence: 0.88,
+      extractor: 'pattern:organization',
+      evidence: raw,
+    });
+  }
+
+  return out;
+}
+
+/** True when a field name suggests a person name. */
+export function looksLikePersonField(field: FieldSpec): boolean {
+  if (field.type === 'person_name') return true;
+  if (field.type !== 'string') return false;
+  return /name|person|contact|联系人|姓名/i.test(field.name);
+}
+
+/** True when a field name suggests an organization. */
+export function looksLikeOrganizationField(field: FieldSpec): boolean {
+  if (field.type === 'organization') return true;
+  if (field.type !== 'string') return false;
+  return /company|org|employer|公司|单位/i.test(field.name);
+}
+
+/**
+ * Generate deterministic candidates for a field.
+ *
+ * Candidates are returned in descending confidence; the verifier merges them
+ * with model output and never treats them as ground truth.
+ */
+export function candidatesForField(field: FieldSpec, doc: DocumentIR): Candidate[] {
+  const text = doc.text;
+  let candidates: Candidate[] = [];
+  switch (field.type) {
+    case 'email':
+      candidates = findEmails(text);
+      break;
+    case 'phone':
+      candidates = findPhones(text);
+      break;
+    case 'url':
+      candidates = findUrls(text);
+      break;
+    case 'id':
+      candidates = findIdentifiers(text);
+      break;
+    case 'person_name':
+      candidates = findPersonNames(text);
+      break;
+    case 'organization':
+      candidates = findOrganizations(text);
+      break;
+    case 'date':
+    case 'number':
+    case 'string':
+      candidates = [];
+      break;
+  }
+
+  if (looksLikePersonField(field) && field.type === 'string') {
+    candidates = [...candidates, ...findPersonNames(text)];
+  }
+  if (looksLikeOrganizationField(field) && field.type === 'string') {
+    candidates = [...candidates, ...findOrganizations(text)];
+  }
+
+  // Deduplicate by normalized value, keeping the highest-confidence candidate.
+  const best = new Map<string, Candidate>();
+  for (const candidate of candidates) {
+    const key = candidate.value.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+    const existing = best.get(key);
+    if (!existing || candidate.confidence > existing.confidence) best.set(key, candidate);
+  }
+  return [...best.values()].sort((a, b) => b.confidence - a.confidence);
+}

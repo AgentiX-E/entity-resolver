@@ -174,13 +174,14 @@ export const soundexScorer: IScorer = {
     const sa = toString(a).trim();
     const sb = toString(b).trim();
     if (sa === '' || sb === '') return 0;
-    try {
-      return soundex(sa) === soundex(sb) ? 1 : 0;
-    } catch {
-      // SAFE: strsimkit soundex() may throw on non-ASCII or malformed input;
-      // returning 0 (no phonetic match) is correct graceful degradation.
-      return 0;
-    }
+    // strsimkit returns an empty code for input it cannot encode (any name
+    // outside the Latin alphabet). Comparing two empty codes would report a
+    // perfect phonetic match for two unrelated CJK names, so an empty code
+    // means "no evidence" here.
+    const codeA = soundex(sa);
+    const codeB = soundex(sb);
+    if (codeA === '' || codeB === '') return 0;
+    return codeA === codeB ? 1 : 0;
   },
 };
 
@@ -195,17 +196,15 @@ export const doubleMetaphoneScorer: IScorer = {
     const sa = toString(a).trim();
     const sb = toString(b).trim();
     if (sa === '' || sb === '') return 0;
-    try {
-      const [pa, sa2] = doubleMetaphone(sa);
-      const [pb, sb2] = doubleMetaphone(sb);
-      if (pa === pb) return 1;
-      if (pa === sb2 || sa2 === pb || sa2 === sb2) return 0.8;
-      return 0;
-    } catch {
-      // SAFE: strsimkit doubleMetaphone() may throw on non-ASCII or malformed input;
-      // returning 0 (no phonetic match) is correct graceful degradation.
-      return 0;
-    }
+    const [pa, altA] = doubleMetaphone(sa);
+    const [pb, altB] = doubleMetaphone(sb);
+    // Both codes empty means strsimkit could not encode the input; without the
+    // guard two unrelated non-Latin names would score 1 via the empty primary
+    // code and 0.8 via the empty alternate.
+    if (pa === '' && altA === '' && pb === '' && altB === '') return 0;
+    if (pa === pb) return 1;
+    if (pa === altB || altA === pb || altA === altB) return 0.8;
+    return 0;
   },
 };
 
@@ -267,7 +266,8 @@ export const tfidfCosineScorer: IScorer = {
       magB += freqB * freqB;
     }
 
-    if (magA === 0 || magB === 0) return 0;
+    // Both strings are >= 2 chars, so both bigram maps are non-empty and the
+    // magnitudes are strictly positive.
     return clamp01(dotProduct / (Math.sqrt(magA) * Math.sqrt(magB)));
   },
 };
@@ -297,7 +297,7 @@ export const qgramJaccardScorer: IScorer = {
     for (let i = 0; i <= sa.length - q; i++) setA.add(sa.slice(i, i + q));
     for (let i = 0; i <= sb.length - q; i++) setB.add(sb.slice(i, i + q));
 
-    if (setA.size === 0 || setB.size === 0) return 0;
+    // Both strings are >= 3 chars, so both q-gram sets are non-empty.
     const intersection = new Set([...setA].filter((x) => setB.has(x)));
     const union = new Set([...setA, ...setB]);
     return intersection.size / union.size;
@@ -441,7 +441,7 @@ export const ALL_SCORERS: Readonly<Record<string, IScorer>> = Object.freeze({
   double_metaphone: doubleMetaphoneScorer,
   token_sort: tokenSortScorer,
   tfidf_cosine: tfidfCosineScorer,
-  qgram_tfidf: qgramJaccardScorer,  // legacy alias — use qgram_jaccard for clarity
+  qgram_tfidf: qgramJaccardScorer, // legacy alias — use qgram_jaccard for clarity
   qgram_jaccard: qgramJaccardScorer,
   ensemble: ensembleScorer,
   numeric_diff: numericDiffScorer,

@@ -19,17 +19,21 @@ import type { PipelineConfig } from '../../pipeline/runner.js';
 const lvl = (label: string, threshold = 0.5) => ({ label, threshold });
 
 /** Helper: create a simple comparison spec with one level. */
-const cmp = (field: string, scorer = 'exact') => ({
-  field,
-  scorerName: scorer,
-  levels: [lvl('match')],
-}) as const;
+const cmp = (field: string, scorer = 'exact') =>
+  ({
+    field,
+    scorerName: scorer,
+    levels: [lvl('match')],
+  }) as const;
 
 /** Helper: simple blocking rule. */
-const blk = (fields: string[], transforms: string[] = ['lowercase']) => ({
-  fields,
-  transforms: transforms as Array<'lowercase' | 'uppercase' | 'strip' | 'soundex' | 'digits_only' | 'alpha_only' | 'metaphone'>,
-}) as const;
+const blk = (fields: string[], transforms: string[] = ['lowercase']) =>
+  ({
+    fields,
+    transforms: transforms as (
+      'lowercase' | 'uppercase' | 'strip' | 'soundex' | 'digits_only' | 'alpha_only' | 'metaphone'
+    )[],
+  }) as const;
 
 // ═══════════════════════════════════════════════════════════════
 // Construction & Fluent API
@@ -69,10 +73,7 @@ describe('SettingsCreator construction', () => {
 
   it('supports adding multiple comparisons at once', () => {
     const settings = new SettingsCreator('dedupe_only')
-      .addComparisons([
-        cmp('name', 'jaro_winkler'),
-        cmp('email'),
-      ])
+      .addComparisons([cmp('name', 'jaro_winkler'), cmp('email')])
       .addBlockingRule(blk(['name']))
       .build();
 
@@ -84,10 +85,7 @@ describe('SettingsCreator construction', () => {
   it('supports adding multiple blocking rules', () => {
     const settings = new SettingsCreator('dedupe_only')
       .addComparison(cmp('name', 'jaro_winkler'))
-      .addBlockingRules([
-        blk(['name']),
-        blk(['name'], ['lowercase', 'soundex']),
-      ])
+      .addBlockingRules([blk(['name']), blk(['name'], ['lowercase', 'soundex'])])
       .build();
 
     expect(settings.blockingRules).toHaveLength(2);
@@ -159,14 +157,12 @@ describe('dedupeSettings / linkageSettings', () => {
 
 describe('SettingsCreator validation', () => {
   it('throws when no comparisons added', () => {
-    const creator = new SettingsCreator('dedupe_only')
-      .addBlockingRule(blk(['name']));
+    const creator = new SettingsCreator('dedupe_only').addBlockingRule(blk(['name']));
     expect(() => creator.build()).toThrow('at least one comparison');
   });
 
   it('throws when no blocking rules added', () => {
-    const creator = new SettingsCreator('dedupe_only')
-      .addComparison(cmp('name', 'jaro_winkler'));
+    const creator = new SettingsCreator('dedupe_only').addComparison(cmp('name', 'jaro_winkler'));
     expect(() => creator.build()).toThrow('at least one blocking rule');
   });
 
@@ -183,13 +179,15 @@ describe('SettingsCreator validation', () => {
     const settings0 = new SettingsCreator('dedupe_only')
       .addComparison(cmp('a'))
       .addBlockingRule(blk(['a']))
-      .withMatchThreshold(0).build();
+      .withMatchThreshold(0)
+      .build();
     expect(settings0.matchThreshold).toBe(0);
 
     const settings1 = new SettingsCreator('dedupe_only')
       .addComparison(cmp('a'))
       .addBlockingRule(blk(['a']))
-      .withMatchThreshold(1).build();
+      .withMatchThreshold(1)
+      .build();
     expect(settings1.matchThreshold).toBe(1);
   });
 });
@@ -259,7 +257,11 @@ describe('backward compatibility', () => {
         passes: [{ fields: ['name'], transforms: ['lowercase'] }],
       },
       comparisons: [
-        { field: 'name', scorerName: 'jaro_winkler', levels: [{ label: 'exact_match', threshold: 0.99 }] },
+        {
+          field: 'name',
+          scorerName: 'jaro_winkler',
+          levels: [{ label: 'exact_match', threshold: 0.99 }],
+        },
       ],
       matchThreshold: 0.6,
       autoConfigure: false,
@@ -295,7 +297,11 @@ describe('backward compatibility', () => {
         ],
       },
       comparisons: [
-        { field: 'title', scorerName: 'jaro_winkler', levels: [{ label: 'match', threshold: 0.5 }] },
+        {
+          field: 'title',
+          scorerName: 'jaro_winkler',
+          levels: [{ label: 'match', threshold: 0.5 }],
+        },
       ],
       matchThreshold: 0.5,
       autoConfigure: false,
@@ -348,7 +354,13 @@ describe('SettingsCreator edge cases', () => {
   it('fromAutoConfig does not mutate original config', () => {
     const original = {
       config: {
-        comparisons: [{ field: 'name', scorerName: 'jaro_winkler' as const, levels: [{ label: 'match', threshold: 0.5 }] }],
+        comparisons: [
+          {
+            field: 'name',
+            scorerName: 'jaro_winkler' as const,
+            levels: [{ label: 'match', threshold: 0.5 }],
+          },
+        ],
         blocking: { passes: [{ fields: ['name'], transforms: ['lowercase' as const] }] },
         matchThreshold: 0.5,
       },
@@ -360,5 +372,58 @@ describe('SettingsCreator edge cases', () => {
     // Original should be unchanged
     expect(original.config.comparisons).toHaveLength(1);
     expect(settings.comparisons).toHaveLength(1);
+  });
+});
+describe('config ingestion', () => {
+  const comparison = { field: 'name', scorerName: 'jaro_winkler', levels: [lvl('m', 0.9)] };
+
+  it('copies tfFields from an auto-config result', () => {
+    const creator = new SettingsCreator('dedupe_only').fromAutoConfig({
+      config: {
+        blocking: { passes: [{ fields: ['name'], transforms: ['lowercase'] }] },
+        comparisons: [comparison],
+        matchThreshold: 0.8,
+        tfFields: ['name'],
+      },
+    });
+    const settings = creator.build();
+    expect(settings.tfFields).toStrictEqual(['name']);
+    expect(settings.matchThreshold).toBe(0.8);
+    // tfFields survive the conversion to the execution-layer config.
+    expect(toPipelineConfig(settings).tfFields).toStrictEqual(['name']);
+  });
+
+  it('keeps the current threshold when the config omits one', () => {
+    const creator = new SettingsCreator('dedupe_only').withMatchThreshold(0.65).fromAutoConfig({
+      config: {
+        blocking: { passes: [{ fields: ['name'], transforms: ['lowercase'] }] },
+        comparisons: [comparison],
+      } as unknown as PipelineConfig,
+    });
+    expect(creator.build().matchThreshold).toBe(0.65);
+  });
+
+  it('rejects an auto-config result without blocking passes', () => {
+    const creator = new SettingsCreator('dedupe_only').fromAutoConfig({
+      config: { blocking: {}, comparisons: [comparison], matchThreshold: 0.7 },
+    });
+    expect(() => creator.build()).toThrow(/at least one blocking rule/);
+  });
+
+  it('rejects a legacy config without blocking passes', () => {
+    expect(() =>
+      fromPipelineConfig({ blocking: {}, comparisons: [comparison], matchThreshold: 0.7 }),
+    ).toThrow(/at least one blocking rule/);
+  });
+
+  it('defaults the link type when a serialized payload omits it', () => {
+    const settings = settingsFromJSON(
+      JSON.stringify({
+        comparisons: [comparison],
+        blockingRules: [{ fields: ['name'], transforms: ['lowercase'] }],
+        matchThreshold: 0.7,
+      }),
+    );
+    expect(settings.linkType).toBe('dedupe_only');
   });
 });

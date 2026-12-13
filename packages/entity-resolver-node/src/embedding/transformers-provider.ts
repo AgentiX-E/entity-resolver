@@ -10,6 +10,17 @@
  */
 import type { IEmbeddingProvider } from '@agentix-e/entity-resolver-core';
 
+/** Minimal surface of a Transformers.js feature-extraction pipeline. */
+type FeaturePipeline = (
+  text: string,
+  options: { readonly pooling: string },
+) => Promise<{ readonly data: Float32Array | readonly number[] }>;
+
+/** Shape of the lazily imported `@xenova/transformers` module. */
+interface TransformersModule {
+  readonly pipeline: (task: string, model: string) => Promise<FeaturePipeline>;
+}
+
 export interface TransformersEmbeddingsConfig {
   /** Hugging Face model ID (default: all-MiniLM-L6-v2). */
   readonly modelId?: string;
@@ -24,7 +35,7 @@ export class TransformersEmbeddingProvider implements IEmbeddingProvider {
   private _modelId: string;
   private _pooling: string;
   private _dimensions: number | null = null;
-  private _pipeline: any = null;
+  private _pipeline: FeaturePipeline | null = null;
   private _initialized = false;
 
   constructor(config: TransformersEmbeddingsConfig = {}) {
@@ -41,31 +52,35 @@ export class TransformersEmbeddingProvider implements IEmbeddingProvider {
   }
 
   get dimensions(): number {
-    if (this._dimensions == null) {
-      this._dimensions = 384; // default for unknown models
-    }
+    // Unknown models default to the MiniLM width.
+    this._dimensions ??= 384;
     return this._dimensions;
   }
 
   async initialize(): Promise<void> {
     if (this._initialized) return;
-    const { pipeline: pipe } = await import('@xenova/transformers');
-    this._pipeline = await pipe('feature-extraction', this._modelId);
+    const mod = (await import('@xenova/transformers')) as unknown as TransformersModule;
+    this._pipeline = await mod.pipeline('feature-extraction', this._modelId);
     this._initialized = true;
   }
 
   async embed(texts: readonly string[]): Promise<Float32Array[]> {
     if (!this._initialized) await this.initialize();
+    const pipe = this._pipeline;
+    if (pipe === null) {
+      throw new Error(`Transformers pipeline for ${this._modelId} failed to initialize`);
+    }
     const results: Float32Array[] = [];
     for (const text of texts) {
-      const output = await this._pipeline(text, { pooling: this._pooling });
-      results.push(output.data);
+      const output = await pipe(text, { pooling: this._pooling });
+      results.push(Float32Array.from(output.data));
     }
     return results;
   }
 
-  async dispose(): Promise<void> {
+  dispose(): Promise<void> {
     this._pipeline = null;
     this._initialized = false;
+    return Promise.resolve();
   }
 }

@@ -29,9 +29,7 @@ export function tokenBlocking(
   const tokenBlocks = new Map<string, number[]>();
 
   for (let i = 0; i < records.length; i++) {
-    const raw = getFieldString(records[i]!, field)
-      .toLowerCase()
-      .trim();
+    const raw = getFieldString(records[i]!, field).toLowerCase().trim();
     const tokens = new Set(raw.split(/[\s,._\-:;]+/).filter(Boolean));
 
     for (const token of tokens) {
@@ -246,9 +244,7 @@ export function metaBlocking(
   // Stage 1: Token Blocking
   const tokenBlocks = new Map<string, number[]>();
   for (let i = 0; i < records.length; i++) {
-    const raw = getFieldString(records[i]!, field)
-      .toLowerCase()
-      .trim();
+    const raw = getFieldString(records[i]!, field).toLowerCase().trim();
     const tokens = new Set(
       applyBlockingTransforms(raw, transforms)
         .split(/[\s,._\-:;]+/)
@@ -308,40 +304,38 @@ export function splitOversizedBlocks(
   const allPairs: CandidatePair[] = [];
   const seen = new Set<string>();
 
+  // Blocks may list their members in any order, so a pair is canonicalised
+  // before dedupe — otherwise [0, 1] and [1, 0] would both emit the same edge.
+  const addPair = (x: number, y: number): void => {
+    const leftId = Math.min(x, y);
+    const rightId = Math.max(x, y);
+    const key = `${leftId}|${rightId}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    allPairs.push({ leftId, rightId });
+  };
+
+  const addBlock = (block: readonly number[]): void => {
+    for (let i = 0; i < block.length; i++) {
+      for (let j = i + 1; j < block.length; j++) addPair(block[i]!, block[j]!);
+    }
+  };
+
   for (const block of blockIndices) {
     if (block.length <= maxBlockSize) {
-      // Safe block: generate all pairs
-      for (let i = 0; i < block.length; i++) {
-        for (let j = i + 1; j < block.length; j++) {
-          const key = `${block[i]}|${block[j]}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            allPairs.push({ leftId: block[i]!, rightId: block[j]! });
-          }
-        }
-      }
-    } else {
-      // Oversized block: split into sub-blocks using first available field
-      const subBlocks = new Map<string, number[]>();
-      for (const idx of block) {
-        const val = getFieldString(records[idx]!, Object.keys(records[idx]!)[0] ?? '');
-        const group = subBlocks.get(val) ?? [];
-        group.push(idx);
-        subBlocks.set(val, group);
-      }
-      // Generate pairs within each sub-block
-      for (const [, subBlock] of subBlocks) {
-        for (let i = 0; i < subBlock.length; i++) {
-          for (let j = i + 1; j < subBlock.length; j++) {
-            const key = `${subBlock[i]}|${subBlock[j]}`;
-            if (!seen.has(key)) {
-              seen.add(key);
-              allPairs.push({ leftId: subBlock[i]!, rightId: subBlock[j]! });
-            }
-          }
-        }
-      }
+      // Safe block: generate all pairs.
+      addBlock(block);
+      continue;
     }
+    // Oversized block: split into sub-blocks using the first available field.
+    const subBlocks = new Map<string, number[]>();
+    for (const idx of block) {
+      const val = getFieldString(records[idx]!, Object.keys(records[idx]!)[0] ?? '');
+      const group = subBlocks.get(val) ?? [];
+      group.push(idx);
+      subBlocks.set(val, group);
+    }
+    for (const [, subBlock] of subBlocks) addBlock(subBlock);
   }
 
   return allPairs;
@@ -356,7 +350,7 @@ export function splitOversizedBlocks(
  */
 export function estimateBlockingCoverage(
   records: readonly Record<string, unknown>[],
-  passes: ReadonlyArray<{ readonly fields: readonly string[]; readonly transforms: readonly string[] }>,
+  passes: readonly { readonly fields: readonly string[]; readonly transforms: readonly string[] }[],
   target = 0.95,
 ): boolean {
   if (records.length < 2) return false;
@@ -400,16 +394,22 @@ export function estimateBlockingCoverage(
     if (covered) coveredCount++;
   }
 
-  return records.length > 0 ? coveredCount / records.length >= target : false;
+  // Fewer than two records already returned above, so the ratio is defined.
+  return coveredCount / records.length >= target;
 }
 
 function applySingleTransform(val: string, t: string): string {
   switch (t) {
-    case 'lowercase': return val.toLowerCase();
-    case 'uppercase': return val.toUpperCase();
-    case 'strip': return val.trim();
-    case 'soundex': try { return soundex(val); } catch { return val; }
-    default: return val;
+    case 'lowercase':
+      return val.toLowerCase();
+    case 'uppercase':
+      return val.toUpperCase();
+    case 'strip':
+      return val.trim();
+    case 'soundex':
+      return soundex(val);
+    default:
+      return val;
   }
 }
 

@@ -6,14 +6,28 @@
  * similarity, no imports needed) avoiding module dependency issues
  * in Worker contexts.
  *
- * For <50 tasks, falls back to single-threaded to avoid Worker
- * creation overhead. For >=50 tasks, distributes across workers.
+ * Two entry points:
+ *   - executeAll(tasks, processor) — arbitrary JS tasks, always on the calling
+ *     thread, because a processor closure cannot be sent to a worker.
+ *   - scorePairs(pairs) — record-pair scoring distributed across workers.
  */
 import type { IWorkerPool, WorkerPoolConfig, TaskProcessor } from '@agentix-e/entity-resolver-core';
 
 interface WorkerResponse {
-  results?: { id: number; result: { score: number; scores: Record<string, number> } }[];
+  results?: { id: number; result: PairScore }[];
   error?: string;
+}
+
+/** Payload for a worker-scored record pair. */
+export interface PairScorePayload {
+  readonly left: Record<string, unknown>;
+  readonly right: Record<string, unknown>;
+}
+
+/** Per-field similarities plus their mean. */
+export interface PairScore {
+  readonly score: number;
+  readonly scores: Record<string, number>;
 }
 
 export class BrowserWorkerPool implements IWorkerPool {
@@ -31,36 +45,59 @@ export class BrowserWorkerPool implements IWorkerPool {
     return this._activeWorkers;
   }
 
+  /**
+   * Execute arbitrary tasks on the calling thread.
+   *
+   * A `processor` is a JavaScript closure, so it cannot be transferred to a
+   * Web Worker. Parallelism is therefore offered by {@link scorePairs}, which
+   * ships the self-contained pair-scoring script instead. This method keeps the
+   * {@link IWorkerPool} contract exact: every task's result comes from the
+   * supplied processor, for any batch size.
+   */
   async executeAll<T>(
     tasks: { id: number; payload: unknown }[],
     processor: TaskProcessor<T>,
   ): Promise<Map<number, T>> {
     this._activeWorkers++;
     this._clearIdle();
-
     try {
-      // Small batches: single-threaded to avoid Worker overhead
-      if (tasks.length < 50) {
-        const results = new Map<number, T>();
-        const processed = await Promise.all(
-          tasks.map((t) => processor(t.payload).then((r) => ({ id: t.id, result: r }))),
-        );
-        for (const { id, result } of processed) results.set(id, result);
-        return results;
-      }
-
-      // Large batches: distribute across workers
+      const processed = await Promise.all(
+        tasks.map(async (t) => ({ id: t.id, result: await processor(t.payload) })),
+      );
       const results = new Map<number, T>();
-      const chunkSize = Math.ceil(tasks.length / this.maxWorkers);
+      for (const { id, result } of processed) results.set(id, result);
+      return results;
+    } finally {
+      this._activeWorkers--;
+    }
+  }
 
+  /**
+   * Score record pairs across a pool of Web Workers.
+   *
+   * Each pair is `{ left, right }`; the worker returns the per-field bigram
+   * cosine similarities and their mean. Batches are split so that every worker
+   * receives `ceil(n / maxWorkers)` pairs, and large inputs are chained in
+   * rounds so no worker ever exceeds its slice.
+   */
+  async scorePairs(
+    tasks: readonly { readonly id: number; readonly payload: PairScorePayload }[],
+  ): Promise<Map<number, PairScore>> {
+    this._activeWorkers++;
+    this._clearIdle();
+    try {
+      const results = new Map<number, PairScore>();
+      if (tasks.length === 0) return results;
+
+      const chunkSize = Math.ceil(tasks.length / this.maxWorkers);
       for (let i = 0; i < tasks.length; i += chunkSize * this.maxWorkers) {
         const batch = tasks.slice(i, i + chunkSize * this.maxWorkers);
-        const workerTasks = this._splitChunks(batch, this.maxWorkers);
-
-        const promises = workerTasks.map((b, idx) => this._runOnWorker(idx, b));
-        const batchResults = await Promise.all(promises);
+        const slices = this._splitChunks(batch, this.maxWorkers);
+        const batchResults = await Promise.all(
+          slices.map((slice, idx) => this._runOnWorker(idx, [...slice])),
+        );
         for (const wr of batchResults) {
-          for (const r of wr) results.set(r.id, r.result as T);
+          for (const r of wr) results.set(r.id, r.result);
         }
       }
 
@@ -73,8 +110,8 @@ export class BrowserWorkerPool implements IWorkerPool {
 
   private async _runOnWorker(
     slotIndex: number,
-    tasks: { id: number; payload: unknown }[],
-  ): Promise<{ id: number; result: unknown }[]> {
+    tasks: { id: number; payload: PairScorePayload }[],
+  ): Promise<{ id: number; result: PairScore }[]> {
     while (this._workers.length <= slotIndex) {
       this._workers.push(this._createWorker());
     }

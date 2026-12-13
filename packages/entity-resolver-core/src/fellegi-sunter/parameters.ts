@@ -49,7 +49,10 @@ export function createDefaultParameters(
     readonly initialU?: number;
   },
 ): FSParameters {
-  const { initialLambda = 0.001, initialM: _, initialU = 0.1 } = options ?? {};
+  // `initialM` is accepted for API stability but the per-field
+  // exponential m-priors below supersede it (see I41).
+  const initialLambda = options?.initialLambda ?? 0.001;
+  const initialU = options?.initialU ?? 0.1;
 
   // I41: Group keys by field for per-field exponential m-priors
   const fieldLevels = new Map<string, string[]>();
@@ -67,7 +70,7 @@ export function createDefaultParameters(
   // Laplace additive smoothing (I41: 1e-6, GoldenMatch standard)
   const SMOOTH = 1e-6;
 
-  for (const [_field, keys] of fieldLevels) {
+  for (const keys of fieldLevels.values()) {
     const n = keys.length;
 
     // Exponential m-priors per field: m[k] = 2^k / Σ(2^k) + smoothing
@@ -85,7 +88,7 @@ export function createDefaultParameters(
 
     for (let k = 0; k < sorted.length; k++) {
       const key = sorted[k]!;
-      const rawM = (powers[k]! / total) + SMOOTH * n;
+      const rawM = powers[k]! / total + SMOOTH * n;
       mProbabilities.set(key, Math.min(rawM, 1.0 - SMOOTH));
       uProbabilities.set(key, Math.max(initialU + SMOOTH, SMOOTH));
     }

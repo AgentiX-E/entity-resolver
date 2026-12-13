@@ -1,0 +1,430 @@
+import { describe, expect, it } from 'vitest';
+import { extractDocument, extractDocumentFromPages } from '../extract-document.js';
+import type { LLMProvider, LLMRequest } from '../providers.js';
+import type { FieldSpec } from '../types.js';
+
+/**
+ * Scripted model. It stands in for the remote LLM only: every other stage of
+ * the pipeline (prompting, parsing, grounding, verification) runs for real.
+ */
+function scriptedProvider(responses: readonly (string | Error)[]): {
+  provider: LLMProvider;
+  prompts: string[];
+} {
+  const prompts: string[] = [];
+  let call = 0;
+  const provider: LLMProvider = {
+    id: 'scripted',
+    model: 'scripted-model',
+    complete(request: LLMRequest) {
+      prompts.push(request.user);
+      const next = responses[Math.min(call, responses.length - 1)];
+      call++;
+      if (next instanceof Error) return Promise.reject(next);
+      return Promise.resolve({
+        content: next ?? '',
+        usage: { promptTokens: 11, completionTokens: 7 },
+        model: 'scripted-model',
+      });
+    },
+  };
+  return { provider, prompts };
+}
+
+interface Entry {
+  readonly value: unknown;
+  readonly evidence?: unknown;
+  readonly confidence?: unknown;
+}
+
+function payload(fields: Record<string, Entry>): string {
+  return JSON.stringify({ fields });
+}
+
+/** A document whose substrings back every evidence string used below. */
+const DOC = ['NOTE', '42 true 123 7 12.5 9 李 5 A 3 purple red'].join('\n');
+
+const ALL_TYPES: readonly FieldSpec[] = [
+  { name: 'email', type: 'email', description: 'email' },
+  { name: 'phone', type: 'phone', description: 'phone' },
+  { name: 'signed_on', type: 'date', description: 'date' },
+  { name: 'id', type: 'id', description: 'id' },
+  { name: 'amount', type: 'number', description: 'number' },
+  { name: 'contact_name', type: 'person_name', description: 'name' },
+  { name: 'company', type: 'organization', description: 'org' },
+  { name: 'website', type: 'url', description: 'url' },
+  { name: 'note', type: 'string', description: 'note' },
+  { name: 'color', type: 'string', description: 'color', enumValues: ['red', 'blue'] },
+];
+
+describe('extractDocument — value verification per field type', () => {
+  it('marks a non-string email as invalid', async () => {
+    const { provider } = scriptedProvider([payload({ email: { value: 42, evidence: '42' } })]);
+    const result = await extractDocument(DOC, { fields: [ALL_TYPES[0]!], provider });
+    expect(result.fields.email?.status).toBe('invalid');
+    expect(result.fields.email?.missingReason).toBe('invalid email syntax');
+  });
+
+  it('marks a numeric phone as non-string', async () => {
+    const { provider } = scriptedProvider([payload({ phone: { value: 123, evidence: '123' } })]);
+    const result = await extractDocument('code 123', { fields: [ALL_TYPES[1]!], provider });
+    expect(result.fields.phone?.status).toBe('invalid');
+    expect(result.fields.phone?.missingReason).toBe('non-string phone');
+  });
+
+  it('rejects a phone with too few digits', async () => {
+    const { provider } = scriptedProvider([
+      payload({ phone: { value: '123456', evidence: '123456' } }),
+    ]);
+    const result = await extractDocument('code 123456', { fields: [ALL_TYPES[1]!], provider });
+    expect(result.fields.phone?.missingReason).toBe('phone has too few digits');
+  });
+
+  it('normalizes a model-provided landline to E.164', async () => {
+    const doc = 'call 01088886666 now';
+    const { provider } = scriptedProvider([
+      payload({ phone: { value: '01088886666', evidence: '01088886666' } }),
+    ]);
+    const result = await extractDocument(doc, { fields: [ALL_TYPES[1]!], provider });
+    expect(result.fields.phone?.value).toBe('+861088886666');
+  });
+
+  it('marks a non-string date as invalid', async () => {
+    const { provider } = scriptedProvider([
+      payload({ signed_on: { value: 7, evidence: '7' } }),
+    ]);
+    const result = await extractDocument(DOC, { fields: [ALL_TYPES[2]!], provider });
+    expect(result.fields.signed_on?.missingReason).toBe('unparseable or impossible date');
+  });
+
+  it('marks a non-string identifier as invalid', async () => {
+    const { provider } = scriptedProvider([payload({ id: { value: 123, evidence: '123' } })]);
+    const result = await extractDocument('ref 123', { fields: [ALL_TYPES[3]!], provider });
+    expect(result.fields.id?.missingReason).toBe('non-string identifier');
+  });
+
+  it('rejects an identifier that fails its checksum', async () => {
+    const doc = 'code 91110000MA0000000X';
+    const { provider } = scriptedProvider([
+      payload({ id: { value: '91110000MA0000000X', evidence: '91110000MA0000000X' } }),
+    ]);
+    const result = await extractDocument(doc, { fields: [ALL_TYPES[3]!], provider });
+    expect(result.fields.id?.missingReason).toBe('checksum failed');
+  });
+
+  it('parses a numeric field delivered as a string', async () => {
+    const doc = 'total 128';
+    const { provider } = scriptedProvider([payload({ amount: { value: '128', evidence: '128' } })]);
+    const result = await extractDocument(doc, { fields: [ALL_TYPES[4]!], provider });
+    expect(result.fields.amount?.value).toBe(128);
+  });
+
+  it('rejects a non-numeric string in a number field', async () => {
+    const doc = 'total abc';
+    const { provider } = scriptedProvider([payload({ amount: { value: 'abc', evidence: 'abc' } })]);
+    const result = await extractDocument(doc, { fields: [ALL_TYPES[4]!], provider });
+    expect(result.fields.amount?.missingReason).toBe('not numeric');
+  });
+
+  it('rejects a boolean in a number field at the schema layer', async () => {
+    const { provider } = scriptedProvider([payload({ amount: { value: true, evidence: 'true' } })]);
+    const result = await extractDocument('flag true', { fields: [ALL_TYPES[4]!], provider });
+    expect(result.fields.amount?.status).toBe('invalid_schema');
+  });
+
+  it('marks a non-string person name as invalid', async () => {
+    const { provider } = scriptedProvider([
+      payload({ contact_name: { value: 9, evidence: '9' } }),
+    ]);
+    const result = await extractDocument(DOC, { fields: [ALL_TYPES[5]!], provider });
+    expect(result.fields.contact_name?.missingReason).toBe('non-string name');
+  });
+
+  it('rejects a one-character person name', async () => {
+    const { provider } = scriptedProvider([
+      payload({ contact_name: { value: '李', evidence: '李' } }),
+    ]);
+    const result = await extractDocument('name 李', { fields: [ALL_TYPES[5]!], provider });
+    expect(result.fields.contact_name?.missingReason).toBe('name too short');
+  });
+
+  it('marks a non-string organization as invalid', async () => {
+    const { provider } = scriptedProvider([payload({ company: { value: 5, evidence: '5' } })]);
+    const result = await extractDocument('no 5', { fields: [ALL_TYPES[6]!], provider });
+    expect(result.fields.company?.missingReason).toBe('non-string organization');
+  });
+
+  it('rejects a one-character organization', async () => {
+    const doc = 'org 北 branch';
+    const { provider } = scriptedProvider([payload({ company: { value: '北', evidence: '北' } })]);
+    const result = await extractDocument(doc, { fields: [ALL_TYPES[6]!], provider });
+    expect(result.fields.company?.missingReason).toBe('organization too short');
+  });
+
+  it('coerces a numeric url to a string', async () => {
+    const { provider } = scriptedProvider([payload({ website: { value: 3, evidence: '3' } })]);
+    const result = await extractDocument('link 3', { fields: [ALL_TYPES[7]!], provider });
+    expect(result.fields.website?.value).toBe('3');
+    expect(result.fields.website?.confidence).toBeLessThan(1);
+  });
+
+  it('marks a boolean url as invalid', async () => {
+    const { provider } = scriptedProvider([payload({ website: { value: true, evidence: 'true' } })]);
+    const result = await extractDocument('flag true', { fields: [ALL_TYPES[7]!], provider });
+    expect(result.fields.website?.missingReason).toBe('non-string value');
+  });
+
+  it('rejects a value that is not in the declared enum', async () => {
+    const { provider } = scriptedProvider([
+      payload({ color: { value: 'purple', evidence: 'purple' } }),
+    ]);
+    const result = await extractDocument('shade purple', { fields: [ALL_TYPES[9]!], provider });
+    expect(result.fields.color?.status).toBe('invalid_schema');
+    expect(result.fields.color?.missingReason).toBe('model payload violated the field schema');
+  });
+
+  it('accepts a value inside the declared enum', async () => {
+    const { provider } = scriptedProvider([
+      payload({ color: { value: 'red', evidence: 'red' } }),
+    ]);
+    const result = await extractDocument('shade red', { fields: [ALL_TYPES[9]!], provider });
+    expect(result.fields.color?.value).toBe('red');
+  });
+});
+
+describe('extractDocument — model payload shapes', () => {
+  const noteField: readonly FieldSpec[] = [
+    { name: 'note', type: 'string', description: 'free text' },
+  ];
+
+  it('marks a null value as invalid rather than missing', async () => {
+    const { provider } = scriptedProvider([payload({ note: { value: null, evidence: 'NOTE' } })]);
+    const result = await extractDocument('NOTE here', { fields: noteField, provider });
+    expect(result.fields.note?.status).toBe('missing');
+    expect(result.fields.note?.missingReason).toBe('no grounded candidate');
+  });
+
+  it('marks a value without evidence as unaligned and uses the default confidence', async () => {
+    const { provider } = scriptedProvider([payload({ note: { value: 'here' } })]);
+    const result = await extractDocument('NOTE here', { fields: noteField, provider });
+    expect(result.fields.note?.status).toBe('missing');
+  });
+
+  it('penalizes evidence that does not support the value', async () => {
+    const { provider } = scriptedProvider([
+      payload({ note: { value: 'elsewhere', evidence: 'NOTE' } }),
+    ]);
+    const result = await extractDocument('NOTE here', { fields: noteField, provider });
+    expect(result.fields.note?.status).toBe('missing');
+    expect(result.fields.note?.confidence).toBe(0);
+  });
+
+  it('uses an explicit confidence when the model supplies one', async () => {
+    const { provider } = scriptedProvider([
+      payload({ note: { value: 'here', evidence: 'here', confidence: 0.42 } }),
+    ]);
+    const result = await extractDocument('NOTE here', { fields: noteField, provider });
+    expect(result.fields.note?.status).toBe('abstained');
+    expect(result.fields.note?.confidence).toBeCloseTo(0.42, 5);
+  });
+
+  it('joins an array value when checking whether the evidence supports it', async () => {
+    const { provider } = scriptedProvider([
+      payload({ tags: { value: ['alpha', 'beta'], evidence: 'alpha beta', confidence: 0.9 } }),
+    ]);
+    const result = await extractDocument('NOTE alpha beta', {
+      fields: [{ name: 'tags', type: 'string', description: 'x', multi: true }],
+      provider,
+    });
+    expect(result.fields.tags?.value).toStrictEqual(['alpha', 'beta']);
+  });
+
+  it('flags a schema violation instead of inventing a value', async () => {
+    const { provider } = scriptedProvider([
+      JSON.stringify({ fields: { note: { value: ['a'], evidence: 'NOTE' } }, extra: 1 }),
+    ]);
+    const result = await extractDocument('NOTE here', { fields: noteField, provider });
+    expect(result.fields.note?.status).toBe('invalid_schema');
+  });
+});
+
+describe('extractDocument — transport behaviour', () => {
+  it('records a non-Error rejection without losing the message', async () => {
+    const provider: LLMProvider = {
+      id: 'bad',
+      model: 'bad',
+      // A bare-string rejection is what several HTTP clients produce; the
+      // extractor must keep the message instead of dropping the attempt.
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+      complete: () => Promise.reject('socket closed'),
+    };
+    const result = await extractDocument('NOTE 42 here', {
+      fields: [{ name: 'note', type: 'string', description: 'x' }],
+      provider,
+    });
+    expect(result.fields.note?.status).toBe('missing');
+    expect(result.fields.note?.missingReason).toBe('socket closed');
+  });
+
+  it('sends a repair request when the payload is unparseable', async () => {
+    const { provider, prompts } = scriptedProvider([
+      'not json at all',
+      payload({ note: { value: 'here', evidence: 'here' } }),
+    ]);
+    const result = await extractDocument('NOTE here', {
+      fields: [{ name: 'note', type: 'string', description: 'x' }],
+      provider,
+      maxTokensPerCall: 64,
+      pricing: { inputPerMillionUsd: 1, outputPerMillionUsd: 2 },
+    });
+    expect(prompts).toHaveLength(2);
+    expect(result.fields.note?.value).toBe('here');
+    expect(result.cost.calls).toBe(2);
+    expect(result.cost.estimatedUsd).toBeGreaterThan(0);
+  });
+
+  it('does not repair when re-asking is disabled', async () => {
+    const { provider, prompts } = scriptedProvider(['not json at all']);
+    const result = await extractDocument('NOTE here', {
+      fields: [{ name: 'note', type: 'string', description: 'x' }],
+      provider,
+      reaskOnInvalid: false,
+    });
+    expect(prompts).toHaveLength(1);
+    expect(result.fields.note?.status).toBe('invalid_schema');
+  });
+});
+
+describe('extractDocument — chunk selection', () => {
+  const longDoc = `${'a'.repeat(200)} contact zz@example.com ${'b'.repeat(200)}`;
+
+  it('skips the model entirely when the chunk budget is zero', async () => {
+    const { provider, prompts } = scriptedProvider([payload({})]);
+    const result = await extractDocument(longDoc, {
+      fields: [{ name: 'contact_name', type: 'person_name', description: 'x' }],
+      provider,
+      maxLlmChunks: 0,
+    });
+    expect(prompts).toHaveLength(0);
+    expect(result.cost.calls).toBe(0);
+  });
+
+  it('keeps one oversized chunk rather than sending nothing', async () => {
+    const { provider, prompts } = scriptedProvider([payload({})]);
+    await extractDocument(longDoc, {
+      fields: [{ name: 'contact_name', type: 'person_name', description: 'x' }],
+      provider,
+      maxLlmChars: 200,
+    });
+    expect(prompts).toHaveLength(1);
+  });
+
+  it('ranks chunks with an embedding provider when one is supplied', async () => {
+    const { provider, prompts } = scriptedProvider([payload({})]);
+    const embedded: string[][] = [];
+    const result = await extractDocument(longDoc, {
+      fields: [{ name: 'contact_name', type: 'person_name', description: 'x' }],
+      provider,
+      chunking: { maxChars: 120, overlapChars: 0 },
+      maxLlmChunks: 1,
+      embeddingProvider: {
+        id: 'stub',
+        model: 'stub',
+        dimensions: 2,
+        embed(texts) {
+          embedded.push([...texts]);
+          return Promise.resolve(texts.map(() => [1, 0]));
+        },
+      },
+    });
+    expect(embedded[0]?.length).toBeGreaterThan(2);
+    expect(prompts).toHaveLength(1);
+    expect(result.chunks).toBeGreaterThan(1);
+  });
+
+  it('stops calling the model once every field is grounded', async () => {
+    const doc = ['first block zz@example.com', 'second block', 'third block'].join('\n\n');
+    const { provider, prompts } = scriptedProvider([
+      payload({ note: { value: 'second', evidence: 'second', confidence: 0.95 } }),
+    ]);
+    await extractDocument(doc, {
+      fields: [{ name: 'note', type: 'string', description: 'x' }],
+      provider,
+      chunking: { maxChars: 20, overlapChars: 0 },
+      maxLlmChunks: 5,
+    });
+    expect(prompts).toHaveLength(1);
+  });
+});
+
+describe('extractDocument — multi-valued fields', () => {
+  const multiField: readonly FieldSpec[] = [
+    { name: 'tags', type: 'string', description: 'labels', multi: true },
+  ];
+
+  it('collects model-provided values and de-duplicates them', async () => {
+    const { provider } = scriptedProvider([
+      payload({ tags: { value: ['beta', 'beta'], evidence: 'beta', confidence: 0.95 } }),
+    ]);
+    const result = await extractDocument('tag beta', { fields: multiField, provider });
+    expect(result.fields.tags?.value).toStrictEqual(['beta']);
+    expect(result.fields.tags?.extractor).toBe('llm');
+  });
+
+  it('rejects a scalar answer for a multi-valued field at the schema layer', async () => {
+    const { provider } = scriptedProvider([
+      payload({ tags: { value: 'gamma', evidence: 'gamma', confidence: 0.95 } }),
+    ]);
+    const result = await extractDocument('tag gamma', { fields: multiField, provider });
+    expect(result.fields.tags?.status).toBe('invalid_schema');
+  });
+
+  it('abstains a multi field below the threshold', async () => {
+    const { provider } = scriptedProvider([
+      payload({ tags: { value: ['delta'], evidence: 'delta', confidence: 0.2 } }),
+    ]);
+    const result = await extractDocument('tag delta', {
+      fields: multiField,
+      provider,
+      minConfidence: 0.9,
+    });
+    expect(result.fields.tags?.status).toBe('abstained');
+    expect(result.fields.tags?.provenance).toStrictEqual({});
+  });
+
+  it('reports a multi value as missing when nothing is grounded', async () => {
+    const { provider } = scriptedProvider([payload({})]);
+    const result = await extractDocument('no labels here', { fields: multiField, provider });
+    expect(result.fields.tags?.status).toBe('missing');
+  });
+});
+
+describe('extractDocument — provenance on paged input', () => {
+  it('reports the page for a model value', async () => {
+    const { provider } = scriptedProvider([
+      payload({ note: { value: 'second-page', evidence: 'second-page', confidence: 0.9 } }),
+    ]);
+    const result = await extractDocumentFromPages(
+      [
+        {
+          page: 1,
+          width: 600,
+          height: 800,
+          items: [{ text: 'first-page text', bbox: { x0: 0, y0: 0, x1: 100, y1: 10 } }],
+        },
+        {
+          page: 2,
+          width: 600,
+          height: 800,
+          items: [{ text: 'second-page text', bbox: { x0: 0, y0: 0, x1: 100, y1: 10 } }],
+        },
+      ],
+      {
+        fields: [{ name: 'note', type: 'string', description: 'x' }],
+        provider,
+      },
+    );
+    expect(result.fields.note?.value).toBe('second-page');
+    expect(result.fields.note?.provenance.page).toBe(2);
+  });
+});

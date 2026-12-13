@@ -33,9 +33,7 @@ export function buildTermFrequencies(
     const totalRecords = records.length;
 
     for (const record of records) {
-      const value = getFieldString(record, field)
-        .trim()
-        .toLowerCase();
+      const value = getFieldString(record, field).trim().toLowerCase();
       if (value === '') continue;
       freqMap.set(value, (freqMap.get(value) ?? 0) + 1);
     }
@@ -58,52 +56,14 @@ export function buildTermFrequencies(
 }
 
 /**
- * Compute the term frequency adjustment factor for a value.
+ * Term-frequency adjustment factor (legacy log-ratio form).
  *
- * I42: Splink-equivalent formula:
- *   adjusted_u = max(min_u, u * (1 + log10(GREATEST(tf_l, tf_r) / N)))
- *
- * This adjusts the u-probability BEFORE log₂, which is mathematically
- * correct in the Fellegi-Sunter framework. The previous heuristic
- * (1 - log₁₀(f)/log₁₀(N)) multiplied weights after log₂, which broke
- * calibration.
- *
- * Parameters:
- *   leftFreq  — frequency in left dataset
- *   rightFreq — frequency in right dataset
- *   totalRecords — total records in the union
- *   baseU — baseline u-probability before TF adjustment
- *   minU — floor for adjusted u (default 1e-6)
- *
- * Returns: adjusted u-probability with TF correction applied
- */
-export function computeTFAdjustmentSplink(
-  leftFreq: number,
-  rightFreq: number,
-  totalRecords: number,
-  baseU: number,
-  minU = 1e-6,
-): number {
-  // Edge cases
-  if (totalRecords <= 0 || baseU <= 0) return baseU;
-  if (leftFreq <= 0 && rightFreq <= 0) return baseU;
-
-  // Splink: use the MORE common value
-  const freq = Math.max(leftFreq, rightFreq);
-  const freqRatio = freq / totalRecords;
-
-  // Splink formula: adjusted_u = max(min_u, u * (1 + log10(tf_ratio)))
-  // log10(tf_ratio) is negative for rare values (penalizes LESS)
-  // log10(tf_ratio) is near 0 for common values (penalizes MORE)
-  const tfFactor = 1 + Math.log10(Math.max(freqRatio, minU));
-
-  return Math.max(minU, baseU * Math.max(tfFactor, 0.01));
-}
-
-/**
- * Compute the term frequency adjustment factor for a value (legacy).
- *
- * @deprecated I42: Use computeTFAdjustmentSplink() for proper u-level adjustment
+ * Retained as the live formula behind {@link adjustWeightByTF},
+ * {@link TFAdjustmentLookup} and the SQL runner's TF path, so it is not
+ * deprecated. For new weighting work prefer
+ * `computeTFAdjustmentSplink` from `diagnostics.ts`, which adjusts the
+ * u-probability instead of the weight and is therefore composable with
+ * per-level weights (see I42).
  */
 export function computeTFAdjustment(frequency: number, totalRecords: number): number {
   if (frequency <= 0 || totalRecords <= 1) return 1;
@@ -152,9 +112,7 @@ export class TFAdjustmentLookup {
    * Returns 1.0 (no adjustment) if the value is not in the lookup.
    */
   getAdjustment(field: string, value: unknown): number {
-    const normalized = getFieldString({_v: value}, '_v')
-      .trim()
-      .toLowerCase();
+    const normalized = getFieldString({ _v: value }, '_v').trim().toLowerCase();
     if (normalized === '') return 1;
     return this.lookup.get(`${field}:${normalized}`) ?? 1;
   }

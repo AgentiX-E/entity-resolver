@@ -110,10 +110,7 @@ describe('IdentityStore', () => {
   // ── Entity creation ──
 
   it('creates an entity with golden record', () => {
-    const entity = store.createEntity(
-      { name: 'John Smith', email: 'john@acme.com' },
-      0.95,
-    );
+    const entity = store.createEntity({ name: 'John Smith', email: 'john@acme.com' }, 0.95);
 
     expect(entity.entityId).toBeTruthy();
     expect(entity.status).toBe('active');
@@ -154,30 +151,21 @@ describe('IdentityStore', () => {
   });
 
   it('throws when absorbing into non-existent entity', () => {
-    expect(() =>
-      store.absorbRecord('nonexistent', 'crm', { name: 'Test' }),
-    ).toThrow('not found');
+    expect(() => store.absorbRecord('nonexistent', 'crm', { name: 'Test' })).toThrow('not found');
   });
 
   it('throws when absorbing into retired entity', () => {
     const entity = store.createEntity({ name: 'Test' }, 0.9);
     store.retireEntity(entity.entityId);
-    expect(() =>
-      store.absorbRecord(entity.entityId, 'crm', { name: 'Test' }),
-    ).toThrow('Cannot absorb');
+    expect(() => store.absorbRecord(entity.entityId, 'crm', { name: 'Test' })).toThrow(
+      'Cannot absorb',
+    );
   });
 
   // ── Evidence edges ──
 
   it('adds evidence edges with provenance', () => {
-    store.addEdge(
-      'rec_001',
-      'rec_002',
-      'same_as',
-      { name: 0.95, email: 1.0 },
-      'agent-ai',
-      0.85,
-    );
+    store.addEdge('rec_001', 'rec_002', 'same_as', { name: 0.95, email: 1.0 }, 'agent-ai', 0.85);
 
     expect(store.edgeCount).toBe(1);
   });
@@ -225,10 +213,7 @@ describe('IdentityStore', () => {
     store.absorbRecord(entity.entityId, 'crm', { name: 'John Smith' }, 'cust_1');
     store.absorbRecord(entity.entityId, 'crm', { name: 'Jane Smith' }, 'cust_2');
 
-    const newEntities = store.splitEntity(entity.entityId, [
-      ['crm:cust_1'],
-      ['crm:cust_2'],
-    ]);
+    const newEntities = store.splitEntity(entity.entityId, [['crm:cust_1'], ['crm:cust_2']]);
 
     expect(newEntities).toHaveLength(2);
     expect(newEntities[0]!.confidence).toBeLessThan(entity.confidence);
@@ -354,5 +339,42 @@ describe('IdentityStore', () => {
 
     expect(store2.entityCount).toBe(originalEntities);
     expect(store2.recordCount).toBe(originalRecords);
+  });
+});
+describe('IdentityStore — unknown ids and empty record sets', () => {
+  let store: IdentityStore;
+
+  beforeEach(() => {
+    store = new IdentityStore();
+  });
+
+  it('rejects a merge from an entity that does not exist', () => {
+    const survivor = store.createEntity({ name: 'Survivor' }, 0.9);
+    expect(() => store.mergeEntities(survivor.entityId, ['missing'], 'tester')).toThrow(
+      /Absorbed entity missing not found/,
+    );
+  });
+
+  it('rejects a merge into an entity that does not exist', () => {
+    expect(() => store.mergeEntities('missing', ['other'], 'tester')).toThrow(
+      /Survivor entity missing not found/,
+    );
+  });
+
+  it('carries records when the survivor has none yet', () => {
+    const survivor = store.createEntity({ name: 'Survivor' }, 0.9);
+    const absorbed = store.createEntity({ name: 'Absorbed' }, 0.9);
+    store.absorbRecord(absorbed.entityId, 'crm', { name: 'Absorbed' }, 'a1');
+
+    store.mergeEntities(survivor.entityId, [absorbed.entityId], 'tester');
+
+    // The survivor had no record set of its own, so it starts from an empty one.
+    expect(store.getEntityRecords(survivor.entityId)).toHaveLength(1);
+  });
+
+  it('rejects splitting, retiring or reading an entity that does not exist', () => {
+    expect(() => store.splitEntity('missing', [['a']])).toThrow(/Entity missing not found/);
+    expect(() => store.retireEntity('missing')).toThrow(/Entity missing not found/);
+    expect(store.getEntityRecords('missing')).toStrictEqual([]);
   });
 });

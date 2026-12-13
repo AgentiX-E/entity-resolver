@@ -117,3 +117,52 @@ describe('buildGoldenRecord', () => {
     });
   });
 });
+
+describe('survivorship corner cases', () => {
+  it('replaces a non-string value once a string shows up (longest)', () => {
+    // The first value is numeric, so the string branch has to accept it even
+    // though it has no length to compare yet.
+    const records = [{ code: 42 }, { code: 'alpha' }, { code: 'alphabet' }];
+    const result = buildGoldenRecord(records, { defaultStrategy: 'longest' });
+    expect(result.goldenRecord.code).toBe('alphabet');
+  });
+
+  it('keeps the first value when no value is a string (longest)', () => {
+    const records = [{ code: 42 }, { code: 7 }];
+    const result = buildGoldenRecord(records, { defaultStrategy: 'longest' });
+    expect(result.goldenRecord.code).toBe(42);
+  });
+
+  it('ranks sources without a configured priority list', () => {
+    // No sourcePriority map: every unknown source ties at the default rank, so
+    // the first record wins.
+    const records = [{ name: 'First' }, { name: 'Second' }];
+    const result = buildGoldenRecord(records, { defaultStrategy: 'source_priority' });
+    expect(result.goldenRecord.name).toBe('First');
+  });
+
+  it('treats a missing _source as the lowest-priority unknown source', () => {
+    const records = [{ name: 'NoSource' }, { name: 'Crm', _source: 'crm' }];
+    const result = buildGoldenRecord(records, {
+      defaultStrategy: 'source_priority',
+      sourcePriority: new Map([['crm', 1]]),
+    });
+    expect(result.goldenRecord.name).toBe('Crm');
+  });
+
+  it('sums and takes the median of numeric values', () => {
+    const amounts = [{ amount: 10 }, { amount: 20 }, { amount: 30 }];
+    expect(buildGoldenRecord(amounts, { defaultStrategy: 'sum' }).goldenRecord.amount).toBe(60);
+    // Odd count → middle element.
+    expect(buildGoldenRecord(amounts, { defaultStrategy: 'median' }).goldenRecord.amount).toBe(20);
+    // Even count → mean of the two middle elements.
+    const even = [{ amount: 10 }, { amount: 20 }, { amount: 30 }, { amount: 40 }];
+    expect(buildGoldenRecord(even, { defaultStrategy: 'median' }).goldenRecord.amount).toBe(25);
+  });
+
+  it('takes the minimum and maximum of numeric values', () => {
+    const values = [{ n: 5 }, { n: 1 }, { n: 9 }];
+    expect(buildGoldenRecord(values, { defaultStrategy: 'min' }).goldenRecord.n).toBe(1);
+    expect(buildGoldenRecord(values, { defaultStrategy: 'max' }).goldenRecord.n).toBe(9);
+  });
+});

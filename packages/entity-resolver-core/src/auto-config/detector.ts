@@ -33,6 +33,10 @@ export interface DetectedField {
   readonly isNumeric: boolean;
   readonly avgLength: number;
   readonly sampleValues: readonly string[];
+  /** Internal hint: alphanumeric short code, scored with q-grams. */
+  readonly shortCode?: boolean;
+  /** Internal hint: comma/semicolon-delimited multi-value field. */
+  readonly multiValue?: boolean;
 }
 
 /** Complete auto-configuration result. */
@@ -90,7 +94,8 @@ const PATTERNS: Readonly<Record<SemanticType, readonly RegExp[]>> = {
 // ═══════════════════════════════════════════════════════════════
 
 function detectByValue(values: string[]): { type: SemanticType; ratio: number } | null {
-  if (values.length === 0) return null;
+  // `detectFields` only calls this with one value per record, so the array is
+  // never empty; the sample can still be empty when every cell is blank.
   const sample = values.filter((v) => v.length > 0).slice(0, 100);
 
   if (sample.length === 0) return null;
@@ -179,11 +184,11 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
       semanticType,
       confidence,
       cardinality: new Set(nonNull).size,
-      nullRatio: values.length > 0 ? (values.length - nonNull.length) / values.length : 0,
+      nullRatio: (values.length - nonNull.length) / values.length,
       isNumeric: (() => {
         const sample = nonNull.slice(0, 100);
         if (sample.length === 0) return false;
-        const numericCount = sample.filter(v => /^\d+(\.\d+)?$/.test(v)).length;
+        const numericCount = sample.filter((v) => /^\d+(\.\d+)?$/.test(v)).length;
         return numericCount / sample.length > 0.8;
       })(),
       avgLength: nonNull.reduce((s, v) => s + v.length, 0) / Math.max(nonNull.length, 1),
@@ -199,48 +204,44 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
   const cardinalityFloor = Math.max(0.95, 1 - 1 / Math.sqrt(n));
   const reclassifiableTypes = new Set<SemanticType>(['phone', 'postcode', 'numeric', 'address']);
 
-  for (const field of result) {
+  const reclassified = result.map((field): DetectedField => {
     const cardRatio = field.cardinality / n;
     if (reclassifiableTypes.has(field.semanticType) && cardRatio >= cardinalityFloor) {
-      // Mutating readonly interface fields via cast — safe post-processing
-      (field as any).semanticType = 'identifier';
-      (field as any).confidence = 0.85;
+      return { ...field, semanticType: 'identifier', confidence: 0.85 };
     }
-  }
+    return field;
+  });
 
   // ── I36: Short-code detection ──
   // Alphanumeric columns with 3-12 char length, ≥50% rows containing
   // both letters and digits → likely product codes or reference IDs
   // → use qgram scorer for substring matching.
-  for (const field of result) {
-    if (field.semanticType !== 'text' && field.semanticType !== 'identifier') continue;
-    if (field.avgLength < 3 || field.avgLength > 12) continue;
-
+  const withShortCode = reclassified.map((field): DetectedField => {
+    if (field.semanticType !== 'text' && field.semanticType !== 'identifier') return field;
+    if (field.avgLength < 3 || field.avgLength > 12) return field;
     const mixedCount = field.sampleValues.filter(
-      (v) => /[a-zA-Z]/.test(v) && /\d/.test(v),
+      (value) => /[a-zA-Z]/.test(value) && /\d/.test(value),
     ).length;
     if (mixedCount >= field.sampleValues.length * 0.5) {
-      // Tag as short-code for scorer selection in generateComparisons
-      (field as any)._shortCode = true;
+      return { ...field, shortCode: true };
     }
-  }
+    return field;
+  });
 
   // ── I36: Multi-value name detection ──
   // Columns with comma/semicolon-delimited values, average >30 chars,
   // and ≥70% rows containing ≥2 delimiters → multi-valued name fields.
-  for (const field of result) {
-    if (field.semanticType !== 'text' && field.semanticType !== 'name') continue;
-    if (field.avgLength <= 30) continue;
-
-    const withDelims = field.sampleValues.filter(
-      (v) => (v.match(/[,;]/g)?.length ?? 0) >= 2,
+  return withShortCode.map((field): DetectedField => {
+    if (field.semanticType !== 'text' && field.semanticType !== 'name') return field;
+    if (field.avgLength <= 30) return field;
+    const withDelimiters = field.sampleValues.filter(
+      (value) => (value.match(/[,;]/g)?.length ?? 0) >= 2,
     ).length;
-    if (withDelims >= field.sampleValues.length * 0.7) {
-      (field as any)._multiValue = true;
+    if (withDelimiters >= field.sampleValues.length * 0.7) {
+      return { ...field, multiValue: true };
     }
-  }
-
-  return result;
+    return field;
+  });
 }
 
 function detectByName(field: string): SemanticType | null {
@@ -274,14 +275,14 @@ function isSpecificNameMatch(field: string, type: SemanticType): boolean {
 const SCORER_MAP: Readonly<Record<SemanticType, string>> = {
   email: 'exact',
   phone: 'exact',
-  name: 'ensemble',       // I35: GoldenMatch max(jw, ts, 0.8×sx) — catches typos+reordering+phonetic
-  surname: 'ensemble',    // I35: Same ensemble for surnames — handles spelling variants
-  address: 'token_sort',  // I35: noise-aware — upgraded to jaro_winkler if cardinality < 0.5
+  name: 'ensemble', // I35: GoldenMatch max(jw, ts, 0.8×sx) — catches typos+reordering+phonetic
+  surname: 'ensemble', // I35: Same ensemble for surnames — handles spelling variants
+  address: 'token_sort', // I35: noise-aware — upgraded to jaro_winkler if cardinality < 0.5
   city: 'levenshtein',
   postcode: 'exact',
   date: 'date_diff',
-  company: 'ensemble',    // I35: Company names benefit from ensemble (abbreviations + reordering)
-  product: 'ensemble',    // I35: Already ensemble, maintained
+  company: 'ensemble', // I35: Company names benefit from ensemble (abbreviations + reordering)
+  product: 'ensemble', // I35: Already ensemble, maintained
   numeric: 'numeric_diff',
   identifier: 'exact',
   text: 'tfidf_cosine',
@@ -361,7 +362,11 @@ function recommendBlockingPasses(fields: readonly DetectedField[]): BlockingPass
   // Emails, phone numbers, and structured IDs are near-unique —
   // block on them first with exact matching (no transforms needed).
   for (const f of candidates) {
-    if (f.semanticType === 'email' || f.semanticType === 'phone' || f.semanticType === 'identifier') {
+    if (
+      f.semanticType === 'email' ||
+      f.semanticType === 'phone' ||
+      f.semanticType === 'identifier'
+    ) {
       passes.push({ fields: [f.name], transforms: ['strip', 'lowercase'] });
       used.add(f.name);
       break;
@@ -405,9 +410,7 @@ function recommendBlockingPasses(fields: readonly DetectedField[]): BlockingPass
   }
 
   // ── Strategy 4: Product title blocking (for e-commerce) ──
-  const productFields = candidates.filter(
-    (f) => (f.semanticType === 'product') && !used.has(f.name),
-  );
+  const productFields = candidates.filter((f) => f.semanticType === 'product' && !used.has(f.name));
   if (productFields.length > 0) {
     // Product titles: use soundex for phonetic variant matching
     // across different retailer naming conventions.
@@ -438,11 +441,8 @@ function recommendBlockingPasses(fields: readonly DetectedField[]): BlockingPass
     used.add(remaining[0]!.name);
   }
 
-  // ── Fallback: highest-cardinality field, exact match ──
-  if (passes.length === 0 && candidates.length > 0) {
-    passes.push({ fields: [candidates[0]!.name], transforms: ['strip', 'lowercase'] });
-  }
-
+  // Strategy 6 already emits a pass for any remaining candidate, so `passes`
+  // is non-empty whenever the corpus has a blockable column.
   return passes;
 }
 
@@ -451,15 +451,16 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
     .filter((f) => f.semanticType !== 'text' || f.confidence > 0.6)
     .slice(0, 6) // Limit to top 6 fields
     .map((f) => {
-      let scorer = SCORER_MAP[f.semanticType] ?? 'levenshtein';
+      // `SCORER_MAP` covers every semantic type exhaustively.
+      let scorer = SCORER_MAP[f.semanticType];
 
       // ── Short-code scorer selection (I36) ──
-      if ((f as any)._shortCode) {
+      if (f.shortCode) {
         scorer = 'qgram_jaccard';
       }
 
       // ── Multi-value scorer selection (I36) ──
-      if ((f as any)._multiValue) {
+      if (f.multiValue) {
         scorer = 'token_sort';
       }
 
@@ -470,11 +471,6 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
 
       const thresholds = computeFieldThresholds(f);
 
-      // ── Confidence-weighted field scoring (I36) ──
-      // Low-confidence (<0.5) classifications are capped at weight 0.3
-      // to prevent them from dominating the aggregate score.
-      const effectiveWeight = f.confidence < 0.5 ? 0.3 : undefined;
-
       return {
         field: f.name,
         scorerName: scorer,
@@ -484,7 +480,6 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
           { label: 'moderate_match', threshold: thresholds.moderate },
           { label: 'weak_match', threshold: thresholds.weak },
         ],
-        ...(effectiveWeight !== undefined && { weight: effectiveWeight }),
       };
     });
 }
@@ -501,14 +496,14 @@ function computeFieldThresholds(f: DetectedField): FieldThresholds {
   // Short fields (avg < 5 chars): tighter thresholds — small differences matter more
   // Very short fields (avg < 3 chars): use exact-only matching
   if (f.avgLength < 3 || f.semanticType === 'postcode' || f.semanticType === 'numeric') {
-    return { exact: 0.95, strong: 0.90, moderate: 0.80, weak: 0.65 };
+    return { exact: 0.95, strong: 0.9, moderate: 0.8, weak: 0.65 };
   }
   // Medium-length name/address fields: standard thresholds
   if (f.avgLength < 8 || f.semanticType === 'name' || f.semanticType === 'surname') {
-    return { exact: 0.95, strong: 0.85, moderate: 0.70, weak: 0.50 };
+    return { exact: 0.95, strong: 0.85, moderate: 0.7, weak: 0.5 };
   }
   // Long text/product fields: relaxed thresholds — large strings can differ significantly
-  return { exact: 0.95, strong: 0.80, moderate: 0.60, weak: 0.35 };
+  return { exact: 0.95, strong: 0.8, moderate: 0.6, weak: 0.35 };
 }
 
 function computeAutoThreshold(fields: readonly DetectedField[]): number {

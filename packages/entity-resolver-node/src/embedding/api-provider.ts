@@ -1,5 +1,8 @@
 // ApiEmbeddingProvider — generic REST-API embedding via node:http/https.
 // Adapters shared with browser via @agentix-e/entity-resolver-core.
+import { request as httpRequest } from 'node:http';
+import type { ClientRequest, IncomingMessage } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import type { IEmbeddingProvider } from '@agentix-e/entity-resolver-core';
 import type { ApiEmbeddingConfig } from '@agentix-e/entity-resolver-core';
 
@@ -30,7 +33,10 @@ export class ApiEmbeddingProvider implements IEmbeddingProvider {
     this._timeout = cfg.timeoutMs ?? 30000;
   }
 
-  async initialize(): Promise<void> { this._ok = true; }
+  initialize(): Promise<void> {
+    this._ok = true;
+    return Promise.resolve();
+  }
 
   async embed(texts: readonly string[]): Promise<Float32Array[]> {
     if (!this._ok) await this.initialize();
@@ -44,22 +50,47 @@ export class ApiEmbeddingProvider implements IEmbeddingProvider {
     return out;
   }
 
-  private _post(body: string): Promise<Record<string, unknown>> {
-    return new Promise((resolve, reject) => {
-      const url = new URL(this._endpoint);
-      const mod = url.protocol === 'https:' ? require('node:https') : require('node:http');
-      const req = mod.request(url, {
-        method: 'POST', headers: this._headers, timeout: this._timeout,
-      }, (res: any) => {
-        let data = '';
-        res.on('data', (c: Buffer) => data += c.toString());
-        res.on('end', () => { try { resolve(JSON.parse(data)); } catch (e) { reject(e); } });
-      });
-      req.on('error', reject);
-      req.on('timeout', () => { req.destroy(); reject(new Error('API timeout')); });
-      req.write(body); req.end();
-    });
+  dispose(): Promise<void> {
+    this._ok = false;
+    return Promise.resolve();
   }
 
-  async dispose(): Promise<void> { this._ok = false; }
+  private _post(body: string): Promise<Record<string, unknown>> {
+    return new Promise<Record<string, unknown>>((resolve, reject) => {
+      const url = new URL(this._endpoint);
+      const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+      const req: ClientRequest = send(
+        url,
+        { method: 'POST', headers: this._headers, timeout: this._timeout },
+        (res: IncomingMessage) => {
+          res.setEncoding('utf8');
+          let data = '';
+          res.on('data', (chunk: string) => {
+            data += chunk;
+          });
+          res.on('end', () => {
+            try {
+              const parsed: unknown = JSON.parse(data);
+              if (parsed === null || typeof parsed !== 'object') {
+                reject(new Error('Embedding API returned a non-object response body'));
+                return;
+              }
+              resolve(parsed as Record<string, unknown>);
+            } catch (err) {
+              reject(err instanceof Error ? err : new Error(String(err)));
+            }
+          });
+        },
+      );
+      req.on('error', (err: Error) => {
+        reject(err);
+      });
+      req.on('timeout', () => {
+        req.destroy();
+        reject(new Error('API timeout'));
+      });
+      req.write(body);
+      req.end();
+    });
+  }
 }

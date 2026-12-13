@@ -186,15 +186,26 @@ export class DuckDBWasmStore implements IEntityStore, ICloseableStore {
 
       if (!bundle) return false;
 
-      const worker = await this.createWorkerWithTimeout(bundle, timeout);
-      if (!worker) return false;
+      let worker: Worker;
+      try {
+        worker = this.createWorker(bundle);
+      } catch (err) {
+        this.logger.debug('Failed to create WASM worker', {
+          operation: 'DuckDBWasmStore.createWorker',
+          cause: String(err),
+        });
+        // SAFE: intentional degradation — worker creation failed, try next tier
+        return false;
+      }
 
       const AsyncDuckDB = duckdb.AsyncDuckDB as new (...args: unknown[]) => DuckDBWasmDatabase;
       const ConsoleLogger = duckdb.ConsoleLogger as new () => unknown;
 
       const logger = new ConsoleLogger();
       this.db = new AsyncDuckDB(logger, worker);
-      await this.db.instantiate(bundle.mainModule);
+      // The download and compile step is the only truly slow part of the tier,
+      // so the timeout belongs here rather than on worker construction.
+      if (!(await this.instantiateWithTimeout(this.db, bundle.mainModule, timeout))) return false;
       this.conn = await this.db.connect();
 
       await this.conn.query(`CREATE TABLE IF NOT EXISTS er_entities (
@@ -234,34 +245,39 @@ export class DuckDBWasmStore implements IEntityStore, ICloseableStore {
     }
   }
 
-  private async createWorkerWithTimeout(
-    bundle: { mainWorker?: string },
-    timeout: number,
-  ): Promise<Worker | null> {
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.log('WASM worker creation timed out');
-        resolve(null);
-      }, timeout);
+  /** Spawn the WASM worker; browsers can create it synchronously. */
+  private createWorker(bundle: { mainWorker?: string }): Worker {
+    const workerUrl = URL.createObjectURL(
+      new Blob([`importScripts("${bundle.mainWorker!}");`], { type: 'text/javascript' }),
+    );
+    const worker = new Worker(workerUrl);
+    URL.revokeObjectURL(workerUrl);
+    return worker;
+  }
 
-      try {
-        const workerUrl = URL.createObjectURL(
-          new Blob([`importScripts("${bundle.mainWorker!}");`], { type: 'text/javascript' }),
-        );
-        const worker = new Worker(workerUrl);
-        URL.revokeObjectURL(workerUrl);
-        clearTimeout(timer);
-        resolve(worker);
-      } catch (err) {
-        clearTimeout(timer);
-        this.logger.debug('Failed to create WASM worker', {
-          operation: 'DuckDBWasmStore.createWorkerWithTimeout',
-          cause: String(err),
-        });
-        // SAFE: intentional degradation — worker creation failed, resolve null to try next tier
-        resolve(null);
-      }
+  /**
+   * Instantiate the WASM module, giving up after `timeout` ms.
+   *
+   * @returns true when the module compiled, false when the deadline passed.
+   */
+  private async instantiateWithTimeout(
+    db: DuckDBWasmDatabase,
+    mainModule: string,
+    timeout: number,
+  ): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<false>((resolve) => {
+      timer = setTimeout(() => {
+        this.log('WASM instantiation timed out');
+        resolve(false);
+      }, timeout);
     });
+
+    try {
+      return await Promise.race([db.instantiate(mainModule).then(() => true), deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private fallbackInit(reason: string): DuckDBWasmInitResult {
@@ -324,21 +340,20 @@ export class DuckDBWasmStore implements IEntityStore, ICloseableStore {
       if (hops <= 0) return result;
       return result;
     } catch (err) {
-      this.logger.warn('DuckDB WASM query failed in queryNeighbors, returning empty result', {
+      this.logger.warn('DuckDB WASM query failed in queryNeighbors, reading the replica', {
         operation: 'DuckDBWasmStore.queryNeighbors',
         entityId: id,
         cause: String(err),
       });
-      // SAFE: intentional degradation — WASM query failure returns empty, caller can retry or handle gracefully
-      return [];
+      return this.fallback.queryNeighbors(id, hops);
     }
   }
 
   async upsertEntity(e: EntityRecord): Promise<void> {
-    if (!this.ready || !this.conn) {
-      await this.fallback.upsertEntity(e);
-      return;
-    }
+    // Write-through: the memory store is the read replica used whenever a WASM
+    // query fails, so it must never lag behind the primary engine.
+    await this.fallback.upsertEntity(e);
+    if (!this.ready || !this.conn) return;
     try {
       await this.conn.query('INSERT OR REPLACE INTO er_entities VALUES (?, ?, ?)', [
         e.clusterId,
@@ -346,31 +361,25 @@ export class DuckDBWasmStore implements IEntityStore, ICloseableStore {
         e.cohesion,
       ]);
     } catch (err) {
-      this.logger.warn('DuckDB WASM upsert failed, falling back to memory store', {
+      this.logger.warn('DuckDB WASM upsert failed, memory replica retained', {
         operation: 'DuckDBWasmStore.upsertEntity',
         clusterId: e.clusterId,
         cause: String(err),
       });
-      // SAFE: intentional degradation — WASM write failure gracefully falls back to in-memory store
-      await this.fallback.upsertEntity(e);
     }
   }
 
   async deleteEntity(id: EntityId): Promise<void> {
-    if (!this.ready || !this.conn) {
-      await this.fallback.deleteEntity(id);
-      return;
-    }
+    await this.fallback.deleteEntity(id);
+    if (!this.ready || !this.conn) return;
     try {
       await this.conn.query('DELETE FROM er_entities WHERE cluster_id = ?', [id]);
     } catch (err) {
-      this.logger.warn('DuckDB WASM delete failed, falling back to memory store', {
+      this.logger.warn('DuckDB WASM delete failed, memory replica updated', {
         operation: 'DuckDBWasmStore.deleteEntity',
         entityId: id,
         cause: String(err),
       });
-      // SAFE: intentional degradation — WASM delete failure gracefully falls back to in-memory store
-      await this.fallback.deleteEntity(id);
     }
   }
 

@@ -18,6 +18,7 @@
 
 import type { RawRecord, ScoredPair } from '../types/core.js';
 import type { FieldMetadata } from '../types/core.js';
+import type { ComparisonSpec } from '../matching/comparison.js';
 
 /**
  * Batch comparison config.
@@ -39,7 +40,7 @@ export interface BatchConfig {
 export async function compareBlocks(
   records: readonly RawRecord[],
   blocks: (readonly { leftId: number; rightId: number }[])[],
-  comparisons: readonly Record<string, unknown>[],
+  comparisons: readonly ComparisonSpec[],
   fieldMeta: Map<string, FieldMetadata>,
   config: BatchConfig = {},
 ): Promise<ScoredPair[]> {
@@ -70,8 +71,7 @@ export async function compareBlocks(
 async function compareBlock(
   block: readonly { leftId: number; rightId: number }[],
   records: readonly RawRecord[],
-   
-  comparisons: readonly Record<string, unknown>[],
+  comparisons: readonly ComparisonSpec[],
   fieldMeta: Map<string, FieldMetadata>,
 ): Promise<ScoredPair[]> {
   const { generateComparisonVectors } = await import('../matching/comparison.js');
@@ -80,12 +80,7 @@ async function compareBlock(
   for (const pair of block) {
     const a = records[pair.leftId]!;
     const b = records[pair.rightId]!;
-    const vecs = generateComparisonVectors(
-      a,
-      b,
-      comparisons as never,
-      fieldMeta,
-    );
+    const vecs = generateComparisonVectors(a, b, comparisons, fieldMeta);
 
     // Compute aggregate score from comparison vectors
     let scoreSum = 0;

@@ -2,6 +2,7 @@
 // Uses a seeded FEBRL-style generator for reproducibility.
 // All datasets have known ground truth for rigorous evaluation.
 
+import { getFieldString } from '../types/core.js';
 import type { RawRecord } from '../types/core.js';
 import {
   generateFebrlDataset,
@@ -176,18 +177,26 @@ function loadRealDblpAcm(logger?: ILogger): BenchmarkDataset {
       records.push({ ...rec, source: 'acm' });
     }
 
-    // Parse perfect mapping to build ground truth
+    // Parse the perfect mapping into ground truth. Indexing once keeps this
+    // linear: scanning `records` per mapping line was O(pairs x records) and
+    // dominated load time for the 5k-record corpus.
+    const indexById = new Map<string, number>();
+    for (let i = 0; i < records.length; i++) {
+      const record = records[i]!;
+      indexById.set(`${getFieldString(record, 'source')}:${getFieldString(record, 'id')}`, i);
+    }
+
     let clusterId = 0;
     for (const line of mappingLines) {
       const parts = parseCsvLine(line);
-      const idDblp = parts[0]?.replace(/"/g, '') ?? '';
-      const idAcm = parts[1]?.replace(/"/g, '') ?? '';
+      const idDblp = (parts[0] ?? '').replace(/"/g, '');
+      const idAcm = (parts[1] ?? '').replace(/"/g, '');
+      if (idDblp === '' || idAcm === '') continue;
 
-      // Find record indices
-      const dblpIdx = records.findIndex((r) => r.id === idDblp && r.source === 'dblp');
-      const acmIdx = records.findIndex((r) => r.id === idAcm && r.source === 'acm');
+      const dblpIdx = indexById.get(`dblp:${idDblp}`);
+      const acmIdx = indexById.get(`acm:${idAcm}`);
 
-      if (dblpIdx >= 0 && acmIdx >= 0) {
+      if (dblpIdx !== undefined && acmIdx !== undefined) {
         groundTruth.set(`dblp_acm_${clusterId}`, [dblpIdx, acmIdx]);
         clusterId++;
       }

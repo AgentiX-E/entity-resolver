@@ -89,6 +89,11 @@ export function selectDiverseUncertainPairs(pairs: readonly ScoredPair[], count:
     selected.push(bestIdx);
     usedRecords.add(chosen.leftId);
     usedRecords.add(chosen.rightId);
+    // Drop the pair that was just selected: without this the penalty alone
+    // never prevents the same pair from being chosen again, so a batch could
+    // spend its whole budget on one candidate.
+    const consumed = available.findIndex((entry) => entry.index === bestIdx);
+    if (consumed >= 0) available.splice(consumed, 1);
   }
 
   return selected;
@@ -139,12 +144,13 @@ export function trainLogisticClassifier(
     let db = 0;
 
     for (let i = 0; i < n; i++) {
-      const z = weights.reduce((s, w, j) => s + w * (features[i]![j] ?? 0), 0) + bias;
+      // `j < d` and `d === features[i].length`, so both lookups are in range.
+      const z = weights.reduce((s, w, j) => s + w * features[i]![j]!, 0) + bias;
       const pred = sigmoid(z);
-      const error = pred - (labels[i] ?? 0);
+      const error = pred - labels[i]!;
 
       for (let j = 0; j < d; j++) {
-        dw[j]! += error * (features[i]![j] ?? 0);
+        dw[j]! += error * features[i]![j]!;
       }
       db += error;
     }
@@ -166,7 +172,8 @@ export function trainLogisticClassifier(
   return {
     weights,
     bias,
-    accuracy: n > 0 ? correct / n : 0.5,
+    // `n` is at least 2 here (the guard above), so the ratio is always defined.
+    accuracy: correct / n,
   };
 }
 
@@ -216,7 +223,7 @@ export function applyLabels(session: ActiveLearningSession, labels: readonly Lab
   session.classifier = trainLogisticClassifier(session.labeledPairs, session.unlabeledPairs);
 
   // Check convergence: if accuracy stops improving
-  if (session.labeledPairs.length >= 10 && (session.classifier?.accuracy ?? 0) >= 0.95) {
+  if (session.labeledPairs.length >= 10 && session.classifier.accuracy >= 0.95) {
     session.converged = true;
   }
 }

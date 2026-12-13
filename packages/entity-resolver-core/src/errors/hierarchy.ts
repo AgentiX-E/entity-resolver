@@ -202,7 +202,7 @@ const ERROR_CLASS_MAP = new Map<string, ErrorCtor>([
  * Returns a plain Error if the code is unknown.
  */
 export function reconstructError(json: Record<string, unknown>): EntityResolverError | Error {
-  const code = json.code as string | undefined;
+  const code = getFieldString(json, 'code') || undefined;
   const message = getFieldString(json, 'message') || 'Unknown error';
   const context = (json.context as ErrorContext) ?? {};
 

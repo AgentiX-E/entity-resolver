@@ -24,9 +24,13 @@ export function openAICompatibleAdapter(model: string): {
   return {
     buildRequest: (texts) => ({ model, input: texts }),
     parseResponse: (json) => {
-      const data = (json as any).data as Array<{ embedding: number[] }>;
+      const data = (json as { data?: unknown }).data;
       if (!Array.isArray(data)) throw new Error('Missing data[].embedding');
-      return data.map((d) => new Float32Array(d.embedding));
+      return data.map((entry: unknown) => {
+        const embedding = (entry as { embedding?: unknown }).embedding;
+        if (!Array.isArray(embedding)) throw new Error('Missing data[].embedding');
+        return new Float32Array(embedding.map((value) => Number(value)));
+      });
     },
   };
 }
@@ -39,9 +43,13 @@ export function vertexAIAdapter(): {
   return {
     buildRequest: (texts) => ({ instances: texts.map((t) => ({ content: t })) }),
     parseResponse: (json) => {
-      const p = (json as any).predictions as Array<{ embeddings: { values: number[] } }>;
-      if (!Array.isArray(p)) throw new Error('Missing predictions');
-      return p.map((d) => new Float32Array(d.embeddings.values));
+      const predictions = (json as { predictions?: unknown }).predictions;
+      if (!Array.isArray(predictions)) throw new Error('Missing predictions');
+      return predictions.map((entry: unknown) => {
+        const values = (entry as { embeddings?: { values?: unknown } }).embeddings?.values;
+        if (!Array.isArray(values)) throw new Error('Missing predictions[].embeddings.values');
+        return new Float32Array(values.map((value) => Number(value)));
+      });
     },
   };
 }

@@ -168,14 +168,16 @@ function computeClusterMetrics(
   for (const [, cluster] of predicted) {
     if (isPureCluster(cluster, reference)) pureClusters++;
   }
-  const clusterPrecision = predicted.size > 0 ? pureClusters / predicted.size : 0;
+  // Only records present in both clusterings are scored, so both maps are
+  // non-empty here (see `evaluateClustering`).
+  const clusterPrecision = pureClusters / predicted.size;
 
   // Cluster recall: fraction of reference clusters perfectly recovered
   let recoveredClusters = 0;
   for (const [, cluster] of reference) {
     if (isPureCluster(cluster, predicted)) recoveredClusters++;
   }
-  const clusterRecall = reference.size > 0 ? recoveredClusters / reference.size : 0;
+  const clusterRecall = recoveredClusters / reference.size;
 
   return { precision: clusterPrecision, recall: clusterRecall };
 }
@@ -222,19 +224,20 @@ function computeBCubedMetrics(
     for (const pm of predMembers) {
       if (ref.get(pm) === refCluster) correctInPred++;
     }
-    totalPrecision += predMembers.length > 0 ? correctInPred / predMembers.length : 0;
+    // `id` is in its own predicted cluster, so `predMembers` is never empty.
+    totalPrecision += correctInPred / predMembers.length;
 
     // B-cubed recall: fraction of ref cluster members in same pred cluster
     let correctInRef = 0;
     for (const rm of refMembers) {
       if (pred.get(rm) === predCluster) correctInRef++;
     }
-    totalRecall += refMembers.length > 0 ? correctInRef / refMembers.length : 0;
+    totalRecall += correctInRef / refMembers.length;
   }
 
   return {
-    precision: records.length > 0 ? totalPrecision / records.length : 0,
-    recall: records.length > 0 ? totalRecall / records.length : 0,
+    precision: totalPrecision / records.length,
+    recall: totalRecall / records.length,
   };
 }
 
@@ -342,7 +345,6 @@ function computeVMeasure(
   ref: MembershipVector,
 ): { v: number; homogeneity: number; completeness: number } {
   const n = records.length;
-  if (n === 0) return { v: 0, homogeneity: 0, completeness: 0 };
 
   // Build class → cluster contingency table
   // Cluster label sets (used in V-measure calculation below)
@@ -379,24 +381,24 @@ function computeVMeasure(
     const pc = pred.get(id)!;
     const rc = ref.get(id)!;
     let inner = contingency.get(pc);
-    if (!inner) { inner = new Map(); contingency.set(pc, inner); }
+    if (!inner) {
+      inner = new Map();
+      contingency.set(pc, inner);
+    }
     inner.set(rc, (inner.get(rc) ?? 0) + 1);
   }
 
   // Conditional entropy H(ref | pred)
   let hRefGivenPred = 0;
   for (const pc of predClusters) {
-    const predTotal = predCounts.get(pc) ?? 0;
-    if (predTotal === 0) continue;
+    const predTotal = predCounts.get(pc)!;
     let h = 0;
-    const inner = contingency.get(pc);
-    if (inner) {
-      for (const rc of refClusters) {
-        const count = inner.get(rc) ?? 0;
-        if (count > 0) {
-          const p = count / predTotal;
-          h -= p * Math.log2(p);
-        }
+    const inner = contingency.get(pc)!;
+    for (const rc of refClusters) {
+      const count = inner.get(rc) ?? 0;
+      if (count > 0) {
+        const p = count / predTotal;
+        h -= p * Math.log2(p);
       }
     }
     hRefGivenPred += (predTotal / n) * h;
@@ -405,8 +407,7 @@ function computeVMeasure(
   // Conditional entropy H(pred | ref)
   let hPredGivenRef = 0;
   for (const rc of refClusters) {
-    const refTotal = refCounts.get(rc) ?? 0;
-    if (refTotal === 0) continue;
+    const refTotal = refCounts.get(rc)!;
     let h = 0;
     for (const pc of predClusters) {
       const count = contingency.get(pc)?.get(rc) ?? 0;
@@ -418,8 +419,12 @@ function computeVMeasure(
     hPredGivenRef += (refTotal / n) * h;
   }
 
-  const homogeneity = hRef > 0 ? 1 - hRefGivenPred / hRef : 0;
-  const completeness = hPred > 0 ? 1 - hPredGivenRef / hPred : 0;
+  // Zero entropy means the labelling is trivial (a single cluster), which is
+  // conventionally scored as perfect — this matches scikit-learn's
+  // `homogeneity_completeness_v_measure`. Scoring it 0 instead punished a
+  // correct prediction whenever the ground truth happened to be one cluster.
+  const homogeneity = hRef > 0 ? 1 - hRefGivenPred / hRef : 1;
+  const completeness = hPred > 0 ? 1 - hPredGivenRef / hPred : 1;
   const v =
     homogeneity + completeness > 0
       ? (2 * homogeneity * completeness) / (homogeneity + completeness)

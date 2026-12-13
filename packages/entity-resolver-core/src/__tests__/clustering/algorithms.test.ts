@@ -122,3 +122,45 @@ describe('uniqueMapping', () => {
     expect(result.singletons.length).toBe(5);
   });
 });
+
+describe('out-of-range pair ids', () => {
+  const stray: ScoredPair[] = [
+    { leftId: 0, rightId: 1, score: 0.95 },
+    { leftId: 7, rightId: 1, score: 0.95 },
+    { leftId: 0, rightId: 8, score: 0.95 },
+  ];
+
+  it('drops pairs that reference a record outside the corpus', () => {
+    const result = connectedComponents(stray, 2, 0.8);
+    // 0 and 1 still cluster together; 7 and 8 are not records at all.
+    expect([...result.clusters.values()].map((c) => c.memberIds)).toStrictEqual([[0, 1]]);
+    expect(result.singletons).toStrictEqual([]);
+    expect(result.metadata.totalRecords).toBe(2);
+  });
+
+  it('keeps dbscan from writing into a neighbour list it does not have', () => {
+    const result = dbscanClustering(stray, 2, 0.5, 1);
+    expect([...result.clusters.values()].map((c) => c.memberIds)).toStrictEqual([[0, 1]]);
+  });
+
+  it('keeps unique mapping from claiming a record it cannot address', () => {
+    const result = uniqueMapping(stray, 2, 0.5);
+    expect([...result.clusters.values()].map((c) => c.memberIds)).toStrictEqual([[0, 1]]);
+  });
+});
+
+describe('dbscan border points', () => {
+  it('promotes a noise point that a later core point reaches', () => {
+    // Record 1 has a single neighbour, so it is marked noise before record 2 is
+    // expanded — record 2 is dense and pulls 1 back in as a border point.
+    const pairs: ScoredPair[] = [
+      { leftId: 1, rightId: 2, score: 0.9 },
+      { leftId: 2, rightId: 3, score: 0.9 },
+      { leftId: 2, rightId: 4, score: 0.9 },
+    ];
+    const result = dbscanClustering(pairs, 5, 0.5, 2);
+    const members = [...result.clusters.values()].map((c) => c.memberIds);
+    expect(members).toContainEqual([1, 2, 3, 4]);
+    expect(result.singletons).toStrictEqual([0]);
+  });
+});

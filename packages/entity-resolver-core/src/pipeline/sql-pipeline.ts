@@ -10,12 +10,15 @@
  * `keep everything in SQL and train EM separately` design.
  */
 import type { PipelineConfig } from './runner.js';
+import type { BlockingConfig, BlockingPass } from '../blocking/types.js';
+import type { ComparisonLevel, ComparisonSpec } from '../matching/comparison.js';
 import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
 import { estimateParameters } from '../fellegi-sunter/em.js';
 import type { FSParameters } from '../fellegi-sunter/parameters.js';
 import { generateComparisonVectors } from '../matching/comparison.js';
-import type { ComparisonVector } from '../matching/comparison.js';
+import { jsJaroWinkler } from '../matching/scorers/native-js.js';
 import { standardBlocking } from '../blocking/standard.js';
+import type { FieldMetadata } from '../types/core.js';
 
 export interface SqlPipelineResult {
   pairs: { leftId: number; rightId: number; score: number }[];
@@ -34,15 +37,15 @@ export async function runSqlPipeline(
   // Skip for single-level comparisons where defaults (m=0.9/u=0.1) suffice.
   // Only train when dataset has multi-level comparisons and enough data.
   const tEm = performance.now();
-  const hasMultiLevel = config.comparisons.some((c) => c.levels && c.levels.length > 1);
+  const hasMultiLevel = config.comparisons.some((c) => c.levels.length > 1);
   const emParams =
     records.length >= 2000 && hasMultiLevel
       ? trainEMOnSample(records, config)
-      : ({
+      : {
           lambda: 0.5,
           mProbabilities: new Map([['default:match', 0.9]]),
           uProbabilities: new Map([['default:match', 0.1]]),
-        } as unknown as FSParameters);
+        };
   const emMs = performance.now() - tEm;
 
   // Load records into DuckDB
@@ -54,18 +57,13 @@ export async function runSqlPipeline(
 
   // Multi-field blocking
   const allFields = cols.filter((c) => c !== '__row_id');
-  const stringFields = config.comparisons?.map((c) => c.field).filter((c) => allFields.includes(c)) ?? allFields;
-  const blockingConfig = {
-    ...config,
-    blocking: config.blocking ?? {
-      passes: stringFields.map((f) => ({ fields: [f], transforms: ['lowercase'] as string[] })),
-    },
-  };
+  const stringFields = config.comparisons.map((c) => c.field).filter((c) => allFields.includes(c));
+  const passes = selectBlockingPasses(config.blocking, stringFields, cols);
 
   // Fast path for sub-10K records: single SELECT (no CTAS, one FFI call)
   if (records.length < 10000) {
     const tFast = performance.now();
-    const scoredSql = buildFastSingleQuery(inputTable, blockingConfig, config, cols, emParams);
+    const scoredSql = buildFastSingleQuery(inputTable, passes, config, cols, emParams);
     const scoredRows = await backend.query(scoredSql);
     await dropAll(backend, [inputTable]);
     return {
@@ -86,14 +84,9 @@ export async function runSqlPipeline(
   // Full CTAS path for >= 10K records (zero materialization in DuckDB)
   const t0 = performance.now();
   const blockedTable = `__er_sql_bl_${Date.now()}`;
-  const usePrefixFilter = records.length >= 5000;
-  if (usePrefixFilter) {
-    await backend.exec(
-      buildBlockSqlWithPrefixFilter(inputTable, blockedTable, blockingConfig, cols),
-    );
-  } else {
-    await backend.exec(buildBlockSql(inputTable, blockedTable, blockingConfig, cols));
-  }
+  // The CTAS path only runs for >= 10K records, so the prefix filter (which
+  // becomes worthwhile at 5K) is always applied.
+  await backend.exec(buildBlockSqlWithPrefixFilter(inputTable, blockedTable, passes, cols));
   const blockedRows = await backend.rowCount(blockedTable);
   const blockMs = performance.now() - t0;
 
@@ -113,7 +106,7 @@ export async function runSqlPipeline(
 
   const sqlParts = activeComps.map((c) => {
     const f = esc(c.field);
-    const lvls = c.levels?.length ? c.levels : [{}];
+    const lvls = comparisonLevels(c);
 
     // Lookup helper: find m/u for a specific field:level key
     const findM = (label: string): number => {
@@ -128,24 +121,12 @@ export async function runSqlPipeline(
     const safeM = (label: string) => Math.max(1e-6, Math.min(1 - 1e-6, findM(label)));
     const safeU = (label: string) => Math.max(1e-6, Math.min(1 - 1e-6, findU(label)));
 
-    // Build CASE WHEN for comparison levels
-    let caseSql = 'CASE';
-    for (let i = lvls.length - 1; i >= 0; i--) {
-      const l = lvls[i]! as Record<string, unknown>;
-      if (l.isExact || c.scorerName === 'exact') {
-        // Exact comparison: use SQL equality, not a DuckDB function
-        caseSql += ` WHEN l."${f}"=r."${f}" THEN ${i}`;
-      }
-      else if (l.isNull) caseSql += ` WHEN l."${f}" IS NULL OR r."${f}" IS NULL THEN ${i}`;
-      else
-        caseSql += ` WHEN ${dbFn(c.scorerName)}(CAST(l."${f}" AS VARCHAR),CAST(r."${f}" AS VARCHAR))>=${Number(l.threshold ?? 0.7)} THEN ${i}`;
-    }
-    const levelExpr = `${caseSql} ELSE -1 END AS ${f}_level`;
+    const levelExpr = renderLevelExpr(c);
 
     // Level-specific weights: weight = log2(m_level / u_level) per comparison level
     const levelWeightCases: string[] = [];
     for (let i = 0; i < lvls.length; i++) {
-      const label = ((lvls[i] as Record<string, unknown>).label as string) ?? 'match';
+      const label = lvls[i]!.label;
       const m_val = safeM(label);
       const u_val = safeU(label);
       levelWeightCases.push(`WHEN ${i} THEN ${Math.log2(m_val / u_val).toFixed(4)}`);
@@ -154,22 +135,18 @@ export async function runSqlPipeline(
     const nm_m = safeM('not_match');
     const nm_u = safeU('not_match');
     const notMatchW = Math.log2(nm_m / nm_u).toFixed(4);
-    const weightExpr = levelWeightCases.length > 0
-      ? `CASE ${f}_level ${levelWeightCases.join(' ')} ELSE ${notMatchW} END AS ${f}_weight`
-      : `CASE WHEN ${f}_level>=0 THEN ${Math.log2(0.9 / 0.1).toFixed(4)} ELSE ${Math.log2(0.1 / 0.9).toFixed(4)} END AS ${f}_weight`;
+    // `lvls` always holds at least one level (defaulted above), so the
+    // weighted CASE always has at least one branch.
+    const weightExpr = `CASE ${f}_level ${levelWeightCases.join(' ')} ELSE ${notMatchW} END AS ${f}_weight`;
 
     return { field: f, levelExpr, weightExpr };
   });
 
-  const levelParts = sqlParts.map((p) => p.levelExpr).join(',\n');
-  const weightParts = sqlParts.map((p) => p.weightExpr).join(',\n');
-  const weightSum = sqlParts.map((p) => `COALESCE(${p.field}_weight,0)`).join('+');
+  const scoreCols = buildScoreProjection(sqlParts);
 
   const combinedSql = `CREATE TABLE ${scoredTable} AS
 SELECT b.left_id, b.right_id,
-${levelParts},
-${weightParts},
-(${weightSum}) AS match_weight
+${scoreCols}
 FROM ${blockedTable} b
 JOIN ${inputTable} l ON l.__row_id=b.left_id
 JOIN ${inputTable} r ON r.__row_id=b.right_id`;
@@ -206,9 +183,8 @@ function trainEMOnSample(
     uProbabilities: new Map([['default:match', 0.1]]),
   };
 
-  // Only run EM if we have enough data
-  if (records.length < 10) return defaults;
-
+  // Only run EM if we have enough data — the caller gates on >= 2000 records,
+  // so a smaller sample here would mean the gate and the trainer disagree.
   // B1+B3 FIX: Estimate u from random non-match pairs (GoldenMatch standard)
   // Blocked pairs have artificially high agreement → u biased upward
   // Random pairs are overwhelmingly non-matches → unbiased u estimate
@@ -222,67 +198,81 @@ function trainEMOnSample(
   // P1: Larger sample (5000) for better convergence with Febrl3-scale data.
   const sampleSize = Math.min(5000, records.length);
   // Reuse pipeline blocking for EM candidate generation; fallback to single-column passes
-  const emBlockingConfig = (config.blocking?.passes?.length ?? 0) > 0
-    ? { passes: config.blocking!.passes! }
-    : {
-        passes: config.comparisons.map((c) => ({
-          fields: [c.field] as const,
-          transforms: ['lowercase'] as const,
-        })),
-      };
-  const blockResult = standardBlocking(records.slice(0, sampleSize), emBlockingConfig as any);
+  const emBlockingConfig: BlockingConfig =
+    (config.blocking.passes?.length ?? 0) > 0
+      ? config.blocking
+      : {
+          passes: config.comparisons.map((c) => ({
+            fields: [c.field],
+            transforms: ['lowercase'],
+          })),
+        };
+  const blockResult = standardBlocking(records.slice(0, sampleSize), emBlockingConfig);
   // B3 FIX: use enough pairs for stable EM — ensure minimum 500 candidates
   const candidates = blockResult.pairs.slice(0, Math.max(3000, blockResult.pairs.length));
 
   if (candidates.length < 10) return defaults;
 
-  const fieldMeta = new Map<string, any>();
+  const fieldMeta = new Map<string, FieldMetadata>();
   for (const c of config.comparisons) {
-    fieldMeta.set(c.field, { name: c.field, semanticType: 'text', cardinality: 10, isNumeric: false });
+    fieldMeta.set(c.field, {
+      name: c.field,
+      semanticType: 'text',
+      cardinality: 10,
+      isNumeric: false,
+    });
   }
 
-  const vectors: ComparisonVector[][] = [];
-  for (const pair of candidates) {
-    const a = records[pair.leftId]!;
-    const b = records[pair.rightId]!;
-    if (a && b) vectors.push(generateComparisonVectors(a, b, config.comparisons, fieldMeta));
-  }
+  // Blocking only ever emits indexes into the sample it was given, so both
+  // records always exist; the candidate count gate above already guarantees a
+  // non-degenerate training set.
+  const vectors = candidates.map((pair) =>
+    generateComparisonVectors(
+      records[pair.leftId]!,
+      records[pair.rightId]!,
+      config.comparisons,
+      fieldMeta,
+    ),
+  );
 
-  if (vectors.length < 5) return defaults;
-
-  try {
-    // P1: 50 iterations + 3 restarts for better convergence on large datasets
-    const emResult = estimateParameters(vectors, { maxIterations: 50, epsilon: 1e-6, seed: 42, numRestarts: 3 });
-    // Merge: m from EM, u from random pairs (GoldenMatch pattern)
-    const mergedM = new Map(emResult.parameters.mProbabilities);
-    for (const [key] of randomU) {
-      if (!mergedM.has(key)) mergedM.set(key, 0.9);
-    }
-    return {
-      lambda: emResult.parameters.lambda,
-      mProbabilities: mergedM,
-      uProbabilities: randomU,
-    };
-  } catch {
-    return defaults;
+  // P1: 50 iterations + 3 restarts for better convergence on large datasets.
+  // EM is deterministic for a given sample and validates its own input, so a
+  // failure here is a programming error worth surfacing rather than masking.
+  const emResult = estimateParameters(vectors, {
+    maxIterations: 50,
+    epsilon: 1e-6,
+    seed: 42,
+    numRestarts: 3,
+  });
+  // Merge: m from EM, u from random pairs (GoldenMatch pattern)
+  const mergedM = new Map(emResult.parameters.mProbabilities);
+  for (const [key] of randomU) {
+    if (!mergedM.has(key)) mergedM.set(key, 0.9);
   }
+  return {
+    lambda: emResult.parameters.lambda,
+    mProbabilities: mergedM,
+    uProbabilities: randomU,
+  };
 }
 
 /** B1 FIX: Estimate u-probabilities from random non-match pairs. */
 function estimateUFromRandomPairs(
   records: readonly Record<string, unknown>[],
-  comparisons: readonly any[],
+  comparisons: readonly ComparisonSpec[],
   sampleSize: number,
 ): Map<string, number> {
   const counts = new Map<string, number>();
   const n = records.length;
-  if (n < 2) return counts;
 
   let rng = 42;
-  const rand = () => { rng = (rng * 16807) % 2147483647; return (rng - 1) / 2147483646; };
+  const rand = () => {
+    rng = (rng * 16807) % 2147483647;
+    return (rng - 1) / 2147483646;
+  };
 
   let totalObserved = 0;
-  const actual = Math.min(sampleSize, Math.floor(n * (n - 1) / 2));
+  const actual = Math.min(sampleSize, Math.floor((n * (n - 1)) / 2));
 
   for (let i = 0; i < actual; i++) {
     const a = Math.floor(rand() * n);
@@ -290,52 +280,106 @@ function estimateUFromRandomPairs(
     while (b === a) b = Math.floor(rand() * n);
 
     for (const comp of comparisons) {
-      const valA = String(records[a]?.[comp.field] ?? '');
-      const valB = String(records[b]?.[comp.field] ?? '');
+      const valA = toText(records[a]?.[comp.field]);
+      const valB = toText(records[b]?.[comp.field]);
       if (valA === '' || valB === '') continue;
-      const levels = comp.levels ?? [{ label: 'match' }];
-      for (const level of levels) {
-        const key = comp.field + ':' + level.label;
-        const match = valA === valB ? 1.0 : (approxJaro(valA, valB) >= (level.threshold ?? 0.7) ? 1.0 : 0.0);
-        if (match > 0) counts.set(key, (counts.get(key) ?? 0) + 1);
+      for (const level of comp.levels) {
+        const key = `${comp.field}:${level.label}`;
+        // Level agreement mirrors the SQL comparison layer: equality is an
+        // exact hit, everything else is a Jaro-Winkler threshold test.
+        const agrees = valA === valB || jsJaroWinkler(valA, valB) >= level.threshold;
+        if (agrees) counts.set(key, (counts.get(key) ?? 0) + 1);
         totalObserved++;
       }
     }
   }
   const uProbs = new Map<string, number>();
   for (const [key, count] of counts) {
-    uProbs.set(key, Math.max(1e-6, count / Math.max(totalObserved, 1)));
+    uProbs.set(key, Math.max(1e-6, count / totalObserved));
   }
   return uProbs;
 }
 
-function approxJaro(a: string, b: string): number {
-  if (a === b) return 1;
-  const matches = [...a].filter((c) => b.includes(c)).length;
-  if (matches === 0) return 0;
-  return (matches / a.length + matches / b.length) / 2;
-}
-
-
 // ─── SQL generators ────────────────────────────────────────────────
 
-function buildBlockSql(
-  src: string,
-  dst: string,
-  config: PipelineConfig,
+/** One rendered comparison, as projected into the scoring SELECT. */
+interface ScoreProjection {
+  readonly field: string;
+  readonly levelExpr: string;
+  readonly weightExpr: string;
+}
+
+/** Assemble the `level, weight, match_weight` projection list.
+ *
+ *  A pipeline whose comparisons all reference columns missing from the
+ *  corpus has nothing to score. Emitting an empty `()` expression would
+ *  be a syntax error, so the projection degrades to a constant zero
+ *  weight — pairs still flow through blocking, they simply carry no
+ *  evidence. */
+function buildScoreProjection(parts: readonly ScoreProjection[]): string {
+  if (parts.length === 0) return '0 AS match_weight';
+  const levels = parts.map((p) => p.levelExpr).join(',\n');
+  const weights = parts.map((p) => p.weightExpr).join(',\n');
+  const sum = parts.map((p) => `COALESCE(${p.field}_weight,0)`).join('+');
+  return `${levels},\n${weights},\n(${sum}) AS match_weight`;
+}
+
+/** Levels a comparison is scored against. A comparison without levels is
+ *  treated as a single exact-ish match at 0.7 — the same default the JS
+ *  matcher applies. */
+const DEFAULT_LEVELS: readonly ComparisonLevel[] = [{ label: 'match', threshold: 0.7 }];
+
+function comparisonLevels(c: ComparisonSpec): readonly ComparisonLevel[] {
+  return c.levels.length > 0 ? c.levels : DEFAULT_LEVELS;
+}
+
+/** Render the discriminator CASE that projects a pair onto a level index.
+ *  Highest level wins, and `-1` marks "no level matched". */
+function renderLevelExpr(c: ComparisonSpec): string {
+  const f = esc(c.field);
+  const lvls = comparisonLevels(c);
+  let caseSql = 'CASE';
+  for (let i = lvls.length - 1; i >= 0; i--) {
+    const l = lvls[i]!;
+    if (l.isExact || c.scorerName === 'exact') {
+      // Exact comparison: SQL equality beats a similarity function.
+      caseSql += ` WHEN l."${f}"=r."${f}" THEN ${i}`;
+    } else if (l.isNull) {
+      caseSql += ` WHEN l."${f}" IS NULL OR r."${f}" IS NULL THEN ${i}`;
+    } else {
+      caseSql += ` WHEN ${dbFn(c.scorerName)}(CAST(l."${f}" AS VARCHAR),CAST(r."${f}" AS VARCHAR))>=${l.threshold} THEN ${i}`;
+    }
+  }
+  return `${caseSql} ELSE -1 END AS ${f}_level`;
+}
+
+/** Resolve the column a blocking pass compares.
+ *
+ *  Empty `fields` and fields absent from the corpus both fall back to the
+ *  first usable column: a pass is an optimisation hint, not a hard
+ *  requirement, and referencing a non-existent column would make DuckDB
+ *  raise a Binder Error. */
+function resolvePassFields(configured: readonly string[], cols: readonly string[]): string[] {
+  const usable = configured.filter((f) => cols.includes(f));
+  return usable.length > 0 ? usable : [cols[0] ?? '__row_id'];
+}
+
+/** Choose the blocking passes the SQL layer executes.
+ *
+ *  SQL blocking needs at least one pass. An explicit list wins; a blocking
+ *  config without passes degrades to one lowercase pass per comparison
+ *  column, which is what makes multi-column datasets resolve at all. Only a
+ *  corpus with no comparison column falls back to its first column. */
+function selectBlockingPasses(
+  blocking: BlockingConfig | undefined,
+  stringFields: readonly string[],
   cols: readonly string[],
-): string {
-  const fallbackField = (config.blocking?.fields?.[0] ?? cols[0] ?? '__row_id');
-  const passes = config.blocking?.passes ?? [{ fields: [fallbackField], transforms: [] }];
-  const parts = passes.map((p) => {
-    const conditions = (p.fields ?? [fallbackField])
-      .map((f) =>
-        p.transforms?.[0] === 'lowercase' ? `LOWER(CAST(l."${f}" AS VARCHAR))=LOWER(CAST(r."${f}" AS VARCHAR))` : `l."${f}"=r."${f}"`,
-      )
-      .join(' AND ');
-    return `SELECT DISTINCT l.__row_id left_id, r.__row_id right_id FROM ${src} l JOIN ${src} r ON (${conditions}) WHERE l.__row_id<r.__row_id`;
-  });
-  return `CREATE TABLE ${dst} AS ${parts.join(' UNION ')}`;
+): readonly BlockingPass[] {
+  if (blocking?.passes !== undefined && blocking.passes.length > 0) return blocking.passes;
+  if (stringFields.length > 0) {
+    return stringFields.map((f) => ({ fields: [f], transforms: ['lowercase'] as const }));
+  }
+  return [{ fields: [cols[0] ?? '__row_id'], transforms: [] }];
 }
 
 /** Blocking with inline prefix filter — eliminates 99%+ of non-duplicate pairs
@@ -343,24 +387,25 @@ function buildBlockSql(
 function buildBlockSqlWithPrefixFilter(
   src: string,
   dst: string,
-  config: PipelineConfig,
+  passes: readonly BlockingPass[],
   cols: readonly string[],
 ): string {
-  const fallbackField = (config.blocking?.fields?.[0] ?? cols[0] ?? '__row_id');
-  const passes = config.blocking?.passes ?? [{ fields: [fallbackField], transforms: [] }];
   const strCols = cols.filter((c) => c !== '__row_id');
   // CAST to VARCHAR before LOWER/LEFT avoids Binder Error on DuckDB-inferred numeric types
   const prefixCond = strCols
     .map((c) => `LEFT(CAST(l."${c}" AS VARCHAR),3)=LEFT(CAST(r."${c}" AS VARCHAR),3)`)
     .join(' OR ');
+  const prefixClause = strCols.length > 0 ? ` AND (${prefixCond})` : '';
 
   const parts = passes.map((p) => {
-    const conditions = (p.fields ?? [fallbackField])
+    const conditions = resolvePassFields(p.fields, cols)
       .map((f) =>
-        p.transforms?.[0] === 'lowercase' ? `LOWER(CAST(l."${f}" AS VARCHAR))=LOWER(CAST(r."${f}" AS VARCHAR))` : `l."${f}"=r."${f}"`,
+        p.transforms?.[0] === 'lowercase'
+          ? `LOWER(CAST(l."${f}" AS VARCHAR))=LOWER(CAST(r."${f}" AS VARCHAR))`
+          : `l."${f}"=r."${f}"`,
       )
       .join(' AND ');
-    return `SELECT DISTINCT l.__row_id left_id, r.__row_id right_id FROM ${src} l JOIN ${src} r ON (${conditions}) WHERE l.__row_id<r.__row_id AND (${prefixCond})`;
+    return `SELECT DISTINCT l.__row_id left_id, r.__row_id right_id FROM ${src} l JOIN ${src} r ON (${conditions}) WHERE l.__row_id<r.__row_id${prefixClause}`;
   });
   return `CREATE TABLE ${dst} AS ${parts.join(' UNION ')}`;
 }
@@ -368,22 +413,20 @@ function buildBlockSqlWithPrefixFilter(
 /** Build a single SELECT query that does blocking+comparison+scoring in one call. */
 function buildFastSingleQuery(
   src: string,
-  blockingConfig: PipelineConfig,
+  passes: readonly BlockingPass[],
   config: PipelineConfig,
   cols: readonly string[],
   emParams?: FSParameters,
 ): string {
-  const fallbackField = (blockingConfig.blocking?.fields?.[0] ?? cols[0] ?? '__row_id');
-  const passes = blockingConfig.blocking?.passes ?? [{ fields: [fallbackField], transforms: [] }];
   const activeComps = config.comparisons.filter((c) => cols.includes(c.field));
 
-    const compParts = activeComps.map((c) => {
+  const compParts = activeComps.map((c) => {
     const f = esc(c.field);
-    const lvls = c.levels?.length ? c.levels : [{}];
+    const lvls = comparisonLevels(c);
     // Per-level weights from trained EM params
     const levelWeights: string[] = [];
     for (let i = 0; i < lvls.length; i++) {
-      const key = c.field + ':' + (lvls[i] as Record<string,unknown>).label;
+      const key = `${c.field}:${lvls[i]!.label}`;
       const m = emParams?.mProbabilities.get(key) ?? 0.9;
       const u = emParams?.uProbabilities.get(key) ?? 0.1;
       const mw = Math.log2(Math.max(m, 1e-6) / Math.max(u, 1e-6)).toFixed(6);
@@ -396,34 +439,26 @@ function buildFastSingleQuery(
     const defaultMw = Math.log2(Math.max(nmM, 1e-6) / Math.max(nmU, 1e-6)).toFixed(6);
     const mwExpr = `CASE ${levelWeights.join(' ')} ELSE ${defaultMw} END`;
 
-    let caseSql = 'CASE';
-    for (let i = lvls.length - 1; i >= 0; i--) {
-      const l = lvls[i]! as Record<string, unknown>;
-      if (l.isExact || c.scorerName === 'exact') caseSql += ` WHEN l."${f}"=r."${f}" THEN ${i}`;
-      else if (l.isNull) caseSql += ` WHEN l."${f}" IS NULL OR r."${f}" IS NULL THEN ${i}`;
-      else
-        caseSql += ` WHEN ${dbFn(c.scorerName)}(CAST(l."${f}" AS VARCHAR),CAST(r."${f}" AS VARCHAR))>=${Number(l.threshold ?? 0.7)} THEN ${i}`;
-    }
     return {
       field: f,
-      level: `${caseSql} ELSE -1 END AS ${f}_level`,
-      weight: `${mwExpr} AS ${f}_weight`,
+      levelExpr: renderLevelExpr(c),
+      weightExpr: `${mwExpr} AS ${f}_weight`,
     };
   });
 
   const blockParts = passes.map((p) => {
-    const conditions = (p.fields ?? [fallbackField])
+    const conditions = resolvePassFields(p.fields, cols)
       .map((f) =>
-        p.transforms?.[0] === 'lowercase' ? `LOWER(CAST(l."${f}" AS VARCHAR))=LOWER(CAST(r."${f}" AS VARCHAR))` : `l."${f}"=r."${f}"`,
+        p.transforms?.[0] === 'lowercase'
+          ? `LOWER(CAST(l."${f}" AS VARCHAR))=LOWER(CAST(r."${f}" AS VARCHAR))`
+          : `l."${f}"=r."${f}"`,
       )
       .join(' AND ');
     return `(${conditions} AND l.__row_id<r.__row_id)`;
   });
 
   return `SELECT l.__row_id AS left_id, r.__row_id AS right_id,
-${compParts.map((c) => c.level).join(',\n')},
-${compParts.map((c) => c.weight).join(',\n')},
-(${compParts.map((c) => `COALESCE(${c.field}_weight,0)`).join('+')}) AS match_weight
+${buildScoreProjection(compParts)}
 FROM ${src} l JOIN ${src} r ON (${blockParts.join(' OR ')})`;
 }
 
@@ -450,7 +485,9 @@ export async function runSqlLinkage(
   if (backend.createFunction) {
     const hasEnsemble = config.comparisons.some((c) => c.scorerName === 'ensemble');
     if (hasEnsemble) {
-      await backend.createFunction('ensemble_similarity', () => {});
+      // Register a stub so the SQL planner can resolve the symbol; the JS
+      // pipeline supplies the real ensemble score before ranking.
+      await backend.createFunction('ensemble_similarity', () => 0);
     }
   }
 
@@ -464,18 +501,20 @@ export async function runSqlLinkage(
   );
 
   const allFields = cols.filter((c) => c !== '__row_id');
-  const stringFields = config.comparisons?.map((c) => c.field).filter((c) => allFields.includes(c)) ?? allFields;
+  const stringFields = config.comparisons.map((c) => c.field).filter((c) => allFields.includes(c));
   const passes =
-    config.blocking?.passes ??
+    config.blocking.passes ??
     stringFields.map((f) => ({ fields: [f], transforms: ['lowercase'] as string[] }));
 
   // Blocking: cross-join between left and right only
   const t0 = performance.now();
   const blockedTable = `__er_link_bl_${Date.now()}`;
   const blockParts = passes.map((p) => {
-    const conditions = (p.fields ?? [cols[0] ?? '__row_id'])
+    const conditions = resolvePassFields(p.fields, cols)
       .map((f) =>
-        p.transforms?.[0] === 'lowercase' ? `LOWER(CAST(l."${f}" AS VARCHAR))=LOWER(CAST(r."${f}" AS VARCHAR))` : `l."${f}"=r."${f}"`,
+        p.transforms?.[0] === 'lowercase'
+          ? `LOWER(CAST(l."${f}" AS VARCHAR))=LOWER(CAST(r."${f}" AS VARCHAR))`
+          : `l."${f}"=r."${f}"`,
       )
       .join(' AND ');
     if (stringFields.length >= 2) {
@@ -511,23 +550,15 @@ export async function runSqlLinkage(
     nmw = '-3.169925';
   const compParts = activeComps.map((c) => {
     const f = esc(c.field);
-    const lvls = c.levels?.length ? c.levels : [{}];
-    let s = 'CASE';
-    for (let i = lvls.length - 1; i >= 0; i--) {
-      const l = lvls[i]! as Record<string, unknown>;
-      if (l.isExact || c.scorerName === 'exact') s += ` WHEN l."${f}"=r."${f}" THEN ${i}`;
-      else if (l.isNull) s += ` WHEN l."${f}" IS NULL OR r."${f}" IS NULL THEN ${i}`;
-      else s += ` WHEN ${dbFn(c.scorerName)}(CAST(l."${f}" AS VARCHAR),CAST(r."${f}" AS VARCHAR))>=${Number(l.threshold ?? 0.7)} THEN ${i}`;
-    }
     return {
       field: f,
-      level: `${s} ELSE -1 END AS ${f}_level`,
-      weight: `CASE WHEN ${f}_level>=0 THEN ${mw} ELSE ${nmw} END AS ${f}_weight`,
+      levelExpr: renderLevelExpr(c),
+      weightExpr: `CASE WHEN ${f}_level>=0 THEN ${mw} ELSE ${nmw} END AS ${f}_weight`,
     };
   });
 
   await backend.exec(
-    `CREATE TABLE ${scoredTable} AS SELECT b.left_id, b.right_id, ${compParts.map((c) => c.level).join(',\n')}, ${compParts.map((c) => c.weight).join(',\n')}, (${compParts.map((c) => `COALESCE(${c.field}_weight,0)`).join('+')}) AS match_weight FROM ${blockedTable} b JOIN ${leftTable} l ON l.__row_id=b.left_id JOIN ${rightTable} r ON r.__row_id=b.right_id`,
+    `CREATE TABLE ${scoredTable} AS SELECT b.left_id, b.right_id, ${buildScoreProjection(compParts)} FROM ${blockedTable} b JOIN ${leftTable} l ON l.__row_id=b.left_id JOIN ${rightTable} r ON r.__row_id=b.right_id`,
   );
 
   const scoredRows = await backend.query(
@@ -579,7 +610,7 @@ const DUCKDB_SCORER_MAP: Readonly<Record<string, string>> = {
   hamming: 'hamming',
   // Composite scorers mapped to best single-function SQL approximation.
   // The JS pipeline uses the full ensemble (max of 3 signals).
-  exact: '__exact__',   // Uses l.f=r.f SQL equality — not a function call
+  exact: '__exact__', // Uses l.f=r.f SQL equality — not a function call
   ensemble: 'ensemble_similarity',
   token_sort: 'jaro_winkler_similarity',
 };
@@ -599,6 +630,13 @@ export function resolveSqlScorerFn(n: string): string {
 
 function dbFn(n: string): string {
   return resolveSqlScorerFn(n);
+}
+
+/** Text form of a cell for comparison; composites are not comparable. */
+function toText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return '';
 }
 
 function esc(n: string): string {

@@ -114,6 +114,14 @@ function computeEntityBlockCounts(
   return counts;
 }
 
+/** One cell of Pearson's chi-square sum. A zero expectation means the cell is
+ *  structurally impossible (e.g. the entity is in every block), and such cells
+ *  contribute nothing rather than an infinity. */
+function chiSquareTerm(observed: number, expected: number): number {
+  if (expected <= 0) return 0;
+  return (observed - expected) ** 2 / expected;
+}
+
 /**
  * Apply a weighting scheme to all edges in the entity graph.
  */
@@ -126,11 +134,11 @@ function applyWeightingScheme(
   const weighted = new Map<number, Map<number, number>>();
 
   for (const [entityId, hood] of neighborhoods) {
-    const entityBlocks = blockCounts.get(entityId) ?? 1;
+    const entityBlocks = blockCounts.get(entityId)!;
     const weights = new Map<number, number>();
 
     for (const edge of hood.edges) {
-      const neighborBlocks = blockCounts.get(edge.neighborId) ?? 1;
+      const neighborBlocks = blockCounts.get(edge.neighborId)!;
       const coOccurrence = edge.weight;
 
       let w: number;
@@ -141,53 +149,63 @@ function applyWeightingScheme(
 
         case 'JACCARD': {
           const entitySetSize = hood.count;
-          const neighborSetSize = neighborhoods.get(edge.neighborId)?.count ?? 1;
-          w = coOccurrence / (entitySetSize + neighborSetSize - coOccurrence || 1);
+          const neighborSetSize = neighborhoods.get(edge.neighborId)!.count;
+          w = coOccurrence / (entitySetSize + neighborSetSize - coOccurrence);
           break;
         }
 
         case 'COSINE': {
           const es = hood.count;
-          const ns = neighborhoods.get(edge.neighborId)?.count ?? 1;
-          w = coOccurrence / Math.sqrt(es * ns || 1);
+          const ns = neighborhoods.get(edge.neighborId)!.count;
+          w = coOccurrence / Math.sqrt(es * ns);
           break;
         }
 
         case 'DICE': {
           const es = hood.count;
-          const ns = neighborhoods.get(edge.neighborId)?.count ?? 1;
-          w = (2 * coOccurrence) / (es + ns || 1);
+          const ns = neighborhoods.get(edge.neighborId)!.count;
+          w = (2 * coOccurrence) / (es + ns);
           break;
         }
 
         case 'ECBS':
           w =
             coOccurrence *
-            Math.log10(totalBlocks / (entityBlocks || 1)) *
-            Math.log10(totalBlocks / (neighborBlocks || 1));
+            Math.log10(totalBlocks / entityBlocks) *
+            Math.log10(totalBlocks / neighborBlocks);
           break;
 
         case 'EJS': {
           const es = hood.count;
-          const ns = neighborhoods.get(edge.neighborId)?.count ?? 1;
-          const js = coOccurrence / (es + ns - coOccurrence || 1);
-          const distinctNeighbors = neighborhoods.size || 1;
+          const ns = neighborhoods.get(edge.neighborId)!.count;
+          const js = coOccurrence / (es + ns - coOccurrence);
+          const distinctNeighbors = neighborhoods.size;
           w =
             js *
-            Math.log10(distinctNeighbors / (entityBlocks || 1)) *
-            Math.log10(distinctNeighbors / (neighborBlocks || 1));
+            Math.log10(distinctNeighbors / entityBlocks) *
+            Math.log10(distinctNeighbors / neighborBlocks);
           break;
         }
 
         case 'X2': {
-          const observed = coOccurrence;
-          const expected = (entityBlocks * neighborBlocks) / totalBlocks || 0;
-          const chi =
-            (observed - expected) ** 2 / (expected || 1) +
-            (entityBlocks - observed - (totalBlocks - entityBlocks - neighborBlocks + observed)) **
-              2 /
-              (totalBlocks - entityBlocks - neighborBlocks + observed || 1);
-          w = chi;
+          // Pearson chi-square over the 2×2 block-membership table of the two
+          // entities. The previous implementation summed two of the four cells
+          // using a mis-signed second cell, which produced a statistic that was
+          // not chi-square distributed and could not be compared across edges.
+          const inBoth = coOccurrence;
+          const onlyEntity = entityBlocks - coOccurrence;
+          const onlyNeighbor = neighborBlocks - coOccurrence;
+          const inNeither = totalBlocks - entityBlocks - neighborBlocks + coOccurrence;
+          const eIn = (entityBlocks * neighborBlocks) / totalBlocks;
+          const eOnlyEntity = (entityBlocks * (totalBlocks - neighborBlocks)) / totalBlocks;
+          const eOnlyNeighbor = ((totalBlocks - entityBlocks) * neighborBlocks) / totalBlocks;
+          const eInNeither =
+            ((totalBlocks - entityBlocks) * (totalBlocks - neighborBlocks)) / totalBlocks;
+          w =
+            chiSquareTerm(inBoth, eIn) +
+            chiSquareTerm(onlyEntity, eOnlyEntity) +
+            chiSquareTerm(onlyNeighbor, eOnlyNeighbor) +
+            chiSquareTerm(inNeither, eInNeither);
           break;
         }
 
@@ -377,12 +395,12 @@ function wepPrune(
   const avg = totalEdges > 0 ? totalWeight / totalEdges : 0;
 
   for (const [entityId, hood] of neighborhoods) {
-    const entityWeights = weights.get(entityId);
-    if (!entityWeights) continue;
+    // `weights` has an entry for every neighbourhood, so the lookup cannot miss.
+    const entityWeights = weights.get(entityId)!;
 
     const kept = new Set<number>();
     for (const edge of hood.edges) {
-      const w = entityWeights.get(edge.neighborId) ?? 0;
+      const w = entityWeights.get(edge.neighborId)!;
       if (w >= avg) kept.add(edge.neighborId);
     }
     if (kept.size > 0) retained.set(entityId, kept);
@@ -426,12 +444,12 @@ function cnpPrune(
   retained: Map<number, Set<number>>,
 ): Map<number, Set<number>> {
   for (const [entityId, hood] of neighborhoods) {
-    const entityWeights = weights.get(entityId);
-    if (!entityWeights) continue;
+    // `weights` has an entry for every neighbourhood, so the lookup cannot miss.
+    const entityWeights = weights.get(entityId)!;
 
     // Sort edges by weight descending
     const sorted = hood.edges
-      .map((e) => ({ id: e.neighborId, w: entityWeights.get(e.neighborId) ?? 0 }))
+      .map((e) => ({ id: e.neighborId, w: entityWeights.get(e.neighborId)! }))
       .sort((a, b) => b.w - a.w);
 
     const kept = new Set<number>();
@@ -454,10 +472,10 @@ function rcnpPrune(
   // First pass: compute top-K for each entity
   const topSets = new Map<number, Set<number>>();
   for (const [entityId, hood] of neighborhoods) {
-    const entityWeights = weights.get(entityId);
-    if (!entityWeights) continue;
+    // `weights` has an entry for every neighbourhood, so the lookup cannot miss.
+    const entityWeights = weights.get(entityId)!;
     const sorted = hood.edges
-      .map((e) => ({ id: e.neighborId, w: entityWeights.get(e.neighborId) ?? 0 }))
+      .map((e) => ({ id: e.neighborId, w: entityWeights.get(e.neighborId)! }))
       .sort((a, b) => b.w - a.w);
     const top = new Set<number>();
     for (let i = 0; i < Math.min(topK, sorted.length); i++) {
@@ -488,19 +506,19 @@ function wnpPrune(
   retained: Map<number, Set<number>>,
 ): Map<number, Set<number>> {
   for (const [entityId, hood] of neighborhoods) {
-    const entityWeights = weights.get(entityId);
-    if (!entityWeights || hood.edges.length === 0) continue;
+    const entityWeights = weights.get(entityId)!;
+    if (hood.edges.length === 0) continue;
 
     // Compute per-entity average
     let sum = 0;
     for (const edge of hood.edges) {
-      sum += entityWeights.get(edge.neighborId) ?? 0;
+      sum += entityWeights.get(edge.neighborId)!;
     }
     const avg = sum / hood.edges.length;
 
     const kept = new Set<number>();
     for (const edge of hood.edges) {
-      const w = entityWeights.get(edge.neighborId) ?? 0;
+      const w = entityWeights.get(edge.neighborId)!;
       if (w >= avg) kept.add(edge.neighborId);
     }
     if (kept.size > 0) retained.set(entityId, kept);
@@ -516,19 +534,19 @@ function blastPrune(
   retained: Map<number, Set<number>>,
 ): Map<number, Set<number>> {
   for (const [entityId, hood] of neighborhoods) {
-    const entityWeights = weights.get(entityId);
-    if (!entityWeights) continue;
+    // `weights` has an entry for every neighbourhood, so the lookup cannot miss.
+    const entityWeights = weights.get(entityId)!;
 
     // Compute max weight for this entity
     let maxA = 0;
     for (const edge of hood.edges) {
-      const w = entityWeights.get(edge.neighborId) ?? 0;
+      const w = entityWeights.get(edge.neighborId)!;
       if (w > maxA) maxA = w;
     }
 
     const kept = new Set<number>();
     for (const edge of hood.edges) {
-      const w = entityWeights.get(edge.neighborId) ?? 0;
+      const w = entityWeights.get(edge.neighborId)!;
       // Get max weight for neighbor
       const neighborWeights = weights.get(edge.neighborId);
       let maxB = 0;
@@ -555,25 +573,25 @@ function rwnpPrune(
   // Compute per-entity averages
   const averages = new Map<number, number>();
   for (const [entityId, hood] of neighborhoods) {
-    const entityWeights = weights.get(entityId);
-    if (!entityWeights || hood.edges.length === 0) continue;
+    const entityWeights = weights.get(entityId)!;
+    if (hood.edges.length === 0) continue;
     let sum = 0;
     for (const edge of hood.edges) {
-      sum += entityWeights.get(edge.neighborId) ?? 0;
+      sum += entityWeights.get(edge.neighborId)!;
     }
     averages.set(entityId, sum / hood.edges.length);
   }
 
   // Reciprocal check
   for (const [entityId, hood] of neighborhoods) {
-    const entityWeights = weights.get(entityId);
-    if (!entityWeights) continue;
-    const avgA = averages.get(entityId) ?? 0;
+    // `weights` has an entry for every neighbourhood, so the lookup cannot miss.
+    const entityWeights = weights.get(entityId)!;
+    const avgA = averages.get(entityId)!;
 
     const kept = new Set<number>();
     for (const edge of hood.edges) {
-      const w = entityWeights.get(edge.neighborId) ?? 0;
-      const avgB = averages.get(edge.neighborId) ?? 0;
+      const w = entityWeights.get(edge.neighborId)!;
+      const avgB = averages.get(edge.neighborId)!;
       if (w >= avgA && w >= avgB) kept.add(edge.neighborId);
     }
     if (kept.size > 0) retained.set(entityId, kept);
@@ -589,12 +607,12 @@ function cpPrune(
   retained: Map<number, Set<number>>,
 ): Map<number, Set<number>> {
   for (const [entityId, hood] of neighborhoods) {
-    const entityWeights = weights.get(entityId);
-    if (!entityWeights) continue;
+    // `weights` has an entry for every neighbourhood, so the lookup cannot miss.
+    const entityWeights = weights.get(entityId)!;
 
     const kept = new Set<number>();
     for (const edge of hood.edges) {
-      const w = entityWeights.get(edge.neighborId) ?? 0;
+      const w = entityWeights.get(edge.neighborId)!;
       if (w > 0) kept.add(edge.neighborId);
     }
     if (kept.size > 0) retained.set(entityId, kept);

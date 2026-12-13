@@ -36,11 +36,13 @@ export function generateUUIDv7(): string {
   const randB = cryptoRandomBits(62);
 
   // Layout: timestamp(48) | version(4) | rand_a(12) | variant(2) | rand_b(62)
-  const hi = (ts << 16n) | (0x7000n) | BigInt(randA);
-  const lo = (0x8000000000000000n) | BigInt(randB);
+  const hi = (ts << 16n) | 0x7000n | BigInt(randA);
+  const lo = 0x8000000000000000n | BigInt(randB);
 
   const hex = (hi << 64n) | lo;
-  return hex.toString(16).padStart(32, '0')
+  return hex
+    .toString(16)
+    .padStart(32, '0')
     .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
 
@@ -69,11 +71,7 @@ function cryptoRandomBits(nbits: number): number {
 // ═══════════════════════════════════════════════════════════════
 
 /** Status of an entity in the identity graph. */
-export type EntityStatus =
-  | 'active'
-  | 'merged_into'
-  | 'split_from'
-  | 'retired';
+export type EntityStatus = 'active' | 'merged_into' | 'split_from' | 'retired';
 
 /** An entity (person, organization, etc.) in the identity graph. */
 export interface IdentityNode {
@@ -217,6 +215,24 @@ export class IdentityStore {
   private readonly events: IdentityEvent[] = [];
   private readonly recordsByEntity = new Map<string, Set<string>>();
 
+  /**
+   * Apply an immutable patch to an entity.
+   *
+   * Public types are readonly by contract; internal mutation is expressed as a
+   * copy-and-replace so callers can keep references without observing changes
+   * underneath them.
+   */
+  private patchEntity(
+    entityId: string,
+    patch: Partial<Pick<IdentityNode, 'status' | 'mergedInto'>> = {},
+  ): IdentityNode {
+    const current = this.entities.get(entityId);
+    if (!current) throw new Error(`Entity ${entityId} not found`);
+    const updated: IdentityNode = { ...current, ...patch, updatedAt: Date.now() };
+    this.entities.set(entityId, updated);
+    return updated;
+  }
+
   // ═══════════════════════════════════════════════════════════
   // Entity lifecycle
   // ═══════════════════════════════════════════════════════════
@@ -291,7 +307,7 @@ export class IdentityStore {
     this.recordsByEntity.set(entityId, entityRecords);
 
     // Update entity timestamp
-    (entity as any).updatedAt = Date.now();
+    this.patchEntity(entityId);
 
     this.emitEvent({
       entityId,
@@ -346,9 +362,7 @@ export class IdentityStore {
       if (!absorbed) throw new Error(`Absorbed entity ${absorbedId} not found`);
 
       // Mark as merged
-      (absorbed as any).status = 'merged_into';
-      (absorbed as any).mergedInto = survivorId;
-      (absorbed as any).updatedAt = Date.now();
+      this.patchEntity(absorbedId, { status: 'merged_into', mergedInto: survivorId });
 
       // Save absorbed records BEFORE reassignment for carry-forward
       const absorbedRecords = this.recordsByEntity.get(absorbedId);
@@ -359,7 +373,7 @@ export class IdentityStore {
         for (const rid of absorbedRecords) {
           const record = this.records.get(rid);
           if (record) {
-            (record as any).entityId = survivorId;
+            this.records.set(rid, { ...record, entityId: survivorId });
             survivorRecords.add(rid);
           }
         }
@@ -369,10 +383,10 @@ export class IdentityStore {
 
       // Carry forward conflicts_with edges from absorbed entity's records
       if (absorbedRecords) {
-        const carryEdges: Array<{
+        const carryEdges: {
           targetRecordId: string;
           fieldScores: Record<string, number>;
-        }> = [];
+        }[] = [];
         for (const absorbedRid of absorbedRecords) {
           for (const [, edge] of this.edges) {
             if (edge.sourceRecordId === absorbedRid && edge.kind === 'conflicts_with') {
@@ -409,14 +423,13 @@ export class IdentityStore {
     }
 
     // Update survivor timestamp
-    (survivor as any).updatedAt = Date.now();
-    return survivor;
+    return this.patchEntity(survivorId);
   }
 
   /** Split an entity into multiple independent entities. */
   splitEntity(
     entityId: string,
-    memberGroups: ReadonlyArray<readonly string[]>,
+    memberGroups: readonly (readonly string[])[],
     actor = 'system',
     trust = 1.0,
   ): IdentityNode[] {
@@ -424,8 +437,7 @@ export class IdentityStore {
     if (!entity) throw new Error(`Entity ${entityId} not found`);
 
     // Mark original as split
-    (entity as any).status = 'split_from';
-    (entity as any).updatedAt = Date.now();
+    this.patchEntity(entityId, { status: 'split_from' });
 
     const newEntities: IdentityNode[] = [];
 
@@ -442,7 +454,7 @@ export class IdentityStore {
       for (const rid of recordIds) {
         const record = this.records.get(rid);
         if (record) {
-          (record as any).entityId = newEntity.entityId;
+          this.records.set(rid, { ...record, entityId: newEntity.entityId });
           const entityRecords = this.recordsByEntity.get(newEntity.entityId) ?? new Set();
           entityRecords.add(rid);
           this.recordsByEntity.set(newEntity.entityId, entityRecords);
@@ -458,23 +470,24 @@ export class IdentityStore {
       actor,
       trust,
       claimType: 'directive',
-      payload: { newEntityIds: newEntities.map((e) => e.entityId), groupSizes: memberGroups.map((g) => g.length) },
+      payload: {
+        newEntityIds: newEntities.map((e) => e.entityId),
+        groupSizes: memberGroups.map((g) => g.length),
+      },
     });
 
     return newEntities;
   }
 
   /** Retire an entity (mark as no longer active). */
-  retireEntity(
-    entityId: string,
-    actor = 'system',
-    trust = 1.0,
-  ): IdentityNode {
-    const entity = this.entities.get(entityId);
-    if (!entity) throw new Error(`Entity ${entityId} not found`);
+  retireEntity(entityId: string, actor = 'system', trust = 1.0): IdentityNode {
+    if (!this.entities.has(entityId)) {
+      throw new Error(`Entity ${entityId} not found`);
+    }
 
-    (entity as any).status = 'retired';
-    (entity as any).updatedAt = Date.now();
+    // Return the patched node: callers render the retirement immediately, so
+    // handing back the pre-patch object showed a stale "active" status.
+    const retired = this.patchEntity(entityId, { status: 'retired' });
 
     this.emitEvent({
       entityId,
@@ -485,7 +498,7 @@ export class IdentityStore {
       payload: {},
     });
 
-    return entity;
+    return retired;
   }
 
   // ═══════════════════════════════════════════════════════════

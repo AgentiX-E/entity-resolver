@@ -18,7 +18,6 @@
  * The pipeline auto-adapts to any dataset without manual configuration.
  */
 
-
 // ═══════════════════════════════════════════════════════════════
 // Stage 0: Discover — Auto-SOP Generation
 // ═══════════════════════════════════════════════════════════════
@@ -70,7 +69,7 @@ export interface BlockingStrategy {
 
 /** Blocking result with diagnostics. */
 export interface UnifiedBlockingResult {
-  readonly pairs: ReadonlyArray<{ readonly leftId: number; readonly rightId: number }>;
+  readonly pairs: readonly { readonly leftId: number; readonly rightId: number }[];
   readonly perStrategyPairs: Readonly<Record<string, number>>;
   readonly totalCandidatePairs: number;
   readonly reductionRatio: number;
@@ -113,14 +112,14 @@ export interface TournamentResult {
 
 /** LLM teacher labeling result. */
 export interface TeacherLabels {
-  readonly pairVerdicts: ReadonlyArray<{
+  readonly pairVerdicts: readonly {
     readonly leftId: number;
     readonly rightId: number;
     readonly verdict: 'match' | 'review' | 'non_match';
     readonly confidence: number;
     readonly evidence: string;
     readonly fieldScores: Readonly<Record<string, number>>;
-  }>;
+  }[];
   readonly cost: number;
   readonly labeledCount: number;
 }

@@ -1,22 +1,16 @@
 /**
- * LLM Extractor — Schema-driven entity extraction via LLM.
+ * LLM extraction (Layer 3 of the text cascade).
  *
- * Implements Layer 3 of the extraction cascade (Pattern → ONNX → LLM).
- * Uses DeepSeek API (OpenAI-compatible) with Instructor-style validation:
- *   1. Build extraction prompt with JSON Schema
- *   2. Call LLM for extraction
- *   3. Parse and validate JSON response
- *   4. Coerce values to target types
- *   5. Retry on validation failure (up to 3 attempts)
+ * Vendor-neutral by construction: the transport is an {@link LLMProvider}, so
+ * DeepSeek, Zhipu/GLM, OpenAI, vLLM, SGLang, Ollama, or a user-defined
+ * implementation all work without code changes. Endpoints, model ids, and keys
+ * come from options or the environment, never from literals.
  *
- * Features:
- *   - Exponential backoff retry (1s, 2s, 4s)
- *   - Circuit breaker: after N consecutive failures, pause for 30s
- *   - Graceful degradation: no API key → empty result (no error)
- *   - Rate limit handling: HTTP 429 → wait and retry
- *
- * API key is read from process.env.DEEPSEEK_API_KEY only.
- * Never hardcoded in source code.
+ * Responsibilities kept here (and not pushed into providers):
+ *   - prompt construction from field descriptors;
+ *   - response parsing and type coercion;
+ *   - one corrective retry when the model returns unusable JSON;
+ *   - circuit breaking so a down endpoint stops costing latency.
  */
 
 import type { FieldDescriptor } from '../extractor.js';
@@ -24,17 +18,16 @@ import { buildExtractionPrompt, parseLLMResponse } from './prompt-builder.js';
 import type { PromptInput } from './prompt-builder.js';
 import { coerce } from '../normalization/type-coercion.js';
 import type { CoercionTarget } from '../normalization/type-coercion.js';
+import {
+  createLLMProvider,
+  estimateCostUsd,
+  type LLMProvider,
+  type Pricing,
+} from '../document/providers.js';
 
-// ─── Configuration ───────────────────────────────────────────────────
-
-const DEEPSEEK_API_URL = 'https://api.deepseek.com/v1/chat/completions';
-const MAX_RETRIES = 3;
-const RETRY_BASE_MS = 1000; // 1s base
+const MAX_RETRIES = 2;
 const CIRCUIT_BREAKER_THRESHOLD = 3;
-const CIRCUIT_BREAKER_COOLDOWN_MS = 30_000; // 30s
-const REQUEST_TIMEOUT_MS = 15_000; // 15s
-
-// ─── Circuit breaker state ───────────────────────────────────────────
+const CIRCUIT_BREAKER_COOLDOWN_MS = 30_000;
 
 interface CircuitState {
   failures: number;
@@ -42,268 +35,188 @@ interface CircuitState {
   isOpen: boolean;
 }
 
-let circuitState: CircuitState = {
-  failures: 0,
-  lastFailureTime: 0,
-  isOpen: false,
-};
+let circuitState: CircuitState = { failures: 0, lastFailureTime: 0, isOpen: false };
 
-function resetCircuitBreaker(): void {
+/** Reset circuit breaker state (useful for testing and for recovery hooks). */
+export function resetLLMCircuitBreaker(): void {
   circuitState = { failures: 0, lastFailureTime: 0, isOpen: false };
+}
+
+/** Current circuit breaker state (diagnostics). */
+export function getCircuitBreakerState(): CircuitState {
+  return { ...circuitState };
 }
 
 function recordFailure(): void {
   circuitState.failures++;
   circuitState.lastFailureTime = Date.now();
-  if (circuitState.failures >= CIRCUIT_BREAKER_THRESHOLD) {
-    circuitState.isOpen = true;
-  }
+  if (circuitState.failures >= CIRCUIT_BREAKER_THRESHOLD) circuitState.isOpen = true;
 }
 
-function checkCircuitBreaker(): boolean {
+function circuitOpen(): boolean {
   if (!circuitState.isOpen) return false;
-
-  // Check if cooldown has elapsed
-  const elapsed = Date.now() - circuitState.lastFailureTime;
-  if (elapsed >= CIRCUIT_BREAKER_COOLDOWN_MS) {
-    // Reset and allow retry
-    circuitState.isOpen = false;
-    circuitState.failures = 0;
+  if (Date.now() - circuitState.lastFailureTime >= CIRCUIT_BREAKER_COOLDOWN_MS) {
+    resetLLMCircuitBreaker();
     return false;
   }
   return true;
 }
 
-// ─── Public API ──────────────────────────────────────────────────────
-
 export interface LLMExtractOptions {
-  /** Override API key (default: process.env.DEEPSEEK_API_KEY) */
-  apiKey?: string;
-  /** Override API URL (default: DeepSeek) */
-  apiUrl?: string;
-  /** Model name (default: deepseek-chat) */
-  model?: string;
-  /** Maximum retries (default: 3) */
-  maxRetries?: number;
+  /** Preferred: an explicit provider instance. */
+  readonly provider?: LLMProvider;
+  /** Legacy: API key. Defaults to `DEEPSEEK_API_KEY` when no provider is given. */
+  readonly apiKey?: string;
+  /** Legacy: endpoint. Defaults to the DeepSeek preset. */
+  readonly apiUrl?: string;
+  /** Legacy: model id. Defaults to `deepseek-chat`. */
+  readonly model?: string;
+  readonly maxRetries?: number;
+  readonly pricing?: Pricing;
 }
 
 export interface LLMExtractResult {
-  /** Whether the LLM extraction was attempted (vs skipped) */
-  attempted: boolean;
-  /** Extracted values (null if skipped or failed) */
-  values: Record<string, unknown> | null;
-  /** Per-field confidence [0, 1] — LLM results get 0.60-0.85 */
-  confidence: number;
-  /** Error message if extraction failed */
-  error?: string;
+  readonly attempted: boolean;
+  readonly values: Record<string, unknown> | null;
+  readonly confidence: number;
+  readonly error?: string;
+  readonly usage?: { readonly promptTokens: number; readonly completionTokens: number };
+  readonly costUsd?: number;
+  readonly providerId?: string;
+}
+
+interface ResolvedProvider {
+  readonly provider: LLMProvider;
+  readonly pricing?: Pricing;
+}
+
+function resolveProvider(options: LLMExtractOptions): ResolvedProvider | null {
+  if (options.provider) {
+    return options.pricing
+      ? { provider: options.provider, pricing: options.pricing }
+      : { provider: options.provider };
+  }
+  const apiKey = options.apiKey ?? process.env.DEEPSEEK_API_KEY;
+  if (!apiKey) return null;
+  const provider = createLLMProvider({
+    kind: 'deepseek',
+    model: options.model ?? 'deepseek-chat',
+    apiKey,
+    ...(options.apiUrl !== undefined ? { baseUrl: options.apiUrl } : {}),
+    maxRetries: 0,
+  });
+  return options.pricing ? { provider, pricing: options.pricing } : { provider };
 }
 
 /**
- * Reset circuit breaker state (useful for testing).
- */
-export function resetLLMCircuitBreaker(): void {
-  resetCircuitBreaker();
-}
-
-/**
- * Get current circuit breaker state (for diagnostics/testing).
- */
-export function getCircuitBreakerState(): CircuitState {
-  return { ...circuitState };
-}
-
-/**
- * Extract entities using LLM (DeepSeek).
+ * Extract entities with an LLM.
  *
- * This is Layer 3 of the cascade. Call only when Pattern (Layer 1)
- * and ONNX (Layer 2) have failed to extract required fields.
- *
- * @param text - Normalized text to extract from
- * @param fields - Field descriptors
- * @param options - LLM configuration
- * @returns LLMExtractResult with values or error
+ * Returns `attempted: false` when no provider is configured: absence of
+ * credentials is a configuration state, not an error.
  */
 export async function llmExtract(
   text: string,
   fields: FieldDescriptor[],
   options: LLMExtractOptions = {},
 ): Promise<LLMExtractResult> {
-  const apiKey = options.apiKey ?? getApiKey();
+  const resolved = resolveProvider(options);
+  if (!resolved) return { attempted: false, values: null, confidence: 0 };
 
-  // Graceful degradation: no API key → skip
-  if (!apiKey) {
-    return {
-      attempted: false,
-      values: null,
-      confidence: 0,
-    };
-  }
-
-  // Circuit breaker check
-  if (checkCircuitBreaker()) {
+  if (circuitOpen()) {
     return {
       attempted: true,
       values: null,
       confidence: 0,
       error: 'Circuit breaker open — too many consecutive failures',
+      providerId: resolved.provider.id,
     };
   }
 
-  // Build prompt
   const promptInput: PromptInput = { text, fields };
   const prompt = buildExtractionPrompt(promptInput);
+  const maxRetries = Math.max(1, options.maxRetries ?? MAX_RETRIES);
 
-  const maxRetries = options.maxRetries ?? MAX_RETRIES;
+  let promptTokens = 0;
+  let completionTokens = 0;
+  let lastError = 'All extraction attempts failed';
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
+    const repair =
+      attempt === 0
+        ? ''
+        : `\n\nYour previous answer was not usable JSON. Return ONLY a JSON object with the fields: ${fields
+            .map((field) => field.name)
+            .join(', ')}.`;
     try {
-      const response = await callDeepSeek(
-        prompt.systemMessage,
-        prompt.userMessage,
-        apiKey,
-        options.apiUrl ?? DEEPSEEK_API_URL,
-        options.model ?? 'deepseek-chat',
-      );
+      const response = await resolved.provider.complete({
+        system: prompt.systemMessage,
+        user: `${prompt.userMessage}${repair}`,
+        temperature: 0,
+        maxTokens: 500,
+      });
+      promptTokens += response.usage.promptTokens;
+      completionTokens += response.usage.completionTokens;
 
-      const parsed = parseLLMResponse(response);
+      const parsed = parseLLMResponse(response.content);
       if (!parsed) {
-        // Failed to parse JSON — retry
-        if (attempt < maxRetries - 1) {
-          await sleep(RETRY_BASE_MS * Math.pow(2, attempt));
-        }
+        lastError = 'LLM response was not valid JSON';
         continue;
       }
 
-      // Coerce extracted values to target types
-      const values: Record<string, unknown> = {};
-      let allValid = true;
-
-      for (const field of fields) {
-        const rawValue = parsed[field.name];
-        if (rawValue === null || rawValue === undefined) {
-          values[field.name] = undefined;
-          continue;
-        }
-
-        const coerced = coerce(rawValue, field.type as CoercionTarget);
-        if (coerced.success) {
-          values[field.name] = coerced.value;
-        } else {
-          allValid = false;
-          values[field.name] = undefined;
-        }
+      const values = coerceFields(parsed, fields);
+      const requiredFields = fields.filter((field) => field.required);
+      const requiredFilled = requiredFields.every((field) => values[field.name] !== undefined);
+      if (!requiredFilled) {
+        lastError = 'Required fields were not extracted';
+        continue;
       }
 
-      // If all required fields have values, we succeeded
-      const requiredFields = fields.filter((f) => f.required);
-      const requiredFilled = requiredFields.every((f) => values[f.name] !== undefined);
-
-      if (allValid && requiredFilled) {
-        // Success — reset circuit breaker on any success
-        resetCircuitBreaker();
-        return {
-          attempted: true,
-          values,
-          confidence: 0.75, // LLM results have moderate baseline confidence
-        };
-      }
-
-      // Some fields failed validation — retry
-      if (attempt < maxRetries - 1) {
-        await sleep(RETRY_BASE_MS * Math.pow(2, attempt));
-      }
-    } catch (err) {
+      resetLLMCircuitBreaker();
+      const filled = fields.filter((field) => values[field.name] !== undefined).length;
+      const ratio = fields.length === 0 ? 0 : filled / fields.length;
+      const usage = { promptTokens, completionTokens };
+      const result: LLMExtractResult = {
+        attempted: true,
+        values,
+        confidence: Math.min(0.9, 0.55 + 0.35 * ratio),
+        usage,
+        providerId: resolved.provider.id,
+        ...(resolved.pricing ? { costUsd: estimateCostUsd(usage, resolved.pricing) } : {}),
+      };
+      return result;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
       recordFailure();
-
-      const message = err instanceof Error ? err.message : String(err);
-
-      // Rate limit — wait and retry
-      if (message.includes('429') || message.includes('rate')) {
-        if (attempt < maxRetries - 1) {
-          await sleep(RETRY_BASE_MS * Math.pow(2, attempt + 1)); // longer wait
-          resetCircuitBreaker(); // rate limit is not a permanent failure
-        }
-        continue;
-      }
-
-      // Non-retriable on last attempt
-      if (attempt >= maxRetries - 1) {
-        return {
-          attempted: true,
-          values: null,
-          confidence: 0,
-          error: message,
-        };
-      }
-
-      await sleep(RETRY_BASE_MS * Math.pow(2, attempt));
+      if (circuitOpen()) break;
     }
   }
 
-  // All retries exhausted
-  return {
+  const usage = { promptTokens, completionTokens };
+  const failure: LLMExtractResult = {
     attempted: true,
     values: null,
     confidence: 0,
-    error: 'All extraction attempts failed',
+    error: lastError,
+    usage,
+    providerId: resolved.provider.id,
+    ...(resolved.pricing ? { costUsd: estimateCostUsd(usage, resolved.pricing) } : {}),
   };
+  return failure;
 }
 
-// ─── Internal helpers ────────────────────────────────────────────────
-
-function getApiKey(): string | undefined {
-  // Only from environment — never hardcoded
-  return process.env.DEEPSEEK_API_KEY ?? undefined;
-}
-
-async function callDeepSeek(
-  systemMessage: string,
-  userMessage: string,
-  apiKey: string,
-  apiUrl: string,
-  model: string,
-): Promise<string> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => { controller.abort(); }, REQUEST_TIMEOUT_MS);
-
-  try {
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: systemMessage },
-          { role: 'user', content: userMessage },
-        ],
-        temperature: 0.1,
-        max_tokens: 500,
-      }),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      const body = await response.text().catch(() => '');
-      throw new Error(`HTTP ${response.status}: ${body.slice(0, 200)}`);
+function coerceFields(
+  parsed: Record<string, unknown>,
+  fields: readonly FieldDescriptor[],
+): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const field of fields) {
+    const rawValue = parsed[field.name];
+    if (rawValue === null || rawValue === undefined) {
+      values[field.name] = undefined;
+      continue;
     }
-
-    const data = (await response.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) {
-      throw new Error('Empty LLM response');
-    }
-
-    return content;
-  } finally {
-    clearTimeout(timeoutId);
+    const coerced = coerce(rawValue, field.type as CoercionTarget);
+    values[field.name] = coerced.success ? coerced.value : undefined;
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return values;
 }

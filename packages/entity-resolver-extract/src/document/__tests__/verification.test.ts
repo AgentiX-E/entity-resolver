@@ -1,0 +1,297 @@
+import { describe, expect, it } from 'vitest';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extractDocument } from '../extract-document.js';
+import { createHashingEmbeddingProvider, createLLMProvider, type LLMProvider } from '../providers.js';
+import type { FieldSpec, FieldType } from '../types.js';
+
+interface Harness {
+  readonly provider: LLMProvider;
+  readonly close: () => void;
+  readonly requests: number;
+}
+
+/** Start a provider that always answers with the given extraction payload. */
+function harness(payload: unknown): Promise<Harness> {
+  let requests = 0;
+  const body = JSON.stringify({
+    choices: [{ message: { content: JSON.stringify(payload) } }],
+    usage: { prompt_tokens: 10, completion_tokens: 5 },
+  });
+  const server: Server = createServer((request, response) => {
+    request.resume();
+    request.on('end', () => {
+      requests++;
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(body);
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address() as AddressInfo;
+      resolve({
+        provider: createLLMProvider({
+          kind: 'custom',
+          model: 'm',
+          baseUrl: `http://127.0.0.1:${address.port}/v1`,
+          maxRetries: 0,
+        }),
+        close: () => {
+          server.close();
+        },
+        get requests() {
+          return requests;
+        },
+      });
+    });
+  });
+}
+
+async function extractWith(
+  text: string,
+  field: FieldSpec,
+  value: unknown,
+  evidence: string,
+): Promise<Awaited<ReturnType<typeof extractDocument>>> {
+  const app = await harness({
+    fields: { [field.name]: { value, evidence, confidence: 0.9 } },
+  });
+  try {
+    return await extractDocument(text, { fields: [field], provider: app.provider, reaskOnInvalid: false });
+  } finally {
+    app.close();
+  }
+}
+
+describe('verification by field type', () => {
+  it('normalizes a date', async () => {
+    const result = await extractWith('签署日期 2026年3月5日', { name: 'signed_on', type: 'date', description: 'x' }, '2026年3月5日', '2026年3月5日');
+    expect(result.fields.signed_on?.value).toBe('2026-03-05');
+  });
+
+  it('rejects an impossible date', async () => {
+    const result = await extractWith('签署日期 2026-02-30', { name: 'signed_on', type: 'date', description: 'x' }, '2026-02-30', '2026-02-30');
+    expect(result.fields.signed_on?.status).toBe('invalid');
+    expect(result.fields.signed_on?.missingReason).toContain('date');
+  });
+
+  it('parses a numeric amount', async () => {
+    const result = await extractWith('金额 12,500.50 元', { name: 'amount', type: 'number', description: 'x' }, '12,500.50', '12,500.50');
+    expect(result.fields.amount?.value).toBe(12500.5);
+  });
+
+  it('rejects a non-numeric amount', async () => {
+    const result = await extractWith('金额 待定', { name: 'amount', type: 'number', description: 'x' }, '待定', '待定');
+    expect(result.fields.amount?.status).toBe('invalid');
+    expect(result.fields.amount?.missingReason).toContain('numeric');
+  });
+
+  it('accepts a valid credit code as an identifier', async () => {
+    const result = await extractWith(
+      '统一社会信用代码 91350100M000100Y43',
+      { name: 'uscc', type: 'id', description: 'x' },
+      '91350100M000100Y43',
+      '91350100M000100Y43',
+    );
+    expect(result.fields.uscc?.value).toBe('91350100M000100Y43');
+  });
+
+  it('rejects an identifier with a bad checksum', async () => {
+    const result = await extractWith('编号 91350100M000100Y44', { name: 'uscc', type: 'id', description: 'x' }, '91350100M000100Y44', '91350100M000100Y44');
+    expect(result.fields.uscc?.status).toBe('invalid');
+  });
+
+  it('rejects a one-character name', async () => {
+    const result = await extractWith('联系人 王', { name: 'contact_name', type: 'person_name', description: 'x' }, '王', '王');
+    expect(result.fields.contact_name?.status).toBe('invalid');
+  });
+
+  it('rejects a one-character organization', async () => {
+    const result = await extractWith('公司 甲', { name: 'company', type: 'organization', description: 'x' }, '甲', '甲');
+    expect(result.fields.company?.status).toBe('invalid');
+  });
+
+  it('accepts a numeric value for a string field', async () => {
+    const result = await extractWith('编号 12345', { name: 'ref', type: 'string', description: 'x' }, 12345, '12345');
+    expect(result.fields.ref?.value).toBe('12345');
+  });
+
+  it('rejects a boolean value for a string field', async () => {
+    const result = await extractWith('编号 true', { name: 'ref', type: 'string', description: 'x' }, true, 'true');
+    expect(result.fields.ref?.status).toBe('invalid');
+  });
+
+  it('reports an empty string as missing', async () => {
+    const result = await extractWith('编号 x', { name: 'ref', type: 'string', description: 'x' }, '   ', 'x');
+    expect(result.fields.ref?.status).toBe('missing');
+  });
+
+  it('rejects a value outside the enum when reported by the model', async () => {
+    const result = await extractWith(
+      '等级 铜牌',
+      { name: 'tier', type: 'string', description: 'x', enumValues: ['gold', 'silver'] },
+      'bronze',
+      '铜牌',
+    );
+    // The enum mismatch is caught during schema validation.
+    expect(result.fields.tier?.status).not.toBe('ok');
+  });
+
+  it('rejects an unsupported field type defensively', async () => {
+    const field = { name: 'weird', type: 'time' as FieldType, description: 'x' };
+    const result = await extractWith('time is 10:00', field, '10:00', '10:00');
+    expect(result.fields.weird?.status).toBe('invalid');
+    expect(result.fields.weird?.missingReason).toContain('unsupported');
+  });
+});
+
+describe('chunk selection', () => {
+  it('uses an embedding provider to rank chunks', async () => {
+    const app = await harness({ fields: {} });
+    try {
+      const text = [
+        'Invoice 1. Amount 100. Filler filler filler.',
+        'Invoice 2. Contact 张三, 电话 13800138000, 邮箱 a@b.com.',
+        'Invoice 3. Filler filler filler.',
+      ].join('\n\n');
+      const result = await extractDocument(text, {
+        fields: [{ name: 'notes', type: 'string', description: 'Contact details.', required: true }],
+        provider: app.provider,
+        embeddingProvider: createHashingEmbeddingProvider(64),
+        maxLlmChunks: 1,
+        reaskOnInvalid: false,
+        chunking: { maxChars: 60, overlapChars: 0 },
+      });
+      expect(result.cost.calls).toBeLessThanOrEqual(1);
+    } finally {
+      app.close();
+    }
+  });
+
+  it('keeps one oversized chunk rather than sending nothing', async () => {
+    const app = await harness({ fields: {} });
+    try {
+      const result = await extractDocument('A'.repeat(900), {
+        fields: [{ name: 'notes', type: 'string', description: 'x', required: true }],
+        provider: app.provider,
+        maxLlmChars: 200,
+        reaskOnInvalid: false,
+      });
+      expect(result.cost.calls).toBe(1);
+    } finally {
+      app.close();
+    }
+  });
+
+  it('sends nothing when the chunk budget is zero', async () => {
+    const app = await harness({ fields: {} });
+    try {
+      const result = await extractDocument('A'.repeat(100), {
+        fields: [{ name: 'notes', type: 'string', description: 'x' }],
+        provider: app.provider,
+        maxLlmChunks: 0,
+      });
+      expect(result.cost.calls).toBe(0);
+    } finally {
+      app.close();
+    }
+  });
+});
+
+describe('multi-valued fields from the model', () => {
+  it('collects several grounded values', async () => {
+    const app = await harness({
+      fields: {
+        phones: {
+          value: ['13800138000', '010-12345678'],
+          evidence: '电话 13800138000 / 010-12345678',
+          confidence: 0.9,
+        },
+      },
+    });
+    try {
+      const result = await extractDocument('电话 13800138000 / 010-12345678', {
+        fields: [{ name: 'phones', type: 'phone', description: 'x', multi: true }],
+        provider: app.provider,
+        reaskOnInvalid: false,
+      });
+      expect(result.fields.phones?.status).toBe('ok');
+      expect(result.fields.phones?.value).toEqual(['+8613800138000', '+861012345678']);
+    } finally {
+      app.close();
+    }
+  });
+
+  it('rejects an invalid multi value', async () => {
+    const app = await harness({
+      fields: { emails: { value: ['not-an-email'], evidence: 'not-an-email', confidence: 0.9 } },
+    });
+    try {
+      const result = await extractDocument('not-an-email', {
+        fields: [{ name: 'emails', type: 'email', description: 'x', multi: true }],
+        provider: app.provider,
+        reaskOnInvalid: false,
+      });
+      expect(result.fields.emails?.status).toBe('missing');
+    } finally {
+      app.close();
+    }
+  });
+});
+
+describe('confidence handling', () => {
+  it('abstains a low-confidence model answer', async () => {
+    const app = await harness({
+      fields: { department: { value: '销售部', evidence: '部门：销售部', confidence: 0.3 } },
+    });
+    try {
+      const result = await extractDocument('部门：销售部', {
+        fields: [{ name: 'department', type: 'string', description: 'x' }],
+        provider: app.provider,
+        minConfidence: 0.5,
+        reaskOnInvalid: false,
+      });
+      expect(result.fields.department?.status).toBe('abstained');
+      expect(result.fields.department?.value).toBeNull();
+    } finally {
+      app.close();
+    }
+  });
+
+  it('caps confidence at the verification ceiling', async () => {
+    const app = await harness({
+      fields: { department: { value: '销售部', evidence: '销售部', confidence: 1 } },
+    });
+    try {
+      const result = await extractDocument('销售部', {
+        fields: [{ name: 'department', type: 'string', description: 'x' }],
+        provider: app.provider,
+        reaskOnInvalid: false,
+      });
+      expect(result.fields.department?.confidence).toBeLessThanOrEqual(0.99);
+    } finally {
+      app.close();
+    }
+  });
+});
+
+describe('provenance', () => {
+  it('reports the page of a multi-page document', async () => {
+    const result = await extractDocument(
+      {
+        text: 'Page one text\n\nPage two contact a@b.com',
+        pages: [
+          { page: 1, width: 100, height: 100, items: [{ text: 'Page one text', bbox: { x0: 0, y0: 0, x1: 10, y1: 10 } }] },
+          { page: 2, width: 100, height: 100, items: [{ text: 'Page two contact a@b.com', bbox: { x0: 0, y0: 0, x1: 10, y1: 10 } }] },
+        ],
+        blocks: [
+          { id: 'b0', page: 1, text: 'Page one text', charStart: 0, charEnd: 13, order: 0 },
+          { id: 'b1', page: 2, text: 'Page two contact a@b.com', charStart: 15, charEnd: 39, order: 1 },
+        ],
+        source: 'pdf',
+      },
+      { fields: [{ name: 'email', type: 'email', description: 'x' }] },
+    );
+    expect(result.fields.email?.provenance.page).toBe(2);
+  });
+});

@@ -1,0 +1,351 @@
+/**
+ * Tests for the SQL pushdown layer: blocking, comparison generation, UDF
+ * patching, and SQL-backed EM.
+ *
+ * The backend is a deterministic in-memory {@link ISqlBackend} that records
+ * every statement and answers queries from a script. That keeps the suite
+ * hermetic (no native module, no I/O) while still exercising the real SQL
+ * builders, row mapping, cleanup and error paths.
+ */
+import { describe, it, expect } from 'vitest';
+import type { ISqlBackend, SqlRow, TempTableConfig } from '../../interfaces/ISqlBackend.js';
+import { sqlBlocking } from '../../blocking/sql-blocking.js';
+import {
+  buildComparisonQuery,
+  parseComparisonRows,
+  patchUdfVectors,
+  requiresUdf,
+  isSqlNative,
+  SQL_UDF_SCORERS,
+  type ScorerFn,
+} from '../../matching/sql-comparison.js';
+import { sqlEstimateParameters } from '../../fellegi-sunter/sql-em.js';
+import type { ComparisonSpec, ComparisonVector } from '../../matching/comparison.js';
+import { ConvergenceError } from '../../errors/hierarchy.js';
+
+/** Records every statement and answers queries from a queue of canned rows. */
+class FakeSqlBackend implements ISqlBackend {
+  readonly executed: string[] = [];
+  readonly queries: string[] = [];
+  readonly created: { name: string; rows: number }[] = [];
+  readonly dropped: string[] = [];
+  readonly rowCounts = new Map<string, number>();
+  readonly answer: (sql: string) => SqlRow[];
+
+  constructor(answer: (sql: string) => SqlRow[] = () => []) {
+    this.answer = answer;
+  }
+
+  query(sql: string): Promise<SqlRow[]> {
+    this.queries.push(sql);
+    return Promise.resolve(this.answer(sql));
+  }
+
+  createTempTable(
+    records: readonly Record<string, unknown>[],
+    config: TempTableConfig,
+  ): Promise<void> {
+    this.created.push({ name: config.name, rows: records.length });
+    return Promise.resolve();
+  }
+
+  streamToTable(
+    source: AsyncIterable<Record<string, unknown>>,
+    config: TempTableConfig,
+    batchSize = 1000,
+  ): Promise<void> {
+    const rows: Record<string, unknown>[] = [];
+    void (async (): Promise<void> => {
+      for await (const row of source) {
+        rows.push(row);
+        if (rows.length % batchSize === 0) await Promise.resolve();
+      }
+    })();
+    this.created.push({ name: config.name, rows: rows.length });
+    return Promise.resolve();
+  }
+
+  rowCount(tableName: string): Promise<number> {
+    return Promise.resolve(this.rowCounts.get(tableName) ?? 0);
+  }
+
+  dropTempTable(name: string): Promise<void> {
+    this.dropped.push(name);
+    return Promise.resolve();
+  }
+
+  exec(sql: string): Promise<void> {
+    this.executed.push(sql);
+    return Promise.resolve();
+  }
+
+  close(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+const NAME_SPEC: ComparisonSpec = {
+  field: 'name',
+  scorerName: 'jaro_winkler',
+  levels: [
+    { label: 'exact_match', threshold: 0.95 },
+    { label: 'close_match', threshold: 0.8 },
+  ],
+};
+
+const EXACT_SPEC: ComparisonSpec = {
+  field: 'city',
+  scorerName: 'exact',
+  levels: [{ label: 'exact_match', threshold: 0.9, isExact: true }],
+};
+
+const NO_LEVEL_SPEC: ComparisonSpec = { field: 'zip', scorerName: 'levenshtein', levels: [] };
+
+describe('buildComparisonQuery', () => {
+  it('returns a bare projection when there are no comparisons', () => {
+    const sql = buildComparisonQuery({ comparisons: [] });
+    expect(sql).toBe('SELECT left_id, right_id FROM __er_candidates');
+  });
+
+  it('honours custom table names', () => {
+    const sql = buildComparisonQuery({
+      comparisons: [],
+      candidatesTable: 'pairs',
+      recordsTable: 'rows',
+    });
+    expect(sql).toContain('FROM pairs');
+  });
+
+  it('emits one score and level column per comparison', () => {
+    const sql = buildComparisonQuery({ comparisons: [NAME_SPEC, EXACT_SPEC] });
+    expect(sql).toContain('as "name__score"');
+    expect(sql).toContain('as "name__level"');
+    expect(sql).toContain('as "city__score"');
+    expect(sql).toContain("WHEN (-1.0) >= 0.95 THEN 'exact_match'");
+    expect(sql).toContain("WHEN (");
+    expect(sql).toContain('INNER JOIN __er_records r');
+  });
+
+  it('marks a comparison without levels as not_match', () => {
+    const sql = buildComparisonQuery({ comparisons: [NO_LEVEL_SPEC] });
+    expect(sql).toContain('\'not_match\' as "zip__level"');
+  });
+
+  it.each([
+    ['numericDiff', 'TRY_CAST'],
+    ['dateDiff', 'DATEDIFF'],
+    ['tokenSort', 'GREATEST'],
+    ['jaccard', 'GREATEST'],
+    ['overlap', 'GREATEST'],
+    ['booleanMatch', 'CASE WHEN COALESCE'],
+    ['made_up_scorer', 'CASE WHEN COALESCE'],
+  ])('renders %s with its SQL form', (scorerName, marker) => {
+    const sql = buildComparisonQuery({
+      comparisons: [{ field: 'f', scorerName, levels: [{ label: 'm', threshold: 0.5 }] }],
+    });
+    expect(sql).toContain(marker);
+  });
+});
+
+describe('scorer classification', () => {
+  it('marks the string scorers as UDF-only', () => {
+    for (const name of SQL_UDF_SCORERS) {
+      expect(requiresUdf(name)).toBe(true);
+      expect(isSqlNative(name)).toBe(false);
+    }
+  });
+
+  it('marks the pushdown scorers as SQL native', () => {
+    for (const name of ['exact', 'numericDiff', 'dateDiff', 'tokenSort', 'jaccard', 'overlap']) {
+      expect(isSqlNative(name)).toBe(true);
+      expect(requiresUdf(name)).toBe(false);
+    }
+  });
+
+  it('treats an unknown scorer as neither', () => {
+    expect(requiresUdf('nope')).toBe(false);
+    expect(isSqlNative('nope')).toBe(false);
+  });
+});
+
+describe('parseComparisonRows', () => {
+  it('maps score and level columns into comparison vectors', () => {
+    const rows: SqlRow[] = [
+      { name__score: 0.91, name__level: 'close_match', city__score: 1, city__level: 'exact_match' },
+    ];
+    const vectors = parseComparisonRows(rows, [NAME_SPEC, EXACT_SPEC]);
+    expect(vectors).toHaveLength(1);
+    expect(vectors[0]).toStrictEqual([
+      { field: 'name', level: 'close_match', score: 0.91, scorer: 'jaro_winkler' },
+      { field: 'city', level: 'exact_match', score: 1, scorer: 'exact' },
+    ]);
+  });
+
+  it('falls back to not_match and 0 for missing or invalid cells', () => {
+    const vectors = parseComparisonRows([{ name__score: Number.NaN }], [NAME_SPEC]);
+    expect(vectors[0]![0]).toMatchObject({ level: 'not_match', score: 0 });
+  });
+});
+
+describe('patchUdfVectors', () => {
+  const records = [
+    { __row_id__: 0, name: 'ann lee' },
+    { __row_id__: 1, name: 'anne li' },
+  ];
+  const candidates = [{ leftId: 0, rightId: 1 }];
+
+  function vectors(): ComparisonVector[][] {
+    return [
+      [
+        { field: 'name', level: 'not_match', score: -1, scorer: 'jaro_winkler' },
+        { field: 'city', level: 'exact_match', score: 1, scorer: 'exact' },
+      ],
+    ];
+  }
+
+  it('rewrites a UDF score and derives its level', () => {
+    const rows = vectors();
+    const scorers = new Map<string, ScorerFn>([['jaro_winkler', () => 0.9]]);
+    patchUdfVectors(rows, candidates, [NAME_SPEC, EXACT_SPEC], records, scorers);
+    expect(rows[0]![0]).toStrictEqual({
+      field: 'name',
+      level: 'close_match',
+      score: 0.9,
+      scorer: 'jaro_winkler',
+    });
+    // Native SQL scorers are untouched.
+    expect(rows[0]![1]).toMatchObject({ score: 1 });
+  });
+
+  it('labels a perfect UDF score with the top level', () => {
+    const rows = vectors();
+    patchUdfVectors(
+      rows,
+      candidates,
+      [NAME_SPEC, EXACT_SPEC],
+      records,
+      new Map<string, ScorerFn>([['jaro_winkler', () => 1]]),
+    );
+    expect(rows[0]![0]!.level).toBe('exact_match');
+  });
+
+  it('labels a low UDF score as not_match', () => {
+    const rows = vectors();
+    patchUdfVectors(
+      rows,
+      candidates,
+      [NAME_SPEC, EXACT_SPEC],
+      records,
+      new Map<string, ScorerFn>([['jaro_winkler', () => 0.1]]),
+    );
+    expect(rows[0]![0]!.level).toBe('not_match');
+  });
+
+  it('is a no-op when no scorer is supplied', () => {
+    const rows = vectors();
+    patchUdfVectors(rows, candidates, [NAME_SPEC], records, new Map());
+    expect(rows[0]![0]!.score).toBe(-1);
+  });
+
+  it('is a no-op when every comparison is SQL native', () => {
+    const rows = vectors();
+    patchUdfVectors(rows, candidates, [EXACT_SPEC], records, new Map());
+    expect(rows[0]![1]!.score).toBe(1);
+  });
+});
+
+describe('sqlBlocking', () => {
+  it('returns an empty result without touching the backend for empty input', async () => {
+    const backend = new FakeSqlBackend();
+    const result = await sqlBlocking([], backend, { rules: ['l.a = r.a'] });
+    expect(result).toStrictEqual({
+      pairs: [],
+      totalRecords: 0,
+      reductionRatio: 1,
+      blockCount: 0,
+    });
+    expect(backend.created).toHaveLength(0);
+  });
+
+  it('returns an empty result when no rule is configured', async () => {
+    const backend = new FakeSqlBackend();
+    const result = await sqlBlocking([{ a: 1 }], backend, { rules: [] });
+    expect(result.pairs).toHaveLength(0);
+    expect(backend.created).toHaveLength(0);
+  });
+
+  it('joins candidate rows and drops the temp table', async () => {
+    const backend = new FakeSqlBackend(() => [
+      { left_id: 0, right_id: 1 },
+      { left_id: 2, right_id: 3 },
+    ]);
+    const result = await sqlBlocking([{ a: 1 }, { a: 1 }, { a: 2 }, { a: 2 }], backend, {
+      rules: ['l.a = r.a'],
+    });
+    expect(result.pairs).toStrictEqual([
+      { leftId: 0, rightId: 1 },
+      { leftId: 2, rightId: 3 },
+    ]);
+    expect(result.blockCount).toBe(2);
+    expect(backend.dropped).toStrictEqual(['__er_records']);
+    expect(backend.queries[0]).toContain('l.__row_id__ < r.__row_id__');
+  });
+
+  it('unions multiple rules and keeps self-pairs when dedupe is off', async () => {
+    const backend = new FakeSqlBackend(() => [{ left_id: 1, right_id: 1 }]);
+    await sqlBlocking([{ a: 1 }], backend, {
+      rules: ['l.a = r.a', 'l.a = r.a OR 1=1'],
+      deduplicate: false,
+      maxPairs: 10,
+    });
+    expect(backend.queries[0]).toContain(' UNION ');
+    expect(backend.queries[0]).toContain('l.__row_id__ != r.__row_id__');
+    expect(backend.queries[0]).toContain('LIMIT 10');
+  });
+
+  it('drops the table even when the query fails', async () => {
+    const backend = new FakeSqlBackend(() => {
+      throw new Error('boom');
+    });
+    await expect(sqlBlocking([{ a: 1 }], backend, { rules: ['l.a = r.a'] })).rejects.toThrow(
+      'boom',
+    );
+    expect(backend.dropped).toStrictEqual(['__er_records']);
+  });
+});
+
+describe('sqlEstimateParameters', () => {
+  const vectors: ComparisonVector[][] = Array.from({ length: 40 }, (_, i) => [
+    {
+      field: 'name',
+      level: i % 2 === 0 ? 'exact_match' : 'not_match',
+      score: i % 2 === 0 ? 1 : 0,
+      scorer: 'jaro_winkler',
+    },
+  ]);
+
+  it('rejects an empty pair set', async () => {
+    const backend = new FakeSqlBackend();
+    await expect(sqlEstimateParameters(backend, [])).rejects.toBeInstanceOf(ConvergenceError);
+  });
+
+  it('bulk-loads vectors, runs EM and cleans up', async () => {
+    const backend = new FakeSqlBackend();
+    const result = await sqlEstimateParameters(backend, vectors, { maxIterations: 5 });
+    expect(result.iterations).toBeGreaterThan(0);
+    expect(result.logLikelihoodHistory.length).toBeGreaterThan(0);
+    expect(backend.executed.some((sql) => sql.startsWith('CREATE TEMP TABLE'))).toBe(true);
+    expect(backend.executed.some((sql) => sql.startsWith('INSERT INTO'))).toBe(true);
+    expect(backend.executed.at(-1)).toBe('DROP TABLE IF EXISTS __er_comparison_vectors');
+  });
+
+  it('honours a custom table name and quotes single quotes in field values', async () => {
+    const backend = new FakeSqlBackend();
+    const quoted: ComparisonVector[][] = [
+      [{ field: "o'brien", level: 'not_match', score: 0, scorer: 'exact' }],
+    ];
+    await sqlEstimateParameters(backend, quoted, { tableName: 'custom_vectors' });
+    expect(backend.executed.some((sql) => sql.includes("o''brien"))).toBe(true);
+    expect(backend.executed.at(-1)).toBe('DROP TABLE IF EXISTS custom_vectors');
+  });
+});

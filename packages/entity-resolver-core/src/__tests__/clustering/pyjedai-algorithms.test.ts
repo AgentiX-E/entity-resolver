@@ -121,9 +121,15 @@ describe('bestMatchClustering', () => {
     }
   });
 
-  it('throws on dedup pairs (CCER only)', async () => {
-    // Dedup pairs have leftId and rightId in same range
-    expect(() => bestMatchClustering(DEDUP_PAIRS, 4)).toThrow();
+  it('rejects dirty-ER pairs when the D1 block size is declared', async () => {
+    // Splitting the four records in half puts both 0-1 and 2-3 inside one
+    // block, which no CCER run may contain.
+    expect(() => bestMatchClustering(DEDUP_PAIRS, 4, { sourceCount: 2 })).toThrow(/CCER only/);
+  });
+
+  it('rejects a self-pair', async () => {
+    const selfPair: ScoredPair[] = [{ leftId: 2, rightId: 2, score: 0.99, probability: 0.99 }];
+    expect(() => bestMatchClustering(selfPair, 4)).toThrow(/self-pair/);
   });
 
   it('reverse ordering produces same coverage', async () => {
@@ -154,8 +160,13 @@ describe('mergeCenterClustering', () => {
     }
   });
 
-  it('throws on dedup pairs', async () => {
-    expect(() => mergeCenterClustering(DEDUP_PAIRS, 4)).toThrow();
+  it('rejects dirty-ER pairs when the D1 block size is declared', async () => {
+    expect(() => mergeCenterClustering(DEDUP_PAIRS, 4, { sourceCount: 2 })).toThrow(/CCER only/);
+  });
+
+  it('rejects a self-pair', async () => {
+    const selfPair: ScoredPair[] = [{ leftId: 1, rightId: 1, score: 0.99, probability: 0.99 }];
+    expect(() => mergeCenterClustering(selfPair, 4)).toThrow(/self-pair/);
   });
 });
 

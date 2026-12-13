@@ -76,11 +76,9 @@ describe('encodeBloomFilter', () => {
 
 describe('encodeBloomFilters', () => {
   it('encodes multiple records', () => {
-    const filters = encodeBloomFilters(
-      [{ name: 'John' }, { name: 'Jane' }],
-      ['name'],
-      { filterSize: 512 },
-    );
+    const filters = encodeBloomFilters([{ name: 'John' }, { name: 'Jane' }], ['name'], {
+      filterSize: 512,
+    });
     expect(filters).toHaveLength(2);
     expect(filters[0]).not.toBe(filters[1]);
   });
@@ -114,7 +112,7 @@ describe('diceCoefficient', () => {
 describe('estimateThreshold', () => {
   it('returns value in [0.75, 0.95]', () => {
     const filters = encodeBloomFilters(
-      Array.from({ length: 50 }, (_, i) => ({ name: 'User' + i })),
+      Array.from({ length: 50 }, (_, i) => ({ name: `User${i}` })),
       ['name'],
     );
     const threshold = estimateThreshold(filters, filters);
@@ -151,10 +149,7 @@ describe('autoTuneFilter', () => {
 
 describe('averageFieldLength', () => {
   it('computes average across records', () => {
-    const avg = averageFieldLength(
-      [{ name: 'John' }, { name: 'Alexander' }],
-      ['name'],
-    );
+    const avg = averageFieldLength([{ name: 'John' }, { name: 'Alexander' }], ['name']);
     expect(avg).toBe(6.5); // (4 + 9) / 2
   });
 

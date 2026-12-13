@@ -62,4 +62,8 @@ export type { OnnxExtractResult } from './onnx/ner-adapter.js';
 export { llmExtract, resetLLMCircuitBreaker, getCircuitBreakerState } from './llm/llm-extractor.js';
 export type { LLMExtractOptions, LLMExtractResult } from './llm/llm-extractor.js';
 
-export const extractVersion = '0.1.0';
+// Document extraction layer (non-templated documents, layout-aware chunking,
+// grounded LLM extraction with provider-agnostic model access).
+export * from './document/index.js';
+
+export const extractVersion = '0.2.0';

@@ -19,11 +19,23 @@ export interface ClusteringMetadata {
 
 // Union-Find helper
 function ufFind(parent: number[], x: number): number {
-  if (x < 0 || x >= parent.length) return x; // Out-of-bounds guard for safety
-  if (parent[x] !== x && parent[x] !== undefined) {
-    parent[x] = ufFind(parent, parent[x]);
+  let root = parent[x]!;
+  if (root !== x) {
+    // Path compression: point the node straight at the set representative.
+    root = ufFind(parent, root);
+    parent[x] = root;
   }
-  return parent[x] ?? x;
+  return root;
+}
+
+/** Ids must address a record in `[0, totalRecords)`.
+ *
+ *  Scorers can emit pairs that reference ids outside the corpus they were built
+ *  from (for example a stale index after filtering). Such a pair cannot be
+ *  placed in the partition, and letting it through corrupts the union-find
+ *  size array, so every entry point drops it. */
+function isInRange(id: number, totalRecords: number): boolean {
+  return id >= 0 && id < totalRecords;
 }
 
 function ufUnion(parent: number[], size: number[], a: number, b: number): void {
@@ -32,18 +44,19 @@ function ufUnion(parent: number[], size: number[], a: number, b: number): void {
   if (ra === rb) return;
 
   // Union by size: attach smaller tree under larger tree
-  if ((size[ra] ?? 1) < (size[rb] ?? 1)) {
+  // Every root carries its component size, seeded to 1 at construction.
+  if (size[ra]! < size[rb]!) {
     parent[ra] = rb;
-    size[rb] = (size[rb] ?? 1) + (size[ra] ?? 1);
+    size[rb] = size[rb]! + size[ra]!;
   } else {
     parent[rb] = ra;
-    size[ra] = (size[ra] ?? 1) + (size[rb] ?? 1);
+    size[ra] = size[ra]! + size[rb]!;
   }
 }
 
-// ══════════════════════════════════════════════════════�?
+// ════════════════════════════════════════════════════════════
 // Strategy 1: Connected Components
-// ══════════════════════════════════════════════════════�?
+// ════════════════════════════════════════════════════════════
 
 export function connectedComponents(
   pairs: readonly ScoredPair[],
@@ -53,6 +66,7 @@ export function connectedComponents(
   const parent = Array.from({ length: totalRecords }, (_, i) => i);
   const size = new Array<number>(totalRecords).fill(1);
   for (const pair of pairs) {
+    if (!isInRange(pair.leftId, totalRecords) || !isInRange(pair.rightId, totalRecords)) continue;
     if (pair.score >= threshold || (pair.probability ?? 0) >= threshold) {
       ufUnion(parent, size, pair.leftId, pair.rightId);
     }
@@ -60,9 +74,9 @@ export function connectedComponents(
   return buildResult(parent, totalRecords, 'cc');
 }
 
-// ══════════════════════════════════════════════════════�?
+// ════════════════════════════════════════════════════════════
 // Strategy 2: DBSCAN
-// ══════════════════════════════════════════════════════�?
+// ════════════════════════════════════════════════════════════
 
 export function dbscanClustering(
   pairs: readonly ScoredPair[],
@@ -72,6 +86,7 @@ export function dbscanClustering(
 ): ClusteringResult {
   const neighbors = Array.from({ length: totalRecords }, () => [] as number[]);
   for (const pair of pairs) {
+    if (!isInRange(pair.leftId, totalRecords) || !isInRange(pair.rightId, totalRecords)) continue;
     const effScore = Math.max(pair.score, pair.probability ?? 0);
     if (effScore >= eps) {
       neighbors[pair.leftId]!.push(pair.rightId);
@@ -117,9 +132,9 @@ export function dbscanClustering(
   return buildFromLabels(labels, totalRecords, 'dbscan');
 }
 
-// ══════════════════════════════════════════════════════�?
+// ════════════════════════════════════════════════════════════
 // Strategy 3: Unique Mapping
-// ══════════════════════════════════════════════════════�?
+// ════════════════════════════════════════════════════════════
 
 export function uniqueMapping(
   pairs: readonly ScoredPair[],
@@ -133,6 +148,7 @@ export function uniqueMapping(
 
   for (const pair of sorted) {
     if (pair.score < threshold) break;
+    if (!isInRange(pair.leftId, totalRecords) || !isInRange(pair.rightId, totalRecords)) continue;
     if (used.has(pair.leftId) || used.has(pair.rightId)) continue;
     used.add(pair.leftId);
     used.add(pair.rightId);
@@ -142,9 +158,9 @@ export function uniqueMapping(
   return buildResult(parent, totalRecords, 'unique');
 }
 
-// ══════════════════════════════════════════════════════�?
+// ════════════════════════════════════════════════════════════
 // Helpers
-// ══════════════════════════════════════════════════════�?
+// ════════════════════════════════════════════════════════════
 
 function buildResult(parent: number[], n: number, method: string): ClusteringResult {
   const groups = new Map<number, number[]>();
@@ -159,16 +175,15 @@ function buildResult(parent: number[], n: number, method: string): ClusteringRes
 
 function buildFromLabels(labels: number[], n: number, method: string): ClusteringResult {
   const groups = new Map<number, number[]>();
-  const singletons: number[] = [];
   for (let i = 0; i < n; i++) {
     const label = labels[i]!;
-    if (label < 0) {
-      singletons.push(i);
-      continue;
-    }
-    const g = groups.get(label) ?? [];
-    g.push(i);
-    groups.set(label, g);
+    // DBSCAN marks noise with -1. It gets a group of its own so `finalize`
+    // reports it as a singleton; dropping it left the partition incomplete and
+    // made singletons silently disappear from the result.
+    const key = label < 0 ? -1 - i : label;
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [i]);
+    else group.push(i);
   }
   return finalize(groups, n, method);
 }

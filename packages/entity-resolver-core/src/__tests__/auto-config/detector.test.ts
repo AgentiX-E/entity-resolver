@@ -289,7 +289,7 @@ describe('cardinality guard (I36)', () => {
     // With 10 records, floor = max(0.95, 1-1/√10) = max(0.95, 0.684) = 0.95
     // So 10/10 = 1.0 unique → should reclassify
     const records = Array.from({ length: 10 }, (_, i) => ({
-      zip: `${String(10000 + i)}`,
+      zip: String(10000 + i),
       name: 'Test',
     }));
     const fields = detectFields(records);
@@ -316,7 +316,7 @@ describe('short-code detection (I36)', () => {
     const fields = detectFields(records);
     const codeField = fields.find((f) => f.name === 'code');
     expect(codeField!.semanticType).toBe('identifier');
-    expect((codeField as any)._shortCode).toBe(true);
+    expect(codeField?.shortCode).toBe(true);
   });
 
   it('does NOT mark pure alpha fields as short code', () => {
@@ -325,7 +325,7 @@ describe('short-code detection (I36)', () => {
     }));
     const fields = detectFields(records);
     const codeField = fields.find((f) => f.name === 'code');
-    expect((codeField as any)._shortCode).toBeFalsy();
+    expect(codeField?.shortCode).toBeUndefined();
   });
 
   it('does NOT mark long values as short code', () => {
@@ -334,7 +334,7 @@ describe('short-code detection (I36)', () => {
     }));
     const fields = detectFields(records);
     const codeField = fields.find((f) => f.name === 'code');
-    expect((codeField as any)._shortCode).toBeFalsy();
+    expect(codeField?.shortCode).toBeUndefined();
   });
 });
 
@@ -345,7 +345,7 @@ describe('multi-value name detection (I36)', () => {
     }));
     const fields = detectFields(records);
     const authorField = fields.find((f) => f.name === 'authors');
-    expect((authorField as any)._multiValue).toBe(true);
+    expect(authorField?.multiValue).toBe(true);
   });
 
   it('does NOT mark single-value long fields as multi-value', () => {
@@ -354,7 +354,7 @@ describe('multi-value name detection (I36)', () => {
     }));
     const fields = detectFields(records);
     const descField = fields.find((f) => f.name === 'description');
-    expect((descField as any)._multiValue).toBeFalsy();
+    expect(descField?.multiValue).toBeUndefined();
   });
 
   it('required ≥70% rows have ≥2 delimiters to trigger', () => {
@@ -364,7 +364,7 @@ describe('multi-value name detection (I36)', () => {
     const fields = detectFields(records);
     const authorField = fields.find((f) => f.name === 'authors');
     // Only 5/10 rows have ≥2 commas → 50% < 70% → should NOT trigger
-    expect((authorField as any)._multiValue).toBeFalsy();
+    expect(authorField?.multiValue).toBeUndefined();
   });
 });
 

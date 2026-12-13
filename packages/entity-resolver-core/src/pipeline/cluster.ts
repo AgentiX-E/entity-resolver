@@ -60,24 +60,31 @@ export function verifiedMergeClustering(
   const k = options.k ?? 3;
   const precision = options.precisionEstimate ?? 0.8;
 
+  // A self-pair would duplicate a member inside one cluster and an
+  // out-of-range id would escape every positional lookup downstream, so both
+  // are dropped before either stage runs.
+  const usable = pairs.filter(
+    (p) =>
+      p.leftId !== p.rightId &&
+      p.leftId >= 0 &&
+      p.leftId < totalRecords &&
+      p.rightId >= 0 &&
+      p.rightId < totalRecords,
+  );
+
   // Safety gate: if baseline precision is high enough, transitivity is safe
   if (options.autoSafety !== false && precision >= 0.9) {
-    return fastTransitiveClosure(pairs, totalRecords, threshold);
+    return fastTransitiveClosure(usable, totalRecords, threshold);
   }
 
   // Stage 1: Center assignment — each record joins its strongest neighbor
-  const aboveThreshold = pairs.filter((p) => (p.probability ?? p.score) >= threshold)
-    .sort((a, b) => (b.probability ?? b.score) - (a.probability ?? a.score));
+  const aboveThreshold = usable
+    .filter((p) => scoreOf(p) >= threshold)
+    .sort((a, b) => scoreOf(b) - scoreOf(a));
 
   const assigned = new Set<number>();
   const clusters: number[][] = [];
   const clusterOf = new Map<number, number>(); // record → cluster index
-  const records = new Set<number>();
-
-  for (const p of aboveThreshold) {
-    records.add(p.leftId);
-    records.add(p.rightId);
-  }
 
   // Greedy center assignment
   for (const p of aboveThreshold) {
@@ -100,26 +107,23 @@ export function verifiedMergeClustering(
       const cId = clusterOf.get(p.leftId)!;
       clusters[cId]!.push(p.rightId);
       clusterOf.set(p.rightId, cId);
-      assigned.add(p.leftId); // already assigned
+      assigned.add(p.rightId);
     }
   }
 
-  // Collect singletons
+  // Every retained pair assigns at least one endpoint, so `assigned` already
+  // covers all pair endpoints: whatever is left is a genuine singleton.
   const singletons: number[] = [];
   for (let i = 0; i < totalRecords; i++) {
-    if (!assigned.has(i) && records.has(i)) singletons.push(i);
-  }
-  // Also include records not in any pair
-  for (let i = 0; i < totalRecords; i++) {
-    if (!records.has(i)) singletons.push(i);
+    if (!assigned.has(i)) singletons.push(i);
   }
 
   // Stage 2: Verified Merge — re-check cross-cluster edges
-  const crossClusterEdges = findCrossClusterEdges(pairs, clusterOf);
+  const crossClusterEdges = findCrossClusterEdges(usable, clusterOf);
 
   // Build edge map for quick lookup
   const edgeMap = new Map<string, ScoredPair>();
-  for (const p of pairs) {
+  for (const p of usable) {
     edgeMap.set(`${p.leftId}:${p.rightId}`, p);
     edgeMap.set(`${p.rightId}:${p.leftId}`, p);
   }
@@ -136,7 +140,7 @@ export function verifiedMergeClustering(
   for (const edge of crossClusterEdges) {
     const c1 = edge.c1;
     const c2 = edge.c2;
-    const key = Math.min(c1, c2) + ':' + Math.max(c1, c2);
+    const key = `${Math.min(c1, c2)}:${Math.max(c1, c2)}`;
     if (blockedPairs.has(key)) continue;
     blockedPairs.add(key);
     attemptedMerges++;
@@ -148,8 +152,10 @@ export function verifiedMergeClustering(
     let vetoed = false;
     for (const r1 of reps1) {
       for (const r2 of reps2) {
-        const repEdge = edgeMap.get(`${r1}:${r2}`) ?? edgeMap.get(`${r2}:${r1}`);
-        if (repEdge && (repEdge.probability ?? repEdge.score) < threshold) {
+        // Every usable pair is indexed in both directions, so one lookup
+        // covers the oriented and reversed representative pair.
+        const repEdge = edgeMap.get(`${r1}:${r2}`);
+        if (repEdge !== undefined && scoreOf(repEdge) < threshold) {
           vetoed = true;
           break;
         }
@@ -200,26 +206,38 @@ export function verifiedMergeClustering(
 // Helpers
 // ═══════════════════════════════════════════════════════════════
 
+/** Probability when the Fellegi-Sunter stage ran, raw similarity otherwise. */
+function scoreOf(p: ScoredPair): number {
+  return p.probability ?? p.score;
+}
+
 /** Fast standard transitive closure (connected components via Union-Find). */
 function fastTransitiveClosure(
   pairs: readonly ScoredPair[],
   totalRecords: number,
   threshold: number,
 ): ClusteringOutput {
-  // Union-Find
-  const parent = new Array(totalRecords).fill(-1);
+  // Union-Find with path compression; each record starts as its own root.
+  const parent = Array.from({ length: totalRecords }, (_, i) => i);
   const find = (x: number): number => {
-    if (parent[x] === -1) return x;
-    parent[x] = find(parent[x]!);
-    return parent[x]!;
+    let root = x;
+    while (parent[root] !== root) root = parent[root]!;
+    let node = x;
+    while (node !== root) {
+      const next = parent[node]!;
+      parent[node] = root;
+      node = next;
+    }
+    return root;
   };
   const union = (a: number, b: number) => {
-    const ra = find(a), rb = find(b);
+    const ra = find(a),
+      rb = find(b);
     if (ra !== rb) parent[ra] = rb;
   };
 
   for (const p of pairs) {
-    if ((p.probability ?? p.score) >= threshold) {
+    if (scoreOf(p) >= threshold) {
       union(p.leftId, p.rightId);
     }
   }
@@ -251,7 +269,11 @@ function fastTransitiveClosure(
 }
 
 /** Find edges connecting different clusters. */
-interface CrossEdge { readonly c1: number; readonly c2: number; readonly score: number; }
+interface CrossEdge {
+  readonly c1: number;
+  readonly c2: number;
+  readonly score: number;
+}
 
 function findCrossClusterEdges(
   pairs: readonly ScoredPair[],
@@ -262,7 +284,7 @@ function findCrossClusterEdges(
     const c1 = clusterOf.get(p.leftId);
     const c2 = clusterOf.get(p.rightId);
     if (c1 !== undefined && c2 !== undefined && c1 !== c2) {
-      edges.push({ c1, c2, score: p.probability ?? p.score });
+      edges.push({ c1, c2, score: scoreOf(p) });
     }
   }
   return edges;
@@ -270,12 +292,12 @@ function findCrossClusterEdges(
 
 /** Select up to k representative members from a cluster. */
 function selectRepresentatives(members: readonly number[], k: number): number[] {
-  if (members.length <= k) return [...members];
-  // Simple: take first k (future: pick closest to centroid)
+  // Centroid proximity is not computed here; insertion order is stable and
+  // cheap, and any k representatives give the same veto semantics.
   return members.slice(0, k);
 }
 
 /** Merge two clusters, return the combined cluster. */
 function mergeClusters(clusters: number[][], c1: number, c2: number): number[] {
-  return [...(clusters[c1] ?? []), ...(clusters[c2] ?? [])];
+  return [...clusters[c1]!, ...clusters[c2]!];
 }

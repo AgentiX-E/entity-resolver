@@ -42,11 +42,19 @@ export function jsJaroWinkler(a: string, b: string): number {
     }
   }
   const sim = (m / al.length + m / bl.length + (m - t / 2) / m) / 3;
-  const prefix =
-    al.length > 0 && bl.startsWith(al[0] ?? '')
-      ? 0.1 * Math.min(4, (/^[a-z]+/i.exec(al))?.[0]?.length ?? 0)
-      : 0;
-  return sim + prefix;
+
+  // Winkler's prefix bonus only applies to already-similar pairs (Jaro-Winkler
+  // uses a 0.7 boost threshold) and is capped so the result stays a valid
+  // similarity in [0, 1]. The previous version measured the prefix as the
+  // leading letter run of `a` alone and added it unclamped, which produced
+  // scores above 1 and therefore distorted every threshold comparison.
+  if (sim <= 0.7) return sim;
+  let prefix = 0;
+  const limit = Math.min(4, al.length, bl.length);
+  while (prefix < limit && al[prefix] === bl[prefix]) prefix++;
+  // Winkler's boost is proportional to the remaining distance, so the score
+  // approaches but never reaches 1 for a non-identical pair.
+  return sim + 0.1 * prefix * (1 - sim);
 }
 
 export function jsLevenshteinSimilarity(a: string, b: string): number {

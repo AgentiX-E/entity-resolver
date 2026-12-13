@@ -45,16 +45,18 @@ function ufFind(parent: number[], x: number): number {
   return x;
 }
 
-function ufUnion(parent: number[], size: number[], a: number, b: number): void {
+function ufUnion(parent: number[], size: Int32Array, a: number, b: number): void {
   const ra = ufFind(parent, a);
   const rb = ufFind(parent, b);
   if (ra === rb) return;
-  if ((size[ra] ?? 1) < (size[rb] ?? 1)) {
+  // `size` is always allocated with one entry per record, so the union by
+  // size test needs no fallback.
+  if (size[ra]! < size[rb]!) {
     parent[ra] = rb;
-    size[rb] = (size[rb] ?? 1) + (size[ra] ?? 1);
+    size[rb]! += size[ra]!;
   } else {
     parent[rb] = ra;
-    size[ra] = (size[ra] ?? 1) + (size[rb] ?? 1);
+    size[ra]! += size[rb]!;
   }
 }
 
@@ -64,7 +66,7 @@ function ufUnion(parent: number[], size: number[], a: number, b: number): void {
 
 function connectedComponents(edges: [number, number][], totalRecords: number): number[][] {
   const parent = Array.from({ length: totalRecords }, (_, i) => i);
-  const psize = new Array<number>(totalRecords).fill(1);
+  const psize = new Int32Array(totalRecords).fill(1);
   for (const [a, b] of edges) {
     ufUnion(parent, psize, a, b);
   }
@@ -224,8 +226,10 @@ export function centerClustering(
 
     if (!v1Center && !v2Center && !v1Member && !v2Member) {
       // Neither labeled — compare normalised weights
-      const w1 = (edgesWeight.get(v1) ?? 0) / (edgesAttached.get(v1) ?? 1);
-      const w2 = (edgesWeight.get(v2) ?? 0) / (edgesAttached.get(v2) ?? 1);
+      // Both maps receive an entry for every endpoint of an edge, so the
+      // lookups below cannot miss.
+      const w1 = edgesWeight.get(v1)! / edgesAttached.get(v1)!;
+      const w2 = edgesWeight.get(v2)! / edgesAttached.get(v2)!;
       if (w1 > w2) {
         centers.add(v1);
         members.add(v2);
@@ -254,9 +258,43 @@ export function centerClustering(
 // ===========================================================================
 
 /** Options for {@link bestMatchClustering}. */
+/**
+ * Validate that a pair is a legal Clean-Clean ER (CCER) edge.
+ *
+ * CCER assumes two disjoint entity blocks laid out as `[0, sourceCount)` (D1)
+ * and `[sourceCount, totalRecords)` (D2). The previous guard sorted the pair
+ * before comparing and could therefore never fire; the block boundary is the
+ * only property that actually distinguishes CCER from dirty ER, so callers
+ * that want the check pass `sourceCount`. Self-pairs are always rejected.
+ */
+function assertCcerPair(
+  leftId: number,
+  rightId: number,
+  sourceCount: number | undefined,
+  method: string,
+): void {
+  if (leftId === rightId) {
+    throw new ClusteringError(`${method} received a self-pair for entity ${leftId}.`);
+  }
+  if (sourceCount === undefined) return;
+  const leftIsD1 = leftId < sourceCount;
+  const rightIsD2 = rightId >= sourceCount;
+  if (!leftIsD1 || !rightIsD2) {
+    throw new ClusteringError(
+      `${method} is CCER only: expected leftId < ${sourceCount} <= rightId, ` +
+        `got (${leftId}, ${rightId}). Pass the correct sourceCount or use a dirty-ER algorithm.`,
+    );
+  }
+}
+
 export interface BestMatchClusteringOptions {
   /** Edges with similarity **≤** this are discarded. Default 0.5. */
   threshold?: number;
+  /**
+   * Number of D1 entities. When given, every pair must satisfy
+   * `leftId < sourceCount <= rightId`, which is what makes the run CCER.
+   */
+  sourceCount?: number;
   /**
    * Ordering direction:
    * - `"inorder"`  — D1 → D2  (each D1 entity picks its best D2 match)
@@ -299,14 +337,8 @@ export function bestMatchClustering(
     const sim = pairSim(p);
     if (sim <= threshold) continue;
 
+    assertCcerPair(p.leftId, p.rightId, options?.sourceCount, 'BestMatchClustering');
     const [d1, d2] = p.leftId < p.rightId ? [p.leftId, p.rightId] : [p.rightId, p.leftId];
-
-    // CCER guard: left < right must hold after sort — else this is Dirty ER
-    if (d1 >= d2) {
-      throw new ClusteringError(
-        'BestMatchClustering is CCER only. Found pair with same-dataset entities.',
-      );
-    }
 
     const sourceEnt = order === 'inorder' ? d1 : d2;
     const targetEnt = order === 'inorder' ? d2 : d1;
@@ -358,6 +390,11 @@ export function bestMatchClustering(
 export interface MergeCenterClusteringOptions {
   /** Edges with similarity **≤** this are discarded. Default 0.5. */
   threshold?: number;
+  /**
+   * Number of D1 entities. When given, every pair must satisfy
+   * `leftId < sourceCount <= rightId`, which is what makes the run CCER.
+   */
+  sourceCount?: number;
 }
 
 /**
@@ -385,12 +422,8 @@ export function mergeCenterClustering(
   for (const p of pairs) {
     const sim = pairSim(p);
     if (sim <= threshold) continue;
+    assertCcerPair(p.leftId, p.rightId, options?.sourceCount, 'MergeCenterClustering');
     const [d1, d2] = p.leftId < p.rightId ? [p.leftId, p.rightId] : [p.rightId, p.leftId];
-    if (d1 >= d2) {
-      throw new ClusteringError(
-        'MergeCenterClustering is CCER only. Found pair with same-dataset entities.',
-      );
-    }
     edgeList.push([d1, d2, sim]);
   }
   edgeList.sort((a, b) => b[2] - a[2]);
@@ -510,6 +543,10 @@ export function correlationClustering(
   const maxIter = options?.iterations ?? 100;
   const rng = new PRNG(options?.seed ?? 42);
 
+  if (pairs.length === 0) {
+    return buildResultFromClusters([], totalRecords, 'corr');
+  }
+
   // Step 1: Build similarity matrix (only for entities in pairs)
   const allEntities = collectEntities(pairs);
   const maxId = Math.max(totalRecords - 1, ...[...allEntities]);
@@ -577,11 +614,11 @@ export function correlationClustering(
 
   // Iterations
   for (let iter = 0; iter < maxIter; iter++) {
+    // A merge needs two clusters; re-drawing until the draw is not "merge"
+    // could spin forever on an unlucky random stream, so fall back to a
+    // change move instead of retrying.
     let moveIdx = rng.nextInt(moveLimit);
-    // Avoid merge when only one cluster exists
-    while (moveIdx === 1 && numClusters <= 1) {
-      moveIdx = rng.nextInt(moveLimit);
-    }
+    if (moveIdx === 1 && numClusters <= 1) moveIdx = 0;
 
     if (moveIdx === 0) {
       // Change: move random entity to random cluster
@@ -813,7 +850,7 @@ export function cutClustering(
           const c = cap[w]?.get(u) ?? 0;
           if (c - f > 0) {
             height[w] = hu;
-            count[hu] = (count[hu] ?? 0) + 1;
+            count[hu] = count[hu]! + 1;
             visited[w] = 1;
             q.push(w);
           }
@@ -824,9 +861,9 @@ export function cutClustering(
       for (let i = 0; i < V; i++) {
         if (!visited[i]!) {
           const oh = height[i]!;
-          count[oh] = (count[oh] ?? 0) - 1;
+          count[oh] = count[oh]! - 1;
           height[i] = V;
-          count[V] = (count[V] ?? 0) + 1;
+          count[V] = count[V]! + 1;
         }
       }
     }
@@ -841,8 +878,8 @@ export function cutClustering(
       const delta = Math.min(excess[u]!, resid);
       flow[u]!.set(v, f + delta);
       flow[v]!.set(u, (flow[v]!.get(u) ?? 0) - delta);
-      excess[u] = (excess[u] ?? 0) - delta;
-      excess[v] = (excess[v] ?? 0) + delta;
+      excess[u] = excess[u]! - delta;
+      excess[v] = excess[v]! + delta;
       return true;
     }
 
@@ -873,8 +910,17 @@ export function cutClustering(
       }
     }
 
+    /**
+     * Push all excess out of `u` until it is either zero or `u` is lifted to
+     * height >= V (unreachable from the sink).
+     *
+     * The artificial sink is *not* special-cased here: it participates in the
+     * Gomory-Hu tree as a regular vertex (max-flow is computed from it when
+     * `s` reaches it), so its excess must be discharged like any other. An
+     * early `return` for the sink left a permanently active vertex — the
+     * outer loop then ping-ponged forever.
+     */
     function discharge(u: number): void {
-      if (u === SINK) return;
       while (excess[u]! > 0) {
         let pushed = false;
         for (const [v] of cap[u]!) {
@@ -1515,7 +1561,10 @@ export function ricochetSRClustering(
   let topNeighbor: VertexId | undefined;
   let bestSim = -Infinity;
   for (const [nb, sim] of top.edges) {
-    if (sim > bestSim) { bestSim = sim; topNeighbor = nb; }
+    if (sim > bestSim) {
+      bestSim = sim;
+      topNeighbor = nb;
+    }
   }
   if (topNeighbor !== undefined) {
     members.add(topNeighbor);

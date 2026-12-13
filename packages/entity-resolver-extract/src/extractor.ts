@@ -243,14 +243,6 @@ export function extract(
     }
 
     const inherited = inheritSlots(values, confidence, previousCtx, normalizedText);
-    if (inherited.canceled) {
-      return {
-        values: { _canceled: true, _action: 'cancel' },
-        provenance: { _canceled: 'pattern', _action: 'pattern' },
-        confidence: { _canceled: 1.0, _action: 1.0 },
-        normalizedText,
-      };
-    }
 
     // Merge inherited values
     for (const key of Object.keys(inherited.values)) {

@@ -149,7 +149,12 @@ export {
 } from './fellegi-sunter/parameters.js';
 
 export type { EMOptions, EMResult } from './fellegi-sunter/em.js';
-export { estimateParameters, fieldFromKey, calibrateLinear, computePairWeights } from './fellegi-sunter/em.js';
+export {
+  estimateParameters,
+  fieldFromKey,
+  calibrateLinear,
+  computePairWeights,
+} from './fellegi-sunter/em.js';
 
 export type { MatchWeightResult } from './fellegi-sunter/match-weight.js';
 export {
@@ -264,6 +269,8 @@ export {
   blockPurging,
   comparisonNeighborhoodPruning,
   metaBlocking,
+  splitOversizedBlocks,
+  estimateBlockingCoverage,
 } from './blocking/strategies.js';
 // Blocking (pyJedAI extensions)
 export type {
@@ -420,8 +427,8 @@ export {
   calibrateThreshold,
 } from './llm/scorer.js';
 export type {
-  LLMProvider,
-  LLMProviderConfig,
+  LLMProviderKind,
+  LLMScorerProviderConfig,
   LLMScorerConfig,
   LLMHybridConfig,
   LLMScorerResult,
@@ -431,6 +438,29 @@ export type {
   SchemaPromptConfig,
   CalibrationPoint,
 } from './llm/scorer.js';
+
+// ─── Model provider contracts (vendor-neutral) ───────────────────────
+export {
+  createLLMProvider,
+  createEmbeddingProvider,
+  createHashingEmbeddingProvider,
+  estimateCostUsd,
+  estimateTokens,
+  cosineSimilarity,
+  LLMProviderError,
+  PROVIDER_PRESETS,
+} from './llm/providers.js';
+export type {
+  LLMProvider,
+  LLMProviderConfig,
+  LLMRequest,
+  LLMResponse,
+  LLMUsage,
+  EmbeddingProvider,
+  EmbeddingProviderConfig,
+  Pricing,
+  ProviderKind,
+} from './llm/providers.js';
 
 // Golden Record Survivorship
 export type {
@@ -465,9 +495,12 @@ export {
 export type { BlockingPredicate } from './blocking/composable.js';
 
 // Embedding
-export type { EmbedRequestBuilder, EmbedResponseParser, ApiEmbeddingConfig } from './embedding/adapters.js';
+export type {
+  EmbedRequestBuilder,
+  EmbedResponseParser,
+  ApiEmbeddingConfig,
+} from './embedding/adapters.js';
 export { openAICompatibleAdapter, vertexAIAdapter } from './embedding/adapters.js';
-
 
 // LLM Adapter — model-agnostic review pipeline
 export type {

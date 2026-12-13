@@ -69,6 +69,12 @@ export async function runPipelineFromSqlSource(
   const logger = config.options?.logger ?? NoopLogger;
   const startTime = Date.now();
 
+  if (config.sqlRules.length === 0) {
+    // Without a rule the generated statement would be empty, which every
+    // engine rejects with an opaque syntax error.
+    throw new Error('runPipelineFromSqlSource requires at least one blocking rule');
+  }
+
   logger.info('SQL pipeline started', { operation: 'runPipelineFromSqlSource' });
 
   // ── Stage 1: Stream records into SQL temp table ──
@@ -223,9 +229,9 @@ export async function runPipelineFromSqlSource(
 
   // ── Stage 6: Compute match weights ──
   let tfLookup: TFAdjustmentLookup | undefined;
+  let tfRecords: RawRecord[] = [];
   if (config.pipeline.tfFields && config.pipeline.tfFields.length > 0) {
-    const tfRecords =
-      records.length > 0 ? records : await loadRecords(config.backend, RECORDS_TABLE);
+    tfRecords = records.length > 0 ? records : await loadRecords(config.backend, RECORDS_TABLE);
     const freqs = buildTermFrequencies(tfRecords, config.pipeline.tfFields);
     tfLookup = new TFAdjustmentLookup(freqs);
   }
@@ -236,7 +242,9 @@ export async function runPipelineFromSqlSource(
     let prob = mw.probability;
     if (tfLookup) {
       for (const c of config.pipeline.comparisons) {
-        const rec = records[pair.leftId] ?? {};
+        // Reading from `records` here was a no-op whenever the UDF patch had
+        // not loaded the corpus; the TF-adjusted scores silently never applied.
+        const rec = tfRecords[pair.leftId] ?? {};
         const adj = tfLookup.getAdjustment(c.field, rec[c.field]);
         if (adj < 1) prob *= adj;
       }

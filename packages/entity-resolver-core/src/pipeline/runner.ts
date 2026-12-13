@@ -1,4 +1,4 @@
-// Entity Resolver Pipeline �? end-to-end orchestration.
+// Entity Resolver Pipeline — end-to-end orchestration.
 // Wires together preprocessing, blocking, matching (FS EM), clustering, and evaluation.
 
 import type {
@@ -15,6 +15,7 @@ import type { ComparisonSpec, ComparisonVector } from '../matching/comparison.js
 import type { ScoredPair } from '../types/core.js';
 import type { ClusteringResult } from '../clustering/algorithms.js';
 import type { ILogger } from '../interfaces/ILogger.js';
+import type { LLMScorerConfig } from '../llm/scorer.js';
 import type { ISqlBackend } from '../interfaces/ISqlBackend.js';
 import { NoopLogger } from '../interfaces/ILogger.js';
 import { ValidationError } from '../errors/hierarchy.js';
@@ -112,11 +113,11 @@ export interface PipelineOptions {
  * Run the full entity resolver pipeline on a set of records.
  *
  * Pipeline stages:
- * 1. Preprocessing �? Unicode repair, normalization
- * 2. Blocking �? Generate candidate pairs
- * 3. Matching �? Generate comparison vectors + FS match weights
- * 4. Clustering �? Group pairs into entity clusters
- * 5. Evaluation �? Compute 12 metrics (if ground truth provided)
+ * 1. Preprocessing — Unicode repair, normalization
+ * 2. Blocking — Generate candidate pairs
+ * 3. Matching — Generate comparison vectors + FS match weights
+ * 4. Clustering — Group pairs into entity clusters
+ * 5. Evaluation — Compute 12 metrics (if ground truth provided)
  */
 export async function runPipeline(
   records: RawRecord[],
@@ -143,9 +144,7 @@ export async function runPipeline(
     const clustering = connectedComponents(scoredPairs, records.length, config.matchThreshold);
 
     const matchedCount =
-      clustering.metadata.numClusters > 0
-        ? records.length - clustering.singletons.length
-        : 0;
+      clustering.metadata.numClusters > 0 ? records.length - clustering.singletons.length : 0;
 
     return {
       clusters: clustering.clusters,
@@ -291,7 +290,7 @@ export async function runPipeline(
   );
 
   // I43: LLM re-ranking of boundary pairs
-  if (config.llmRerank && config.llmRerank.apiKey) {
+  if (config.llmRerank?.apiKey) {
     const llmScored = await rerankWithLLM(
       scoredPairs,
       cleaned.map((r) => r as Record<string, unknown>),
@@ -343,7 +342,7 @@ export async function runPipeline(
  * require full dataset access), but prepares the architecture for future
  * true-streaming stages.
  *
- * Prefer this over runPipeline() when consuming from an IDataSource ��
+ * Prefer this over runPipeline() when consuming from an IDataSource —
  * it handles the async iteration and provides better memory diagnostics.
  */
 export async function runPipelineFromSource(
@@ -558,19 +557,19 @@ async function rerankWithLLM(
       boundaryPairs: boundary.length,
     });
 
-    const llmConfig: Record<string, unknown> = {
+    const llmConfig: LLMScorerConfig = {
       apiKey: config.apiKey,
       candidateLo: lo,
       candidateHi: hi,
+      ...(config.provider ? { provider: config.provider } : {}),
+      ...(config.model ? { model: config.model } : {}),
+      ...(config.apiBaseUrl ? { apiBaseUrl: config.apiBaseUrl } : {}),
     };
-    if (config.provider) (llmConfig as any).provider = config.provider;
-    if (config.model) (llmConfig as any).model = config.model;
-    if (config.apiBaseUrl) (llmConfig as any).apiBaseUrl = config.apiBaseUrl;
 
     const llmResults = await scoreWithLLM(
       boundary.map((b) => b.pair),
       records,
-      llmConfig as any,
+      llmConfig,
       logger,
     );
 

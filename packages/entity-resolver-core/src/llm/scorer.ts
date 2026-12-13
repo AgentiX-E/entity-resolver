@@ -21,7 +21,7 @@ import type { ILogger } from '../interfaces/ILogger.js';
 // ═══════════════════════════════════════════════════════════════
 
 /** Supported LLM providers. */
-export type LLMProvider = 'deepseek' | 'openai' | 'anthropic' | 'ollama' | 'custom';
+export type LLMProviderKind = 'deepseek' | 'openai' | 'anthropic' | 'ollama' | 'custom';
 
 /** Provider-specific defaults. */
 interface ProviderDefaults {
@@ -31,7 +31,7 @@ interface ProviderDefaults {
   readonly outputPricePer1M: number;
 }
 
-const PROVIDER_DEFAULTS: Readonly<Record<LLMProvider, ProviderDefaults>> = {
+const PROVIDER_DEFAULTS: Readonly<Record<LLMProviderKind, ProviderDefaults>> = {
   deepseek: {
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-v4-pro',
@@ -42,7 +42,7 @@ const PROVIDER_DEFAULTS: Readonly<Record<LLMProvider, ProviderDefaults>> = {
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
     inputPricePer1M: 0.15,
-    outputPricePer1M: 0.60,
+    outputPricePer1M: 0.6,
   },
   anthropic: {
     baseUrl: 'https://api.anthropic.com/v1',
@@ -65,9 +65,9 @@ const PROVIDER_DEFAULTS: Readonly<Record<LLMProvider, ProviderDefaults>> = {
 };
 
 /** LLM provider configuration. */
-export interface LLMProviderConfig {
+export interface LLMScorerProviderConfig {
   /** LLM provider. Default: deepseek. */
-  readonly provider?: LLMProvider;
+  readonly provider?: LLMProviderKind;
   /** API base URL. Auto-selected per provider if not set. */
   readonly apiBaseUrl?: string;
   /** Model name. Auto-selected per provider if not set. */
@@ -89,7 +89,7 @@ export interface LLMProviderConfig {
 }
 
 /** LLM scorer configuration. */
-export interface LLMScorerConfig extends LLMProviderConfig {
+export interface LLMScorerConfig extends LLMScorerProviderConfig {
   /** Minimum score threshold to consider for LLM review. */
   readonly candidateLo: number;
   /** Maximum score threshold. Pairs in [lo, hi] are sent to LLM. */
@@ -140,10 +140,10 @@ interface LLMResponse {
 // Provider resolution
 // ═══════════════════════════════════════════════════════════════
 
-function resolveProvider(config: LLMProviderConfig): {
+function resolveProvider(config: LLMScorerProviderConfig): {
   apiBase: string;
   model: string;
-  provider: LLMProvider;
+  provider: LLMProviderKind;
 } {
   const provider = config.provider ?? 'deepseek';
   const defaults = PROVIDER_DEFAULTS[provider];
@@ -172,7 +172,7 @@ const TOKENS_PER_FIELD = 8;
 export function estimateLLMCost(
   pairCount: number,
   averageFieldsPerRecord: number,
-  provider: LLMProvider = 'deepseek',
+  provider: LLMProviderKind = 'deepseek',
 ): LLMCostEstimate {
   const defaults = PROVIDER_DEFAULTS[provider];
   // Prompt: system + instructions + 2 records × fields
@@ -193,7 +193,7 @@ export function estimateLLMCost(
 function computeCost(
   promptTokens: number,
   completionTokens: number,
-  provider: LLMProvider,
+  provider: LLMProviderKind,
 ): number {
   const defaults = PROVIDER_DEFAULTS[provider];
   const inputCost = (promptTokens / 1_000_000) * defaults.inputPricePer1M;
@@ -357,9 +357,7 @@ export async function scoreWithLLMHybrid(
   }));
   scoredWithIndex.sort((a, b) => b.score - a.score);
 
-  const candidates = scoredWithIndex
-    .filter((s) => s.score >= minScore)
-    .slice(0, topK);
+  const candidates = scoredWithIndex.filter((s) => s.score >= minScore).slice(0, topK);
 
   if (candidates.length === 0) {
     // No candidates qualify — return original pairs unchanged
@@ -480,7 +478,8 @@ async function processBatches(
           rightId: pair.rightId,
           originalScore: pair.probability ?? pair.score,
           llmScore: 0.5,
-          reasoning: `LLM error: ${settled.reason instanceof Error ? settled.reason.message : String(settled.reason)}`,
+          // `callLLMWithRetry` always rejects with an Error.
+          reasoning: `LLM error: ${(settled.reason as Error).message}`,
         });
       }
     }
@@ -497,7 +496,7 @@ interface SharedState {
   apiBase: string;
   apiKey: string;
   model: string;
-  provider: LLMProvider;
+  provider: LLMProviderKind;
   maxTokens: number;
   maxRetries: number;
   retryBaseMs: number;
@@ -511,13 +510,10 @@ interface SharedState {
  * Call the LLM API with exponential backoff retry.
  * Retries on transient errors: 429 (rate limit), 500, 502, 503.
  */
-async function callLLMWithRetry(
-  prompt: string,
-  state: SharedState,
-): Promise<LLMResponse> {
-  let lastError: Error | undefined;
-
-  for (let attempt = 0; attempt <= state.maxRetries; attempt++) {
+async function callLLMWithRetry(prompt: string, state: SharedState): Promise<LLMResponse> {
+  // Every path either returns a response or throws, so the loop needs no
+  // trailing "unreachable" error.
+  for (let attempt = 0; ; attempt++) {
     try {
       return await callLLM(
         state.apiBase,
@@ -528,25 +524,20 @@ async function callLLMWithRetry(
         state.logger,
       );
     } catch (err: unknown) {
-      lastError = err instanceof Error ? err : new Error(String(err));
+      const error = err instanceof Error ? err : new Error(String(err));
 
-      // Don't retry on auth errors (401, 403)
-      if (isAuthError(err)) throw lastError;
-
-      // Don't retry on last attempt
-      if (attempt >= state.maxRetries) throw lastError;
+      // Don't retry on auth errors (401, 403), nor once attempts are exhausted.
+      if (isAuthError(err) || attempt >= state.maxRetries) throw error;
 
       // Exponential backoff
       const delay = state.retryBaseMs * Math.pow(2, attempt);
       state.logger?.warn(
         `LLM API call failed (attempt ${attempt + 1}/${state.maxRetries + 1}), retrying in ${delay}ms`,
-        { operation: 'callLLMWithRetry', cause: lastError.message },
+        { operation: 'callLLMWithRetry', cause: error.message },
       );
       await sleep(delay);
     }
   }
-
-  throw lastError ?? new Error('LLM API call failed with no error captured');
 }
 
 /** Check if an error is an authentication error (not retryable). */
@@ -631,11 +622,14 @@ async function callLLM(
   }
 
   const data = (await response.json()) as {
-    choices: { message: { content: string } }[];
+    // Providers may answer 200 with an error envelope, so every level is
+    // optional — crashing here would fail the whole batch instead of
+    // degrading a single pair.
+    choices?: { message?: { content?: string } }[];
     usage?: { prompt_tokens: number; completion_tokens: number };
   };
 
-  const content = data.choices[0]?.message?.content ?? '{"score":0.5,"reasoning":"no response"}';
+  const content = data.choices?.[0]?.message?.content ?? '{"score":0.5,"reasoning":"no response"}';
 
   const usage = data.usage
     ? { promptTokens: data.usage.prompt_tokens, completionTokens: data.usage.completion_tokens }
@@ -821,7 +815,15 @@ export function calibrateThreshold(
     const recall = groundTruth.size > 0 ? tp / groundTruth.size : 0;
     const f1 = tp > 0 ? (2 * tp) / (2 * tp + fp + fn) : 0;
 
-    curve.push({ threshold, precision, recall, f1, truePositives: tp, falsePositives: fp, falseNegatives: fn });
+    curve.push({
+      threshold,
+      precision,
+      recall,
+      f1,
+      truePositives: tp,
+      falsePositives: fp,
+      falseNegatives: fn,
+    });
   }
 
   let optimal = curve[0]!;
