@@ -26,7 +26,13 @@ import { performance } from 'node:perf_hooks';
 import { STANDARD_DATASETS } from './configs/standard.js';
 import { loadCsvViaPython, ensureIds } from './lib/csv.js';
 import { loadGroundTruth, bestKeyedPoint } from './lib/metrics.js';
-import { applyRerank, summariseUsage, type LlmVerdict, type RankedPair } from './lib/rerank.js';
+import {
+  applyRerank,
+  summariseUsage,
+  GATE_THRESHOLD,
+  type LlmVerdict,
+  type RankedPair,
+} from './lib/rerank.js';
 import { getDatasetPipelineConfig } from './suites/accuracy.js';
 import { runSqlLinkage, scoreWithLLM } from '../packages/entity-resolver-core/dist/index.js';
 import { NodeDuckDBBackend } from '../packages/entity-resolver-node/dist/duckdb-backend.js';
@@ -245,6 +251,25 @@ async function main(): Promise<void> {
     zeroMetrics(),
     0.5,
   );
+
+  // The control that decides whether the model contributed anything: drop the
+  // same number of pairs, chosen by score instead of by verdict. If raising the
+  // cut to the same size does as well, the gate was a threshold with extra
+  // steps and the delta belongs to the threshold, not to the model.
+  const dropped = verdicts.filter((verdict) => verdict.score < GATE_THRESHOLD).length;
+  const controlKeys = new Set(
+    selected
+      .slice()
+      .sort((a, b) => a.score - b.score)
+      .slice(0, dropped)
+      .map((entry) => entry.key),
+  );
+  const rethresholded = bestKeyedPoint(
+    ranked.filter((pair) => !controlKeys.has(pair.key)),
+    truth,
+    zeroMetrics(),
+    0.5,
+  );
   const usage = summariseUsage(verdictsRaw);
 
   const neutralRatio = usage.pairs === 0 ? 1 : usage.neutral / usage.pairs;
@@ -262,6 +287,10 @@ async function main(): Promise<void> {
     baseline: baseline.metrics,
     gated: gated.metrics,
     replaced: replaced.metrics,
+    /** Same number of drops, chosen by score: the model's real contribution. */
+    rethresholded: rethresholded.metrics,
+    deltaRethresholded: rethresholded.metrics.f1 - baseline.metrics.f1,
+    marginOverRethresholding: gated.metrics.f1 - rethresholded.metrics.f1,
     deltaGated: gated.metrics.f1 - baseline.metrics.f1,
     deltaReplaced: replaced.metrics.f1 - baseline.metrics.f1,
     verdicts: {
@@ -302,6 +331,13 @@ async function main(): Promise<void> {
   );
   console.log(
     `${line('replaced', replaced.metrics)}  Δ ${report.deltaReplaced >= 0 ? '+' : ''}${report.deltaReplaced.toFixed(4)}`,
+  );
+  console.log(
+    `${line('re-cut', rethresholded.metrics)}  Δ ${report.deltaRethresholded >= 0 ? '+' : ''}${report.deltaRethresholded.toFixed(4)}  ` +
+      `(same number of drops, chosen by score)`,
+  );
+  console.log(
+    `gate minus re-cut: ${report.marginOverRethresholding >= 0 ? '+' : ''}${report.marginOverRethresholding.toFixed(4)}`,
   );
   console.log(
     `verdicts: ${String(usage.accepted)} accepted / ${String(usage.rejected)} rejected / ` +

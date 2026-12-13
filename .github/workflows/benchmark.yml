@@ -179,7 +179,7 @@ jobs:
         run: |
           node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --around --top 600 --model deepseek-chat
           node --import tsx benchmarks/rerank.ts --dataset Amazon-Google --around --top 600 --model deepseek-chat
-          node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --around --top 300 --model deepseek-reasoner --max-tokens 900 --out benchmarks/output/rerank-Abt-Buy-reasoner.json
+          node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --around --top 600 --model deepseek-reasoner --max-tokens 900 --out benchmarks/output/rerank-Abt-Buy-reasoner.json
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 
