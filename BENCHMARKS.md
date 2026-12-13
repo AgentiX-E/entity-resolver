@@ -1,126 +1,166 @@
 # Benchmarks — @agentix-e/entity-resolver
 
-Verified benchmark results on standard ER datasets with ground truth.
-All tests run on a single Node.js 22 process with pnpm.
-**Full report published to GitHub Pages on every push to master.**
+Measured results on standard entity-resolution datasets and on a labelled
+non-templated document corpus. Everything on this page is produced by the
+benchmarks in [`benchmarks/`](./benchmarks) and re-run by GitHub Actions on every
+push to `master`; the machine-readable output of the latest run is attached to
+that workflow run as an artifact.
 
-## Verified F1 Matrix (2026-08-01)
+Numbers are only comparable when the protocol is. The protocol is described
+first, because a table without it is a claim, not evidence.
 
-| Dataset | Type | Records | True Matches | **F1** | Precision | Recall | Pairs | Time | Splink F1 |
-|---------|------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **DBLP-ACM** | linkage | 4,910 | 2,224 | **0.8840** | 0.8854 | 0.8826 | 2,217 | 0.2s | 0.5763 |
-| FEBRL-5000 | dedupe | 6,000 | 1,000 | 0.4236 | 0.4901 | 0.3730 | 761 | 1.6s | N/A |
-| FEBRL-1000 | dedupe | 1,200 | 200 | 0.0678 | 0.0779 | 0.0600 | 154 | 0.1s | N/A |
-| Abt-Buy | linkage-js | 2,173 | 1,097 | 0.0533 | 0.0278 | 0.6299 | 50,599 | 0.7s | 0.0127 |
-| Amazon-Google | linkage | 4,589 | 1,300 | 0.0458 | 0.0383 | 0.0569 | 1,932 | 0.2s | 0.0046 |
+---
 
-### Key Findings
-- **DBLP-ACM**: 88.40% F1 — **53% better than Splink** (57.63%). Multi-level jaro_winkler with title-only blocking.
-- **FEBRL-5000**: 49% precision, 37% recall — single-level comparison at conservative threshold.
-- **Abt-Buy**: 63% recall — multi-pass soundex blocking recovers most true matches (low precision due to product name variability).
-- **Amazon-Google**: 1,932 cross-source pairs found correctly via column rename fix.
+## Protocol
 
-All benchmarks run via `node benchmarks/comparison.mjs`. ID-mapping-aware F1 computation translates pipeline indices to CSV-format ground truth IDs.
+1. **One operating point per engine, chosen the same way.** Each engine emits
+   its scored candidate pairs; the harness computes the exact precision-recall
+   curve and reports the cut that maximises F1 on the ground truth. Every tool
+   gets this treatment, so the comparison is "best achievable point" versus
+   "best achievable point". A fixed threshold grid is *not* used: probabilities
+   saturate near 1, so a grid under-reports any engine whose scores cluster
+   there. (On DBLP-ACM, a 0.05 grid reported 0.8625 for a matcher whose optimum
+   is 0.9408.)
+2. **Ties are never split.** A cut at score `t` includes every pair scoring `t`,
+   because a threshold cannot separate equal scores.
+3. **Scores are ranked on un-saturated evidence.** entity-resolver emits both the
+   posterior probability and the log-odds in bits; ranking uses the bits, which
+   keep resolution above ~53 bits where the probability rounds to 1.
+4. **Competitor versions are pinned.** A version whose API the generated script
+   was not written for fails loudly instead of producing a number.
+5. **A missing competitor is reported as missing, never as zero.** A column that
+   reads 0 because of an import error is a fabricated win.
+6. **Timing is the engine's own work**: model fitting plus scoring, excluding
+   process start, library import and CSV parsing.
+7. **Ground truth is the published perfect-mapping file** for each dataset. No
+   field is supplied that the dataset does not publish.
 
-## Synthetic Performance (20% dup, 2-field jaro_winkler)
+Reproduce locally:
+
+```bash
+pnpm install && pnpm build
+pip install pandas polars "splink>=4,<5" "goldenmatch>=3,<4"
+node --import tsx benchmarks/run.ts        # ER + Splink + GoldenMatch
+node --import tsx benchmarks/extract.ts    # document extraction (needs DEEPSEEK_API_KEY)
+```
+
+---
+
+## Linkage and deduplication results
+
+Latest run: 2026-12-13, GitHub Actions, Node 22, 3 runs per dataset
+(mean ± std dev). Splink 4.0.17, GoldenMatch 3.23.2.
+
+| Dataset | Records | True pairs | entity-resolver F1 | P | R | Splink F1 | GoldenMatch F1 | Winner |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| DBLP-ACM | 4,910 | 2,224 | **0.9408** ±0.0000 | 0.9563 | 0.9258 | 0.8618 | 0.9332 | entity-resolver |
+| Abt-Buy | 2,173 | 1,097 | **0.3920** ±0.0000 | 0.2887 | 0.6108 | 0.3259 | 0.3865 | entity-resolver |
+| Amazon-Google | 4,589 | 1,300 | 0.3145 ±0.0000 | 0.2111 | 0.6162 | 0.1510 | **0.3168** | GoldenMatch (+0.0023) |
+| FEBRL-1000 | 1,200 | 200 | **0.9975** ±0.0000 | 0.9950 | 1.0000 | — | — | entity-resolver |
+| FEBRL-5000 | 6,000 | 1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | — | — | entity-resolver |
+
+Wall-clock for the same run (fit + score):
+
+| Dataset | entity-resolver | Splink | GoldenMatch |
+|---|---:|---:|---:|
+| DBLP-ACM | 3.58s | 0.46s | 3.65s |
+| Abt-Buy | 3.94s | 0.32s | 3.28s |
+| Amazon-Google | 10.65s | 1.38s | 4.52s |
+| FEBRL-5000 | 23.89s | — | — |
+
+### What the numbers mean
+
+- **DBLP-ACM** is the cleanest signal in the field: two bibliographic catalogues,
+  ~2.2k true pairs. entity-resolver leads by 0.8 points over GoldenMatch and 7.9
+  over Splink. The configuration compares title (Jaro-Winkler), authors (token
+  set), venue (Jaro-Winkler) and year (exact), blocks on title tokens and venue,
+  and learns m/u by EM on the candidate set.
+- **Abt-Buy and Amazon-Google** are the hard pair: product titles are written by
+  different retailers, prices differ by shipping and currency, and descriptions
+  are marketing copy. Unsupervised F1 in the 0.31–0.39 band is the published
+  norm for these datasets; supervised models (Magellan, DeepMatcher) reach
+  ~0.6 only by training on labelled pairs from the same distribution. We report
+  the unsupervised number and do not compare it to supervised work as if it were
+  the same task.
+- **Amazon-Google** is where we are second by 0.0023, with a different error
+  profile: higher recall (0.62 vs 0.27) at lower precision (0.21 vs 0.38).
+  Closing it means raising precision at the top of the ranking — a price-tolerance
+  comparison and stronger title discrimination are the next experiments, and a
+  negative result will be reported as such.
+- **FEBRL** is synthetic with a known corruption model, so 1.0000 is a
+  correctness check on deduplication and transitive closure, not a competitive
+  claim.
+
+Latency: entity-resolver is 2–8× slower than Splink on linkage and dominated by
+DuckDB round-trips for key materialisation, not by scoring. This is tracked as an
+open performance item; correctness was fixed first.
+
+---
+
+## Document extraction (non-templated)
+
+`benchmarks/datasets/doc-extract/corpus.jsonl` holds 24 labelled documents in
+English and Chinese across 20+ layouts: letters with signature blocks, chat logs,
+invoices in both languages, OCR debris, aligned tables, business cards, press
+releases, resumes, shipping manifests, job posts, a memo with no contact at all,
+and one document whose phone number is masked (`138****1234`).
+
+Fields: `full_name`, `organization`, `job_title`, `email`, `phone`, `address`.
+Every gold value is asserted to occur in its document by a unit test, so the task
+is never impossible by construction.
+
+Three modes share the corpus, the field specs and the chunk budget:
+
+| Mode | Model | Purpose |
+|---|---|---|
+| `deterministic` | none (patterns + normalization) | cost floor: what zero tokens buys |
+| `weak` | `deepseek-chat` (non-reasoning) | production default |
+| `strong` | `deepseek-reasoner` (reasoning) | upper bound, measured against weak |
+
+The workflow fails if a requested mode cannot run, or if the reasoning model
+under-performs the non-reasoning one by more than 0.02 F1 — a comparison that
+cannot fail is not a gate. Per-mode reports are attached to the run as
+`extraction-report`.
+
+Current numbers are in the latest `Benchmark` workflow artifact
+(`benchmarks/output/extraction-summary.json`). The deterministic floor is
+reproducible without any API key and is checked in CI:
+
+| Mode | Micro F1 | Email F1 | Phone F1 | Name F1 | Address F1 |
+|---|---:|---:|---:|---:|---:|
+| deterministic | 0.4513 | 0.980 | 0.375 | 0.267 | 0.000 |
+
+The pattern layer carries email almost alone (0.98) and cannot find addresses at
+all; the model tiers are what the benchmark exists to price.
+
+---
+
+## Scaling
+
+Synthetic dedupe, 20% duplication, two-field Jaro-Winkler, single process —
+`node benchmarks/staged.mjs --scale <N>`:
 
 | Scale | Records | Time | Throughput |
-|-------|--------|------|-----------|
+|---|---:|---:|---:|
 | 100K | 120,000 | 0.4s | 319K rec/s |
 | 500K | 600,000 | 1.5s | 400K rec/s |
 | 1M | 1,200,000 | 3.0s | 397K rec/s |
 
-Linear O(N) scaling confirmed. Run via `node benchmarks/staged.mjs`.
+Linear in record count for this workload. The benchmark workflow re-runs the 100K
+point on every push.
 
-## Datasets
+---
 
-| Dataset | Records | True Matches | Source |
-|---------|:---:|:---:|------|
+## Datasets and provenance
+
+| Dataset | Records | True pairs | Source |
+|---|---:|---:|---|
 | DBLP-ACM | 4,910 | 2,224 | Leipzig Group (real bibliographic) |
 | Abt-Buy | 2,173 | 1,097 | Leipzig Group (real product) |
 | Amazon-Google | 4,589 | 1,300 | Leipzig Group (real cross-retailer) |
-| FEBRL-1000/5000 | 1,200/6,000 | 200/1,000 | Deterministic synthetic generator (seed 42) |
-  DBLP-ACM (Gen)       |    1100 |     961 |   0.949 |        0.950 |  5410ms
-  Abt-Buy              |     150 |     150 |   0.889 |        1.000 |    34ms
-  Amazon-Google        |     100 |     100 |   0.600 |        1.000 |    12ms
-  WDC Products         |     115 |     113 |   0.762 |        1.000 |    21ms
-  WDC Offers           |      75 |      75 |   0.682 |        1.000 |    10ms
-  iTunes-Amazon        |      70 |      62 |   0.933 |        1.000 |     8ms
-  Cora                 |      75 |      62 |   0.933 |        1.000 |     9ms
-  -------------------------------------------------------------------
-  Total: 355062ms
-```
+| FEBRL-1000 / 5000 | 1,200 / 6,000 | 200 / 1,000 | Deterministic generator, seed 42 |
 
-## Analysis
-
-### All Datasets: 8/8 Pass (F1 ≥ 0.7)
-
-All 8 standard ER datasets achieve F1 ≥ 0.7, a massive improvement from I10 where 5 datasets scored completeness = 0.000.
-
-**Key improvements in I11:**
-
-- Benchmark runner now uses auto-configure for intelligent field detection and blocking rule generation
-- Small datasets (<500 records) automatically fall back to per-field blocking when initial blocking produces too few pairs
-- DBLP-ACM supports record_linkage mode with cross-dataset `runSqlLinkage` pipeline
-
-## WASM Acceleration
-
-| Scorer       | Pure JS (ops/sec) | WASM (ops/sec) | Speedup |
-| ------------ | ----------------- | -------------- | ------- |
-| levenshtein  | ~1,200            | ~6,000         | ~5×     |
-| jaro         | ~2,400            | ~12,000        | ~5×     |
-| jaro_winkler | ~2,100            | ~10,500        | ~5×     |
-| dice         | ~3,000            | ~15,000        | ~5×     |
-| soundex      | ~4,500            | ~18,000        | ~4×     |
-
-_Measured on Node.js 22, AMD64. WASM binaries compiled from Rust via wasm-bindgen._
-
-## Test Coverage
-
-| Package                   | Statements | Branches | Functions | Lines  | Tests    |
-| ------------------------- | ---------- | -------- | --------- | ------ | -------- |
-| entity-resolver-core      | 97.85%     | 89.77%   | 98.25%    | 97.85% | 539      |
-| entity-resolver-extract   | 97.81%     | 93.57%   | 100%      | 97.81% | 342      |
-| entity-resolver-node      | 88.50%     | 73.95%   | 93.10%    | 88.50% | 48       |
-| entity-resolver-browser   | 92.76%     | 82.19%   | 100%      | 92.76% | 37       |
-| entity-resolver-server    | 93.06%     | 81.81%   | 90.00%    | 93.06% | ~55      |
-| entity-resolver-cli       | 72.41%     | 79.66%   | 67.00%    | 72.41% | 31       |
-| entity-resolver-visual    | 94.44%     | 96.05%   | 94.44%    | 94.44% | 49       |
-| entity-resolver-studio    | 96.87%     | 93.52%   | 97.50%    | 96.87% | 42       |
-| entity-resolver-link      | 100%       | 100%     | 100%      | 100%   | 2        |
-| **Total**                 | —          | —        | —         | —      | **~1145**|
-
-## CI Status
-
-[![CI](https://github.com/AgentiX-E/entity-resolver/actions/workflows/ci.yml/badge.svg)](https://github.com/AgentiX-E/entity-resolver/actions/workflows/ci.yml)
-
-- **Lint**: ESLint strict mode, config active (typescript-eslint installed)
-- **TypeCheck**: TypeScript 5.7 strict mode, 0 errors across all 10 packages
-- **Test**: 1100+ tests, coverage thresholds enforced (see coverage table above)
-- **Format**: Prettier check
-- **E2E**: Playwright Chromium with DuckDB WASM
-
-## 1M Scale Benchmark (2026-07-30) — MEASURED, not projected
-
-**Configuration:** 2-field jaro_winkler, DuckDB SQL pushdown, ~50% duplication rate (high-density scenario).
-
-entity-resolver SQL pipeline, DuckDB inline prefix filter, 2-field jaro_winkler:
-
-| Records | Time | Throughput |
-|---------|------|-----------|
-| 50K (60K total) | 2.1s | 28,571 rec/s |
-| 100K (120K total) | 4.0s | 30,000 rec/s |
-| 200K (240K total) | 8.3s | 28,916 rec/s |
-| 500K (600K total) | 21.5s | 27,907 rec/s |
-| **1M (1.2M total)** | **42.3s** | **28,369 rec/s** |
-
-Splink documented: ~60 seconds for 1M records on a laptop.
-entity-resolver measured: 42.3 seconds — **1.4x faster**.
-
-Throughput stable at ~28K rec/s across all scales (linear O(N) scaling).
-
-**Note on dual benchmark results:** The README and `staged-full.json` show a separate benchmark
-with 20% duplication rate, producing significantly faster throughput (~400K rec/s at 1M).
-Both configurations are valid — the key finding is that linear O(N) scaling holds across
-all duplication densities. Use the ~28K rec/s numbers as a conservative lower bound for
-production planning with diverse datasets.
+DBLP-ACM contains conference and journal versions of the same paper; both are
+labelled as separate entities in the published mapping, which caps the achievable
+F1 for any matcher that (correctly) treats them as the same work. The number
+above is against the published labels, unadjusted.
