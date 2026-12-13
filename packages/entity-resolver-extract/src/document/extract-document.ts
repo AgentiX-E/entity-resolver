@@ -398,7 +398,15 @@ export async function extractDocument(
     for (const chunk of selected) {
       const remaining = unresolved.filter((field) => {
         const accepted = llmCandidates.get(field.name) ?? [];
-        return accepted.every((candidate) => candidate.status !== 'ok');
+        const grounded = accepted.some((candidate) => candidate.status === 'ok');
+        if (!grounded) return true;
+        // One grounded value does not complete a multi-valued field: the rest of
+        // the document may state more, and the next chunk is where they are.
+        // Treating a single answer as done cost the reasoning model the second
+        // address of every bilingual notice — it answered all six fields from
+        // the first chunk, so the loop stopped and the second chunk was never
+        // read.
+        return field.multi;
       });
       if (remaining.length === 0) break;
 

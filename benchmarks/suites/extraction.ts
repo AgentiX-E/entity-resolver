@@ -156,6 +156,22 @@ export function loadCorpus(path = CORPUS_PATH): CorpusDocument[] {
   });
 }
 
+/** One field's outcome for one document, kept so a failure can be diagnosed offline. */
+export interface ExtractionFieldRow {
+  readonly status: string;
+  /** Values that survived verification, in output order. */
+  readonly predicted: readonly string[];
+  readonly gold: readonly string[];
+  /** Why the field produced nothing, when the pipeline said why. */
+  readonly reason?: string;
+}
+
+/** One document's outcome. */
+export interface ExtractionRow {
+  readonly id: string;
+  readonly fields: Readonly<Record<string, ExtractionFieldRow>>;
+}
+
 /** Result of one mode over the whole corpus. */
 export interface ExtractionModeResult {
   readonly mode: string;
@@ -173,12 +189,22 @@ export interface ExtractionModeResult {
   readonly latencyMs: { mean: number; p95: number };
   readonly statusCounts: Record<string, number>;
   readonly fieldsPerDocument: number;
+  /**
+   * Per-document detail. A CI failure that only reports an aggregate leaves the
+   * next person guessing; with this, the artifact alone shows which document
+   * lost which value and what the pipeline said about it.
+   */
+  readonly rows: readonly ExtractionRow[];
 }
 
+/** The per-field result shape this suite reads, as produced by `extractDocument`. */
+type ExtractionFields = Record<
+  string,
+  { status: string; value: unknown; normalized?: unknown; missingReason?: string }
+>;
+
 /** Turn one document's extraction result into the evaluator's prediction shape. */
-function toPrediction(
-  fields: Record<string, { status: string; value: unknown; normalized?: unknown }>,
-): FieldPrediction {
+function toPrediction(fields: ExtractionFields): FieldPrediction {
   const prediction: Record<string, string[]> = {};
   for (const field of BENCHMARK_FIELDS) {
     const result = fields[field.name];
@@ -226,6 +252,7 @@ export async function runExtractionMode(
   const goldList: FieldGold[] = [];
   const predictionList: FieldPrediction[] = [];
   const statusCounts: Record<string, number> = {};
+  const rows: ExtractionRow[] = [];
   const latencies: number[] = [];
   let promptTokens = 0;
   let completionTokens = 0;
@@ -242,19 +269,29 @@ export async function runExtractionMode(
       minConfidence: 0.5,
       pricing,
     })) as {
-      fields: Record<string, { status: string; value: unknown; normalized?: unknown }>;
+      fields: ExtractionFields;
       cost?: { promptTokens: number; completionTokens: number };
     };
     latencies.push(performance.now() - started);
 
+    const prediction = toPrediction(result.fields);
+    const rowFields: Record<string, ExtractionFieldRow> = {};
     for (const field of BENCHMARK_FIELDS) {
-      const status = result.fields[field.name]?.status ?? 'missing';
+      const fieldResult = result.fields[field.name];
+      const status = fieldResult?.status ?? 'missing';
       statusCounts[status] = (statusCounts[status] ?? 0) + 1;
       if (status === 'ok') fieldsPerDocument++;
+      rowFields[field.name] = {
+        status,
+        predicted: prediction[field.name] ?? [],
+        gold: doc.gold[field.name] ?? [],
+        ...(fieldResult?.missingReason !== undefined ? { reason: fieldResult.missingReason } : {}),
+      };
     }
+    rows.push({ id: doc.id, fields: rowFields });
 
     goldList.push(doc.gold);
-    predictionList.push(toPrediction(result.fields));
+    predictionList.push(prediction);
     promptTokens += result.cost?.promptTokens ?? 0;
     completionTokens += result.cost?.completionTokens ?? 0;
   }
@@ -293,6 +330,7 @@ export async function runExtractionMode(
     latencyMs: { mean: Math.round(mean), p95: Math.round(p95) },
     statusCounts,
     fieldsPerDocument: documents.length > 0 ? fieldsPerDocument / documents.length : 0,
+    rows,
   };
 }
 
@@ -327,4 +365,57 @@ export function renderExtractionTable(results: readonly ExtractionModeResult[]):
     );
   });
   return [header, ...rows].join('\n');
+}
+
+/**
+ * Explain a strong-vs-weak gap from the recorded rows.
+ *
+ * An aggregate delta says a model lost; it does not say where or why. Every
+ * loss is reported as one line: document, field, the gold value the better mode
+ * found, the status the worse mode ended in and the pipeline's own reason.
+ *
+ * `upTo` bounds the output so a broken run stays readable in a CI log; the JSON
+ * artifact keeps every row.
+ */
+export function renderExtractionDiagnosis(
+  better: ExtractionModeResult,
+  worse: ExtractionModeResult,
+  upTo = 12,
+): string {
+  const lines: string[] = [];
+  lines.push(`Where ${worse.mode} loses to ${better.mode}:`);
+
+  const betterById = new Map(better.rows.map((row) => [row.id, row]));
+  const byField = new Map<string, number>();
+  const detail: string[] = [];
+
+  for (const row of worse.rows) {
+    const counterpart = betterById.get(row.id);
+    if (!counterpart) continue;
+    for (const field of BENCHMARK_FIELDS) {
+      const lost = row.fields[field.name];
+      const kept = counterpart.fields[field.name];
+      if (!lost || !kept) continue;
+      const missed = kept.predicted.filter(
+        (value) => !lost.predicted.some((own) => own.toLowerCase() === value.toLowerCase()),
+      );
+      if (missed.length === 0) continue;
+      byField.set(field.name, (byField.get(field.name) ?? 0) + missed.length);
+      if (detail.length < upTo) {
+        detail.push(
+          `  ${row.id} ${field.name}: lost ${JSON.stringify(missed)} ` +
+            `(status ${lost.status}${lost.reason === undefined ? '' : `: ${lost.reason}`})`,
+        );
+      }
+    }
+  }
+
+  if (byField.size === 0) {
+    lines.push('  no value found by one mode was dropped by the other');
+    return lines.join('\n');
+  }
+  const ranking = [...byField.entries()].sort((a, b) => b[1] - a[1]);
+  lines.push(`  values lost, by field: ${ranking.map(([f, n]) => `${f}=${n}`).join(' ')}`);
+  lines.push(...detail);
+  return lines.join('\n');
 }

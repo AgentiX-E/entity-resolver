@@ -374,6 +374,37 @@ describe('extractDocument — chunk selection', () => {
     });
     expect(prompts).toHaveLength(1);
   });
+
+  it('keeps asking later chunks for a multi-valued field', async () => {
+    // A multi-valued field is not complete after one value: a notice that names
+    // two contacts states one in each paragraph, and the second lives in the
+    // chunk the loop used to skip.
+    const doc = ['first block alpha@example.com', 'second block beta@example.com'].join('\n\n');
+    const { provider, prompts } = scriptedProvider([
+      payload({
+        emails: { value: ['alpha@example.com'], evidence: ['alpha@example.com'], confidence: 0.9 },
+      }),
+      payload({
+        emails: { value: ['beta@example.com'], evidence: ['beta@example.com'], confidence: 0.9 },
+      }),
+    ]);
+    const result = await extractDocument(doc, {
+      fields: [
+        {
+          name: 'emails',
+          type: 'email',
+          description: 'every email',
+          multi: true,
+          threshold: 0.5,
+        },
+      ],
+      provider,
+      chunking: { maxChars: 25, overlapChars: 0 },
+      maxLlmChunks: 5,
+    });
+    expect(prompts.length).toBeGreaterThan(1);
+    expect(result.fields.emails?.value).toStrictEqual(['alpha@example.com', 'beta@example.com']);
+  });
 });
 
 describe('extractDocument — verified model answers outrank pattern matches', () => {

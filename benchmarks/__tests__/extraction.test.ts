@@ -15,7 +15,9 @@ import {
   BENCHMARK_FIELDS,
   EXTRACTION_MODES,
   loadCorpus,
+  renderExtractionDiagnosis,
   renderExtractionTable,
+  runExtractionMode,
   scoreMode,
   type ExtractionModeResult,
 } from '../suites/extraction.js';
@@ -137,9 +139,116 @@ describe('modes', () => {
       latencyMs: { mean: 400, p95: 900 },
       statusCounts: { ok: 10 },
       fieldsPerDocument: 2,
+      rows: [],
     };
     const table = renderExtractionTable([base, { ...base, mode: 'strong' }]);
     expect(table.split('\n')).toHaveLength(4);
     expect(table).toContain('deepseek-chat');
+  });
+});
+
+describe('failure diagnosis', () => {
+  /** Build a mode result whose rows say exactly what the test needs to explain. */
+  function mode(
+    id: string,
+    rows: ExtractionModeResult['rows'],
+    microF1: number,
+  ): ExtractionModeResult {
+    return {
+      mode: id,
+      label: id,
+      model: id,
+      documents: rows.length,
+      macroF1: microF1,
+      microF1,
+      microPrecision: microF1,
+      microRecall: microF1,
+      exactMatchRate: 0,
+      perField: [],
+      tokens: { prompt: 0, completion: 0, total: 0 },
+      estimatedUsd: 0,
+      latencyMs: { mean: 0, p95: 0 },
+      statusCounts: {},
+      fieldsPerDocument: 0,
+      rows,
+    };
+  }
+
+  it('names the document, the field and the reason a value was lost', () => {
+    const weak = mode(
+      'weak',
+      [
+        {
+          id: 'doc-001',
+          fields: {
+            full_name: {
+              status: 'ok',
+              predicted: ['Li Wei', 'Chen Yu'],
+              gold: ['Li Wei', 'Chen Yu'],
+            },
+          },
+        },
+      ],
+      1,
+    );
+    const strong = mode(
+      'strong',
+      [
+        {
+          id: 'doc-001',
+          fields: {
+            full_name: {
+              status: 'missing',
+              predicted: ['Li Wei'],
+              gold: ['Li Wei', 'Chen Yu'],
+              reason: 'no grounded candidate',
+            },
+          },
+        },
+      ],
+      0.66,
+    );
+    const text = renderExtractionDiagnosis(weak, strong);
+    expect(text).toContain('doc-001');
+    expect(text).toContain('full_name');
+    expect(text).toContain('Chen Yu');
+    expect(text).toContain('no grounded candidate');
+    expect(text).toContain('full_name=1');
+  });
+
+  it('says so when the worse mode lost nothing', () => {
+    const weak = mode('weak', [], 1);
+    const strong = mode('strong', [], 1);
+    expect(renderExtractionDiagnosis(weak, strong)).toContain('no value found by one mode');
+  });
+
+  it('records a row per document, with the status the pipeline reported', async () => {
+    const documents = [
+      {
+        id: 'a',
+        language: 'en',
+        style: 'letter',
+        text: 'Contact a@b.co',
+        gold: { email: ['a@b.co'] },
+      },
+      { id: 'b', language: 'en', style: 'letter', text: 'nothing here', gold: { email: [] } },
+    ];
+    const result = await runExtractionMode(
+      { id: 'deterministic', label: 'patterns only' },
+      documents as never,
+      (text) =>
+        Promise.resolve({
+          fields: {
+            email:
+              text === 'nothing here'
+                ? { status: 'missing', value: null, missingReason: 'no grounded candidate' }
+                : { status: 'ok', value: 'a@b.co' },
+          },
+        }),
+    );
+    expect(result?.rows.map((row) => row.id)).toEqual(['a', 'b']);
+    expect(result?.rows[1]?.fields.email?.status).toBe('missing');
+    expect(result?.rows[1]?.fields.email?.reason).toBe('no grounded candidate');
+    expect(result?.rows[0]?.fields.email?.predicted).toEqual(['a@b.co']);
   });
 });

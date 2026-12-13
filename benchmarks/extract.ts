@@ -15,6 +15,7 @@ import { resolve } from 'node:path';
 import {
   EXTRACTION_MODES,
   loadCorpus,
+  renderExtractionDiagnosis,
   renderExtractionTable,
   runExtractionMode,
   writeExtractionReport,
@@ -121,6 +122,7 @@ async function main(): Promise<void> {
       `token cost: ${weak.tokens.total} → ${strong.tokens.total} ` +
         `($${weak.estimatedUsd.toFixed(4)} → $${strong.estimatedUsd.toFixed(4)})`,
     );
+    if (delta < 0) console.log(renderExtractionDiagnosis(weak, strong));
     if (has('require-strong-wins') && delta < -STRONG_TOLERANCE) {
       console.error(
         `✗ reasoning model under-performs the non-reasoning model by ${(-delta).toFixed(4)} ` +
