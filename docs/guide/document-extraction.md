@@ -203,13 +203,21 @@ buys. On the 24-document corpus in `benchmarks/datasets/doc-extract`:
 
 | Mode | Micro F1 | Tokens | Cost per 24 documents | Latency |
 |---|---:|---:|---:|---:|
-| patterns only | 0.4513 | 0 | $0.0000 | < 1 ms |
-| `deepseek-chat` | 0.7789 | 13,687 | $0.0043 | 0.9 s/doc |
-| `deepseek-reasoner` | see the workflow artifact | 15,334 | $0.0053 | 2.8 s/doc |
+| patterns only | 0.4845 | 0 | $0.0000 | < 1 ms |
+| `deepseek-chat` | 0.8421 | 16,957 | $0.0054 | 0.9 s/doc |
+| `deepseek-reasoner` | 0.8263 | 46,833 | $0.0175 | 5.1 s/doc |
 
 Email extraction is essentially free: patterns reach F1 0.98 and the model is
 never asked. The tokens are spent on names, titles, organizations and
 addresses, which no pattern finds reliably.
+
+The reasoning model is **not** the better extractor here, and that is measured
+rather than assumed: it takes 2.8× the tokens and 5.6× the wall clock to finish
+1.6 F1 points behind, winning none of the five field slots where the two tiers
+disagree. Use `deepseek-chat` for extraction; reach for a reasoning model when
+the task is diagnosis rather than field filling. If you do, the pipeline treats
+a reply cut at the token cap as a request for more room and retries once, so set
+`maxTokensPerCall` only when you need a hard ceiling.
 
 Knobs, in the order that matters:
 
@@ -217,7 +225,7 @@ Knobs, in the order that matters:
 |---|---:|---|
 | `maxLlmChunks` | 3 | chunks sent per document |
 | `maxLlmChars` | 6000 | hard character budget per document |
-| `maxTokensPerCall` | provider default | cap on the completion |
+| `maxTokensPerCall` | 200 + 250 per field (max 4096) | cap on the completion; a truncated reply is retried once at double the cap |
 | `minConfidence` | 0.5 | fields below this abstain instead of guessing |
 | `reaskOnInvalid` | `true` | one repair round when the payload breaks the schema |
 | `embeddingProvider` | none | semantic chunk ranking when lexical ranking is not enough |
@@ -237,8 +245,9 @@ as `extraction-summary.json`; the corpus and the protocol are described in
 Known weaknesses, measured rather than assumed:
 
 - **Phone precision.** The pattern layer over-matches numeric strings: invoice
-  totals and order numbers look like phone numbers. Precision is 0.35 without
-  the model.
+  totals and order numbers look like phone numbers. Precision stays at 0.57 in
+  every mode, because the model is asked only about fields the patterns could
+  not settle — this is the largest single quality gap left.
 - **Masked values.** `138****1234` is a redaction, not a phone number. The
   pipeline reports the field as absent, which is correct for compliance work
   and surprising if you expected the mask returned verbatim.
