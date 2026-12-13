@@ -97,6 +97,17 @@ export function findUrls(text: string): Candidate[] {
   return out;
 }
 
+/** True when a digit run begins with a valid `YYYYMMDD` calendar date. */
+function isCalendarDate(digits: string): boolean {
+  if (digits.length < 8) return false;
+  const year = Number(digits.slice(0, 4));
+  const month = Number(digits.slice(4, 6));
+  const day = Number(digits.slice(6, 8));
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  return probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
+}
+
 /**
  * Extract phone-number-like spans.
  *
@@ -112,6 +123,17 @@ export function findPhones(text: string): Candidate[] {
     const digits = raw.replace(/\D/g, '');
     if (digits.length < 7 || digits.length > 15) continue;
     if (/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(raw)) continue;
+    // A number inside a longer token is not a telephone number: the
+    // invoice reference `A20260812-0093` and the credit code `91320500MA1…`
+    // both contain digit runs that parse as phones, and both are identifiers.
+    const before = start > 0 ? text[start - 1] : undefined;
+    const after = text[start + raw.length];
+    if (before !== undefined && /[A-Za-z0-9]/.test(before)) continue;
+    if (after !== undefined && /[A-Za-z0-9]/.test(after)) continue;
+    // A run that spells a calendar date is a date. Checked against the
+    // calendar rather than by shape, because `13800138000` also has eight
+    // digits that fit the pattern and is a perfectly good mobile.
+    if (isCalendarDate(digits)) continue;
     const labelled = /(?:tel|phone|mobile|contact|电话|手机|联系方式|传真)\s*[:：]?\s*$/i.test(
       text.slice(Math.max(0, start - 14), start),
     );

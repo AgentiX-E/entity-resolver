@@ -441,17 +441,33 @@ describe('extractDocument — verified model answers outrank pattern matches', (
   ];
   const text = 'Invoice 2026-0417 total 8420\nTel: 0161 555 0134';
 
-  it('keeps only the pattern matches the model confirms', async () => {
+  it('does not pay for a model once the pattern leaves one real number', async () => {
+    // The invoice number used to be a second candidate, so this field went to
+    // the model on every document. With the lookalike filtered out the pattern
+    // is unambiguous and the call costs nothing.
     const { provider, prompts } = scriptedProvider([
       payload({
         phones: { value: ['0161 555 0134'], evidence: ['0161 555 0134'], confidence: 0.9 },
       }),
     ]);
     const result = await extractDocument(text, { fields: phones, provider });
-    // "8420" and the invoice number are not telephone numbers; the pattern
-    // layer cannot tell, the model can. The value must still be traced to the
-    // layer that produced its span: the model vetoed the lookalikes, it did not
-    // supply the number.
+    expect(prompts).toHaveLength(0);
+    expect(result.fields.phones?.value).toStrictEqual(['01615550134']);
+    expect(result.fields.phones?.extractor).toBe('pattern:phone');
+  });
+
+  it('keeps only the pattern matches the model confirms', async () => {
+    const twoNumbers = 'Tel: 0161 555 0134 or 020 7946 0321';
+    const { provider, prompts } = scriptedProvider([
+      payload({
+        phones: { value: ['0161 555 0134'], evidence: ['0161 555 0134'], confidence: 0.9 },
+      }),
+    ]);
+    const result = await extractDocument(twoNumbers, { fields: phones, provider });
+    // Two candidates in the text: the model read the document and confirmed
+    // one, and the unconfirmed one must not come back through the pattern
+    // layer. The surviving value is still traced to the layer that produced its
+    // span — the model vetoed, it did not supply the number.
     expect(prompts).toHaveLength(1);
     expect(result.fields.phones?.value).toStrictEqual(['01615550134']);
     expect(result.fields.phones?.extractor).toBe('pattern:phone');

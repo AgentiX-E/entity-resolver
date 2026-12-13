@@ -3,11 +3,11 @@
   "label": "patterns only (0 tokens)",
   "model": null,
   "documents": 24,
-  "macroF1": 0.3258986928104575,
-  "microF1": 0.4512820512820513,
-  "microPrecision": 0.6470588235294118,
-  "microRecall": 0.3464566929133858,
-  "exactMatchRate": 0.041666666666666664,
+  "macroF1": 0.4315979265269326,
+  "microF1": 0.6,
+  "microPrecision": 0.890625,
+  "microRecall": 0.4523809523809524,
+  "exactMatchRate": 0.08333333333333333,
   "perField": [
     {
       "field": "address",
@@ -24,8 +24,8 @@
     {
       "field": "full_name",
       "precision": 0.8,
-      "recall": 0.16,
-      "f1": 0.26666666666666666
+      "recall": 0.16666666666666666,
+      "f1": 0.27586206896551724
     },
     {
       "field": "job_title",
@@ -41,9 +41,9 @@
     },
     {
       "field": "phone",
-      "precision": 0.34615384615384615,
-      "recall": 0.4090909090909091,
-      "f1": 0.37500000000000006
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     }
   ],
   "tokens": {
@@ -57,8 +57,1364 @@
     "p95": 1
   },
   "statusCounts": {
-    "missing": 93,
-    "ok": 51
+    "missing": 94,
+    "ok": 50
   },
-  "fieldsPerDocument": 2.125
+  "fieldsPerDocument": 2.0833333333333335,
+  "rows": [
+    {
+      "id": "doc-001",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Priya Raghavan",
+            "Daniel Okafor"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Northbridge Labs"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Head of Data Platform"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "daniel.okafor@northbridge-labs.com",
+            "priya.raghavan@northbridge-labs.com"
+          ],
+          "gold": [
+            "priya.raghavan@northbridge-labs.com",
+            "daniel.okafor@northbridge-labs.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+14155550142"
+          ],
+          "gold": [
+            "+1 (415) 555-0142"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "1200 Folsom Street, San Francisco, CA 94103"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-002",
+      "fields": {
+        "full_name": {
+          "status": "ok",
+          "predicted": [
+            "信息",
+            "李静文",
+            "王海涛"
+          ],
+          "gold": [
+            "李静文",
+            "王海涛"
+          ]
+        },
+        "organization": {
+          "status": "ok",
+          "predicted": [
+            "杭州云启智能科技有限公司"
+          ],
+          "gold": [
+            "杭州云启智能科技有限公司"
+          ]
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "供应链经理"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "lijingwen@yunqi-ai.cn",
+            "wanghaitao@yunqi-ai.cn"
+          ],
+          "gold": [
+            "lijingwen@yunqi-ai.cn",
+            "wanghaitao@yunqi-ai.cn"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+8613957186620"
+          ],
+          "gold": [
+            "139 5718 6620"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "浙江省杭州市余杭区文一西路 969 号 3 幢 501 室"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-003",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Tomasz Wisniewski"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Baltic Port Services"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "facilities manager"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "tomasz.wisniewski@balticport.pl"
+          ],
+          "gold": [
+            "tomasz.wisniewski@balticport.pl"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+48512447908"
+          ],
+          "gold": [
+            "+48 512 447 908"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Ul. Portowa 12, 80-701 Gdansk"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-004",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Grace Adeyemi"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "ok",
+          "predicted": [
+            "Meridian Ltd"
+          ],
+          "gold": [
+            "Meridian Ltd"
+          ]
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "grace.adeyemi@meridian-ltd.co.uk",
+            "meridian.support@meridian-ltd.co.uk"
+          ],
+          "gold": [
+            "grace.adeyemi@meridian-ltd.co.uk",
+            "meridian.support@meridian-ltd.co.uk"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "02079460321"
+          ],
+          "gold": [
+            "020 7946 0321"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-005",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Holloway Supply Co."
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "ar@holloway-supply.com"
+          ],
+          "gold": [
+            "ar@holloway-supply.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+13125550188"
+          ],
+          "gold": [
+            "+1 312 555 0188"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "4410 West Irving Park Road, Chicago, IL 60641"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-006",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Marcus Devereaux"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "ok",
+          "predicted": [
+            "EDUCATION University"
+          ],
+          "gold": [
+            "Tidewater Financial"
+          ]
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Senior Backend Engineer"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "marcus.devereaux@gmail.com"
+          ],
+          "gold": [
+            "marcus.devereaux@gmail.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "2065550117"
+          ],
+          "gold": [
+            "(206) 555-0117"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Seattle, WA"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-007",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Helena Marsh",
+            "Ingrid Solberg"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Arclight"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "helena.marsh@arclight.io",
+            "procurement@vantage-group.com",
+            "ingrid.solberg@arclight.io"
+          ],
+          "gold": [
+            "helena.marsh@arclight.io",
+            "ingrid.solberg@arclight.io"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+442079460912"
+          ],
+          "gold": [
+            "+44 20 7946 0912"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-008",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Alice Moreau"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Studio Lumen"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "alice.moreau@studio-lumen.fr"
+          ],
+          "gold": [
+            "alice.moreau@studio-lumen.fr"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "0612345678"
+          ],
+          "gold": [
+            "0 6 12 34 56 78"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "14 rue des Lilas, 750 20 Paris"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-009",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Grace Adeyemi",
+            "Dmitri Volkov",
+            "Hana Sato"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "ok",
+          "predicted": [
+            "Vendor Contact Phone Region Meridian Ltd"
+          ],
+          "gold": [
+            "Meridian Ltd",
+            "Kappa Systems",
+            "Lakeside Co"
+          ]
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "02079460321",
+            "+74955550143",
+            "0355550198"
+          ],
+          "gold": [
+            "020 7946 0321",
+            "+7 495 555 0143",
+            "03 5555 0198"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-010",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Owen Fitzgerald"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Brightpath Education Trust"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Director of Partnerships"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "owen@brightpath-edu.org"
+          ],
+          "gold": [
+            "owen@brightpath-edu.org"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "07700900123"
+          ],
+          "gold": [
+            "07700 900123"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Unit 7, Kingsway Business Park, Bristol BS1 6QH"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-011",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Nadia Petrov"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Halcyon Robotics"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "communications lead"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "press@halcyon-robotics.com"
+          ],
+          "gold": [
+            "press@halcyon-robotics.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+16175550164"
+          ],
+          "gold": [
+            "+1 617 555 0164"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "88 Drydock Avenue, Boston, MA 02210"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-012",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "陈思远"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "宏图物流"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "渠道经理"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "chensiyuan@hongtu-logistics.com"
+          ],
+          "gold": [
+            "chensiyuan@hongtu-logistics.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+8613764429981"
+          ],
+          "gold": [
+            "137 6442 9981"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "上海市青浦区华徐公路 3188 号 B 栋 2 楼"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-013",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Sofia Lindqvist"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "ok",
+          "predicted": [
+            "Fernweh Data GmbH"
+          ],
+          "gold": [
+            "Fernweh Data GmbH"
+          ]
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "talent partner"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "sofia.lindqvist@fernweh-data.com",
+            "careers@fernweh-data.com"
+          ],
+          "gold": [
+            "sofia.lindqvist@fernweh-data.com",
+            "careers@fernweh-data.com"
+          ]
+        },
+        "phone": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Rosenthaler Strasse 40, 10178 Berlin"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-014",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Amara Nwosu"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Institute for Urban Systems"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "principal research scientist"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "speakers@urbansystems.org"
+          ],
+          "gold": [
+            "speakers@urbansystems.org"
+          ]
+        },
+        "phone": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-015",
+      "fields": {
+        "full_name": {
+          "status": "ok",
+          "predicted": [
+            "Ilya Petrov"
+          ],
+          "gold": [
+            "Ilya Petrov"
+          ]
+        },
+        "organization": {
+          "status": "ok",
+          "predicted": [
+            "Petrov Import LLC"
+          ],
+          "gold": [
+            "Petrov Import LLC"
+          ]
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "ops@nordwind-freight.com"
+          ],
+          "gold": [
+            "ops@nordwind-freight.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+78125550177"
+          ],
+          "gold": [
+            "+7 812 555 0177"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "19 Ligovsky Prospekt, St Petersburg 191036"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-016",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "ok",
+          "predicted": [
+            "苏州恒昌精密制造有限公司",
+            "宁波海纳金属材料有限公司",
+            "中国银行"
+          ],
+          "gold": [
+            "苏州恒昌精密制造有限公司",
+            "宁波海纳金属材料有限公司"
+          ]
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "051266887712"
+          ],
+          "gold": [
+            "0512-6688 7712"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "江苏省苏州市吴中区木渎镇金枫路 18 号"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-017",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "ok",
+          "predicted": [
+            "Greystone Architects LLP"
+          ],
+          "gold": [
+            "Greystone Architects"
+          ]
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "studio@greystonearchitects.co.uk"
+          ],
+          "gold": [
+            "studio@greystonearchitects.co.uk"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "01214960033"
+          ],
+          "gold": [
+            "0121 496 0033"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "12 Colmore Row, Birmingham B3 2BJ"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-018",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Adeyemi Cole"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "building manager"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "07700900456",
+            "01615550134"
+          ],
+          "gold": [
+            "0161 555 0134",
+            "07700 900456"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "2 Chapel Walks, Manchester M2 1HN"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-019",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Alison Reyes"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Calder Group"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "company secretary"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "alison.reyes@calder-group.com"
+          ],
+          "gold": [
+            "alison.reyes@calder-group.com"
+          ]
+        },
+        "phone": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "5 St Andrew Square, Edinburgh EH2 2BD"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-020",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "phone": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-021",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Lumen Analytics"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "sales@lumen-analytics.com"
+          ],
+          "gold": [
+            "sales@lumen-analytics.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+16465550129",
+            "+16465550175"
+          ],
+          "gold": [
+            "+1 646 555 0129",
+            "+1 646 555 0175"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "155 Water Street, New York, NY 10038"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-022",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "R. K. Iyer"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "ok",
+          "predicted": [
+            "K. Iyer Company Secretary Sundaram Textiles Ltd"
+          ],
+          "gold": [
+            "Sundaram Textiles Ltd"
+          ]
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Company Secretary"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "rk.iyer@sundaramtextiles.in"
+          ],
+          "gold": [
+            "rk.iyer@sundaramtextiles.in"
+          ]
+        },
+        "phone": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-023",
+      "fields": {
+        "full_name": {
+          "status": "ok",
+          "predicted": [
+            "赵敏"
+          ],
+          "gold": [
+            "赵敏"
+          ]
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "zhaomin@example.com"
+          ],
+          "gold": [
+            "zhaomin@example.com"
+          ]
+        },
+        "phone": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "doc-024",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Miriam Okonjo"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Veritas Audit Services",
+            "Brightwater Foods"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "lead auditor"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "miriam.okonjo@veritas-audit.com"
+          ],
+          "gold": [
+            "miriam.okonjo@veritas-audit.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+441615550190"
+          ],
+          "gold": [
+            "+44 161 555 0190"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "30 Deansgate, Manchester M3 2BW"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    }
+  ]
 }
