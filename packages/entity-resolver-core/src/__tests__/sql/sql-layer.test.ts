@@ -133,17 +133,48 @@ describe('buildComparisonQuery', () => {
 
   it.each([
     ['numericDiff', 'TRY_CAST'],
+    ['numeric_diff', 'TRY_CAST'],
     ['dateDiff', 'DATEDIFF'],
-    ['tokenSort', 'GREATEST'],
-    ['jaccard', 'GREATEST'],
-    ['overlap', 'GREATEST'],
+    ['date_diff', 'DATEDIFF'],
     ['booleanMatch', 'CASE WHEN COALESCE'],
-    ['made_up_scorer', 'CASE WHEN COALESCE'],
-  ])('renders %s with its SQL form', (scorerName, marker) => {
+    ['boolean_match', 'CASE WHEN COALESCE'],
+  ])('renders %s with its own SQL form', (scorerName, marker) => {
     const sql = buildComparisonQuery({
       comparisons: [{ field: 'f', scorerName, levels: [{ label: 'm', threshold: 0.5 }] }],
     });
     expect(sql).toContain(marker);
+  });
+
+  it.each(['token_sort', 'token_set', 'jaccard', 'overlap', 'ensemble', 'soundex'])(
+    'defers %s to the registry instead of approximating it',
+    (scorerName) => {
+      const sql = buildComparisonQuery({
+        comparisons: [{ field: 'f', scorerName, levels: [{ label: 'm', threshold: 0.5 }] }],
+      });
+      // A sentinel, so the row cannot be read as evidence if the caller forgets
+      // to patch it, and no expression that would answer a different question.
+      expect(sql).toContain('WHEN (-1.0) >= 0.5');
+      expect(sql).not.toContain('GREATEST(LENGTH');
+    },
+  );
+
+  it('refuses a scorer the registry does not implement', () => {
+    expect(() =>
+      buildComparisonQuery({
+        comparisons: [{ field: 'f', scorerName: 'made_up_scorer', levels: [] }],
+      }),
+    ).toThrow(/Unknown scorer: "made_up_scorer"/);
+  });
+
+  it('resolves the camelCase spellings this builder has always accepted', () => {
+    // `tokenSort` is the same measure as `token_sort`; before it resolved, the
+    // builder scored it as a length ratio, and the E2E suite called it by this
+    // name. Resolving keeps that caller correct instead of failing it.
+    const sql = buildComparisonQuery({
+      comparisons: [{ field: 'f', scorerName: 'tokenSort', levels: [] }],
+    });
+    expect(sql).toContain('-1.0');
+    expect(requiresUdf('tokenSort')).toBe(true);
   });
 });
 
@@ -156,9 +187,18 @@ describe('scorer classification', () => {
   });
 
   it('marks the pushdown scorers as SQL native', () => {
-    for (const name of ['exact', 'numericDiff', 'dateDiff', 'tokenSort', 'jaccard', 'overlap']) {
+    for (const name of ['exact', 'booleanMatch', 'boolean_match', 'numericDiff', 'dateDiff']) {
       expect(isSqlNative(name)).toBe(true);
       expect(requiresUdf(name)).toBe(false);
+    }
+  });
+
+  it('marks every other registry scorer as needing a JavaScript score', () => {
+    // The set used to be the five string scorers, which left token_sort, jaccard
+    // and overlap rendering a length ratio and the rest rendering equality.
+    for (const name of ['token_sort', 'token_set', 'jaccard', 'overlap', 'ensemble', 'lcs']) {
+      expect(requiresUdf(name)).toBe(true);
+      expect(isSqlNative(name)).toBe(false);
     }
   });
 

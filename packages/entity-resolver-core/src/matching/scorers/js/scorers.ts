@@ -459,7 +459,13 @@ export const radialScorer: IScorer = {
 
 // ─── Aggregated scorer map ─────────────────────────────────────
 
-/** All 19 built-in scorers in a name-indexed map. */
+/**
+ * All built-in scorers in a name-indexed map.
+ *
+ * 21 entries, 20 distinct measures: `qgram_tfidf` is the legacy name for
+ * `qgram_jaccard`. Use {@link IMPLEMENTED_SCORER_COUNT} rather than restating
+ * the number.
+ */
 export const ALL_SCORERS: Readonly<Record<string, IScorer>> = Object.freeze({
   exact: exactScorer,
   levenshtein: levenshteinScorer,

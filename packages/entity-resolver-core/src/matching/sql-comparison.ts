@@ -1,15 +1,22 @@
 /**
  * SQL-based comparison for entity-resolver.
  *
- * Hybrid architecture:
- * - Native SQL scorers (exact, numericDiff, dateDiff, tokenSort, jaccard):
- *   computed entirely in SQL — zero JS overhead
- * - UDF-requiring scorers (levenshtein, jaro, jaro_winkler, dice, soundex):
- *   fall back to JS/WASM scorer callbacks and patch SQL results
+ * Hybrid architecture, decided per scorer by one question: can this measure be
+ * written as a single SQL expression that means the same thing it means in
+ * JavaScript?
+ * - Yes (equality, relative numeric difference, date distance): rendered in
+ *   SQL, scored entirely by the engine.
+ * - No (everything else the registry implements): the expression returns the
+ *   sentinel and the caller patches the real score in from the registry through
+ *   {@link patchUdfVectors}. A name the registry does not implement is refused.
  *
- * Design: each scorer generates a SQL expression that computes
- * a similarity score [0,1]. The CASE expression finds the first
- * matching comparison level, producing a ComparisonVector.
+ * Substituting an approximate expression is not an option. A length ratio is
+ * not a token sort, and equality is not "some metrics we could not render": a
+ * config that names one measure and gets another produces confident, wrong
+ * probabilities, which is worse than refusing to run.
+ *
+ * Design: the CASE expression finds the first comparison level whose threshold
+ * the score reaches, producing a ComparisonVector.
  */
 
 import { ScoringError } from '../errors/hierarchy.js';
@@ -17,35 +24,56 @@ import { resolveLevelThreshold } from './comparison.js';
 import type { ComparisonSpec, ComparisonLevel, ComparisonVector } from './comparison.js';
 import type { SqlRow } from '../interfaces/ISqlBackend.js';
 import { getFieldString } from '../types/core.js';
+import { getScorers } from './scorers/registry.js';
 
 // ══════════════════════════════════════════════════════════════
 // Scorer → SQL expression mapping
 // ══════════════════════════════════════════════════════════════
 
-/** Generate a SQL expression that computes a similarity score for a field. */
-function scorerToSql(scorerName: string, field: string): string {
-  const l = `l."${field}"`;
-  const r = `r."${field}"`;
+/**
+ * The score a SQL expression carries until a JS scorer replaces it.
+ *
+ * Outside the comparison levels' range, so a row that never gets patched cannot
+ * be mistaken for a match: the CASE falls through to `not_match` and the score
+ * reads as -1 rather than as evidence.
+ */
+const JS_SCORE_SENTINEL = '-1.0';
 
-  switch (scorerName) {
-    // ── Exact / Boolean ──
-    case 'exact':
-    case 'booleanMatch':
-      return `CASE WHEN COALESCE(${l}, '') = COALESCE(${r}, '') THEN 1.0 ELSE 0.0 END`;
+/**
+ * Scorers whose measure survives translation into one SQL expression.
+ *
+ * Each entry is the measure itself, not an approximation of it: string equality,
+ * relative numeric agreement, and date distance in years. The camelCase spellings
+ * are the names this builder has always accepted; the snake_case ones are the
+ * registry's, and a config that reached the JS pipeline would use those.
+ */
+const SQL_EXPRESSIONS: Readonly<Record<string, (l: string, r: string) => string>> = Object.freeze({
+  exact: (l, r) => `CASE WHEN COALESCE(${l}, '') = COALESCE(${r}, '') THEN 1.0 ELSE 0.0 END`,
+  booleanMatch: (l, r) => `CASE WHEN COALESCE(${l}, '') = COALESCE(${r}, '') THEN 1.0 ELSE 0.0 END`,
+  boolean_match: (l, r) =>
+    `CASE WHEN COALESCE(${l}, '') = COALESCE(${r}, '') THEN 1.0 ELSE 0.0 END`,
 
-    // ── Numeric ──
-    case 'numericDiff':
-      return `
+  numericDiff: (l, r) => relativeNumericAgreement(l, r),
+  numeric_diff: (l, r) => relativeNumericAgreement(l, r),
+
+  dateDiff: (l, r) => dateAgreement(l, r),
+  date_diff: (l, r) => dateAgreement(l, r),
+});
+
+/** `1 - |a - b| / max(|a|, |b|, 1)`, mirroring `numericDiffScorer`. */
+function relativeNumericAgreement(l: string, r: string): string {
+  return `
         CASE
           WHEN ${l} IS NULL OR ${r} IS NULL THEN 0.0
           WHEN TRY_CAST(${l} AS DOUBLE) IS NULL OR TRY_CAST(${r} AS DOUBLE) IS NULL THEN 0.0
           ELSE 1.0 - ABS(TRY_CAST(${l} AS DOUBLE) - TRY_CAST(${r} AS DOUBLE))
                / GREATEST(ABS(TRY_CAST(${l} AS DOUBLE)), ABS(TRY_CAST(${r} AS DOUBLE)), 1.0)
         END`;
+}
 
-    // ── Date ──
-    case 'dateDiff':
-      return `
+/** One minus the day distance over a year, floored at zero. */
+function dateAgreement(l: string, r: string): string {
+  return `
         CASE
           WHEN ${l} IS NULL OR ${r} IS NULL THEN 0.0
           WHEN TRY_CAST(${l} AS DATE) IS NULL OR TRY_CAST(${r} AS DATE) IS NULL THEN 0.0
@@ -53,42 +81,63 @@ function scorerToSql(scorerName: string, field: string): string {
             CAST(ABS(DATEDIFF('day', TRY_CAST(${l} AS DATE), TRY_CAST(${r} AS DATE))) AS DOUBLE)
               / 365.0, 1.0)
         END`;
+}
 
-    // ── Token-based → approximate via Jaccard on tokens ──
-    case 'tokenSort':
-    case 'jaccard':
-    case 'overlap':
-      return `
-        CASE
-          WHEN COALESCE(${l}, '') = '' OR COALESCE(${r}, '') = '' THEN 0.0
-          WHEN COALESCE(${l}, '') = COALESCE(${r}, '') THEN 1.0
-          ELSE CAST(LENGTH(COALESCE(${l}, '')) AS DOUBLE) / GREATEST(LENGTH(COALESCE(${l}, '')), LENGTH(COALESCE(${r}, '')))
-        END`;
+/** Scorer names the registry implements, i.e. names with a JavaScript score. */
+function isRegisteredScorer(name: string): boolean {
+  return Object.hasOwn(getScorers(), name);
+}
 
-    // ── String similarity (requires JS/WASM — SQL returns false_hint) ──
-    case 'levenshtein':
-    case 'jaro':
-    case 'jaro_winkler':
-    case 'dice':
-    case 'soundex':
-      // SQL can't compute these natively without UDF.
-      // Return -1 as a sentinel: callers must patch with JS/WASM scorer.
-      return '-1.0';
+/** The registry spelling of a camelCase name, when one exists. */
+function registrySpelling(name: string): string | undefined {
+  const snake = name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+  return snake !== name && isRegisteredScorer(snake) ? snake : undefined;
+}
 
-    case 'idf_cosine':
-      // Supported by the pipeline, which materialises the token vectors the
-      // expression needs. This legacy comparison builder has no corpus, and
-      // silently scoring exact equality here would mean something else.
-      throw new ScoringError(
-        'Scorer "idf_cosine" needs corpus statistics: use runSqlLinkage/runSqlPipeline, ' +
-          'which build them, rather than buildComparisonQuery',
-      );
+/**
+ * Resolve a scorer name to the one the registry knows.
+ *
+ * This builder predates the registry's snake_case names and callers still pass
+ * `tokenSort` or `numericDiff`. Those are the same measure under a different
+ * spelling, so they resolve rather than fail; anything else is returned as
+ * given and refused later if it names nothing.
+ */
+export function resolveScorerName(name: string): string {
+  if (isRegisteredScorer(name)) return name;
+  return registrySpelling(name) ?? name;
+}
 
-    default:
-      // Unknown scorer: fall back to exact match
-      return `
-        CASE WHEN COALESCE(${l}, '') = COALESCE(${r}, '') THEN 1.0 ELSE 0.0 END`;
+/**
+ * Generate a SQL expression for a scorer.
+ *
+ * Returns the sentinel for scorers the engine cannot evaluate; the caller must
+ * then patch in the registry's score. Anything else is refused, because the
+ * only alternative is a number that claims to be a measure it is not.
+ */
+function scorerToSql(scorerName: string, field: string): string {
+  const l = `l."${field}"`;
+  const r = `r."${field}"`;
+
+  const expression = SQL_EXPRESSIONS[scorerName];
+  if (expression !== undefined) return expression(l, r);
+
+  const resolved = resolveScorerName(scorerName);
+
+  if (resolved === 'idf_cosine') {
+    // Supported by the pipeline, which materialises the token vectors the
+    // expression needs. This builder has no corpus, and exact equality here
+    // would silently mean something else.
+    throw new ScoringError(
+      'Scorer "idf_cosine" needs corpus statistics: use runSqlLinkage/runSqlPipeline, ' +
+        'which build them, rather than buildComparisonQuery',
+    );
   }
+
+  if (isRegisteredScorer(resolved)) return JS_SCORE_SENTINEL;
+
+  throw new ScoringError(
+    `Unknown scorer: "${scorerName}". Available: ${Object.keys(getScorers()).join(', ')}`,
+  );
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -245,25 +294,31 @@ export function parseComparisonRows(
 // UDF registration helpers
 // ══════════════════════════════════════════════════════════════
 
-/** Names of all UDF-requiring scorers that should be registered. */
+/**
+ * String scorers that backends also expose as UDFs.
+ *
+ * These are the ones a backend can register once and then call from SQL without
+ * a round trip. They are a subset of {@link requiresUdf}: every other registry
+ * scorer is patched in-process from the same scorer functions.
+ */
 export const SQL_UDF_SCORERS = ['levenshtein', 'jaro', 'jaro_winkler', 'dice', 'soundex'] as const;
 
-/** Check if a scorer name requires a UDF. */
+/**
+ * Check whether a scorer's score has to come from JavaScript.
+ *
+ * True for every scorer the registry implements that has no faithful SQL
+ * expression — not just the string scorers that also ship as backend UDFs.
+ * Callers use this to decide what to patch; a scorer this returns false for is
+ * either rendered entirely in SQL or refused.
+ */
 export function requiresUdf(scorerName: string): boolean {
-  return (SQL_UDF_SCORERS as readonly string[]).includes(scorerName);
+  if (SQL_EXPRESSIONS[scorerName] !== undefined) return false;
+  return isRegisteredScorer(resolveScorerName(scorerName));
 }
 
 /** Check if a scorer name has native SQL support (no UDF needed). */
 export function isSqlNative(scorerName: string): boolean {
-  return [
-    'exact',
-    'booleanMatch',
-    'numericDiff',
-    'dateDiff',
-    'tokenSort',
-    'jaccard',
-    'overlap',
-  ].includes(scorerName);
+  return SQL_EXPRESSIONS[scorerName] !== undefined;
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -274,15 +329,15 @@ export function isSqlNative(scorerName: string): boolean {
 export type ScorerFn = (a: unknown, b: unknown) => number;
 
 /**
- * Patch comparison vectors that require JS/WASM computation.
+ * Patch comparison vectors whose score came back as the sentinel.
  *
- * For each comparison spec that requires a UDF scorer, re-compute
- * the score and level using the provided scorer function.
+ * For each comparison spec the engine could not evaluate, re-compute the score
+ * from the registry function and re-derive its level from that score.
  *
  * @param rows — SQL comparison result rows (parsed into vectors)
  * @param comparisons — comparison specifications
  * @param records — source records with __row_id__
- * @param scorers — Map of scorerName → ScorerFn for UDF-requiring scorers
+ * @param scorers — Map of scorerName → ScorerFn for scorers needing a patch
  */
 export function patchUdfVectors(
   rows: ComparisonVector[][],

@@ -130,6 +130,7 @@ export {
   pairKey,
   requiresUdf,
   isSqlNative,
+  resolveScorerName,
   SQL_UDF_SCORERS,
   patchUdfVectors,
 } from './matching/sql-comparison.js';

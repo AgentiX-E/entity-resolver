@@ -16,6 +16,7 @@ import {
   parseComparisonRowsWithIds,
   patchUdfVectors,
   requiresUdf,
+  resolveScorerName,
   getScorer,
 } from '@agentix-e/entity-resolver-core';
 import { loadDblpAcm } from '@agentix-e/entity-resolver-core';
@@ -126,7 +127,7 @@ describe('Real DBLP-ACM — DuckDB SQL E2E', () => {
       const scorerFns = new Map<string, (a: unknown, b: unknown) => number>();
       for (const spec of comparisons) {
         if (!requiresUdf(spec.scorerName)) continue;
-        const scorer = getScorer(spec.scorerName);
+        const scorer = getScorer(resolveScorerName(spec.scorerName));
         expect(scorer).toBeDefined();
         scorerFns.set(spec.scorerName, (a: unknown, b: unknown) =>
           scorer.score(a, b, {

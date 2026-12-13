@@ -29,6 +29,7 @@ import {
   parseComparisonRowsWithIds,
   requiresUdf,
   patchUdfVectors,
+  resolveScorerName,
 } from '../matching/sql-comparison.js';
 import { estimateParameters } from '../fellegi-sunter/em.js';
 import {
@@ -216,14 +217,15 @@ export async function runPipelineFromSqlSource(
     return vectors;
   });
 
-  // Patch UDF-requiring scorers with JS/WASM
+  // Patch the scorers the engine returned as the sentinel
   const scorers = new Map<string, (a: unknown, b: unknown) => number>();
   for (const spec of config.pipeline.comparisons) {
     if (requiresUdf(spec.scorerName)) {
-      // `requiresUdf` only names the five built-in scorers, so the registry
-      // always has one; a missing entry would mean the UDF column keeps its
-      // sentinel score, which is worse than failing here.
-      const scorer = getScorer(spec.scorerName);
+      // `requiresUdf` is derived from the registry, so a name it accepts has a
+      // scorer; a missing entry would leave the sentinel in the evidence, which
+      // is worse than failing here. The map is keyed by the spec's spelling so
+      // the patch finds it, and the lookup by the registry's.
+      const scorer = getScorer(resolveScorerName(spec.scorerName));
       scorers.set(spec.scorerName, (a: unknown, b: unknown) =>
         scorer.score(a, b, {
           name: spec.field,
