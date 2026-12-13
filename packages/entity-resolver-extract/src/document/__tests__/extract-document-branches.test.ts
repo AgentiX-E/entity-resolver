@@ -679,7 +679,7 @@ describe('extractDocument — a reply cut at the token cap', () => {
     expect(result.cost.completionTokens).toBe(920);
   });
 
-  it('gives up after one larger attempt rather than looping', async () => {
+  it('gives up after one roomier attempt rather than paying for a repair', async () => {
     const caps: number[] = [];
     const provider: LLMProvider = {
       id: 'always-truncated',
@@ -698,10 +698,14 @@ describe('extractDocument — a reply cut at the token cap', () => {
       fields: [{ name: 'tags', type: 'string', description: 'x', multi: true, threshold: 0.5 }],
       provider,
     });
-    // Truncated, retried larger, and then one contract-repair call at that same
-    // cap — never a third attempt at buying room.
-    expect(caps).toEqual([450, 900, 900]);
-    expect(result.fields.tags?.status).toBe('invalid_schema');
+    // An empty reply is escalated to the ceiling in one step, and then the
+    // pipeline stops. Doubling a budget that was entirely spent on thinking
+    // bought nothing (measured: three calls, three empty replies, one lost
+    // document), and a repair round has no reply to repair.
+    expect(caps).toEqual([450, 8192]);
+    expect(result.cost.calls).toBe(2);
+    expect(result.fields.tags?.status).toBe('missing');
+    expect(result.fields.tags?.missingReason).toContain('completion budget exhausted');
   });
 });
 

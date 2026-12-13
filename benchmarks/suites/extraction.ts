@@ -194,6 +194,8 @@ export interface ExtractionRow {
    * reply never arrived"; a failing gate has to be explainable from the run.
    */
   readonly replies?: readonly string[];
+  /** Provider stop reason per reply, so an empty answer is explainable. */
+  readonly finishReasons?: readonly string[];
 }
 
 /** Result of one mode over the whole corpus. */
@@ -289,6 +291,7 @@ export async function runExtractionMode(
     // reports the calls it completed, so a call that never reached the provider
     // and a call the pipeline skipped look identical from the outside.
     const errors: string[] = [];
+    const finishReasons: string[] = [];
     let providerCalls = 0;
     const counted: LLMProvider | null =
       provider === null
@@ -307,8 +310,9 @@ export async function runExtractionMode(
     const result = (await extract(doc.text, {
       fields: BENCHMARK_FIELDS,
       ...(counted === null ? {} : { provider: counted }),
-      onModelResponse: (event: { content: string }) => {
+      onModelResponse: (event: { content: string; finishReason?: string }) => {
         replies.push(event.content.slice(0, 2000));
+        finishReasons.push(event.finishReason ?? 'unreported');
       },
       // Identical budget in every mode, so the comparison is the model's.
       maxLlmChunks: 2,
@@ -344,6 +348,7 @@ export async function runExtractionMode(
       chunks: result.chunks ?? 0,
       ...(errors.length > 0 ? { errors } : {}),
       ...(replies.length > 0 ? { replies } : {}),
+      ...(finishReasons.length > 0 ? { finishReasons } : {}),
     });
 
     goldList.push(doc.gold);

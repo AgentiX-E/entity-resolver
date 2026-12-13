@@ -114,6 +114,8 @@ export interface ModelResponseEvent {
   readonly content: string;
   readonly promptTokens: number;
   readonly completionTokens: number;
+  /** Provider stop reason, when it reports one (`stop`, `length`, …). */
+  readonly finishReason?: string;
 }
 
 const DEFAULT_MAX_CHUNKS = 3;
@@ -431,6 +433,11 @@ export async function extractDocument(
 
   const unresolved = options.fields.filter((field) => !resolvedDeterministically.has(field.name));
   const llmCandidates = new Map<string, LlmCandidate[]>();
+  /**
+   * Set when a call returned no content at all, so the fields it was asked
+   * about are reported as missing-with-reason rather than as schema failures.
+   */
+  let emptyReply: string | undefined;
   let cost: CostReport = {
     calls: 0,
     promptTokens: 0,
@@ -490,6 +497,7 @@ export async function extractDocument(
             content: reply.content,
             promptTokens: reply.usage.promptTokens,
             completionTokens: reply.usage.completionTokens,
+            ...(reply.finishReason === undefined ? {} : { finishReason: reply.finishReason }),
           });
           return reply;
         };
@@ -498,11 +506,28 @@ export async function extractDocument(
         let response = await invoke(prompt.user, budget.tokens);
         // A reasoning model can spend the whole budget thinking and answer with
         // nothing; the provider reports that as `length`, and the honest
-        // response is to buy more room once rather than lose the document. The
-        // benchmark measured four of twenty-four documents lost this way.
+        // response is to buy more room once rather than lose the document.
+        //
+        // An empty reply is escalated straight to the ceiling. Doubling a
+        // 1,700-token budget to 3,400 measured useless: the reasoning model that
+        // exhausted a whole budget on thinking did it again on the second call,
+        // and the document was lost three calls later. A reply with content is
+        // doubled instead — it was producing an answer and needs a little more
+        // room, not a different order of magnitude.
         if (response.finishReason === 'length' && budget.tokens < MAX_COMPLETION_TOKENS) {
-          budget.tokens = Math.min(MAX_COMPLETION_TOKENS, budget.tokens * 2);
+          budget.tokens =
+            response.content.trim().length === 0
+              ? MAX_COMPLETION_TOKENS
+              : Math.min(MAX_COMPLETION_TOKENS, budget.tokens * 2);
           response = await invoke(prompt.user, budget.tokens);
+        }
+        if (response.content.trim().length === 0) {
+          // Nothing was returned, so there is no contract to repair and no
+          // schema to violate: paying a third call to repeat the request is a
+          // wasted call. The field is reported as missing with the reason,
+          // because "the model said nothing" is not "the document is empty".
+          emptyReply = `${response.finishReason === 'length' ? 'completion budget exhausted' : 'empty completion'} on chunk ${chunkIndex}`;
+          continue;
         }
         const parsedResponse = parseModelResponse(response.content, remaining, doc, chunk);
         mergeLlmCandidates(llmCandidates, parsedResponse.candidates);
@@ -568,7 +593,7 @@ export async function extractDocument(
     minConfidence,
     cost,
     chunks.length,
-    undefined,
+    emptyReply,
     options.defaultCountry,
   );
 }
@@ -776,6 +801,7 @@ function finalize(
         schemaRejected,
         unalignedSeen,
         phone,
+        transportError,
       );
       continue;
     }
@@ -927,6 +953,7 @@ function finalizeMulti(
   schemaRejected: boolean,
   unalignedSeen: boolean,
   phoneOptions: PhoneNormalizeOptions,
+  failureReason?: string,
 ): FieldResult {
   const values: string[] = [];
   const provenance: Provenance[] = [];
@@ -1005,7 +1032,7 @@ function finalizeMulti(
       extractor: 'none',
       provenance: {},
       schemaVersion,
-      missingReason: 'no grounded candidate',
+      missingReason: failureReason ?? 'no grounded candidate',
     };
   }
   if (confidence < threshold) {
