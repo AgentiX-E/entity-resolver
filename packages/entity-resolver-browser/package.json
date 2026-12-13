@@ -1,7 +1,7 @@
 {
   "name": "@agentix-e/entity-resolver-browser",
   "version": "0.1.0",
-  "description": "entity-resolver-browser \u2014 Entity Resolver sub-package",
+  "description": "entity-resolver-browser — Entity Resolver sub-package",
   "license": "MIT",
   "author": "Lambertyan",
   "type": "module",
@@ -24,13 +24,13 @@
     "clean": "rm -rf dist *.tsbuildinfo coverage"
   },
   "dependencies": {
-    "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
-    "@agentix-e/entity-resolver-core": "workspace:*"
+    "@agentix-e/entity-resolver-core": "workspace:*",
+    "@duckdb/duckdb-wasm": "1.33.1-dev57.0"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^2.0.0",
+    "@vitest/coverage-v8": "^2.1.9",
     "eslint": "^9.0.0",
     "typescript": "^5.7.0",
-    "vitest": "^2.0.0"
+    "vitest": "^2.1.9"
   }
 }
