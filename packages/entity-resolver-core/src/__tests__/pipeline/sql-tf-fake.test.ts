@@ -125,6 +125,65 @@ describe('runSqlLinkage — frequency table', () => {
   });
 });
 
+describe('runSqlLinkage — degenerate pools and blanks', () => {
+  it('skips blank values instead of counting them as a shared value', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(
+      [{ surname: 'smith' }, { surname: '  ' }, { surname: '' }],
+      [{ surname: 'smith' }],
+      { ...CONFIG, tfFields: ['surname'] },
+      backend,
+    );
+
+    // Only `smith` is a value; three blanks are not one shared value.
+    expect(backend.frequencies()).toStrictEqual([{ field: 'surname', value: 'smith', df: 2 }]);
+  });
+
+  it('reports a mean of zero for a field where every value is blank', async () => {
+    const backend = new RecordingBackend();
+    // Blocking on another column, so the comparison still runs over a field
+    // that carries no value at all.
+    await runSqlLinkage(
+      [
+        { surname: '  ', grp: 'x' },
+        { surname: '', grp: 'x' },
+      ],
+      [{ surname: ' ', grp: 'x' }],
+      {
+        ...CONFIG,
+        blocking: { passes: [{ fields: ['grp'], transforms: [] }] },
+        tfFields: ['surname'],
+      },
+      backend,
+    );
+
+    const statement = backend.execs.find((sql) => sql.includes('__tf'));
+    // A corpus with no value for the field contributes no frequency rows, so
+    // the mean is zero and every lookup falls back to a frequency of one.
+    expect(statement).toContain('ln((0 * 0)');
+  });
+
+  it('returns no pairs when the right pool is empty', async () => {
+    const backend = new RecordingBackend();
+    const result = await runSqlLinkage(LEFT, [], CONFIG, backend);
+
+    expect(result.pairs).toStrictEqual([]);
+  });
+
+  it('falls back to the first column when there is nothing to compare or block on', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(
+      [{ id: '1' }, { id: '2' }],
+      { ...CONFIG, comparisons: [], blocking: { passes: [] } },
+      backend,
+    );
+
+    const keys = backend.tables.find((t) => t.name.startsWith('__er_k_'));
+    expect(keys).toBeDefined();
+    expect(keys!.records.length).toBeGreaterThan(0);
+  });
+});
+
 describe('runSqlPipeline — frequency table', () => {
   it('profiles the single pool once', async () => {
     const backend = new RecordingBackend();

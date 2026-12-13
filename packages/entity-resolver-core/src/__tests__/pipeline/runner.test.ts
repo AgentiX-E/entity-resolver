@@ -64,6 +64,21 @@ describe('runPipeline', () => {
     expect(result.diagnostics).toBeDefined();
   });
 
+  it('estimates from a sample when the candidate set is large', async () => {
+    // Twelve records sharing a blocking key: enough candidates that a cap of
+    // three is a sample rather than the whole set.
+    const records = Array.from({ length: 12 }, (_, i) => ({
+      given_name: i % 2 === 0 ? 'John' : 'Jon',
+      surname: i < 6 ? 'Smith' : 'Smyth',
+    }));
+
+    const result = await runPipeline(records, defaultConfig, { maxEmPairs: 3 });
+
+    expect(result.statistics.totalRecords).toBe(12);
+    // The cap trims the pairs EM trains on, not the pairs that get scored.
+    expect(result.scoredPairs.length).toBeGreaterThan(3);
+  });
+
   it('handles custom maxEmIterations and emEpsilon', async () => {
     const records = [
       { given_name: 'John', surname: 'Smith' },

@@ -332,7 +332,8 @@ JOIN ${rightTable} r ON r.__row_id = b.right_id`,
         // sentinel, so the bonus applies exactly when the field agreed.
         // log2(mean² / (df_l * df_r)), with the field's own mean frequency as
         // the baseline: an average value earns nothing.
-        const mean = meanFrequency.get(c.field) ?? 0;
+        // Set in the loop above, for exactly these fields.
+        const mean = meanFrequency.get(c.field)!;
         return `CASE WHEN v."${c.field}_level" <> ${NO_LEVEL}
       THEN ln((${mean} * ${mean}) / (${leftFreq} * ${rightFreq})) / ln(2)
       ELSE 0 END AS "${c.field}__tf"`;
