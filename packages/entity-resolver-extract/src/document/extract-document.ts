@@ -112,16 +112,25 @@ export function buildExtractionPrompt(
     const label = field.label ? `${field.name} (${field.label})` : field.name;
     const flags = [field.required ? 'required' : 'optional'];
     if (field.enumValues) flags.push(`one of: ${field.enumValues.join('|')}`);
-    if (field.multi) flags.push('array');
+    if (field.multi) flags.push('array: list every distinct value in the text');
     return `- ${label}: ${field.description} [${flags.join(', ')}]`;
   });
 
-  const shape =
-    '{"fields":{"<field>":{"value":<string|number|null>,"evidence":"<exact quote>","confidence":<0..1>}}}';
+  // The shape example is the strongest instruction the model gets, so it has to
+  // show an array whenever a field takes one. A scalar example made models
+  // answer multi-valued fields with a single value, which then failed schema
+  // validation and was thrown away.
+  const anyMulti = fields.some((field) => field.multi);
+  const shape = anyMulti
+    ? '{"fields":{"<field>":{"value":<string|number|string[]|null>,"evidence":"<exact quote>","confidence":<0..1>}}}'
+    : '{"fields":{"<field>":{"value":<string|number|null>,"evidence":"<exact quote>","confidence":<0..1>}}}';
 
   const user = [
     'Task: fill every listed field from TEXT.',
     `Output JSON shape: ${shape}`,
+    anyMulti
+      ? 'Fields marked array take a JSON array of every distinct value found; a single value may be given as a bare string.'
+      : 'Every field takes a single value.',
     'Fields:',
     ...fieldLines,
     'TEXT:',

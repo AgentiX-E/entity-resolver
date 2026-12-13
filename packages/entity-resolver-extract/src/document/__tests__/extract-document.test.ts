@@ -107,6 +107,28 @@ describe('buildExtractionPrompt', () => {
     expect(prompt.user).toContain('[optional]');
   });
 
+  it('shows an array in the shape example when a field is multi-valued', () => {
+    // The shape example is the instruction models actually follow: with a
+    // scalar example, multi-valued fields came back as one value and were
+    // discarded as schema failures.
+    const prompt = buildExtractionPrompt(
+      [{ name: 'phones', type: 'phone', description: 'Numbers.', multi: true }],
+      'x',
+    );
+    expect(prompt.user).toContain('string[]');
+    expect(prompt.user).toContain('list every distinct value');
+    expect(prompt.user).toContain('may be given as a bare string');
+  });
+
+  it('keeps the shape scalar when no field is multi-valued', () => {
+    const prompt = buildExtractionPrompt(
+      [{ name: 'email', type: 'email', description: 'One address.' }],
+      'x',
+    );
+    expect(prompt.user).not.toContain('string[]');
+    expect(prompt.user).toContain('single value');
+  });
+
   it('uses the short label when provided', () => {
     const prompt = buildExtractionPrompt(
       [{ name: 'name', label: 'Name', type: 'person_name', description: 'Person.' }],

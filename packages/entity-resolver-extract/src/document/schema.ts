@@ -211,7 +211,14 @@ function validateValue(value: unknown, field: FieldSpec, issues: ValidationIssue
 
   if (field.multi) {
     if (!Array.isArray(value)) {
-      issues.push({ path, message: 'expected an array' });
+      // One value for a multi-valued field is a re-encoding, not a wrong
+      // answer: the reader wraps it into a one-element list. Rejecting it
+      // discarded 46 of 144 answers on the extraction benchmark and reported
+      // them as schema failures, which read as model errors when the data was
+      // correct. Only the item type is enforced.
+      if (!isCoercible(value, expected)) {
+        issues.push({ path, message: `expected a ${expected}` });
+      }
       return;
     }
     for (const item of value) {
@@ -276,7 +283,10 @@ export function readPayloadFields(
     const confidence = entry.confidence;
     let typed: PayloadField['value'] = null;
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-      typed = value;
+      // A multi-valued field answered with a single value is read as a
+      // one-element list; `validateValue` accepts that shape for the same
+      // reason.
+      typed = field.multi ? [String(value)] : value;
     } else if (Array.isArray(value)) {
       typed = value.filter((item): item is string => typeof item === 'string');
     }

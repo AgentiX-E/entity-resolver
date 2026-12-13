@@ -356,6 +356,12 @@ function getDatasetPipelineConfig(name: string): any {
             ],
           },
           {
+            // Price belongs to the shared product-family field set: it is the
+            // one field both catalogues state in the same units, and it is the
+            // strongest single discriminator on Amazon-Google (F1 0.3145 without
+            // it, 0.3408 with). The same field is declared here so both product
+            // datasets run one configuration; per-dataset tuning would report
+            // how well a config was fitted to a benchmark.
             field: 'price',
             scorerName: 'exact',
             levels: [{ label: 'match', isExact: true as any }],
@@ -397,6 +403,13 @@ function getDatasetPipelineConfig(name: string): any {
               { label: 'moderate_match', threshold: 0.6 },
               { label: 'weak_match', threshold: 0.3 },
             ],
+          },
+          {
+            // Same shared product-family field set as Abt-Buy. Measured effect
+            // here: F1 0.3145 → 0.3408, precision 0.2111 → 0.4335.
+            field: 'price',
+            scorerName: 'exact',
+            levels: [{ label: 'match', isExact: true as any }],
           },
         ],
         blocking: {

@@ -367,12 +367,13 @@ describe('extractDocument — multi-valued fields', () => {
     expect(result.fields.tags?.extractor).toBe('llm');
   });
 
-  it('rejects a scalar answer for a multi-valued field at the schema layer', async () => {
+  it('reads a scalar answer for a multi-valued field as a one-element list', async () => {
     const { provider } = scriptedProvider([
       payload({ tags: { value: 'gamma', evidence: 'gamma', confidence: 0.95 } }),
     ]);
     const result = await extractDocument('tag gamma', { fields: multiField, provider });
-    expect(result.fields.tags?.status).toBe('invalid_schema');
+    expect(result.fields.tags?.status).toBe('ok');
+    expect(result.fields.tags?.value).toStrictEqual(['gamma']);
   });
 
   it('abstains a multi field below the threshold', async () => {

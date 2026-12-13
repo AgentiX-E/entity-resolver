@@ -162,7 +162,10 @@ describe('validateExtractionPayload', () => {
     expect(result.issues[0]?.message).toContain('expected a string');
   });
 
-  it('rejects non-array values for multi fields', () => {
+  it('accepts a single value for a multi field as a one-element list', () => {
+    // Models answer a multi-valued field with one value when the document only
+    // states one. Treating that as a schema failure discarded correct answers
+    // and triggered a repair round that could not help.
     const result = validateExtractionPayload(
       {
         fields: {
@@ -172,8 +175,21 @@ describe('validateExtractionPayload', () => {
       },
       FIELDS,
     );
+    expect(result.valid).toBe(true);
+  });
+
+  it('still rejects a non-scalar value for a multi field', () => {
+    const result = validateExtractionPayload(
+      {
+        fields: {
+          contact_name: { value: 'A B', evidence: 'A B' },
+          phones: { value: { n: 1 }, evidence: '1' },
+        },
+      },
+      FIELDS,
+    );
     expect(result.valid).toBe(false);
-    expect(result.issues.some((issue) => issue.message.includes('array'))).toBe(true);
+    expect(result.issues.some((issue) => issue.path.includes('phones'))).toBe(true);
   });
 
   it('rejects array items that are not coercible scalars', () => {
@@ -295,6 +311,22 @@ describe('readPayloadFields', () => {
       FIELDS,
     );
     expect(entries[0]?.value).toEqual(['1', '3']);
+  });
+
+  it('wraps a single value into a list for a multi field', () => {
+    const entries = readPayloadFields(
+      { fields: { phones: { value: 123, evidence: '123' } } },
+      FIELDS,
+    );
+    expect(entries[0]?.value).toEqual(['123']);
+  });
+
+  it('leaves a scalar field as a scalar', () => {
+    const entries = readPayloadFields(
+      { fields: { contact_name: { value: 'A B', evidence: 'A B' } } },
+      FIELDS,
+    );
+    expect(entries[0]?.value).toBe('A B');
   });
 
   it('treats a non-object entry as absent', () => {
