@@ -177,10 +177,17 @@ the tiers from the run-to-run spread:
 | `89e4432` | `deterministic` |   0.6243 |   0.4522 |  0.08 |       0 |  0.0000 |      0 |
 | `89e4432` | `weak`          |   0.9453 |   0.9529 |  0.54 |  17,649 |  0.0055 |    983 |
 | `89e4432` | `strong`        |   0.9231 |   0.9235 |  0.46 |  62,949 |  0.0236 |  7,009 |
+| `635ff6a` | `deterministic` |   0.6243 |   0.4522 |  0.08 |       0 |  0.0000 |      0 |
+| `635ff6a` | `weak`          |   0.9339 |   0.9344 |  0.54 |  18,505 |  0.0058 |  1,152 |
+| `635ff6a` | `strong`        |   0.9370 |   0.9394 |  0.50 |  70,443 |  0.0267 |  8,562 |
 
 The deterministic row is stable to four decimals because nothing about it is
 sampled. The model rows move by up to 1.6 points between runs on the same
-commit, so any gap smaller than that is not a result.
+commit, so any gap smaller than that is not a result. The latest run is the case
+in point: the two tiers traded places (`weak` 0.9453 → 0.9339, `strong` 0.9231 →
+0.9370) without a line of code changing between them, which is exactly why the
+workflow tests the *direction* of the gap with an exact McNemar test on the field
+slots rather than comparing two point estimates.
 
 What moved between those two runs is a set of contract fixes, not a larger
 model or a bigger prompt: the phone normalizer stopped inventing a country and
@@ -200,8 +207,8 @@ Per field, F1:
 | `phone`        |         1.000 | 0.978 |  0.978 |
 | `address`      |         0.000 | 1.000 |  1.000 |
 | `full_name`    |         0.276 | 0.902 |  0.939 |
-| `job_title`    |         0.000 | 0.889 |  0.889 |
-| `organization` |         0.457 | 0.833 |  0.800 |
+| `job_title`    |         0.000 | 0.889 |  0.923 |
+| `organization` |         0.457 | 0.857 |  0.816 |
 
 Reading the numbers:
 
