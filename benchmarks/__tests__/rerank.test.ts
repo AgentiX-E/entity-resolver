@@ -81,6 +81,24 @@ describe('summariseUsage', () => {
     expect(summary.neutral).toBe(1);
   });
 
+  it('says why a verdict was neutral', () => {
+    // A run where the model could not answer and a run where the model
+    // declined both report 0.5. Without this breakdown the first looks like the
+    // second, and "the model found nothing" is exactly the conclusion that
+    // hides a truncated reply.
+    const summary = summariseUsage([
+      { llmScore: 0.5, reasoning: 'failed to parse LLM response' },
+      { llmScore: 0.5, reasoning: 'circuit breaker open — LLM unavailable' },
+      { llmScore: 0.5, reasoning: 'LLM error: 429 rate limited' },
+      { llmScore: 0.5, reasoning: 'genuinely unsure' },
+    ]);
+    expect(summary.neutral).toBe(4);
+    expect(summary.unparseable).toBe(1);
+    expect(summary.circuitOpen).toBe(1);
+    expect(summary.requestFailed).toBe(1);
+    expect(summary.declined).toBe(1);
+  });
+
   it('treats a missing usage block as zero cost, not as a crash', () => {
     const summary = summariseUsage([{ llmScore: 0.9 }, { llmScore: 0.2 }]);
     expect(summary.costUSD).toBe(0);

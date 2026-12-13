@@ -67,6 +67,11 @@ export interface RerankUsage {
   readonly accepted: number;
   readonly rejected: number;
   readonly neutral: number;
+  /** Why a verdict was neutral, so a broken run cannot read as a shy model. */
+  readonly unparseable: number;
+  readonly circuitOpen: number;
+  readonly requestFailed: number;
+  readonly declined: number;
   readonly promptTokens: number;
   readonly completionTokens: number;
   readonly costUSD: number;
@@ -75,11 +80,23 @@ export interface RerankUsage {
 /** A verdict plus whatever the provider reported for it. */
 export interface UsageEntry {
   readonly llmScore: number;
+  readonly reasoning?: string;
   readonly cost?: {
     readonly promptTokens: number;
     readonly completionTokens: number;
     readonly costUSD: number;
   };
+}
+
+/** Which failure a neutral score stands for, read from the scorer's reason. */
+function neutralCause(
+  reasoning: string | undefined,
+): 'unparseable' | 'circuitOpen' | 'requestFailed' | 'declined' {
+  if (reasoning === undefined) return 'declined';
+  if (reasoning.includes('failed to parse')) return 'unparseable';
+  if (reasoning.includes('circuit breaker')) return 'circuitOpen';
+  if (reasoning.startsWith('LLM error')) return 'requestFailed';
+  return 'declined';
 }
 
 /**
@@ -94,13 +111,23 @@ export function summariseUsage(entries: readonly UsageEntry[]): RerankUsage {
   let accepted = 0;
   let rejected = 0;
   let neutral = 0;
+  let unparseable = 0;
+  let circuitOpen = 0;
+  let requestFailed = 0;
+  let declined = 0;
   let promptTokens = 0;
   let completionTokens = 0;
   let costUSD = 0;
 
   for (const entry of entries) {
-    if (entry.llmScore === GATE_THRESHOLD) neutral++;
-    else if (entry.llmScore > GATE_THRESHOLD) accepted++;
+    if (entry.llmScore === GATE_THRESHOLD) {
+      neutral++;
+      const cause = neutralCause(entry.reasoning);
+      if (cause === 'unparseable') unparseable++;
+      else if (cause === 'circuitOpen') circuitOpen++;
+      else if (cause === 'requestFailed') requestFailed++;
+      else declined++;
+    } else if (entry.llmScore > GATE_THRESHOLD) accepted++;
     else rejected++;
 
     if (entry.cost !== undefined) {
@@ -115,6 +142,10 @@ export function summariseUsage(entries: readonly UsageEntry[]): RerankUsage {
     accepted,
     rejected,
     neutral,
+    unparseable,
+    circuitOpen,
+    requestFailed,
+    declined,
     promptTokens,
     completionTokens,
     costUSD,

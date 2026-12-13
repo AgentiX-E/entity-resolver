@@ -41,6 +41,9 @@ interface Args {
   readonly model?: string;
   readonly out?: string;
   readonly maxNeutralRatio: number;
+  readonly maxTokens: number;
+  /** Score band to send, `lo,hi`. Defaults to the top-N by score. */
+  readonly band?: { readonly lo: number; readonly hi: number };
 }
 
 function parseArgs(argv: readonly string[]): Args {
@@ -56,12 +59,31 @@ function parseArgs(argv: readonly string[]): Args {
     } else flags.set(name!, 'true');
   }
 
+  const bandFlag = flags.get('band');
+  const band =
+    bandFlag === undefined
+      ? undefined
+      : (() => {
+          const [lo, hi] = bandFlag.split(',').map(Number);
+          if (
+            lo === undefined ||
+            hi === undefined ||
+            !Number.isFinite(lo) ||
+            !Number.isFinite(hi)
+          ) {
+            throw new Error(`--band expects "lo,hi", got "${bandFlag}"`);
+          }
+          return { lo, hi };
+        })();
+
   return {
     dataset: flags.get('dataset') ?? 'Abt-Buy',
     top: Number(flags.get('top') ?? 400),
     model: flags.get('model'),
     out: flags.get('out'),
     maxNeutralRatio: Number(flags.get('max-neutral-ratio') ?? 0.1),
+    maxTokens: Number(flags.get('max-tokens') ?? 200),
+    ...(band === undefined ? {} : { band }),
   };
 }
 
@@ -155,7 +177,23 @@ async function main(): Promise<void> {
       score: pair.probability ?? pair.score,
     }))
     .sort((a, b) => b.score - a.score);
-  const top = rankedWithIndex.slice(0, args.top);
+  // The pairs worth asking about are the ones the ranking cannot separate, and
+  // they are not the highest-scoring ones: the top of the curve is where the
+  // pipeline is already right. A band around the operating point is where the
+  // false positives and the missed matches both live.
+  const selected =
+    args.band === undefined
+      ? rankedWithIndex.slice(0, args.top)
+      : rankedWithIndex
+          .filter((entry) => entry.score >= args.band!.lo && entry.score <= args.band!.hi)
+          // The most ambiguous pairs first: nearest the middle of the band, where
+          // a mistake either way is cheapest to make. Capped by --top, because a
+          // band can hold thousands of pairs and the bill is per pair.
+          .sort((a, b) => {
+            const mid = (args.band!.lo + args.band!.hi) / 2;
+            return Math.abs(a.score - mid) - Math.abs(b.score - mid);
+          })
+          .slice(0, args.top);
 
   // One array for the prompt, both pools in it: the scorer indexes records by
   // the pair's own ids, so the right-hand side is offset rather than copied.
@@ -164,7 +202,7 @@ async function main(): Promise<void> {
     ...rightRecords.map((record) => project(record, dataset.name)),
   ];
 
-  const promptPairs = top.map((entry) => ({
+  const promptPairs = selected.map((entry) => ({
     leftId: entry.pair.leftId,
     rightId: leftRecords.length + entry.pair.rightId,
     score: entry.score,
@@ -176,7 +214,7 @@ async function main(): Promise<void> {
     ...(args.model === undefined ? {} : { model: args.model }),
     candidateLo: 0,
     candidateHi: 1,
-    maxTokens: 120,
+    maxTokens: args.maxTokens,
     maxRetries: 2,
   });
 
@@ -200,7 +238,11 @@ async function main(): Promise<void> {
     dataset: dataset.name,
     generatedAt: new Date().toISOString(),
     model: args.model ?? 'deepseek default',
-    topN: args.top,
+    selection:
+      args.band === undefined
+        ? { kind: 'top', n: args.top }
+        : { kind: 'band', lo: args.band.lo, hi: args.band.hi },
+    selected: selected.length,
     pairsAvailable: pairs.length,
     pairsSent: usage.pairs,
     pipelineMs,
@@ -209,7 +251,17 @@ async function main(): Promise<void> {
     replaced: replaced.metrics,
     deltaGated: gated.metrics.f1 - baseline.metrics.f1,
     deltaReplaced: replaced.metrics.f1 - baseline.metrics.f1,
-    verdicts: { accepted: usage.accepted, rejected: usage.rejected, neutral: usage.neutral },
+    verdicts: {
+      accepted: usage.accepted,
+      rejected: usage.rejected,
+      neutral: usage.neutral,
+      neutralCause: {
+        unparseable: usage.unparseable,
+        circuitOpen: usage.circuitOpen,
+        requestFailed: usage.requestFailed,
+        declined: usage.declined,
+      },
+    },
     tokens: {
       prompt: usage.promptTokens,
       completion: usage.completionTokens,
@@ -243,6 +295,12 @@ async function main(): Promise<void> {
       `${String(usage.neutral)} neutral   tokens: ${String(report.tokens.total)}   ` +
       `cost: $${usage.costUSD.toFixed(4)} (¥${report.cost.cny.toFixed(2)})`,
   );
+  if (usage.neutral > 0) {
+    console.log(
+      `neutral: ${String(usage.unparseable)} unparseable / ${String(usage.requestFailed)} failed / ` +
+        `${String(usage.circuitOpen)} circuit / ${String(usage.declined)} declined`,
+    );
+  }
 
   const outPath = args.out ?? `benchmarks/output/rerank-${dataset.name.replace(/\W+/g, '_')}.json`;
   fs.mkdirSync('benchmarks/output', { recursive: true });
