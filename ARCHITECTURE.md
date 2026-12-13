@@ -88,10 +88,40 @@ The core matching engine implements the Fellegi-Sunter model with EM (Expectatio
 ### Term Frequency Adjustment
 
 High-frequency values (e.g., common surname "Smith") receive reduced match weights to prevent false positives.
+The correction is applied in log-odds space, after the per-field weights are
+summed and before the probability is taken: multiplying probabilities instead
+destroyed the resolution the bits carry.
+
+### Corpus-Fitted Comparison (`idf_cosine`)
+
+A token's informativeness is a property of the corpus, so this comparison is the
+one place where a score cannot be computed from a pair alone. The pipeline
+collects the fields named by corpus-fitted comparisons, builds `df`/`N` once per
+run, materialises one IDF-weighted token vector per record — in memory for the
+JavaScript backend, as a `MAP(token → weight)` column for the SQL pushdown — and
+scores a pair by the cosine of its two vectors.
+
+Two consequences are deliberate:
+
+- **The comparison layer, not the scorer registry, resolves it.** A registry
+  scorer receives two values and a field's metadata and nothing else; a
+  `idf_cosine` spec is routed to the corpus before the registry is consulted, and
+  a pipeline that did not build statistics fails loudly rather than reporting
+  "no evidence" for every pair.
+- **The statistics are batch-scoped.** There is no persisted IDF state, so two
+  runs are comparable only when they describe the same corpus, or when the
+  corpus is passed together. This is the honest definition for an unsupervised
+  engine and it is what makes a run reproducible.
 
 ## Scorers (19)
 
 `exact`, `levenshtein`, `damerauLevenshtein`, `jaro`, `jaroWinkler`, `dice`, `jaccard`, `overlap`, `lcs`, `soundex`, `doubleMetaphone`, `tokenSort`, `tfidfCosine`, `qgramTfIdf`, `ensemble`, `numericDiff`, `dateDiff`, `booleanMatch`, `radial`
+
+`idf_cosine` is a twentieth comparison available to configurations, resolved from
+corpus statistics rather than the registry (above). All token-level scorers share
+one tokenisation rule — lowercase, fold diacritics, split on non-alphanumerics,
+keep Unicode letters — implemented once in `matching/tokenize.ts` and once in the
+SQL generator, and pinned together by a parity test against a real engine.
 
 ## Clustering Algorithms (12)
 

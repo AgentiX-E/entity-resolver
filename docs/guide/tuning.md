@@ -155,8 +155,9 @@ Choose the right scorer for each field type. The scorer determines how similarit
 | Phone Number | `exact` (after normalizePhone) | Digits only comparison |
 | Date of Birth | `date_diff` | Handles format variations, computes day difference |
 | Price / Amount | `numeric_diff` | Normalized numeric difference percentage |
-| Product Title | `tfidf_cosine` or `qgram_tfidf` | TF-IDF for term-level comparison |
-| Free Text Description | `dice` or `jaccard` | Token overlap metrics |
+| Product Title | `idf_cosine` | Corpus-weighted token cosine: word-order free, and a shared rare token outweighs a shared common one |
+| Author / Actor List | `idf_cosine` | A short list of rare tokens; one differing surname has to outweigh two that agree |
+| Free Text Description | `token_set` | Token overlap, order-independent |
 | Boolean Flags | `boolean_match` | Simple equality |
 | Geospatial (lat/lng) | `radial` | Great-circle distance |
 | CJK Text | `levenshtein` or `jaro` | Character-level (not word-level) |
@@ -175,6 +176,60 @@ const config = {
   ],
 };
 ```
+
+Two warnings about that table. First, a scorer has to exist on the backend you
+are using: `dice`, `jaccard`, `tfidf_cosine`, `soundex` and `double_metaphone`
+have no faithful SQL translation and are rejected by the SQL pipeline rather
+than silently replaced by something else — `token_set` and `idf_cosine` are the
+measures that work on both. Second, `idf_cosine` needs the corpus (see below);
+a configuration that names it inside a hand-built comparison without corpus
+statistics fails loudly instead of scoring every pair zero.
+
+### Corpus-weighted comparison (`idf_cosine`)
+
+A token's informativeness depends on the corpus, not on the pair: "canon" is in
+half the catalogue and separates almost nothing, "sd500" is in one record and
+separates almost everything. `idf_cosine` weights each token by its smoothed
+inverse document frequency — `ln((N + 1) / (df + 0.5))` — and compares two
+values by the cosine of their weighted token vectors.
+
+```typescript
+const result = await runPipeline(records, {
+  blocking: { passes: [{ fields: ['title'], transforms: ['lowercase'], strategy: 'token' }] },
+  comparisons: [
+    {
+      field: 'title',
+      scorerName: 'idf_cosine',
+      levels: [
+        { label: 'strong_match', threshold: 0.95 },
+        { label: 'moderate_match', threshold: 0.7 },
+        { label: 'weak_match', threshold: 0.4 },
+      ],
+    },
+  ],
+  matchThreshold: 0.5,
+});
+```
+
+Nothing else is required: the pipeline profiles exactly the fields that name a
+corpus-fitted scorer, builds one vector per record, and reuses it for every
+candidate pair. On the standard product corpora this is worth +10.5 F1 points
+over unweighted token overlap (Abt-Buy 0.4558 → 0.5603) and +2.3 on
+Amazon-Google; both numbers are in `BENCHMARKS.md`, measured by removing the
+weighting and changing nothing else.
+
+Three properties are worth knowing before you reach for it:
+
+- **The statistics are batch-scoped.** They describe the records you passed in,
+  which is the only corpus an unsupervised run has. A later batch with a
+  different vocabulary re-weights its own tokens; nothing is persisted, so two
+  batches are not scored on a common scale unless you score them together.
+- **A single-token value always scores 1 against another single-token value that
+  matches, and 0 against one that does not.** Cosine normalises away magnitude,
+  so this measure ranks sets of tokens, not quantities. That is what a title
+  comparison wants and what a free-text comparison often does not.
+- **Empty values score 0, not 1.** Absence of evidence is not agreement, which
+  is also the rule the pipeline applies to a missing field.
 
 ### Ensemble Scorer
 
