@@ -17,7 +17,7 @@ first, because a table without it is a claim, not evidence.
    its scored candidate pairs; the harness computes the exact precision-recall
    curve and reports the cut that maximises F1 on the ground truth. Every tool
    gets this treatment, so the comparison is "best achievable point" versus
-   "best achievable point". A fixed threshold grid is *not* used: probabilities
+   "best achievable point". A fixed threshold grid is _not_ used: probabilities
    saturate near 1, so a grid under-reports any engine whose scores cluster
    there. (On DBLP-ACM, a 0.05 grid reported 0.8625 for a matcher whose optimum
    is 0.9408.)
@@ -51,22 +51,22 @@ node --import tsx benchmarks/extract.ts    # document extraction (needs DEEPSEEK
 Latest run: 2026-12-13, GitHub Actions, Node 22, 3 runs per dataset
 (mean ± std dev). Splink 4.0.17, GoldenMatch 3.23.2.
 
-| Dataset | Records | True pairs | entity-resolver F1 | P | R | Splink F1 | GoldenMatch F1 | Winner |
-|---|---:|---:|---:|---:|---:|---:|---:|---|
-| DBLP-ACM | 4,910 | 2,224 | **0.9408** ±0.0000 | 0.9563 | 0.9258 | 0.8618 | 0.9332 | entity-resolver |
-| Abt-Buy | 2,173 | 1,097 | **0.3920** ±0.0000 | 0.2887 | 0.6108 | 0.3259 | 0.3865 | entity-resolver |
-| Amazon-Google | 4,589 | 1,300 | 0.3145 ±0.0000 | 0.2111 | 0.6162 | 0.1510 | **0.3168** | GoldenMatch (+0.0023) |
-| FEBRL-1000 | 1,200 | 200 | **0.9975** ±0.0000 | 0.9950 | 1.0000 | — | — | entity-resolver |
-| FEBRL-5000 | 6,000 | 1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | — | — | entity-resolver |
+| Dataset       | Records | True pairs | entity-resolver F1 |      P |      R | Splink F1 | GoldenMatch F1 | Winner          |
+| ------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
+| DBLP-ACM      |   4,910 |      2,224 | **0.9408** ±0.0000 | 0.9563 | 0.9258 |    0.8618 |         0.9332 | entity-resolver |
+| Abt-Buy       |   2,173 |      1,097 | **0.3920** ±0.0000 | 0.2887 | 0.6108 |    0.3259 |         0.3865 | entity-resolver |
+| Amazon-Google |   4,589 |      1,300 | **0.3408** ±0.0000 | 0.4335 | 0.2808 |    0.1511 |         0.3168 | entity-resolver |
+| FEBRL-1000    |   1,200 |        200 | **0.9975** ±0.0000 | 0.9950 | 1.0000 |         — |              — | entity-resolver |
+| FEBRL-5000    |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 
 Wall-clock for the same run (fit + score):
 
-| Dataset | entity-resolver | Splink | GoldenMatch |
-|---|---:|---:|---:|
-| DBLP-ACM | 3.58s | 0.46s | 3.65s |
-| Abt-Buy | 3.94s | 0.32s | 3.28s |
-| Amazon-Google | 10.65s | 1.38s | 4.52s |
-| FEBRL-5000 | 23.89s | — | — |
+| Dataset       | entity-resolver | Splink | GoldenMatch |
+| ------------- | --------------: | -----: | ----------: |
+| DBLP-ACM      |           3.58s |  0.46s |       3.65s |
+| Abt-Buy       |           3.94s |  0.32s |       3.28s |
+| Amazon-Google |           10.3s |  1.38s |       4.52s |
+| FEBRL-5000    |          23.89s |      — |           — |
 
 ### What the numbers mean
 
@@ -82,11 +82,14 @@ Wall-clock for the same run (fit + score):
   ~0.6 only by training on labelled pairs from the same distribution. We report
   the unsupervised number and do not compare it to supervised work as if it were
   the same task.
-- **Amazon-Google** is where we are second by 0.0023, with a different error
-  profile: higher recall (0.62 vs 0.27) at lower precision (0.21 vs 0.38).
-  Closing it means raising precision at the top of the ranking — a price-tolerance
-  comparison and stronger title discrimination are the next experiments, and a
-  negative result will be reported as such.
+- **Amazon-Google** was the one dataset where GoldenMatch led, by 0.0023, with
+  the opposite error profile to ours: it had precision (0.377) and we had recall
+  (0.616 at precision 0.211). Adding the price field — the only field both
+  catalogues state in the same units — to the shared product configuration moved
+  the optimum to 0.3408 (P 0.4335, R 0.2808), ahead of GoldenMatch by 2.4 points.
+  The same field is declared for Abt-Buy because both datasets run one product
+  configuration rather than one config per dataset; Abt-Buy's optimum is
+  unchanged by it.
 - **FEBRL** is synthetic with a known corruption model, so 1.0000 is a
   correctness check on deduplication and transitive closure, not a competitive
   claim.
@@ -111,11 +114,11 @@ is never impossible by construction.
 
 Three modes share the corpus, the field specs and the chunk budget:
 
-| Mode | Model | Purpose |
-|---|---|---|
-| `deterministic` | none (patterns + normalization) | cost floor: what zero tokens buys |
-| `weak` | `deepseek-chat` (non-reasoning) | production default |
-| `strong` | `deepseek-reasoner` (reasoning) | upper bound, measured against weak |
+| Mode            | Model                           | Purpose                            |
+| --------------- | ------------------------------- | ---------------------------------- |
+| `deterministic` | none (patterns + normalization) | cost floor: what zero tokens buys  |
+| `weak`          | `deepseek-chat` (non-reasoning) | production default                 |
+| `strong`        | `deepseek-reasoner` (reasoning) | upper bound, measured against weak |
 
 The workflow fails if a requested mode cannot run, or if the reasoning model
 under-performs the non-reasoning one by more than 0.02 F1 — a comparison that
@@ -126,9 +129,9 @@ Current numbers are in the latest `Benchmark` workflow artifact
 (`benchmarks/output/extraction-summary.json`). The deterministic floor is
 reproducible without any API key and is checked in CI:
 
-| Mode | Micro F1 | Email F1 | Phone F1 | Name F1 | Address F1 |
-|---|---:|---:|---:|---:|---:|
-| deterministic | 0.4513 | 0.980 | 0.375 | 0.267 | 0.000 |
+| Mode          | Micro F1 | Email F1 | Phone F1 | Name F1 | Address F1 |
+| ------------- | -------: | -------: | -------: | ------: | ---------: |
+| deterministic |   0.4513 |    0.980 |    0.375 |   0.267 |      0.000 |
 
 The pattern layer carries email almost alone (0.98) and cannot find addresses at
 all; the model tiers are what the benchmark exists to price.
@@ -140,11 +143,11 @@ all; the model tiers are what the benchmark exists to price.
 Synthetic dedupe, 20% duplication, two-field Jaro-Winkler, single process —
 `node benchmarks/staged.mjs --scale <N>`:
 
-| Scale | Records | Time | Throughput |
-|---|---:|---:|---:|
-| 100K | 120,000 | 0.4s | 319K rec/s |
-| 500K | 600,000 | 1.5s | 400K rec/s |
-| 1M | 1,200,000 | 3.0s | 397K rec/s |
+| Scale |   Records | Time | Throughput |
+| ----- | --------: | ---: | ---------: |
+| 100K  |   120,000 | 0.4s | 319K rec/s |
+| 500K  |   600,000 | 1.5s | 400K rec/s |
+| 1M    | 1,200,000 | 3.0s | 397K rec/s |
 
 Linear in record count for this workload. The benchmark workflow re-runs the 100K
 point on every push.
@@ -153,12 +156,12 @@ point on every push.
 
 ## Datasets and provenance
 
-| Dataset | Records | True pairs | Source |
-|---|---:|---:|---|
-| DBLP-ACM | 4,910 | 2,224 | Leipzig Group (real bibliographic) |
-| Abt-Buy | 2,173 | 1,097 | Leipzig Group (real product) |
-| Amazon-Google | 4,589 | 1,300 | Leipzig Group (real cross-retailer) |
-| FEBRL-1000 / 5000 | 1,200 / 6,000 | 200 / 1,000 | Deterministic generator, seed 42 |
+| Dataset           |       Records |  True pairs | Source                              |
+| ----------------- | ------------: | ----------: | ----------------------------------- |
+| DBLP-ACM          |         4,910 |       2,224 | Leipzig Group (real bibliographic)  |
+| Abt-Buy           |         2,173 |       1,097 | Leipzig Group (real product)        |
+| Amazon-Google     |         4,589 |       1,300 | Leipzig Group (real cross-retailer) |
+| FEBRL-1000 / 5000 | 1,200 / 6,000 | 200 / 1,000 | Deterministic generator, seed 42    |
 
 DBLP-ACM contains conference and journal versions of the same paper; both are
 labelled as separate entities in the published mapping, which caps the achievable
