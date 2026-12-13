@@ -240,4 +240,62 @@ describe('linkRecords', () => {
     expect(result.crossPairs).toBeDefined();
     expect(result.statistics.totalRecords).toBe(4);
   });
+
+  it('L8: keeps only cross-set pairs when blocking also emits within-set ones', async () => {
+    // Two left records share a surname, so the blocking pass produces a
+    // left↔left pair that must not be compared as a cross-set match.
+    const left = [
+      { given_name: 'John', surname: 'Smith' },
+      { given_name: 'Jane', surname: 'Smith' },
+    ];
+    const right = [{ given_name: 'Zoe', surname: 'Smith' }];
+    const comps = makeComparisons([...left, ...right]);
+
+    const result = await linkRecords(left, right, {
+      comparisons: comps,
+      matchThreshold: 0,
+      blocking: { passes: [{ fields: ['surname'], transforms: ['lowercase'] }] },
+    });
+
+    // Every surviving pair joins one left-set record to the right-set one;
+    // the left↔left pair is dropped.
+    for (const pair of result.crossPairs) {
+      expect(pair.leftId).toBeLessThan(2);
+      expect(pair.rightId).toBe(2);
+    }
+    expect(result.crossPairs.length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('gazetteerMatch — empty input', () => {
+  it('G-empty: returns an empty result for an empty query set', async () => {
+    const comps = makeComparisons([{ name: 'Ann' }]);
+    const result = await gazetteerMatch([], [{ name: 'Ann' }], {
+      comparisons: comps,
+      matchThreshold: 0.5,
+    });
+
+    // A batch with nothing to match is a valid request, not a convergence
+    // error from the parameter estimator.
+    expect(result.queryToIndexMatches).toStrictEqual([]);
+    expect(result.clusters.size).toBe(0);
+    expect(result.singletons).toStrictEqual([0]);
+    expect(result.statistics).toMatchObject({
+      totalRecords: 1,
+      matchedRecords: 0,
+      matchRate: 0,
+    });
+  });
+
+  it('G-empty: returns an empty result for an empty index', async () => {
+    const comps = makeComparisons([{ name: 'Ann' }]);
+    const result = await gazetteerMatch([{ name: 'Ann' }], [], {
+      comparisons: comps,
+      matchThreshold: 0.5,
+    });
+
+    expect(result.queryToIndexMatches).toStrictEqual([]);
+    expect(result.statistics.totalRecords).toBe(1);
+    expect(result.statistics.matchRate).toBe(0);
+  });
 });

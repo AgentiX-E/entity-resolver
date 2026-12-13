@@ -486,3 +486,85 @@ describe('resolveSqlScorerFn', () => {
     expect(() => resolveSqlScorerFn('soundex')).toThrow(/Supported scorers/);
   });
 });
+
+describe('runSqlPipeline — comparison shapes the default config never produces', () => {
+  it('treats a comparison without levels as a single exact-ish match', async () => {
+    const backend = withCandidates();
+    const result = await runSqlPipeline(
+      records,
+      {
+        blocking: { passes: [{ fields: ['name'], transforms: ['lowercase'] }] },
+        comparisons: [{ field: 'name', scorerName: 'jaro_winkler', levels: [] }],
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+    expect(result.pairs.length).toBeGreaterThan(0);
+    expect(backend.levelSql()).toContain('CASE');
+  });
+
+  it('renders a NULL level rule for comparisons that care about missing values', async () => {
+    const backend = withCandidates();
+    await runSqlPipeline(
+      records,
+      {
+        blocking: { passes: [{ fields: ['name'], transforms: ['lowercase'] }] },
+        comparisons: [
+          {
+            field: 'name',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { label: 'both_missing', isNull: true, threshold: 0 },
+              { label: 'match', threshold: 0.8 },
+            ],
+          },
+        ],
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+    expect(backend.levelSql()).toContain('IS NULL');
+  });
+
+  it('maps a token_sort comparison to the backend token function', async () => {
+    const backend = withCandidates();
+    await runSqlPipeline(
+      records,
+      {
+        blocking: { passes: [{ fields: ['name'], transforms: ['lowercase'] }] },
+        comparisons: [
+          { field: 'name', scorerName: 'token_sort', levels: [{ label: 'match', threshold: 0.8 }] },
+        ],
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+    expect(backend.levelSql()).toContain('token_sort_similarity');
+  });
+
+  it('falls back to the row id when no field can seed a blocking pass', async () => {
+    const backend = withCandidates();
+    await runSqlPipeline(
+      [{ score: 1 }, { score: 2 }],
+      {
+        blocking: { passes: [] },
+        comparisons: [{ field: 'score', scorerName: 'exact', levels: [] }],
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+    expect(backend.blockedSql()).toContain('__row_id');
+  });
+
+  it('reads a level row that omits a comparison column as "no level"', async () => {
+    const backend = new ScriptedBackend((sql) => {
+      if (sql.includes('AS match_weight')) return [{ left_id: 0, right_id: 1, match_weight: 1 }];
+      if (sql.includes('ORDER BY hash(')) return [{ other_level: 0 }];
+      if (sql.includes('CROSS JOIN')) return [{ other_level: 1 }];
+      return [];
+    });
+    const result = await runSqlPipeline(records, config, backend);
+    expect(result.pairs.length).toBeGreaterThan(0);
+    expect(Number.isFinite(result.pairs[0]!.score)).toBe(true);
+  });
+});

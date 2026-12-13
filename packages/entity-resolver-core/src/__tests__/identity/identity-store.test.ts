@@ -378,3 +378,16 @@ describe('IdentityStore — unknown ids and empty record sets', () => {
     expect(store.getEntityRecords('missing')).toStrictEqual([]);
   });
 });
+
+describe('IdentityStore — unknown entity ids', () => {
+  it('refuses to retire an entity that does not exist', () => {
+    const store = new IdentityStore();
+    expect(() => store.retireEntity('missing')).toThrow(/not found/);
+  });
+
+  it('refuses to merge when the source entity does not exist', () => {
+    const store = new IdentityStore();
+    const target = store.createEntity({ name: 'ann lee' }, 0.9);
+    expect(() => store.mergeEntities('missing', [target.entityId])).toThrow(/not found/);
+  });
+});

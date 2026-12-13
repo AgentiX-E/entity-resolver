@@ -295,4 +295,119 @@ describe('runPipelineFromSqlSource', () => {
       }),
     ).rejects.toThrow(/left_id\/right_id/);
   });
+
+  it('rejects a candidate pair that the comparison query skipped', async () => {
+    // The comparison query inner-joins the candidate table, so a missing row
+    // means the two tables disagree about which records exist. Scoring the gap
+    // would fall back to the prior and report an evidence-free match.
+    const backend = new RoutedBackend(4, [
+      {
+        match: isBlocking,
+        rows: [
+          { left_id: 0, right_id: 1 },
+          { left_id: 2, right_id: 3 },
+        ],
+      },
+      {
+        match: isComparison,
+        rows: [{ left_id: 0, right_id: 1, name__score: 1, name__level: 'exact_match' }],
+      },
+    ]);
+
+    await expect(
+      runPipelineFromSqlSource(corpus([]), {
+        backend,
+        pipeline: exactConfig,
+        sqlRules: ['l.name = r.name'],
+      }),
+    ).rejects.toThrow(/missing a candidate pair/);
+  });
+});
+
+describe('runPipelineFromSqlSource — TF adjustment without a materialised corpus', () => {
+  it('reloads the corpus from the backend when the source only streamed', async () => {
+    const backend = new RoutedBackend(3, [
+      {
+        match: isBlocking,
+        rows: [
+          { left_id: 0, right_id: 1 },
+          { left_id: 1, right_id: 2 },
+        ],
+      },
+      {
+        match: isComparison,
+        rows: [
+          { left_id: 0, right_id: 1, name__score: 1 },
+          { left_id: 1, right_id: 2, name__score: 1 },
+        ],
+      },
+      {
+        match: isCorpus,
+        rows: [
+          { __row_id__: 0, name: 'ann lee' },
+          { __row_id__: 1, name: 'ann lee' },
+          { __row_id__: 2, name: 'ann lee' },
+        ],
+      },
+    ]);
+
+    const result = await runPipelineFromSqlSource(corpus([]), {
+      backend,
+      pipeline: { ...exactConfig, tfFields: ['name'] },
+      sqlRules: ['l.name = r.name'],
+    });
+
+    // The corpus is reloaded because the source only streamed past it.
+    expect(backend.queries.some(isCorpus)).toBe(true);
+    expect(result.scoredPairs.length).toBe(2);
+    for (const pair of result.scoredPairs) {
+      expect(Number.isFinite(pair.score)).toBe(true);
+    }
+  });
+
+  it('penalises the pair whose shared value is common in the corpus', async () => {
+    // Two pairs carry identical evidence (an exact match on `name`). The only
+    // difference is how often their value occurs, so the ordering of the final
+    // probabilities is decided by the TF adjustment alone. Reading the wrong
+    // row of the reloaded corpus flips or erases that gap.
+    const corpusRows = [
+      { __row_id__: 0, name: 'ann lee' },
+      { __row_id__: 1, name: 'ann lee' },
+      { __row_id__: 2, name: 'ann lee' },
+      { __row_id__: 3, name: 'zoe ray' },
+      { __row_id__: 4, name: 'zoe ray' },
+    ];
+    const backend = new RoutedBackend(5, [
+      {
+        match: isBlocking,
+        rows: [
+          { left_id: 0, right_id: 1 },
+          { left_id: 3, right_id: 4 },
+        ],
+      },
+      {
+        match: isComparison,
+        rows: [
+          { left_id: 0, right_id: 1, name__score: 1, name__level: 'exact_match' },
+          { left_id: 3, right_id: 4, name__score: 1, name__level: 'exact_match' },
+        ],
+      },
+      { match: isCorpus, rows: corpusRows },
+    ]);
+
+    const result = await runPipelineFromSqlSource(corpus([]), {
+      backend,
+      pipeline: { ...exactConfig, tfFields: ['name'] },
+      sqlRules: ['l.name = r.name'],
+    });
+
+    const byPair = new Map(
+      result.scoredPairs.map((p) => [`${String(p.leftId)}:${String(p.rightId)}`, p.probability]),
+    );
+    const common = byPair.get('0:1')!;
+    const rare = byPair.get('3:4')!;
+
+    expect(common).toBeGreaterThan(0);
+    expect(common).toBeLessThan(rare);
+  });
 });

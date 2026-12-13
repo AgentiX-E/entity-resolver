@@ -180,10 +180,19 @@ describe('record linking edge cases', () => {
     { field: 'name', scorerName: 'exact', levels: [{ label: 'exact_match', threshold: 0.99 }] },
   ];
 
-  it('gazetteerMatch empty queries throws validation error', async () => {
-    await expect(
-      gazetteerMatch([], [{ name: 'A' }], { comparisons: comps, matchThreshold: 0.5 }),
-    ).rejects.toThrow();
+  it('gazetteerMatch empty queries returns an empty result', async () => {
+    // This used to reject — not with a validation error about the empty query
+    // set, but with the EM estimator's "cannot estimate parameters from empty
+    // pair set". `linkRecords` already returned an empty result for the same
+    // situation, so the two entry points now agree: nothing to compare is an
+    // empty batch, not a failure.
+    const r = await gazetteerMatch([], [{ name: 'A' }], {
+      comparisons: comps,
+      matchThreshold: 0.5,
+    });
+    expect(r.queryToIndexMatches).toStrictEqual([]);
+    expect(r.singletons).toStrictEqual([0]);
+    expect(r.statistics.matchRate).toBe(0);
   });
 
   it('linkRecords empty right', async () => {

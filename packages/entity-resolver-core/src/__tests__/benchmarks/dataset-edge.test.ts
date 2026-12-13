@@ -201,3 +201,27 @@ describe('CSV parsing edges', () => {
     expect(result).toEqual(['', '', '']);
   });
 });
+
+describe('CSV parsing', () => {
+  it('returns nothing for text without a data row', async () => {
+    const { parseCsv } = await import('../../benchmarks/datasets.js');
+    expect(parseCsv('id,name')).toEqual([]);
+    expect(parseCsv('')).toEqual([]);
+  });
+
+  it('pads short rows and keeps quoted commas inside one cell', async () => {
+    const { parseCsv } = await import('../../benchmarks/datasets.js');
+    const rows = parseCsv('id,name,note\n1,"Lee, Ann",ok\n2,"Ray, Bob"\n3,solo,"say ""hi"""');
+    expect(rows).toEqual([
+      { id: '1', name: 'Lee, Ann', note: 'ok' },
+      { id: '2', name: 'Ray, Bob', note: '' },
+      { id: '3', name: 'solo', note: 'say "hi"' },
+    ]);
+  });
+
+  it('keeps every parsed record addressable by header name', async () => {
+    const { parseCsv } = await import('../../benchmarks/datasets.js');
+    const rows = parseCsv('a,b\n1,2\n3,4');
+    expect(rows.map((r) => r.b)).toEqual(['2', '4']);
+  });
+});
