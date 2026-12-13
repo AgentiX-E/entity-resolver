@@ -18,6 +18,9 @@ export default defineConfig({
         'src/benchmarks/data/**',
         'src/types/**',
         'src/interfaces/**',
+        // Type-only module: declarations and doc comments, no runtime code.
+        // Left in the report it shows as 0% and hides real gaps behind noise.
+        'src/pipeline/unified.ts',
         'src/matching/scorers/wasm/scorers/**',
         'src/matching/scorers/wasm/rust-scorer/**',
         'dist/**',

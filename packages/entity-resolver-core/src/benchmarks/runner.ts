@@ -87,7 +87,8 @@ export async function runBenchmark(
     //     with full pairwise comparison (token blocking for all fields).
     if (matchCount < MIN_CANDIDATE_PAIRS && dataset.recordCount < SMALL_DATASET_THRESHOLD) {
       // Re-run with broad token-based blocking that is more lenient
-      const sample = dataset.records[0] ?? {};
+      // The pipeline above rejects an empty corpus, so a record exists here.
+      const sample = dataset.records[0]!;
       const fields = Object.keys(sample).filter((f) => typeof sample[f] === 'string');
       if (fields.length > 0) {
         const broadConfig: PipelineConfig = {

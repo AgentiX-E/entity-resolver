@@ -23,8 +23,6 @@ import { preprocessRecords } from '../preprocessing/cleaner.js';
 import { standardBlocking } from '../blocking/standard.js';
 import { estimateParameters } from '../fellegi-sunter/em.js';
 import type { EMOptions, EMResult } from '../fellegi-sunter/em.js';
-import { sqlEstimateParameters } from '../fellegi-sunter/sql-em.js';
-import type { SqlEMResult } from '../fellegi-sunter/sql-em.js';
 import { computeAggregateMatchWeight } from '../fellegi-sunter/match-weight.js';
 import { buildTermFrequencies, TFAdjustmentLookup } from '../fellegi-sunter/tf-adjust.js';
 import { generateComparisonVectors } from '../matching/comparison.js';
@@ -159,6 +157,8 @@ export async function runPipeline(
       statistics: {
         totalRecords: records.length,
         matchedRecords: matchedCount,
+        // The pushdown path runs before the empty-batch validation below, so
+        // this is the one place that can divide by zero.
         matchRate: records.length > 0 ? matchedCount / records.length : 0,
         totalClusters: clustering.metadata.numClusters,
         averageClusterSize: clustering.metadata.averageClusterSize,
@@ -247,22 +247,15 @@ export async function runPipeline(
 
   // Parallel block scoring: enriches scores without replacing EM vectors
 
-  // Stage 3b: Estimate FS parameters via EM
-  // Uses SQL backend when available for reduced JS memory pressure on large datasets
-  let emResult: EMResult | SqlEMResult;
-  if (options?.sqlBackend) {
-    emResult = await sqlEstimateParameters(options.sqlBackend, pairVectors, {
-      maxIterations: options.maxEmIterations ?? 30,
-      epsilon: options.emEpsilon ?? 1e-6,
-    });
-  } else {
-    const emOpts: EMOptions = {
-      maxIterations: options?.maxEmIterations ?? 30,
-      epsilon: options?.emEpsilon ?? 1e-6,
-      ...(options?.maxEmPairs ? { maxPairs: options.maxEmPairs } : {}),
-    };
-    emResult = estimateParameters(pairVectors, emOpts);
-  }
+  // Stage 3b: Estimate FS parameters via EM. A run with a SQL backend never
+  // reaches this point — the pushdown path at the top of this function returns
+  // its own result — so the estimator here is always the in-memory one.
+  const emOpts: EMOptions = {
+    maxIterations: options?.maxEmIterations ?? 30,
+    epsilon: options?.emEpsilon ?? 1e-6,
+    ...(options?.maxEmPairs ? { maxPairs: options.maxEmPairs } : {}),
+  };
+  const emResult: EMResult = estimateParameters(pairVectors, emOpts);
   const params = emResult.parameters;
 
   logger.debug('EM parameter estimation complete', {
@@ -388,28 +381,15 @@ function computeScoredPairs(
   candidates: readonly CandidatePair[],
   comparisons: readonly ComparisonSpec[],
   params: FSParameters,
-  tfLookup?: TFAdjustmentLookup,
-  pairVectors?: readonly ComparisonVector[][],
+  tfLookup: TFAdjustmentLookup | undefined,
+  pairVectors: readonly ComparisonVector[][],
 ): ScoredPair[] {
   const pairs: ScoredPair[] = [];
-  const fieldMeta = new Map<string, FieldMetadata>();
-  for (const c of comparisons) {
-    fieldMeta.set(c.field, {
-      name: c.field,
-      semanticType: 'string',
-      cardinality: records.length,
-      isNumeric: false,
-    });
-  }
 
   for (let i = 0; i < candidates.length; i++) {
     const pair = candidates[i]!;
     const a = records[pair.leftId]!;
-    const b = records[pair.rightId]!;
-    const vecs = pairVectors
-      ? pairVectors[i]!
-      : generateComparisonVectors(a, b, comparisons, fieldMeta);
-    const mw = computeAggregateMatchWeight(vecs, params);
+    const mw = computeAggregateMatchWeight(pairVectors[i]!, params);
 
     let adjustedProb = mw.probability;
     if (tfLookup) {
@@ -442,7 +422,7 @@ function buildStatistics(
     totalRecords: n,
     totalClusters: clustering.metadata.numClusters,
     matchedRecords: matched,
-    matchRate: n > 0 ? matched / n : 0,
+    matchRate: matched / n,
     averageClusterSize: clustering.metadata.averageClusterSize,
     maxClusterSize: clustering.metadata.maxClusterSize,
     executionTimeMs: Date.now() - startTime,
@@ -545,7 +525,8 @@ async function rerankWithLLM(
     const minScore = config.minCandidateScore ?? 0.3;
 
     const boundary = scoredPairs
-      .map((p) => ({ pair: p, score: p.probability ?? p.score }))
+      // Every scored pair leaves `computeScoredPairs` with a probability.
+      .map((p) => ({ pair: p, score: p.probability! }))
       .filter((s) => s.score >= minScore)
       .sort((a, b) => b.score - a.score)
       .slice(0, topK);

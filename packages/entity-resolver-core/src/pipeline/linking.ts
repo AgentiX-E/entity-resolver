@@ -61,6 +61,14 @@ export async function gazetteerMatch(
     }
   }
 
+  // An empty query or index set has no pairs to score. Returning an empty
+  // result keeps this consistent with `linkRecords`; letting the empty pair
+  // list reach the EM estimator turned a legitimate batch into a convergence
+  // error about parameters the caller never asked for.
+  if (crossPairs.length === 0) {
+    return emptyGazetteerResult(queryCount, indexCount, startTime);
+  }
+
   // Generate comparison vectors grouped by pair for EM
   const pairVectors = crossPairs.map((pair) => {
     const a = allRecords[pair.leftId]!;
@@ -102,7 +110,7 @@ export async function gazetteerMatch(
       totalRecords,
       totalClusters: clustering.metadata.numClusters,
       matchedRecords: matches.length * 2,
-      matchRate: crossPairs.length > 0 ? matches.length / crossPairs.length : 0,
+      matchRate: matches.length / crossPairs.length,
       averageClusterSize: clustering.metadata.averageClusterSize,
       maxClusterSize: clustering.metadata.maxClusterSize,
       executionTimeMs: Date.now() - startTime,
@@ -157,12 +165,11 @@ export async function linkRecords(
   let candidates: CandidatePair[];
   if (config.blocking?.passes && config.blocking.passes.length > 0) {
     const blockingResult = standardBlocking(allRecords, config.blocking);
-    // Filter to cross-set pairs only
-    candidates = blockingResult.pairs.filter(
-      (p) =>
-        (p.leftId < leftCount && p.rightId >= leftCount) ||
-        (p.leftId >= leftCount && p.rightId < leftCount),
-    );
+    // Keep cross-set pairs only. `standardBlocking` emits each pair once with
+    // `leftId < rightId`, and the two sets are contiguous halves of the corpus,
+    // so this reduces to "the left member is a left-set record". The exclusive
+    // test states that without enumerating an orientation that cannot occur.
+    candidates = blockingResult.pairs.filter((p) => p.leftId < leftCount !== p.rightId < leftCount);
   } else {
     // All cross-set pairs (O(m × n))
     candidates = [];
@@ -211,7 +218,7 @@ export async function linkRecords(
       totalRecords,
       totalClusters: clustering.metadata.numClusters,
       matchedRecords: filtered.length * 2,
-      matchRate: candidates.length > 0 ? filtered.length / candidates.length : 0,
+      matchRate: filtered.length / candidates.length,
       averageClusterSize: clustering.metadata.averageClusterSize,
       maxClusterSize: clustering.metadata.maxClusterSize,
       executionTimeMs: Date.now() - startTime,
@@ -220,6 +227,29 @@ export async function linkRecords(
       muParameters: new Map(),
       matchWeightDistribution: [],
       unlinkableCount: candidates.length - filtered.length,
+    },
+  };
+}
+
+function emptyGazetteerResult(queryCount: number, indexCount: number, startTime: number) {
+  return {
+    clusters: new Map(),
+    scoredPairs: [] as ScoredPair[],
+    singletons: Array.from({ length: queryCount + indexCount }, (_, i) => i),
+    queryToIndexMatches: [] as ScoredPair[],
+    statistics: {
+      totalRecords: queryCount + indexCount,
+      totalClusters: 0,
+      matchedRecords: 0,
+      matchRate: 0,
+      averageClusterSize: 0,
+      maxClusterSize: 0,
+      executionTimeMs: Date.now() - startTime,
+    },
+    diagnostics: {
+      muParameters: new Map(),
+      matchWeightDistribution: [],
+      unlinkableCount: 0,
     },
   };
 }

@@ -86,8 +86,12 @@ export function loadFebrl(): BenchmarkDataset {
 // Dataset 2: DBLP-ACM — Real bibliographic dataset
 // ══════════════════════════════════════════════════════════════
 
-/** Parse CSV with quoted fields, returning array of records. */
-function parseCsv(text: string): RawRecord[] {
+/**
+ * Parse CSV with quoted fields, returning array of records.
+ *
+ * @internal Exported for the CSV edge-case tests; not part of the public API.
+ */
+export function parseCsv(text: string): RawRecord[] {
   const lines = text.trim().split('\n');
   if (lines.length < 2) return [];
 
@@ -95,8 +99,9 @@ function parseCsv(text: string): RawRecord[] {
   const records: RawRecord[] = [];
 
   for (let i = 1; i < lines.length; i++) {
+    // `parseCsvLine` always returns at least one cell, so a row can be short
+    // but never empty; missing cells are padded below.
     const values = parseCsvLine(lines[i]!);
-    if (values.length === 0) continue;
     const rec: RawRecord = {};
     for (let j = 0; j < headers.length; j++) {
       rec[headers[j]!] = values[j] ?? '';
@@ -189,7 +194,8 @@ function loadRealDblpAcm(logger?: ILogger): BenchmarkDataset {
     let clusterId = 0;
     for (const line of mappingLines) {
       const parts = parseCsvLine(line);
-      const idDblp = (parts[0] ?? '').replace(/"/g, '');
+      // `parseCsvLine` always yields at least one cell.
+      const idDblp = parts[0]!.replace(/"/g, '');
       const idAcm = (parts[1] ?? '').replace(/"/g, '');
       if (idDblp === '' || idAcm === '') continue;
 

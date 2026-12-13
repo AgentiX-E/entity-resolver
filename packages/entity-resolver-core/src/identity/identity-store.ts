@@ -50,15 +50,10 @@ export function generateUUIDv7(): string {
 function cryptoRandomBits(nbits: number): number {
   const bytes = Math.ceil(nbits / 8);
   const buf = new Uint8Array(bytes);
-  // Use crypto.getRandomValues in browser, or crypto.randomBytes in Node
-  if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
-    globalThis.crypto.getRandomValues(buf);
-  } else {
-    // Fallback: Math.random (acceptable for identity graph IDs, not cryptographic)
-    for (let i = 0; i < bytes; i++) {
-      buf[i] = Math.floor(Math.random() * 256);
-    }
-  }
+  // `crypto.getRandomValues` is present on Node 19+ and on every browser this
+  // package supports; a Math.random fallback would silently weaken identity ids
+  // exactly on the platforms where they matter.
+  globalThis.crypto.getRandomValues(buf);
   let result = 0;
   for (let i = 0; i < bytes; i++) {
     result = (result << 8) | buf[i]!;

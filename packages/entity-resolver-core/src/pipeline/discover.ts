@@ -35,13 +35,24 @@ export async function autoDiscover(
   const fields = Object.keys(sample[0] ?? {});
   const fieldProfiles = buildFieldProfiles(sample, fields);
 
-  // LLM-powered semantic classification
+  // LLM-powered semantic classification. An injected provider is honoured on
+  // its own: requiring `apiKey` here made every provider-based call silently
+  // skip the LLM stage.
+  const provider =
+    config.llm ??
+    (config.apiKey !== undefined
+      ? createLLMProvider({
+          kind: 'deepseek',
+          model: config.model ?? 'deepseek-chat',
+          apiKey: config.apiKey,
+          ...(config.apiBaseUrl !== undefined ? { baseUrl: config.apiBaseUrl } : {}),
+          maxRetries: 1,
+        })
+      : null);
   let llmClassification: Record<string, string> = {};
-  // An injected provider must be honoured on its own: requiring `apiKey` here
-  // made every provider-based call silently skip the LLM stage.
-  if (config.llm ?? config.apiKey) {
+  if (provider !== null) {
     try {
-      llmClassification = await classifyFieldsWithLLM(fields, fieldProfiles, sample, config);
+      llmClassification = await classifyFieldsWithLLM(fields, fieldProfiles, provider);
     } catch {
       // Graceful fallback to statistical profiling
     }
@@ -114,8 +125,7 @@ function classifyFieldStatistically(name: string, profile: FieldProfile): string
 async function classifyFieldsWithLLM(
   fields: readonly string[],
   profiles: Record<string, FieldProfile>,
-  _sample: readonly Record<string, unknown>[],
-  config: DiscoverConfig,
+  provider: LLMProvider,
 ): Promise<Record<string, string>> {
   // Build context for the LLM
   let prompt =
@@ -126,19 +136,6 @@ async function classifyFieldsWithLLM(
   }
   prompt +=
     '\nOutput ONLY a JSON object mapping field name to type. Example: {"name":"name","price":"price"}';
-
-  const provider =
-    config.llm ??
-    (config.apiKey
-      ? createLLMProvider({
-          kind: 'deepseek',
-          model: config.model ?? 'deepseek-chat',
-          apiKey: config.apiKey,
-          ...(config.apiBaseUrl !== undefined ? { baseUrl: config.apiBaseUrl } : {}),
-          maxRetries: 1,
-        })
-      : null);
-  if (!provider) return {};
 
   try {
     const response = await provider.complete({

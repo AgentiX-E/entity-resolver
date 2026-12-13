@@ -194,25 +194,37 @@ export async function runPipelineFromSqlSource(
   for (const parsed of parsedRows) {
     vectorsByPair.set(pairKey(parsed.leftId, parsed.rightId), parsed.vectors);
   }
-  const pairVectors: ComparisonVector[][] = candidates.map(
-    (pair) => vectorsByPair.get(pairKey(pair.leftId, pair.rightId)) ?? [],
-  );
+  const pairVectors: ComparisonVector[][] = candidates.map((pair) => {
+    const vectors = vectorsByPair.get(pairKey(pair.leftId, pair.rightId));
+    if (vectors === undefined) {
+      // The comparison query inner-joins the candidate table against the record
+      // table, so every candidate has a row unless the two disagree about which
+      // records exist. Scoring the gap would invent a probability from the
+      // prior alone and report an evidence-free match.
+      throw new IOError('SQL comparison rows are missing a candidate pair', {
+        operation: 'runPipelineFromSqlSource.comparison',
+        details: { leftId: pair.leftId, rightId: pair.rightId },
+      });
+    }
+    return vectors;
+  });
 
   // Patch UDF-requiring scorers with JS/WASM
   const scorers = new Map<string, (a: unknown, b: unknown) => number>();
   for (const spec of config.pipeline.comparisons) {
     if (requiresUdf(spec.scorerName)) {
+      // `requiresUdf` only names the five built-in scorers, so the registry
+      // always has one; a missing entry would mean the UDF column keeps its
+      // sentinel score, which is worse than failing here.
       const scorer = getScorer(spec.scorerName);
-      if (scorer) {
-        scorers.set(spec.scorerName, (a: unknown, b: unknown) =>
-          scorer.score(a, b, {
-            name: spec.field,
-            semanticType: 'string',
-            cardinality: totalRecords,
-            isNumeric: false,
-          }),
-        );
-      }
+      scorers.set(spec.scorerName, (a: unknown, b: unknown) =>
+        scorer.score(a, b, {
+          name: spec.field,
+          semanticType: 'string',
+          cardinality: totalRecords,
+          isNumeric: false,
+        }),
+      );
     }
   }
 
@@ -259,14 +271,14 @@ export async function runPipelineFromSqlSource(
   }
 
   const scoredPairs: ScoredPair[] = candidates.map((pair, idx) => {
-    const vecs = pairVectors[idx] ?? [];
+    const vecs = pairVectors[idx]!;
     const mw = computeAggregateMatchWeight(vecs, emResult.parameters);
     let prob = mw.probability;
     if (tfLookup) {
       for (const c of config.pipeline.comparisons) {
         // Reading from `records` here was a no-op whenever the UDF patch had
         // not loaded the corpus; the TF-adjusted scores silently never applied.
-        const rec = tfRecords[pair.leftId] ?? {};
+        const rec = tfRecords[pair.leftId]!;
         const adj = tfLookup.getAdjustment(c.field, rec[c.field]);
         if (adj < 1) prob *= adj;
       }
@@ -296,7 +308,7 @@ export async function runPipelineFromSqlSource(
     totalRecords,
     totalClusters: clustering.metadata.numClusters,
     matchedRecords: matchCount,
-    matchRate: totalRecords > 0 ? matchCount / totalRecords : 0,
+    matchRate: matchCount / totalRecords,
     averageClusterSize: clustering.metadata.averageClusterSize,
     maxClusterSize: clustering.metadata.maxClusterSize,
     executionTimeMs: elapsed,
