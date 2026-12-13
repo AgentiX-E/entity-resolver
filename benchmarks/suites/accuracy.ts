@@ -13,7 +13,12 @@ import type {
   ClassificationMetrics,
   TimingStats,
 } from '../lib/types.js';
-import { loadGroundTruth, computeMetrics, aggregateMetrics } from '../lib/metrics.js';
+import {
+  loadGroundTruth,
+  computeMetrics,
+  aggregateMetrics,
+  bestOperatingPoint,
+} from '../lib/metrics.js';
 import { STANDARD_DATASETS, FEBRL_CONFIGS, generateFebrlRecords } from '../configs/standard.js';
 
 /** Number of repeated runs per dataset for statistical significance. */
@@ -24,33 +29,14 @@ const DEFAULT_THRESHOLD = 0.3;
 /**
  * Operating points considered when reporting a dataset's best F1.
  *
- * Every tool in the suite is scored the same way — take the threshold that
- * maximises F1 on the ground truth and report that point — because the
- * competitors' harness (Splink's threshold sweep, GoldenMatch's cut) already
- * does. Comparing a swept competitor against a fixed cut would report the cut,
- * not the matcher. The dataset config's own `matchThreshold` is kept for the
- * default operating point and is reported alongside.
+ * Every tool in the suite is scored the same way — take the cut that maximises
+ * F1 on the ground truth and report that point — because a matcher's quality is
+ * its best achievable point, not the default its author happened to pick.
+ * The search is the exact PR curve (see {@link bestOperatingPoint}); a fixed
+ * grid on a probability scale under-reports any engine whose scores cluster
+ * near 1. The dataset config's own `matchThreshold` is still reported as the
+ * default operating point.
  */
-const THRESHOLD_SWEEP = [0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1];
-
-/** Best-F1 metrics across the sweep, plus the threshold that produced them. */
-function bestF1At(
-  pairs: Array<{ leftId: number; rightId: number; score: number }>,
-  groundTruth: Set<string>,
-  leftIds: string[],
-  rightIds: string[],
-  fallbackThreshold: number,
-): { metrics: ClassificationMetrics; threshold: number } {
-  let best = {
-    metrics: computeMetrics(pairs, groundTruth, leftIds, rightIds, fallbackThreshold),
-    threshold: fallbackThreshold,
-  };
-  for (const threshold of THRESHOLD_SWEEP) {
-    const metrics = computeMetrics(pairs, groundTruth, leftIds, rightIds, threshold);
-    if (metrics.f1 > best.metrics.f1) best = { metrics, threshold };
-  }
-  return best;
-}
 
 /**
  * Run accuracy benchmarks for all standard datasets.
@@ -122,8 +108,13 @@ export async function runEntityResolverAccuracyBenchmarks(
       const elapsed = performance.now() - t0;
       timingRuns.push(elapsed);
 
-      const pairs: Array<{ leftId: number; rightId: number; score: number; probability?: number }> =
-        result.pairs ?? result.scoredPairs ?? [];
+      const pairs: Array<{
+        leftId: number;
+        rightId: number;
+        score: number;
+        probability?: number;
+        weight?: number;
+      }> = result.pairs ?? result.scoredPairs ?? [];
 
       // For JS pipeline linkage: filter cross-source pairs only
       let filteredPairs = pairs;
@@ -135,25 +126,37 @@ export async function runEntityResolverAccuracyBenchmarks(
             rightId: p.rightId - leftRecords.length,
             score: p.score,
             probability: p.probability,
+            weight: p.weight,
           }));
       }
 
       // Report the best operating point, measured the same way for every tool
       // in the suite.
-      const { metrics, threshold } = bestF1At(
+      const defaultThreshold = config.matchThreshold ?? DEFAULT_THRESHOLD;
+      const point = bestOperatingPoint(
         filteredPairs,
         groundTruth,
         leftIds,
         rightIds,
-        config.matchThreshold ?? DEFAULT_THRESHOLD,
+        defaultThreshold,
       );
+      const { metrics } = point;
       metricsRuns.push(metrics);
       await backend.close();
 
+      const atDefault = computeMetrics(
+        filteredPairs,
+        groundTruth,
+        leftIds,
+        rightIds,
+        defaultThreshold,
+      );
       console.log(
         `    F1=${metrics.f1.toFixed(4)} P=${metrics.precision.toFixed(4)} ` +
           `R=${metrics.recall.toFixed(4)} pairs=${filteredPairs.length} ` +
-          `threshold=${threshold} time=${(elapsed / 1000).toFixed(1)}s`,
+          `cut=${point.threshold.toFixed(4)} (${point.scale}) ` +
+          `default=${defaultThreshold}→${atDefault.f1.toFixed(4)} ` +
+          `time=${(elapsed / 1000).toFixed(1)}s`,
       );
     }
 
@@ -214,12 +217,14 @@ export async function runEntityResolverAccuracyBenchmarks(
       timingRuns.push(elapsed);
 
       const pairs = result.scoredPairs ?? result.pairs ?? [];
-      const metrics = computeMetrics(pairs, febTruth, ids, ids, DEFAULT_THRESHOLD);
+      const point = bestOperatingPoint(pairs, febTruth, ids, ids, DEFAULT_THRESHOLD);
+      const { metrics } = point;
       metricsRuns.push(metrics);
 
       console.log(
         `    F1=${metrics.f1.toFixed(4)} P=${metrics.precision.toFixed(4)} ` +
           `R=${metrics.recall.toFixed(4)} pairs=${pairs.length} ` +
+          `cut=${point.threshold.toFixed(4)} (${point.scale}) ` +
           `time=${(elapsed / 1000).toFixed(1)}s`,
       );
     }

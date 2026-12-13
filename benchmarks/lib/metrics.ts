@@ -37,8 +37,21 @@ export function loadGroundTruth(mappingPath: string, delimiter = ','): Set<strin
  * orientation-independent, and is harmless for linkage because the two ID
  * spaces do not overlap.
  */
-function pairKey(left: string, right: string): string {
+export function pairKey(left: string, right: string): string {
   return left <= right ? `${left}|${right}` : `${right}|${left}`;
+}
+
+/**
+ * Canonicalise an already-joined `left|right` key.
+ *
+ * {@link bestKeyedPoint} accepts keys from another process, and a caller that
+ * forgets to order them would match nothing and read as a total loss. Splitting
+ * on the single separator makes the result independent of the caller's care.
+ */
+function normalizeKey(key: string): string {
+  const separator = key.indexOf('|');
+  if (separator < 0) return key;
+  return pairKey(key.slice(0, separator), key.slice(separator + 1));
 }
 
 /**
@@ -87,6 +100,158 @@ export function computeMetrics(
     falseNegatives: fn,
     predictedPairs: predicted.size,
     truePairs: expected.size,
+  };
+}
+
+/**
+ * Rank score a pair is sorted and cut on.
+ *
+ * Weight beats probability: the probability squash maps every weight above
+ * ~53 bits to exactly 1.0, so a 60-bit and a 200-bit pair become equal and the
+ * cut cannot separate them. Falling back keeps engines that emit only
+ * probabilities comparable.
+ */
+function rankScore(pair: MatchPair): number {
+  return pair.weight ?? pair.probability ?? pair.score;
+}
+
+/** The cut that maximises F1, in the units the pairs were ranked on. */
+export interface OperatingPoint {
+  metrics: ClassificationMetrics;
+  /** Cut applied to {@link rankScore}; every pair at or above it is predicted. */
+  threshold: number;
+  /** Same cut as a probability, for readability when ranking on weights. */
+  probability: number;
+  /** Which score the search ranked on. */
+  scale: 'weight' | 'probability';
+}
+
+/** log-odds (bits) → probability, saturating instead of returning Infinity. */
+function weightToProbability(weight: number): number {
+  if (weight > 1000) return 1;
+  if (weight < -1000) return 0;
+  const odds = 2 ** weight;
+  return odds / (1 + odds);
+}
+
+/**
+ * Find the F1-optimal operating point over a tool's own scored pairs.
+ *
+ * This is the full precision-recall curve, not a fixed threshold grid. A grid
+ * is a lossy proxy: on DBLP-ACM the posterior sits between 0.95 and 1.0, so
+ * every grid point below 0.95 produced the same prediction set and the sweep
+ * reported 0.8625 for a matcher whose best point is 0.9408. Every tool in the
+ * suite is measured this way, so the comparison stays symmetric — each engine
+ * is credited with the best cut it can produce from its own scores.
+ *
+ * Ties are never split: a cut at score `t` includes every pair scoring `t`,
+ * because a threshold cannot separate equal scores. Among equal-F1 cuts the
+ * highest (most precise) one wins, so the reported point is the most
+ * conservative of the optima.
+ */
+export function bestOperatingPoint(
+  pairs: readonly MatchPair[],
+  groundTruth: Set<string>,
+  leftIds: string[],
+  rightIds: string[],
+  fallbackThreshold: number,
+): OperatingPoint {
+  const keyed = pairs.map((pair) => ({
+    key: pairKey(
+      leftIds[pair.leftId] ?? String(pair.leftId),
+      rightIds[pair.rightId] ?? String(pair.rightId),
+    ),
+    score: rankScore(pair),
+  }));
+  const fallback = computeMetrics(
+    pairs as MatchPair[],
+    groundTruth,
+    leftIds,
+    rightIds,
+    fallbackThreshold,
+  );
+  return bestKeyedPoint(keyed, groundTruth, fallback, fallbackThreshold, pairs.some(hasWeight));
+}
+
+/** True when a pair carries an un-saturated score. */
+function hasWeight(pair: MatchPair): boolean {
+  return pair.weight !== undefined;
+}
+
+/**
+ * Same search, for a tool that already reports scored pairs as string keys.
+ *
+ * The competitor bridge reads pairs back from another process, where record
+ * indices are meaningless to this side of the pipe; keys are what both sides
+ * agree on. Sharing this function keeps one implementation of the protocol, so
+ * a fix to the search cannot drift between engines.
+ */
+export function bestKeyedPoint(
+  pairs: readonly { key: string; score: number }[],
+  groundTruth: Set<string>,
+  fallbackMetrics: ClassificationMetrics,
+  fallbackThreshold: number,
+  rankedOnWeight = false,
+): OperatingPoint {
+  const expected = new Set<string>();
+  for (const entry of groundTruth) {
+    expected.add(normalizeKey(entry));
+  }
+
+  // One row per predicted pair at its best score: duplicate emissions and the
+  // two orientations of a dedupe pair are the same prediction.
+  const best = new Map<string, number>();
+  for (const pair of pairs) {
+    const key = normalizeKey(pair.key);
+    const previous = best.get(key);
+    if (previous === undefined || pair.score > previous) best.set(key, pair.score);
+  }
+
+  if (best.size === 0 || expected.size === 0) {
+    return {
+      metrics: fallbackMetrics,
+      threshold: fallbackThreshold,
+      probability: fallbackThreshold,
+      scale: 'probability',
+    };
+  }
+
+  const ranked = [...best.entries()].sort((a, b) => b[1] - a[1]);
+  let tp = 0;
+  let fp = 0;
+  let optimum: { f1: number; threshold: number; tp: number; fp: number } | null = null;
+
+  for (let i = 0; i < ranked.length; i++) {
+    const [key, score] = ranked[i]!;
+    if (expected.has(key)) tp++;
+    else fp++;
+
+    // Evaluate only at the end of a tie group, so a cut never splits equal
+    // scores.
+    const next = ranked[i + 1];
+    if (next !== undefined && next[1] === score) continue;
+
+    const recall = tp / expected.size;
+    const precision = tp / (tp + fp);
+    const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+    if (optimum === null || f1 > optimum.f1) optimum = { f1, threshold: score, tp, fp };
+  }
+
+  const point = optimum!;
+  return {
+    metrics: {
+      precision: point.tp / (point.tp + point.fp),
+      recall: point.tp / expected.size,
+      f1: point.f1,
+      truePositives: point.tp,
+      falsePositives: point.fp,
+      falseNegatives: expected.size - point.tp,
+      predictedPairs: point.tp + point.fp,
+      truePairs: expected.size,
+    },
+    threshold: point.threshold,
+    probability: rankedOnWeight ? weightToProbability(point.threshold) : point.threshold,
+    scale: rankedOnWeight ? 'weight' : 'probability',
   };
 }
 

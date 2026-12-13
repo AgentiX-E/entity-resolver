@@ -5,37 +5,48 @@
  * Each competitor is invoked via Python subprocess with identical
  * preprocessing and ground truth to ensure fair comparison.
  *
- * Two rules keep this comparison honest:
+ * Three rules keep this comparison honest:
  *  1. Competitor APIs are pinned. A benchmark is only reproducible when the
  *     library version is fixed, so the generated script refuses to run against
  *     a major version whose API it was not written for.
  *  2. A failed competitor run is reported as missing, never as zero. Emitting
  *     F1=0 for an import error would read as "we beat Splink 0.000" and turn a
  *     broken harness into a fake win.
+ *  3. Every engine is scored at *its own* F1-optimal cut, computed by the same
+ *     exact PR-curve search that scores entity-resolver. The bridge therefore
+ *     ships raw scored pairs back instead of a cutoff chosen inside the Python
+ *     process, so one implementation of the protocol serves every tool.
  */
 import { execSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DatasetResult, AggregatedMetrics, TimingStats } from '../lib/types.js';
+import type { DatasetResult, DatasetConfig, AggregatedMetrics, TimingStats } from '../lib/types.js';
 import { STANDARD_DATASETS } from '../configs/standard.js';
+import { loadGroundTruth, bestKeyedPoint, pairKey } from '../lib/metrics.js';
 
 /** Splink major version {@link generateSplinkScript} targets. */
 export const SUPPORTED_SPLINK_MAJOR = 4;
 /** GoldenMatch major version {@link generateGoldenMatchScript} targets. */
 export const SUPPORTED_GOLDENMATCH_MAJOR = 3;
 
-interface CompetitorResult {
+/**
+ * Lowest probability a competitor is asked to report.
+ *
+ * The sweep needs the whole score distribution, not just the pairs above some
+ * cut, or the reported F1 is the cutoff's F1. 1e-4 is far below any useful
+ * operating point and keeps the pair list a few thousand rows.
+ */
+export const COMPETITOR_FLOOR = 0.0001;
+
+interface CompetitorRun {
   dataset: string;
   records: number;
   trueMatches: number;
-  precision: number;
-  recall: number;
-  f1: number;
+  /** `[leftId, rightId, score]` — raw scored pairs, one row per candidate. */
+  pairs: Array<[string, string, number]>;
+  /** Wall-clock seconds for the scoring call, excluding import and IO. */
   timeSec: number;
-  pairs: number;
-  /** Cutoff that produced these numbers (competitors pick their best). */
-  threshold: number;
   tool: string;
 }
 
@@ -61,21 +72,18 @@ function runPythonScript(script: string, tag: string): string {
 /** Run one competitor over every standard dataset, skipping failed runs. */
 function runCompetitorSuites(
   tool: string,
-  generate: (ds: (typeof STANDARD_DATASETS)[number]) => string,
-): CompetitorResult[] {
-  const results: CompetitorResult[] = [];
+  generate: (ds: DatasetConfig) => string,
+): Array<{ ds: DatasetConfig; run: CompetitorRun }> {
+  const results: Array<{ ds: DatasetConfig; run: CompetitorRun }> = [];
   const skipped: string[] = [];
 
   for (const ds of STANDARD_DATASETS) {
     console.log(`  ${ds.name}...`);
     try {
-      const parsed = JSON.parse(
-        runPythonScript(generate(ds), `${tool}-${ds.name}`),
-      ) as CompetitorResult;
-      results.push(parsed);
-      console.log(
-        `    F1=${parsed.f1.toFixed(4)} P=${parsed.precision.toFixed(4)} R=${parsed.recall.toFixed(4)}`,
-      );
+      const raw = runPythonScript(generate(ds), `${tool}-${ds.name}`);
+      const parsed = JSON.parse(raw) as CompetitorRun;
+      results.push({ ds, run: parsed });
+      console.log(`    scored pairs=${parsed.pairs.length} time=${parsed.timeSec.toFixed(2)}s`);
     } catch (err: unknown) {
       skipped.push(ds.name);
       const message = err instanceof Error ? err.message : String(err);
@@ -91,17 +99,10 @@ function runCompetitorSuites(
   return results;
 }
 
-/**
- * Run Splink benchmarks on all standard datasets.
- * Returns results in DatasetResult format compatible with the report.
- */
+/** Run Splink benchmarks on all standard datasets. */
 export function runSplinkBenchmarks(): DatasetResult[] {
   console.log('\n=== Splink 4.x Benchmarks ===');
-  return toDatasetResults(
-    runCompetitorSuites('splink', generateSplinkScript),
-    'splink',
-    getSplinkVersion(),
-  );
+  return toDatasetResults(runCompetitorSuites('splink', generateSplinkScript), getSplinkVersion());
 }
 
 /**
@@ -112,49 +113,79 @@ export function runGoldenMatchBenchmarks(): DatasetResult[] {
   console.log('\n=== GoldenMatch 3.x Benchmarks (zero-config) ===');
   return toDatasetResults(
     runCompetitorSuites('goldenmatch', generateGoldenMatchScript),
-    'goldenmatch',
     getGoldenMatchVersion(),
   );
 }
 
-/** Convert competitor raw results to standard DatasetResult format. */
-function toDatasetResults(raw: CompetitorResult[], tool: string, version: string): DatasetResult[] {
-  return raw.map((r) => {
-    const singleMetrics: AggregatedMetrics = {
-      precision: r.precision,
-      recall: r.recall,
-      f1: r.f1,
+/**
+ * Score each competitor's raw pairs at its own optimal cut and convert to the
+ * report format.
+ *
+ * The ground truth comes from the same mapping file entity-resolver is scored
+ * against, and the key normalisation matches the entity-resolver path, so both
+ * sides of the table are computed by the same code.
+ */
+function toDatasetResults(
+  runs: Array<{ ds: DatasetConfig; run: CompetitorRun }>,
+  version: string,
+): DatasetResult[] {
+  return runs.map(({ ds, run }) => {
+    const groundTruth = loadGroundTruth(ds.mappingPath);
+    const keyed = run.pairs.map(([left, right, score]) => ({
+      key: pairKey(left, right),
+      score,
+    }));
+    const empty: AggregatedMetrics = {
+      precision: 0,
+      recall: 0,
+      f1: 0,
       truePositives: 0,
       falsePositives: 0,
-      falseNegatives: 0,
-      predictedPairs: r.pairs,
-      truePairs: r.trueMatches,
+      falseNegatives: groundTruth.size,
+      predictedPairs: keyed.length,
+      truePairs: groundTruth.size,
       f1StdDev: 0,
       precisionStdDev: 0,
       recallStdDev: 0,
       runs: 1,
-      f1Values: [r.f1],
+      f1Values: [0],
+    };
+    const point = bestKeyedPoint(keyed, groundTruth, empty, COMPETITOR_FLOOR);
+    const m = point.metrics;
+
+    console.log(
+      `    F1=${m.f1.toFixed(4)} P=${m.precision.toFixed(4)} R=${m.recall.toFixed(4)} ` +
+        `cut=${point.threshold.toFixed(4)}`,
+    );
+
+    const metrics: AggregatedMetrics = {
+      ...m,
+      f1StdDev: 0,
+      precisionStdDev: 0,
+      recallStdDev: 0,
+      runs: 1,
+      f1Values: [m.f1],
     };
 
-    const singleTiming: TimingStats = {
-      meanMs: Math.round(r.timeSec * 1000),
+    const timing: TimingStats = {
+      meanMs: Math.round(run.timeSec * 1000),
       stdDevMs: 0,
-      minMs: Math.round(r.timeSec * 1000),
-      maxMs: Math.round(r.timeSec * 1000),
+      minMs: Math.round(run.timeSec * 1000),
+      maxMs: Math.round(run.timeSec * 1000),
       runs: 1,
-      perRunMs: [Math.round(r.timeSec * 1000)],
+      perRunMs: [Math.round(run.timeSec * 1000)],
     };
 
     return {
-      dataset: r.dataset,
-      mode: 'linkage',
-      tool,
-      recordCount: r.records,
-      trueMatchCount: r.trueMatches,
-      metrics: singleMetrics,
-      timing: singleTiming,
-      candidatePairs: r.pairs,
-      configFingerprint: `${tool}-shared-fields-oracle-threshold@${r.threshold}`,
+      dataset: ds.name,
+      mode: ds.mode,
+      tool: run.tool,
+      recordCount: run.records,
+      trueMatchCount: run.trueMatches,
+      metrics,
+      timing,
+      candidatePairs: m.predictedPairs,
+      configFingerprint: `${run.tool}-shared-fields-exact-pr-curve@${point.threshold.toFixed(4)}`,
       toolVersion: version,
     };
   });
@@ -181,53 +212,6 @@ function getGoldenMatchVersion(): string {
 }
 
 /**
- * Thresholds a competitor may pick from.
- *
- * Competitors are granted an oracle threshold sweep — each is scored at the
- * cutoff that maximises F1 on the ground truth — while entity-resolver runs at
- * its own fixed default cutoff. The asymmetry is deliberate: it hands the
- * competitor the best number it can produce, so a loss cannot be blamed on
- * cutoff choice.
- */
-export const COMPETITOR_THRESHOLDS = [
-  0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95,
-] as const;
-
-/** Shared Python helpers: metric scoring and the oracle threshold sweep. */
-function pythonPrelude(thresholds: readonly number[]): string {
-  return `
-THRESHOLDS = [${thresholds.join(', ')}]
-
-
-def score_pairs(pred_pairs, true_pairs):
-    tp = len(pred_pairs & true_pairs)
-    precision = tp / len(pred_pairs) if pred_pairs else 0.0
-    recall = tp / len(true_pairs) if true_pairs else 0.0
-    total = precision + recall
-    f1 = 2 * precision * recall / total if total > 0 else 0.0
-    return precision, recall, f1
-
-
-def best_over_thresholds(run):
-    best = None
-    for cutoff in THRESHOLDS:
-        pred_pairs, elapsed = run(cutoff)
-        precision, recall, f1 = score_pairs(pred_pairs, true_pairs)
-        row = {
-            "threshold": cutoff,
-            "precision": precision,
-            "recall": recall,
-            "f1": f1,
-            "pairs": len(pred_pairs),
-            "timeSec": elapsed,
-        }
-        if best is None or f1 > best["f1"]:
-            best = row
-    return best
-`.trim();
-}
-
-/**
  * Generate a self-contained Python script for Splink benchmarking.
  *
  * Splink cannot estimate m/u parameters for a comparison that also appears in a
@@ -235,7 +219,7 @@ def best_over_thresholds(run):
  * out of it. Blocking on the compared field made EM fail, which left the
  * weights empty and produced invalid SQL.
  */
-export function generateSplinkScript(ds: (typeof STANDARD_DATASETS)[number]): string {
+export function generateSplinkScript(ds: DatasetConfig): string {
   const { primary, compare } = ds.competitorFields;
   const renamePart = ds.renameColumns
     ? Object.entries(ds.renameColumns)
@@ -315,36 +299,32 @@ linker.training.estimate_parameters_using_expectation_maximisation(block_on("bk_
 left_ids = [str(value).strip() for value in left_df["id"].tolist()]
 right_ids = [str(value).strip() for value in right_df["id"].tolist()]
 
+# One predict at the floor of the score range: the caller sweeps this
+# distribution itself, so predicting once per threshold would repeat the same
+# work eleven times and time the repeat.
+start = time.time()
+predictions = linker.inference.predict(threshold_match_probability=${COMPETITOR_FLOOR})
+elapsed = time.time() - start
 
-def pairs_at(cutoff):
-    start = time.time()
-    predictions = linker.inference.predict(threshold_match_probability=cutoff)
-    elapsed = time.time() - start
-    pred_pairs = set()
-    for row in predictions.as_record_dict():
-        left_idx = int(row["unique_id_l"])
-        right_idx = int(row["unique_id_r"]) - len(left_ids)
-        if 0 <= left_idx < len(left_ids) and 0 <= right_idx < len(right_ids):
-            pred_pairs.add((left_ids[left_idx], right_ids[right_idx]))
-    return pred_pairs, elapsed
+scored = []
+for row in predictions.as_record_dict():
+    left_idx = int(row["unique_id_l"])
+    right_idx = int(row["unique_id_r"]) - len(left_ids)
+    if 0 <= left_idx < len(left_ids) and 0 <= right_idx < len(right_ids):
+        scored.append([
+            left_ids[left_idx],
+            right_ids[right_idx],
+            float(row["match_probability"]),
+        ])
 
-
-${pythonPrelude(COMPETITOR_THRESHOLDS)}
-
-best = best_over_thresholds(pairs_at)
-result = {
+print(json.dumps({
     "dataset": "${ds.name}",
     "records": len(left_ids) + len(right_ids),
     "trueMatches": len(true_pairs),
-    "precision": round(best["precision"], 4),
-    "recall": round(best["recall"], 4),
-    "f1": round(best["f1"], 4),
-    "timeSec": round(best["timeSec"], 3),
-    "pairs": best["pairs"],
-    "threshold": best["threshold"],
+    "pairs": scored,
+    "timeSec": round(elapsed, 3),
     "tool": "splink",
-}
-print(json.dumps(result))
+}))
 `.trim();
 }
 
@@ -357,7 +337,7 @@ print(json.dumps(result))
  * package, so every run failed at import and the report recorded a fabricated
  * F1 of 0.
  */
-export function generateGoldenMatchScript(ds: (typeof STANDARD_DATASETS)[number]): string {
+export function generateGoldenMatchScript(ds: DatasetConfig): string {
   const { primary } = ds.competitorFields;
   const renamePart = ds.renameColumns
     ? Object.entries(ds.renameColumns)
@@ -398,39 +378,27 @@ combined = pl.concat([
     right_df.select(["${primary}"]).fill_null(""),
 ])
 
+# One call: \`dedupe_df\` returns every scored pair it computed, so the caller
+# owns the operating point instead of inheriting GoldenMatch's default cut.
+start = time.time()
+result_obj = gm.dedupe_df(combined, fuzzy={"${primary}": 0.5})
+elapsed = time.time() - start
 
-def pairs_at(cutoff):
-    # GoldenMatch decides its own operating point; the cutoff argument is
-    # unused and the sweep runs at a single value so the reported numbers are
-    # its native ones.
-    start = time.time()
-    result_obj = gm.dedupe_df(combined, fuzzy={"${primary}": 0.5})
-    elapsed = time.time() - start
-    pred_pairs = set()
-    for pair in result_obj.scored_pairs or []:
-        left_idx, right_idx = int(pair[0]), int(pair[1])
-        if (left_idx < n_left) == (right_idx < n_left):
-            continue  # same-side pair: linkage ground truth only covers cross pairs
-        a, b = (left_idx, right_idx) if left_idx < n_left else (right_idx, left_idx)
-        pred_pairs.add((ids[a], ids[b]))
-    return pred_pairs, elapsed
+scored = []
+for pair in result_obj.scored_pairs or []:
+    left_idx, right_idx = int(pair[0]), int(pair[1])
+    if (left_idx < n_left) == (right_idx < n_left):
+        continue  # same-side pair: linkage ground truth only covers cross pairs
+    a, b = (left_idx, right_idx) if left_idx < n_left else (right_idx, left_idx)
+    scored.append([ids[a], ids[b], float(pair[2])])
 
-
-${pythonPrelude([0])}
-
-best = best_over_thresholds(pairs_at)
-result = {
+print(json.dumps({
     "dataset": "${ds.name}",
     "records": len(ids),
     "trueMatches": len(true_pairs),
-    "precision": round(best["precision"], 4),
-    "recall": round(best["recall"], 4),
-    "f1": round(best["f1"], 4),
-    "timeSec": round(best["timeSec"], 3),
-    "pairs": best["pairs"],
-    "threshold": best["threshold"],
+    "pairs": scored,
+    "timeSec": round(elapsed, 3),
     "tool": "goldenmatch",
-}
-print(json.dumps(result))
+}))
 `.trim();
 }

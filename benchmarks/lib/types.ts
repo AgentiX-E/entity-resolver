@@ -11,6 +11,14 @@ export interface MatchPair {
   rightId: number;
   score: number;
   probability?: number;
+  /**
+   * Posterior log-odds in bits, when the engine exposes it.
+   *
+   * Probabilities saturate at 1 once the evidence passes ~53 bits, which
+   * collapses strong pairs onto a single value. Ranking on the weight keeps
+   * the ordering intact, so the operating-point search prefers it.
+   */
+  weight?: number;
 }
 
 /** Classification metrics for a single benchmark run. */
