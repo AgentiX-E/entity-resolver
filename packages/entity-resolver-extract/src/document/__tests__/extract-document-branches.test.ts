@@ -414,6 +414,24 @@ describe('extractDocument — evidence spans', () => {
     expect(result.fields.roles?.confidence).toBeLessThan(0.9);
   });
 
+  it('accepts a value the model did not quote but the document states', async () => {
+    const { provider } = scriptedProvider([
+      payload({
+        roles: {
+          value: ['Head of Ops', 'Chief of Staff'],
+          evidence: ['Reception lead: Head of Ops'],
+          confidence: 0.9,
+        },
+      }),
+    ]);
+    const result = await extractDocument(twoRoles, { fields: roles, provider });
+    expect(result.fields.roles?.status).toBe('ok');
+    expect(result.fields.roles?.value).toStrictEqual(['Head of Ops', 'Chief of Staff']);
+    // The second value is located in the text, not quoted, so it costs
+    // confidence rather than being thrown away.
+    expect(result.fields.roles?.confidence).toBeLessThan(0.9);
+  });
+
   it('reports unaligned when no quote occurs in the document', async () => {
     const { provider } = scriptedProvider([
       payload({

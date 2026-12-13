@@ -575,11 +575,22 @@ function parseModelResponse(
     // Items that no span supports are dropped instead of sinking the whole
     // answer: a model that grounds two names and invents a third still reported
     // two real ones.
-    const supportedItems = items.filter((item) =>
+    const quoted = items.filter((item) =>
       anchored.some((span) => evidenceSupportsValue(doc.text, span, item)),
     );
+    // A value the model did not quote but which does occur verbatim in the
+    // document is still not an invention. Accepting it costs confidence rather
+    // than correctness: the occurrence is located independently, so provenance
+    // stays real. Without this, a model that quotes one span for three values
+    // (the reasoning model does exactly that) loses two correct answers per
+    // field.
+    const located = items.filter(
+      (item) => !quoted.includes(item) && alignEvidence(doc.text, item).status === 'ok',
+    );
+    const supportedItems = items.filter((item) => quoted.includes(item) || located.includes(item));
     const partial = supportedItems.length > 0 && supportedItems.length < items.length;
     const baseConfidence = entry.confidence ?? 0.6;
+    const quoteWeight = items.length > 0 ? quoted.length / items.length : 1;
     out.push({
       field: entry.name,
       // A single supported value keeps the model's original type: the verifier
@@ -599,8 +610,8 @@ function parseModelResponse(
         supportedItems.length === 0
           ? 0.25
           : partial
-            ? baseConfidence * (supportedItems.length / items.length)
-            : baseConfidence,
+            ? baseConfidence * (supportedItems.length / items.length) * Math.max(0.85, quoteWeight)
+            : baseConfidence * Math.max(0.85, quoteWeight),
       status: supportedItems.length > 0 ? 'ok' : 'unaligned',
     });
   }
