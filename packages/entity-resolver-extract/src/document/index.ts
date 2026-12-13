@@ -55,6 +55,7 @@ export {
   normalizeEmailValue,
   normalizePhoneValue,
   normalizePersonName,
+  looksLikeMailDomain,
   normalizeOrganization,
   normalizeDateValue,
   isValidUscc,

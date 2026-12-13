@@ -35,6 +35,7 @@ import { alignEvidence, evidenceSupportsValue } from './grounding.js';
 import {
   isValidCnId,
   isValidUscc,
+  looksLikeMailDomain,
   normalizeDateValue,
   normalizeEmailValue,
   normalizeOrganization,
@@ -362,6 +363,17 @@ function verifyValue(
           missingReason: 'non-string organization',
         };
       const normalized = normalizeOrganization(value);
+      // A mail domain is an address token, not a name: `calder-group.com`
+      // occurs verbatim in the document and passes grounding, but the field it
+      // fills is the organization's name.
+      if (looksLikeMailDomain(normalized)) {
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'value is a mail domain, not a name',
+        };
+      }
       if (normalized.length < 2) {
         return {
           status: 'invalid',
@@ -972,19 +984,25 @@ function finalizeMulti(
     }
   }
 
-  // A verified model answer outranks an unverified pattern match. On free text
-  // the phone pattern matches invoice totals and order numbers, which is why
-  // its precision alone is 0.35; when the model has read the document and
-  // confirmed which numbers are telephone numbers, keeping the rest of the
-  // pattern matches would re-inject exactly those errors. With no model answer
-  // the patterns stand on their own.
+  // A verified model answer outranks an unverified pattern match — but only
+  // where the pattern is known to over-match.
+  //
+  // On free text the phone pattern matches invoice totals, order numbers and
+  // ticket references; when the model has read the document and said which
+  // numbers are telephone numbers, keeping the rest would re-inject exactly
+  // those errors. The organization and email patterns do not have that
+  // failure mode: a legal-name suffix and an `@` are precise, and letting a
+  // model's silence delete a name it happened to omit costs a real value —
+  // the reasoning tier dropped `Petrov Import LLC` from a shipping manifest
+  // that way.
+  const vetoesPatterns = field.type === 'phone' && modelValues.length > 0;
   const confirmed = new Set(modelValues);
   for (const candidate of patternCandidates) {
     const verified = verifyValue(field, candidate.value, phoneOptions);
     if (verified.status !== 'ok') continue;
     const normalized = String(verified.value);
     if (values.includes(normalized)) continue;
-    if (modelValues.length > 0 && !confirmed.has(normalized)) continue;
+    if (vetoesPatterns && !confirmed.has(normalized)) continue;
     values.push(normalized);
     provenance.push(provenanceFor(doc, candidate.charStart, candidate.charEnd));
     confidence = Math.max(confidence, Math.min(candidate.confidence, verified.confidence));

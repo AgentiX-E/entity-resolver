@@ -311,6 +311,26 @@ export function normalizePersonName(raw: string): string {
   return name.replace(/^[,;:：\-–—]+|[,;:：\-–—]+$/g, '').trim();
 }
 
+/**
+ * True when a string is a mail domain rather than an organization name.
+ *
+ * A model reading `alison.reyes@calder-group.com` sometimes answers with the
+ * domain. It occurs verbatim in the document, so grounding accepts it, and the
+ * field then holds an address fragment where a name belongs. Two labels are not
+ * a domain test, but a known top-level label is: the value must also look like
+ * `label(.label)+` and end in one.
+ */
+const ADDRESS_LABEL =
+  /^(?:com|net|org|io|ai|co|cn|uk|de|fr|jp|ru|pl|nl|se|ch|es|it|in|br|au|ca|us|me|app|dev|tech|cloud|group)$/;
+
+export function looksLikeMailDomain(value: string): boolean {
+  const trimmed = value.trim().toLowerCase();
+  if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(trimmed)) return false;
+  const labels = trimmed.split('.');
+  const last = labels.at(-1) ?? '';
+  return labels.length >= 2 && ADDRESS_LABEL.test(last);
+}
+
 /** Normalize an organization name. */
 export function normalizeOrganization(raw: string): string {
   return raw

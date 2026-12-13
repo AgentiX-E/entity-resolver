@@ -473,6 +473,40 @@ describe('extractDocument — verified model answers outrank pattern matches', (
     expect(result.fields.phones?.extractor).toBe('pattern:phone');
   });
 
+  it('rejects a mail domain offered as an organization name', async () => {
+    // `calder-group.com` occurs verbatim in the letter, so grounding accepts
+    // it; the organization field must still not hold an address fragment.
+    const orgs: readonly FieldSpec[] = [
+      { name: 'orgs', type: 'organization', description: 'names', multi: true, threshold: 0.5 },
+    ];
+    const text = 'Write to alison.reyes@calder-group.com about the filing.';
+    const { provider } = scriptedProvider([
+      payload({
+        orgs: { value: ['calder-group.com'], evidence: 'calder-group.com', confidence: 0.9 },
+      }),
+    ]);
+    const result = await extractDocument(text, { fields: orgs, provider });
+    expect(result.fields.orgs?.status).not.toBe('ok');
+    expect(result.fields.orgs?.value).toBeNull();
+  });
+
+  it('keeps a pattern organization the model did not mention', async () => {
+    // A legal-name suffix is precise evidence; a model that omits one of two
+    // organizations has not said the other is not there. The reasoning tier
+    // dropped `Petrov Import LLC` this way, and the pattern layer had found it.
+    const orgs: readonly FieldSpec[] = [
+      { name: 'orgs', type: 'organization', description: 'names', multi: true, threshold: 0.5 },
+    ];
+    const text = 'Shipper: Petrov Import LLC\nCarrier: Nordwind Freight';
+    const { provider } = scriptedProvider([
+      payload({
+        orgs: { value: ['Nordwind Freight'], evidence: 'Nordwind Freight', confidence: 0.9 },
+      }),
+    ]);
+    const result = await extractDocument(text, { fields: orgs, provider });
+    expect(result.fields.orgs?.value).toStrictEqual(['Petrov Import LLC', 'Nordwind Freight']);
+  });
+
   it('keeps every pattern match when the model reports nothing', async () => {
     const result = await extractDocument(text, { fields: phones });
     expect(result.fields.phones?.status).toBe('ok');
