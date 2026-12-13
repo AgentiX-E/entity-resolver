@@ -53,9 +53,9 @@ Latest run: 2026-12-13, GitHub Actions, Node 22, 3 runs per dataset
 
 | Dataset       | Records | True pairs | entity-resolver F1 |      P |      R | Splink F1 | GoldenMatch F1 | Winner          |
 | ------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
-| DBLP-ACM      |   4,910 |      2,224 | **0.9558** ±0.0000 | 0.9647 | 0.9469 |    0.8804 |         0.9332 | entity-resolver |
+| DBLP-ACM      |   4,910 |      2,224 | **0.9558** ±0.0000 | 0.9647 | 0.9469 |    0.8618 |         0.9332 | entity-resolver |
 | Abt-Buy       |   2,173 |      1,097 | **0.3920** ±0.0000 | 0.2887 | 0.6108 |    0.3259 |         0.3865 | entity-resolver |
-| Amazon-Google |   4,589 |      1,300 | **0.3408** ±0.0000 | 0.4335 | 0.2808 |    0.1511 |         0.3168 | entity-resolver |
+| Amazon-Google |   4,589 |      1,300 | **0.3408** ±0.0000 | 0.4335 | 0.2808 |    0.1510 |         0.3168 | entity-resolver |
 | FEBRL-1000    |   1,200 |        200 | **0.9975** ±0.0000 | 0.9950 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000    |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 
@@ -71,7 +71,7 @@ Wall-clock for the same run (fit + score):
 ### What the numbers mean
 
 - **DBLP-ACM** is the cleanest signal in the field: two bibliographic catalogues,
-  ~2.2k true pairs. entity-resolver leads by 2.3 points over GoldenMatch and 7.5
+  ~2.2k true pairs. entity-resolver leads by 2.3 points over GoldenMatch and 9.4
   over Splink. Splink's pairs are ranked and cut at its own best operating point,
   exactly as ours are, so the gap is a gap in ranking quality rather than in
   where the cut was placed. Every competitor row is re-measured on each run; the
@@ -90,6 +90,13 @@ Wall-clock for the same run (fit + score):
   ~0.6 only by training on labelled pairs from the same distribution. We report
   the unsupervised number and do not compare it to supervised work as if it were
   the same task.
+- **Splink's product-dataset figure moves between runs.** Across two consecutive
+  CI runs it scored 0.2294 and 0.1510 on Amazon-Google — its chance-agreement
+  estimation samples pairs, and on a corpus this noisy the sample decides where
+  the optimum lands. The table reports the latest run; the conservative reading
+  is a gap of at least 0.11, not the 0.19 the point estimate suggests. Our own
+  figure is deterministic (σ = 0.0000), which is what makes the comparison
+  asymmetric rather than flattering.
 - **Amazon-Google** was the one dataset where GoldenMatch led, by 0.0023, with
   the opposite error profile to ours: it had precision (0.377) and we had recall
   (0.616 at precision 0.211). Adding the price field — the only field both
