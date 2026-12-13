@@ -337,8 +337,74 @@ export function findPersonNames(text: string): Candidate[] {
 
 const ORG_SUFFIX_ZH =
   /([\u4e00-\u9fa5A-Za-z0-9（）()·&\s]{2,40}?(?:股份有限公司|有限责任公司|有限公司|集团|事务所|研究院|研究所|大学|学院|医院|银行|中心))/g;
+/**
+ * Latin organization names, anchored on the legal suffix.
+ *
+ * The separator is horizontal whitespace, not `\s`: with `\s` the pattern ran
+ * across a line break and turned the resume headings `EDUCATION` and
+ * `University of Washington` into the organization `EDUCATION University`.
+ * `University` and `Bank` stay in the suffix list because "University of
+ * Washington" and "Bank of China" are named that way and the label cares about
+ * the entity the document is about, not only about companies.
+ */
 const ORG_SUFFIX_EN =
-  /\b([A-Z][A-Za-z&.'-]*(?:\s+[A-Za-z&.'-]+){0,5}\s+(?:Inc\.?|LLC|Ltd\.?|Limited|Corp\.?|Corporation|GmbH|Co\.|LLP|PLC|University|Bank))\b/g;
+  /\b([A-Z][A-Za-z&.'-]*(?:[ \t]+[A-Za-z&.'-]+){0,4}[ \t]+(?:Inc\.?|LLC|Ltd\.?|Limited|Corp\.?|Corporation|GmbH|Co\.|LLP|PLC|University|Bank))\b/g;
+
+/**
+ * Words that are a section heading, a table header or a role — never part of a
+ * legal name.
+ *
+ * `Vendor Contact Phone Region Meridian Ltd` is what one table row produced:
+ * the header cells and the value share a line, and the legal suffix anchored
+ * the end of the match. `K. Iyer Company Secretary Sundaram Textiles Ltd` is
+ * the same problem in prose.
+ */
+const ORG_NOISE_WORDS: ReadonlySet<string> = new Set([
+  'address',
+  'client',
+  'company',
+  'contact',
+  'customer',
+  'date',
+  'department',
+  'director',
+  'education',
+  'engineer',
+  'experience',
+  'invoice',
+  'manager',
+  'name',
+  'notes',
+  'officer',
+  'phone',
+  'president',
+  'region',
+  'secretary',
+  'skills',
+  'summary',
+  'total',
+  'vendor',
+]);
+
+/**
+ * Keep the trailing run of capitalized, non-label words.
+ *
+ * The suffix anchors the end of the match, so the name is the last few tokens
+ * that still look like a name; everything before the first heading or role word
+ * belongs to something else. Returns null when nothing but the suffix is left,
+ * because `University` on its own is not the name of a university.
+ */
+function trimOrganizationNoise(raw: string): string | null {
+  const tokens = raw.trim().split(/[ \t]+/);
+  const kept: string[] = [];
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    const token = tokens[i]!;
+    if (!/^[A-Z0-9]/.test(token)) break;
+    if (ORG_NOISE_WORDS.has(token.toLowerCase().replace(/[.,]/g, ''))) break;
+    kept.unshift(token);
+  }
+  return kept.length >= 2 ? kept.join(' ') : null;
+}
 
 /** Heuristic organization-name extraction. */
 export function findOrganizations(text: string): Candidate[] {
@@ -361,8 +427,10 @@ export function findOrganizations(text: string): Candidate[] {
   }
 
   for (const match of text.matchAll(ORG_SUFFIX_EN)) {
-    const raw = match[1]!.trim();
-    const start = match.index;
+    const captured = match[1]!.trim();
+    const raw = trimOrganizationNoise(captured);
+    if (raw === null) continue;
+    const start = match.index + captured.lastIndexOf(raw);
     push(out, {
       value: raw,
       raw,

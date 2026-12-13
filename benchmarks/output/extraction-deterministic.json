@@ -3,10 +3,10 @@
   "label": "patterns only (0 tokens)",
   "model": null,
   "documents": 24,
-  "macroF1": 0.4315979265269326,
-  "microF1": 0.6,
-  "microPrecision": 0.890625,
-  "microRecall": 0.4523809523809524,
+  "macroF1": 0.45223284716185325,
+  "microF1": 0.6243386243386244,
+  "microPrecision": 0.9365079365079365,
+  "microRecall": 0.46825396825396826,
   "exactMatchRate": 0.08333333333333333,
   "perField": [
     {
@@ -35,9 +35,9 @@
     },
     {
       "field": "organization",
-      "precision": 0.5454545454545454,
-      "recall": 0.24,
-      "f1": 0.3333333333333333
+      "precision": 0.8,
+      "recall": 0.32,
+      "f1": 0.45714285714285713
     },
     {
       "field": "phone",
@@ -57,10 +57,10 @@
     "p95": 1
   },
   "statusCounts": {
-    "missing": 94,
-    "ok": 50
+    "missing": 95,
+    "ok": 49
   },
-  "fieldsPerDocument": 2.0833333333333335,
+  "fieldsPerDocument": 2.0416666666666665,
   "rows": [
     {
       "id": "doc-001",
@@ -369,13 +369,12 @@
           "reason": "no grounded candidate"
         },
         "organization": {
-          "status": "ok",
-          "predicted": [
-            "EDUCATION University"
-          ],
+          "status": "missing",
+          "predicted": [],
           "gold": [
             "Tidewater Financial"
-          ]
+          ],
+          "reason": "no grounded candidate"
         },
         "job_title": {
           "status": "missing",
@@ -546,7 +545,7 @@
         "organization": {
           "status": "ok",
           "predicted": [
-            "Vendor Contact Phone Region Meridian Ltd"
+            "Meridian Ltd"
           ],
           "gold": [
             "Meridian Ltd",
@@ -1267,7 +1266,7 @@
         "organization": {
           "status": "ok",
           "predicted": [
-            "K. Iyer Company Secretary Sundaram Textiles Ltd"
+            "Sundaram Textiles Ltd"
           ],
           "gold": [
             "Sundaram Textiles Ltd"

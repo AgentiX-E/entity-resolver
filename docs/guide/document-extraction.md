@@ -282,13 +282,16 @@ as `extraction-summary.json`; the corpus and the protocol are described in
 
 Known weaknesses, measured rather than assumed:
 
-- **Phone precision.** The pattern layer over-matches numeric strings: invoice
-  totals and order numbers look like phone numbers. Precision stays at 0.57 in
-  every mode, because the model is asked only about fields the patterns could
-  not settle — this is the largest single quality gap left.
+- **Organizations named only through a mail domain.** `alison.reyes@calder-group.com`
+  documents the Calder Group without ever writing the name. The pipeline rejects
+  the domain as an answer (an address fragment is not a name) and does not yet
+  derive the name from it, so the field comes back empty. Deriving it is a
+  transform the pattern layer could own, with the domain as provenance; it is
+  not implemented, and the corpus labels those documents with the readable name.
 - **Masked values.** `138****1234` is a redaction, not a phone number. The
-  pipeline reports the field as absent, which is correct for compliance work
-  and surprising if you expected the mask returned verbatim.
+  pipeline reports the field as absent, which is correct for compliance work and
+  surprising if you expected the mask returned verbatim. The verifier refuses to
+  assemble a number from digits that the mask kept apart.
 - **Addresses.** No pattern finds a postal address; they come from the model or
   not at all.
 - **Reasoning models cite once.** See [evidence](#evidence-and-multiple-values).

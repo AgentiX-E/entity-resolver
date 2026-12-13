@@ -169,6 +169,34 @@ describe('findOrganizations', () => {
   it('drops a name that is only a label remainder', () => {
     expect(findOrganizations('名称：公司')).toEqual([]);
   });
+
+  /**
+   * The legal suffix anchors the end of the match, so whatever precedes it on
+   * the line comes along. Three real shapes from the corpus: a resume heading
+   * on the line above, a table header and its cell on one line, and a person
+   * with a job title in front of the company.
+   */
+  it('does not run across a line break', () => {
+    expect(findOrganizations('EDUCATION\nUniversity of Washington, BSc')).toEqual([]);
+  });
+
+  it('keeps the name and drops a table header', () => {
+    expect(
+      findOrganizations('Vendor Contact Phone Region Meridian Ltd').map((e) => e.value),
+    ).toEqual(['Meridian Ltd']);
+  });
+
+  it('keeps the name and drops a person and role in front of it', () => {
+    expect(
+      findOrganizations('K. Iyer Company Secretary Sundaram Textiles Ltd').map((e) => e.value),
+    ).toEqual(['Sundaram Textiles Ltd']);
+  });
+
+  it('keeps a plain vendor line intact', () => {
+    expect(findOrganizations('Vendor: Acme Robotics Inc. since 1999')[0]?.value).toBe(
+      'Acme Robotics Inc',
+    );
+  });
 });
 
 describe('candidate de-duplication', () => {
