@@ -28,7 +28,14 @@ export interface ValidationResult {
 export interface PayloadField {
   readonly name: string;
   readonly value: string | number | boolean | readonly string[] | null;
-  readonly evidence: string | null;
+  /**
+   * Verbatim source spans supporting the value.
+   *
+   * One span per value is the honest shape for a multi-valued field: two phone
+   * numbers in different sections cannot both appear inside a single quote, and
+   * requiring that made correct answers unverifiable.
+   */
+  readonly evidence: readonly string[];
   readonly confidence: number | null;
 }
 
@@ -66,8 +73,10 @@ export function buildExtractionSchema(
       properties: {
         value: { ...valueSchema, description: field.description },
         evidence: {
-          type: 'string',
-          description: 'Verbatim substring of the source text that supports the value.',
+          type: ['string', 'array'],
+          items: { type: 'string' },
+          description:
+            'Verbatim substring(s) of the source text that support the value — one per value when several are returned.',
         },
         confidence: { type: 'number', minimum: 0, maximum: 1 },
       },
@@ -171,10 +180,16 @@ export function validateExtractionPayload(
     validateValue(entry.value, field, issues);
     const evidence = entry.evidence;
     if (evidence !== undefined && typeof evidence !== 'string') {
-      issues.push({
-        path: `$.fields.${field.name}.evidence`,
-        message: 'evidence must be a string',
-      });
+      // A list of quotes is accepted when every item is a string: one quote per
+      // value is what makes a value that occurs in two places verifiable.
+      const allStrings =
+        Array.isArray(evidence) && evidence.every((item) => typeof item === 'string');
+      if (!allStrings) {
+        issues.push({
+          path: `$.fields.${field.name}.evidence`,
+          message: 'evidence must be a string or a list of strings',
+        });
+      }
     }
     const confidence = entry.confidence;
     if (confidence !== undefined) {
@@ -293,7 +308,14 @@ export function readPayloadFields(
     out.push({
       name: field.name,
       value: typed,
-      evidence: typeof evidence === 'string' ? evidence : null,
+      evidence:
+        typeof evidence === 'string'
+          ? evidence.length > 0
+            ? [evidence]
+            : []
+          : Array.isArray(evidence)
+            ? evidence.filter((item): item is string => typeof item === 'string' && item.length > 0)
+            : [],
       confidence: typeof confidence === 'number' ? confidence : null,
     });
   }

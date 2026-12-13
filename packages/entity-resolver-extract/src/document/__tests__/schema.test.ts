@@ -192,6 +192,33 @@ describe('validateExtractionPayload', () => {
     expect(result.issues.some((issue) => issue.path.includes('phones'))).toBe(true);
   });
 
+  it('accepts a list of evidence quotes', () => {
+    const result = validateExtractionPayload(
+      {
+        fields: {
+          contact_name: { value: 'A B', evidence: 'A B' },
+          phones: { value: ['123', '456'], evidence: ['123', 'call 456'] },
+        },
+      },
+      FIELDS,
+    );
+    expect(result.valid).toBe(true);
+  });
+
+  it('rejects an evidence list containing a non-string', () => {
+    const result = validateExtractionPayload(
+      {
+        fields: {
+          contact_name: { value: 'A B', evidence: 'A B' },
+          phones: { value: ['123'], evidence: ['123', 456] },
+        },
+      },
+      FIELDS,
+    );
+    expect(result.valid).toBe(false);
+    expect(result.issues.some((issue) => issue.path.endsWith('.evidence'))).toBe(true);
+  });
+
   it('rejects array items that are not coercible scalars', () => {
     const result = validateExtractionPayload(
       {
@@ -295,7 +322,7 @@ describe('readPayloadFields', () => {
     expect(entries[0]).toEqual({
       name: 'contact_name',
       value: 'Zhang San',
-      evidence: 'Zhang San',
+      evidence: ['Zhang San'],
       confidence: 0.88,
     });
     expect(entries[1]?.value).toBeNull();
@@ -311,6 +338,22 @@ describe('readPayloadFields', () => {
       FIELDS,
     );
     expect(entries[0]?.value).toEqual(['1', '3']);
+  });
+
+  it('reads an evidence list, dropping empty quotes', () => {
+    const entries = readPayloadFields(
+      { fields: { phones: { value: ['1'], evidence: ['1', ''] } } },
+      FIELDS,
+    );
+    expect(entries[0]?.evidence).toEqual(['1']);
+  });
+
+  it('reports no evidence for a non-string, non-list quote', () => {
+    const entries = readPayloadFields(
+      { fields: { phones: { value: ['1'], evidence: 42 } } },
+      FIELDS,
+    );
+    expect(entries[0]?.evidence).toEqual([]);
   });
 
   it('wraps a single value into a list for a multi field', () => {

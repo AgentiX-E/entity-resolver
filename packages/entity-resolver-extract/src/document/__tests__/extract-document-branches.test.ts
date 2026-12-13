@@ -200,10 +200,33 @@ describe('extractDocument — model payload shapes', () => {
     expect(result.fields.note?.missingReason).toBe('no grounded candidate');
   });
 
-  it('marks a value without evidence as unaligned and uses the default confidence', async () => {
-    const { provider } = scriptedProvider([payload({ note: { value: 'here' } })]);
+  it('does not report a null value as an answer, whatever the evidence', async () => {
+    const { provider } = scriptedProvider([
+      payload({ note: { value: null, evidence: [], confidence: 0.9 } }),
+    ]);
     const result = await extractDocument('NOTE here', { fields: noteField, provider });
     expect(result.fields.note?.status).toBe('missing');
+  });
+
+  it('reports a schema violation even when the evidence list is empty', async () => {
+    const { provider } = scriptedProvider([
+      payload({ note: { value: { nested: true }, evidence: [], confidence: 0.9 } }),
+    ]);
+    const result = await extractDocument('NOTE here', {
+      fields: noteField,
+      provider,
+      reaskOnInvalid: false,
+    });
+    expect(result.fields.note?.status).toBe('invalid_schema');
+  });
+
+  it('reports a value without evidence as unaligned, not as an absence', async () => {
+    const { provider } = scriptedProvider([payload({ note: { value: 'here' } })]);
+    const result = await extractDocument('NOTE here', { fields: noteField, provider });
+    // The document does state the value; the model simply did not quote it.
+    // Calling that "missing" would hide an unverifiable answer.
+    expect(result.fields.note?.status).toBe('unaligned');
+    expect(result.fields.note?.missingReason).toContain('not grounded');
   });
 
   it('penalizes evidence that does not support the value', async () => {
@@ -211,7 +234,7 @@ describe('extractDocument — model payload shapes', () => {
       payload({ note: { value: 'elsewhere', evidence: 'NOTE' } }),
     ]);
     const result = await extractDocument('NOTE here', { fields: noteField, provider });
-    expect(result.fields.note?.status).toBe('missing');
+    expect(result.fields.note?.status).toBe('unaligned');
     expect(result.fields.note?.confidence).toBe(0);
   });
 
@@ -350,6 +373,55 @@ describe('extractDocument — chunk selection', () => {
       maxLlmChunks: 5,
     });
     expect(prompts).toHaveLength(1);
+  });
+});
+
+describe('extractDocument — evidence spans', () => {
+  const roles: readonly FieldSpec[] = [
+    { name: 'roles', type: 'string', description: 'job titles', multi: true, threshold: 0.5 },
+  ];
+  const twoRoles = 'Reception lead: Head of Ops.\nEscalations: Chief of Staff';
+
+  it('accepts one quote per value when the values are in different sections', async () => {
+    const { provider } = scriptedProvider([
+      payload({
+        roles: {
+          value: ['Head of Ops', 'Chief of Staff'],
+          evidence: ['Reception lead: Head of Ops', 'Escalations: Chief of Staff'],
+          confidence: 0.9,
+        },
+      }),
+    ]);
+    const result = await extractDocument(twoRoles, { fields: roles, provider });
+    expect(result.fields.roles?.status).toBe('ok');
+    expect(result.fields.roles?.value).toStrictEqual(['Head of Ops', 'Chief of Staff']);
+  });
+
+  it('drops a value that no quote supports instead of failing the field', async () => {
+    const { provider } = scriptedProvider([
+      payload({
+        roles: {
+          value: ['Head of Ops', 'Chief of Staff', 'Chief Executive'],
+          evidence: ['Reception lead: Head of Ops', 'Escalations: Chief of Staff'],
+          confidence: 0.9,
+        },
+      }),
+    ]);
+    const result = await extractDocument(twoRoles, { fields: roles, provider });
+    expect(result.fields.roles?.status).toBe('ok');
+    expect(result.fields.roles?.value).toStrictEqual(['Head of Ops', 'Chief of Staff']);
+    // Partial support is not full confidence.
+    expect(result.fields.roles?.confidence).toBeLessThan(0.9);
+  });
+
+  it('reports unaligned when no quote occurs in the document', async () => {
+    const { provider } = scriptedProvider([
+      payload({
+        roles: { value: ['Head of Ops'], evidence: ['not in the text'], confidence: 0.9 },
+      }),
+    ]);
+    const result = await extractDocument(twoRoles, { fields: roles, provider });
+    expect(result.fields.roles?.status).toBe('unaligned');
   });
 });
 

@@ -305,7 +305,7 @@ describe('extractDocument — model mode', () => {
     });
   });
 
-  it('reports a missing field when the model is ungrounded and nothing else matches', async () => {
+  it('reports an ungrounded model answer as unaligned, not as a missing field', async () => {
     const content = JSON.stringify({
       fields: { department: { value: '销售部', evidence: 'not in the text', confidence: 0.9 } },
     });
@@ -315,7 +315,7 @@ describe('extractDocument — model mode', () => {
         provider,
         reaskOnInvalid: false,
       });
-      expect(result.fields.department?.status).toBe('missing');
+      expect(result.fields.department?.status).toBe('unaligned');
     });
   });
 

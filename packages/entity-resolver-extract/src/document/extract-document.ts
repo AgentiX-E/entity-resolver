@@ -83,7 +83,10 @@ const DEFAULT_MIN_CONFIDENCE = 0.5;
 interface LlmCandidate {
   readonly field: string;
   readonly value: string | number | boolean | readonly string[];
+  /** First verified span, exposed on the result. */
   readonly evidence: string | null;
+  /** Every span the model cited; a value may be supported by any of them. */
+  readonly evidenceSpans: readonly string[];
   readonly confidence: number;
   readonly status: 'ok' | 'unaligned' | 'invalid_schema' | 'invalid';
 }
@@ -104,6 +107,7 @@ export function buildExtractionPrompt(
     'You extract structured data from unstructured business documents.',
     'Return a single JSON object and nothing else.',
     'Copy evidence verbatim from the text: it must be an exact substring.',
+    'When a field has several values, give one verbatim quote per value: evidence may be a list.',
     'If a field is absent, set value to null and evidence to an empty string.',
     'Never invent values. Never translate. Keep the original writing system.',
   ].join(' ');
@@ -501,6 +505,7 @@ function parseModelResponse(
         field: field.name,
         value: '',
         evidence: null,
+        evidenceSpans: [],
         confidence: 0,
         status: 'invalid_schema' as const,
       })),
@@ -515,7 +520,8 @@ function parseModelResponse(
         out.push({
           field: entry.name,
           value: '',
-          evidence: entry.evidence,
+          evidence: entry.evidence[0] ?? null,
+          evidenceSpans: entry.evidence,
           confidence: 0,
           status: 'invalid_schema',
         });
@@ -526,7 +532,8 @@ function parseModelResponse(
       out.push({
         field: entry.name,
         value: '',
-        evidence: entry.evidence,
+        evidence: entry.evidence[0] ?? null,
+        evidenceSpans: entry.evidence,
         confidence: 0,
         status: 'invalid',
       });
@@ -535,39 +542,66 @@ function parseModelResponse(
     const items = Array.isArray(entry.value)
       ? entry.value.map((item) => String(item))
       : [String(entry.value)];
-    if (entry.evidence === null || entry.evidence.trim().length === 0) {
+    if (entry.evidence.length === 0) {
       out.push({
         field: entry.name,
         value: entry.value,
         evidence: null,
+        evidenceSpans: [],
         confidence: entry.confidence ?? 0.5,
         status: 'unaligned',
       });
       continue;
     }
-    const evidence = entry.evidence;
-    const alignment = alignEvidence(doc.text, evidence);
-    if (alignment.status !== 'ok') {
+    // A span that does not occur in the document is dropped rather than
+    // failing the field: the model may quote one section correctly and another
+    // approximately, and the supported values are still real.
+    const anchored = entry.evidence.filter((span) => alignEvidence(doc.text, span).status === 'ok');
+    if (anchored.length === 0) {
       out.push({
         field: entry.name,
         value: entry.value,
-        evidence,
+        evidence: entry.evidence[0] ?? null,
+        evidenceSpans: entry.evidence,
         confidence: entry.confidence ?? 0.5,
         status: 'unaligned',
       });
       continue;
     }
-    // Every reported value must be supported by the cited span. Checking the
-    // items individually (rather than a joined string) is what makes a
-    // multi-valued answer verifiable at all.
-    const supports =
-      items.length > 0 && items.every((item) => evidenceSupportsValue(doc.text, evidence, item));
+    // Every reported value must be supported by at least one anchored span.
+    // Checking items individually (rather than against a joined string) is what
+    // makes a multi-valued answer verifiable at all, and letting each item pick
+    // its own span is what makes two values from different sections possible.
+    // Items that no span supports are dropped instead of sinking the whole
+    // answer: a model that grounds two names and invents a third still reported
+    // two real ones.
+    const supportedItems = items.filter((item) =>
+      anchored.some((span) => evidenceSupportsValue(doc.text, span, item)),
+    );
+    const partial = supportedItems.length > 0 && supportedItems.length < items.length;
+    const baseConfidence = entry.confidence ?? 0.6;
     out.push({
       field: entry.name,
-      value: entry.value,
-      evidence,
-      confidence: supports ? (entry.confidence ?? 0.6) : 0.25,
-      status: supports ? 'ok' : 'unaligned',
+      // A single supported value keeps the model's original type: the verifier
+      // distinguishes "123" from 123, and stringifying here would turn a type
+      // error into a format error with a misleading reason. When nothing is
+      // supported the original answer is kept on the rejected candidate so the
+      // failure is diagnosable instead of reading as "the model said nothing".
+      value:
+        supportedItems.length === 0
+          ? entry.value
+          : supportedItems.length === 1 && !Array.isArray(entry.value)
+            ? entry.value
+            : supportedItems,
+      evidence: anchored[0] ?? null,
+      evidenceSpans: anchored,
+      confidence:
+        supportedItems.length === 0
+          ? 0.25
+          : partial
+            ? baseConfidence * (supportedItems.length / items.length)
+            : baseConfidence,
+      status: supportedItems.length > 0 ? 'ok' : 'unaligned',
     });
   }
   // Keep chunk provenance discoverable for debugging without leaking it into
@@ -622,6 +656,14 @@ function finalize(
       (candidate) => candidate.status === 'invalid_schema',
     );
 
+    // A model answer that quoted text not present in the document is a
+    // different failure from "the document does not state this", and only the
+    // first one is worth surfacing: it is a hallucination, not an absence.
+    const unalignedSeen = (llmCandidates.get(field.name) ?? []).some(
+      (candidate) =>
+        candidate.status === 'unaligned' && String(candidate.value ?? '').trim().length > 0,
+    );
+
     if (field.multi) {
       results[field.name] = finalizeMulti(
         doc,
@@ -631,6 +673,7 @@ function finalize(
         schemaVersion,
         threshold,
         schemaRejected,
+        unalignedSeen,
       );
       continue;
     }
@@ -707,6 +750,19 @@ function finalize(
       continue;
     }
 
+    if (!bestPattern && !bestModel && unalignedSeen && !schemaRejected) {
+      results[field.name] = {
+        value: null,
+        confidence: 0,
+        status: 'unaligned',
+        extractor: 'llm',
+        provenance: {},
+        schemaVersion,
+        missingReason: 'model answer is not grounded in the source',
+      };
+      continue;
+    }
+
     // No usable candidate. Report the most specific reason available.
     const reason =
       transportError ??
@@ -767,6 +823,7 @@ function finalizeMulti(
   schemaVersion: string,
   threshold: number,
   schemaRejected: boolean,
+  unalignedSeen: boolean,
 ): FieldResult {
   const values: string[] = [];
   const provenance: Provenance[] = [];
@@ -808,6 +865,17 @@ function finalizeMulti(
         provenance: {},
         schemaVersion,
         missingReason: 'model payload violated the field schema',
+      };
+    }
+    if (unalignedSeen) {
+      return {
+        value: null,
+        confidence: 0,
+        status: 'unaligned',
+        extractor: 'llm',
+        provenance: {},
+        schemaVersion,
+        missingReason: 'model answer is not grounded in the source',
       };
     }
     return {
