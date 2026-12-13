@@ -380,6 +380,55 @@ function buildScoreProjection(parts: readonly ScoreProjection[]): string {
   return `${levels},\n${weights},\n(${sum}) AS match_weight`;
 }
 
+/**
+ * Normalise a text expression into a space-separated token stream.
+ *
+ * Punctuation becomes a separator rather than being deleted: "10/100" has to
+ * yield the tokens `10` and `100`, not `10100`. Repeated separators collapse so
+ * that a stray double space does not create an empty token that inflates every
+ * denominator.
+ */
+function normalisedText(expr: string): string {
+  const cast = `lower(CAST(${expr} AS VARCHAR))`;
+  return `trim(regexp_replace(regexp_replace(${cast}, '[^a-z0-9]+', ' ', 'g'), ' +', ' ', 'g'))`;
+}
+
+/** Token-set Jaccard similarity as a SQL expression, in [0, 1]. */
+function tokenJaccard(left: string, right: string): string {
+  const a = `string_split(${normalisedText(left)}, ' ')`;
+  const b = `string_split(${normalisedText(right)}, ' ')`;
+  return (
+    `(len(list_intersect(${a}, ${b}))::DOUBLE ` +
+    `/ NULLIF(len(list_distinct(list_concat(${a}, ${b}))), 0))`
+  );
+}
+
+/**
+ * Render a scorer as a SQL expression.
+ *
+ * Token-level scorers need a real expression, not a function name: DuckDB has
+ * no token_sort or jaccard-over-strings, and mapping them to jaro_winkler (as
+ * the name map used to) throws away word order invariance. On product titles
+ * that is the whole signal — "Canon PowerShot SD500" and "SD500 Canon
+ * PowerShot" score poorly by character similarity and perfectly by token set.
+ */
+function renderSimilarity(scorerName: string, left: string, right: string): string {
+  const jw = `jaro_winkler_similarity(CAST(${left} AS VARCHAR),CAST(${right} AS VARCHAR))`;
+  switch (scorerName) {
+    case 'token_sort':
+    case 'token_set':
+    case 'jaccard':
+    case 'dice':
+      return tokenJaccard(left, right);
+    case 'ensemble':
+      // The in-memory ensemble takes the best of several signals; combining the
+      // character-level and token-level views reproduces that intent.
+      return `GREATEST(${jw}, ${tokenJaccard(left, right)})`;
+    default:
+      return `${dbFn(scorerName)}(${left},${right})`;
+  }
+}
+
 /** Levels a comparison is scored against. A comparison without levels is
  *  treated as a single exact-ish match at the shared default threshold — the
  *  same default the JS matcher applies. */
@@ -406,7 +455,8 @@ function renderLevelExpr(c: ComparisonSpec): string {
       caseSql += ` WHEN l."${f}" IS NULL OR r."${f}" IS NULL THEN ${i}`;
     } else {
       const threshold = resolveLevelThreshold(l);
-      caseSql += ` WHEN ${dbFn(c.scorerName)}(CAST(l."${f}" AS VARCHAR),CAST(r."${f}" AS VARCHAR))>=${threshold} THEN ${i}`;
+      const similarity = renderSimilarity(c.scorerName, `l."${f}"`, `r."${f}"`);
+      caseSql += ` WHEN ${similarity}>=${threshold} THEN ${i}`;
     }
   }
   return `${caseSql} ELSE -1 END AS ${f}_level`;

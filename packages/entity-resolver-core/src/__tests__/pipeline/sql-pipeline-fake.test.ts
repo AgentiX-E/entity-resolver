@@ -390,6 +390,44 @@ describe('runSqlLinkage', () => {
     expect(backend.dropped).toHaveLength(3);
   });
 
+  it('scores token-level scorers with a token-set expression', async () => {
+    // DuckDB has no token_sort or string jaccard. Mapping the name to
+    // jaro_winkler (which the scorer name table used to do) discards word
+    // order invariance — the one property these scorers exist to provide.
+    const backend = new ScriptedBackend(() => []);
+    Object.defineProperty(backend, 'rowCount', { value: () => Promise.resolve(1) });
+    const tokenConfig: PipelineConfig = {
+      ...config,
+      comparisons: [
+        { field: 'name', scorerName: 'token_sort', levels: [{ label: 'm', threshold: 0.8 }] },
+      ],
+    };
+    await runSqlLinkage(
+      [{ name: 'Canon PowerShot SD500' }],
+      [{ name: 'SD500 Canon PowerShot' }],
+      tokenConfig,
+      backend,
+    );
+    const sql = backend.execs.find((s) => s.includes('match_weight')) ?? '';
+    expect(sql).toContain('list_intersect');
+    expect(sql).not.toContain('jaro_winkler_similarity');
+  });
+
+  it('combines character and token views for the ensemble scorer', async () => {
+    const backend = new ScriptedBackend(() => []);
+    Object.defineProperty(backend, 'rowCount', { value: () => Promise.resolve(1) });
+    const ensembleConfig: PipelineConfig = {
+      ...config,
+      comparisons: [
+        { field: 'name', scorerName: 'ensemble', levels: [{ label: 'm', threshold: 0.8 }] },
+      ],
+    };
+    await runSqlLinkage([{ name: 'a b' }], [{ name: 'a b' }], ensembleConfig, backend);
+    const sql = backend.execs.find((s) => s.includes('match_weight')) ?? '';
+    expect(sql).toContain('GREATEST(');
+    expect(sql).toContain('list_intersect');
+  });
+
   it('registers the ensemble UDF before blocking', async () => {
     const backend = new ScriptedBackend();
     const ensembleConfig: PipelineConfig = {
