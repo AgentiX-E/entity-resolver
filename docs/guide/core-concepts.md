@@ -40,7 +40,12 @@ Raw Data
 Data cleaning and normalization before matching:
 
 ```typescript
-import { preprocessRecords, normalizeEmail, normalizePhone, repairUnicode } from '@agentix-e/entity-resolver-core';
+import {
+  preprocessRecords,
+  normalizeEmail,
+  normalizePhone,
+  repairUnicode,
+} from '@agentix-e/entity-resolver-core';
 
 const cleaned = preprocessRecords(rawRecords, {
   lowercase: true,
@@ -53,16 +58,20 @@ const cleaned = preprocessRecords(rawRecords, {
 
 Blocking reduces the O(n²) all-pairs comparison space by excluding pairs unlikely to match:
 
-| Strategy | Description | Best For |
-|----------|-------------|----------|
-| **Standard Blocking** | Exact match on blocking key | Structured data with reliable keys |
-| **Token Blocking** | Block on shared tokens | Free-text fields |
-| **Sorted Neighborhood** | Sliding window over sorted data | Typo-tolerant matching |
-| **Multi-pass Blocking** | Union of multiple blocking passes | High recall requirements |
-| **Meta-blocking** | Weight edges by block frequency | Noisy blocking keys |
+| Strategy                | Description                       | Best For                           |
+| ----------------------- | --------------------------------- | ---------------------------------- |
+| **Standard Blocking**   | Exact match on blocking key       | Structured data with reliable keys |
+| **Token Blocking**      | Block on shared tokens            | Free-text fields                   |
+| **Sorted Neighborhood** | Sliding window over sorted data   | Typo-tolerant matching             |
+| **Multi-pass Blocking** | Union of multiple blocking passes | High recall requirements           |
+| **Meta-blocking**       | Weight edges by block frequency   | Noisy blocking keys                |
 
 ```typescript
-import { standardBlocking, tokenBlocking, sortedNeighborhood } from '@agentix-e/entity-resolver-core';
+import {
+  standardBlocking,
+  tokenBlocking,
+  sortedNeighborhood,
+} from '@agentix-e/entity-resolver-core';
 
 // Standard: exact match on blocking key
 const pairs = standardBlocking(records, { fields: ['zipcode'] });
@@ -74,19 +83,76 @@ const snPairs = sortedNeighborhood(records, {
 });
 ```
 
+#### Token blocking
+
+A composite key is the wrong shape for free text. "Canon PowerShot SD500" and
+"SD500 Digital Camera" are the same product, and a key built from the first
+eight characters keeps only the second record's neighbours. A token pass emits
+one key per word instead, so any shared word can block:
+
+```typescript
+import { runPipeline } from '@agentix-e/entity-resolver-core';
+
+const result = await runPipeline(records, {
+  blocking: {
+    passes: [
+      // One key per token: canon, powershot, sd500, digital, camera
+      { fields: ['title'], transforms: ['lowercase'], strategy: 'token' },
+      // Composite passes still work alongside, and union with the token one.
+      { fields: ['country'], transforms: ['strip', 'lowercase'] },
+    ],
+  },
+  comparisons: [
+    { field: 'title', scorerName: 'token_set', levels: [{ label: 'match', threshold: 0.6 }] },
+  ],
+  matchThreshold: 0.5,
+});
+```
+
+Two knobs control token selectivity, and both are corpus-wide rather than
+per-record:
+
+| Option              | Default                    | Effect                                                                                |
+| ------------------- | -------------------------- | ------------------------------------------------------------------------------------- |
+| `minTokenLength`    | 2                          | Drops single characters, which form the largest blocks and separate almost nothing    |
+| `maxTokenFrequency` | 1% of the corpus, floor 32 | Stop-word ceiling: a word carried by more records than this creates a quadratic block |
+
+Raising `maxTokenFrequency` widens the candidate set and therefore the recall
+ceiling; the ceiling is what you are trading against runtime, so measure recall
+on a sample before assuming the default is too tight.
+
 ### ③ Matching: Fellegi-Sunter Model
 
 The core matching engine implements the **Fellegi-Sunter probabilistic model** with EM (Expectation-Maximization) parameter estimation:
 
-| Parameter | Meaning | Interpretation |
-|-----------|---------|---------------|
-| **m-probability** | P(observation \| records match) | Measures data quality — high m means reliable matching field |
-| **u-probability** | P(observation \| records do NOT match) | Measures coincidence — high u means common value, weak signal |
-| **Match weight** | log₂(m/u) per field | Summed across independent fields |
-| **Match probability** | 2^M / (1 + 2^M) | Posterior probability given total weight M |
+| Parameter             | Meaning                                | Interpretation                                                |
+| --------------------- | -------------------------------------- | ------------------------------------------------------------- |
+| **m-probability**     | P(observation \| records match)        | Measures data quality — high m means reliable matching field  |
+| **u-probability**     | P(observation \| records do NOT match) | Measures coincidence — high u means common value, weak signal |
+| **Match weight**      | log₂(m/u) per field                    | Summed across independent fields                              |
+| **Match probability** | 2^M / (1 + 2^M)                        | Posterior probability given total weight M                    |
+
+`M` includes the prior, `log₂(λ/(1-λ))`. A score threshold therefore reads as a
+posterior probability: 0.5 means "more likely a match than not", given how
+common matches are in the candidate set. Training estimates `λ` from the
+candidate set itself, `m` from the candidates and `u` from pairs drawn without
+blocking — the chance-agreement rate has to be measured on pairs that were
+never selected for agreeing.
 
 ```typescript
-import { estimateParameters, computeMatchWeight, weightToProbability } from '@agentix-e/entity-resolver-core';
+import { trainFromLevels, scoreLevelRow, priorLogOdds } from '@agentix-e/entity-resolver-core';
+
+// Level rows are what the SQL layer materialises: one level index per field.
+const trained = trainFromLevels(levelRows, comparisons, { randomRows });
+const weight = scoreLevelRow([2, 1], comparisons, trained.parameters); // log₂ posterior odds
+```
+
+```typescript
+import {
+  estimateParameters,
+  computeMatchWeight,
+  weightToProbability,
+} from '@agentix-e/entity-resolver-core';
 
 // EM estimation from comparison vectors
 const emResult = estimateParameters(comparisonVectors, {
@@ -101,43 +167,47 @@ const probability = weightToProbability(weight.aggregateWeight);
 
 #### Match Weight Interpretation
 
-| Weight Range | Interpretation |
-|-------------|---------------|
-| > 10 | Very strong evidence for match |
-| 5 – 10 | Strong evidence |
-| 0 – 5 | Weak evidence |
-| < 0 | Evidence against match |
+| Weight Range | Interpretation                 |
+| ------------ | ------------------------------ |
+| > 10         | Very strong evidence for match |
+| 5 – 10       | Strong evidence                |
+| 0 – 5        | Weak evidence                  |
+| < 0          | Evidence against match         |
 
 ### ④ Scoring: 19 Built-in Scorers
 
-| # | Scorer | Type | Algorithm |
-|---|--------|------|-----------|
-| 1 | `exact` | String | Exact match |
-| 2 | `levenshtein` | String | Edit distance (normalized) |
-| 3 | `damerau_levenshtein` | String | Edit distance with transpositions |
-| 4 | `jaro` | String | Jaro similarity |
-| 5 | `jaro_winkler` | String | Jaro-Winkler (prefix bonus) |
-| 6 | `dice` | String | Dice coefficient |
-| 7 | `jaccard` | String | Jaccard index |
-| 8 | `overlap` | String | Overlap coefficient |
-| 9 | `lcs` | String | Longest Common Subsequence ratio |
-| 10 | `soundex` | String | Phonetic encoding |
-| 11 | `double_metaphone` | String | Improved phonetic encoding |
-| 12 | `token_sort` | String | Token sort ratio |
-| 13 | `tfidf_cosine` | Text | TF-IDF cosine similarity |
-| 14 | `qgram_tfidf` | Text | Q-gram TF-IDF |
-| 15 | `ensemble` | Composite | Weighted ensemble of multiple scorers |
-| 16 | `numeric_diff` | Numeric | Normalized numeric difference |
-| 17 | `date_diff` | Date | Date difference in days |
-| 18 | `boolean_match` | Boolean | Boolean equality |
-| 19 | `radial` | Numeric | Radial distance for geospatial coordinates |
+| #   | Scorer                | Type      | Algorithm                                  |
+| --- | --------------------- | --------- | ------------------------------------------ |
+| 1   | `exact`               | String    | Exact match                                |
+| 2   | `levenshtein`         | String    | Edit distance (normalized)                 |
+| 3   | `damerau_levenshtein` | String    | Edit distance with transpositions          |
+| 4   | `jaro`                | String    | Jaro similarity                            |
+| 5   | `jaro_winkler`        | String    | Jaro-Winkler (prefix bonus)                |
+| 6   | `dice`                | String    | Dice coefficient                           |
+| 7   | `jaccard`             | String    | Jaccard index                              |
+| 8   | `overlap`             | String    | Overlap coefficient                        |
+| 9   | `lcs`                 | String    | Longest Common Subsequence ratio           |
+| 10  | `soundex`             | String    | Phonetic encoding                          |
+| 11  | `double_metaphone`    | String    | Improved phonetic encoding                 |
+| 12  | `token_sort`          | String    | Token sort ratio                           |
+| 13  | `tfidf_cosine`        | Text      | TF-IDF cosine similarity                   |
+| 14  | `qgram_tfidf`         | Text      | Q-gram TF-IDF                              |
+| 15  | `ensemble`            | Composite | Weighted ensemble of multiple scorers      |
+| 16  | `numeric_diff`        | Numeric   | Normalized numeric difference              |
+| 17  | `date_diff`           | Date      | Date difference in days                    |
+| 18  | `boolean_match`       | Boolean   | Boolean equality                           |
+| 19  | `radial`              | Numeric   | Radial distance for geospatial coordinates |
 
 ### ⑤ Clustering
 
 Once pairwise scores are computed, clustering groups records into entities:
 
 ```typescript
-import { connectedComponents, dbscanClustering, uniqueMapping } from '@agentix-e/entity-resolver-core';
+import {
+  connectedComponents,
+  dbscanClustering,
+  uniqueMapping,
+} from '@agentix-e/entity-resolver-core';
 
 // Connected Components: transitive closure
 const cc = connectedComponents(scoredPairs, 0.7);
@@ -157,24 +227,24 @@ import { evaluateClustering } from '@agentix-e/entity-resolver-core';
 const metrics = evaluateClustering(predictedClusters, groundTruthClusters);
 
 // Pairwise metrics
-metrics.pairwisePrecision  // Precision of predicted pairs
-metrics.pairwiseRecall     // Recall of true pairs
-metrics.pairwiseF1         // F1 score
+metrics.pairwisePrecision; // Precision of predicted pairs
+metrics.pairwiseRecall; // Recall of true pairs
+metrics.pairwiseF1; // F1 score
 
 // Cluster metrics
-metrics.clusterPrecision   // Cluster-level precision
-metrics.clusterRecall      // Cluster-level recall
-metrics.clusterF1          // Cluster-level F1
+metrics.clusterPrecision; // Cluster-level precision
+metrics.clusterRecall; // Cluster-level recall
+metrics.clusterF1; // Cluster-level F1
 
 // B³ metrics (entity-level)
-metrics.b3Precision
-metrics.b3Recall
-metrics.b3F1
+metrics.b3Precision;
+metrics.b3Recall;
+metrics.b3F1;
 
 // Agreement metrics
-metrics.adjustedRandIndex   // ARI: chance-corrected Rand index
-metrics.fowlkesMallows      // FMI: geometric mean of pairwise P/R
-metrics.vMeasure            // Harmonic mean of homogeneity & completeness
+metrics.adjustedRandIndex; // ARI: chance-corrected Rand index
+metrics.fowlkesMallows; // FMI: geometric mean of pairwise P/R
+metrics.vMeasure; // Harmonic mean of homogeneity & completeness
 ```
 
 ## DI Interface Contracts
