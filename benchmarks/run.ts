@@ -128,6 +128,21 @@ async function main(): Promise<void> {
     console.log(`| ${dsPad} | ${erPad} | ${spPad} | ${gmPad} | ${winner.padEnd(13)} |`);
   }
 
+  // A comparison table with an empty column is the failure mode this suite was
+  // built to avoid: the previous baselines were produced by a Splink EM call
+  // that failed silently, and the numbers were reported as if measured. If a
+  // competitor measured nothing, the run is not a comparison.
+  const missing: string[] = [];
+  if (splinkResults.length === 0) missing.push('splink');
+  if (goldenmatchResults.length === 0) missing.push('goldenmatch');
+  if (missing.length > 0) {
+    console.error(
+      `\nBenchmark incomplete: no dataset was measured for ${missing.join(', ')}. ` +
+        `Install the pinned majors (see .github/workflows/benchmark.yml) and re-run.`,
+    );
+    process.exitCode = 1;
+  }
+
   console.log('═══════════════════════════════════════════════════');
   console.log(`\nReports saved to:`);
   console.log(`  JSON: ${jsonPath}`);
