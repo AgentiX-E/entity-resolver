@@ -52,42 +52,47 @@ export const BENCHMARK_FIELDS = [
   {
     name: 'full_name',
     type: 'person_name' as const,
-    description: 'Full name of a person who is a named contact in the document.',
+    // Deliberately explicit about cardinality: "a person" is ambiguous in a
+    // letter that names four, and the two model tiers resolved the ambiguity
+    // differently (the reasoning model returned one name, the chat model all of
+    // them). The field means every contact, so it says so.
+    description:
+      'Full name of every person named as a contact or signatory, as written. Exclude passing mentions.',
     multi: true,
     threshold: 0.5,
   },
   {
     name: 'organization',
     type: 'organization' as const,
-    description: 'Legal or trading name of an organization mentioned in the document.',
+    description: 'Every organization named in the document, legal or trading name as written.',
     multi: true,
     threshold: 0.5,
   },
   {
     name: 'job_title',
     type: 'string' as const,
-    description: 'Job title or role of the named contact, if stated.',
+    description: 'Job title or role of each named contact, as written.',
     multi: true,
     threshold: 0.5,
   },
   {
     name: 'email',
     type: 'email' as const,
-    description: 'Email address that appears in the document.',
+    description: 'Every email address that appears in the document.',
     multi: true,
     threshold: 0.5,
   },
   {
     name: 'phone',
     type: 'phone' as const,
-    description: 'Telephone number that appears in the document, including mobile numbers.',
+    description: 'Every telephone or mobile number that appears in the document.',
     multi: true,
     threshold: 0.5,
   },
   {
     name: 'address',
     type: 'string' as const,
-    description: 'Postal address, including street, city and postal code when present.',
+    description: 'Every postal address, with street, city and postal code when present.',
     multi: true,
     threshold: 0.5,
   },

@@ -47,6 +47,7 @@ export default defineConfig({
             { text: 'Tuning Guide', link: '/guide/tuning' },
             { text: 'FAQ', link: '/guide/faq' },
             { text: 'Entity Extraction', link: '/guide/extract' },
+            { text: 'Document Extraction', link: '/guide/document-extraction' },
             { text: 'Gazetteer Linking', link: '/guide/link' },
             { text: 'Production Deployment', link: '/guide/production' },
             { text: 'Scenario: PPRL', link: '/guide/scenario-pprl' },

@@ -1,0 +1,286 @@
+# Document Extraction
+
+Extracting people and contact details from documents that have no template:
+letters, invoices, chat logs, résumés, OCR output, bilingual notices.
+
+This is a different problem from the one [`extract`](./extract) solves. That
+function pulls typed values out of a *single field of one record* — a phone
+number in a CRM column. This pipeline reads a whole document, decides which
+lines are the signature block, and returns a verified answer per field, with
+the source span it came from.
+
+```ts
+import { extractDocument } from '@agentix-e/entity-resolver-extract';
+
+const result = await extractDocument(letterText, {
+  fields: [
+    { name: 'full_name', type: 'person_name', description: 'Named contact.', multi: true },
+    { name: 'email', type: 'email', description: 'Email address.', multi: true },
+    { name: 'phone', type: 'phone', description: 'Phone number.', multi: true },
+  ],
+});
+
+result.fields.email;
+// { value: ['priya.raghavan@northbridge-labs.com'],
+//   confidence: 0.95,
+//   status: 'ok',
+//   extractor: 'pattern:email',
+//   evidence: 'priya.raghavan@northbridge-labs.com',
+//   provenance: { charStart: 412, charEnd: 446 } }
+```
+
+No provider was passed, so this run cost nothing: the pattern layer found the
+address with certainty and the model was never called. That is the default
+behaviour, not a special mode — see [cost](#cost).
+
+## When to use it
+
+| Situation | Use |
+|---|---|
+| One field of a structured record ("clean this phone column") | [`extract`](./extract) |
+| A whole document, template unknown, layout varies | this page |
+| You already have PDF text with coordinates | `extractDocumentFromPages` |
+| You need to know *where* in the document the value came from | this page (every field carries `provenance`) |
+| You cannot send data to a third party | this page with no `provider` (deterministic only) |
+
+## The field specification
+
+Each field is a [`FieldSpec`](/api/extract/interfaces/FieldSpec). The
+`description` is not documentation for humans — it is the only schema the model
+sees, so write it as an instruction.
+
+```ts
+const fields = [
+  {
+    name: 'full_name',
+    type: 'person_name',      // drives candidate generation and normalization
+    description: 'Full name of a person who is a named contact in the document.',
+    multi: true,              // several people are normal in a business letter
+    threshold: 0.5,           // below this confidence the field abstains
+  },
+] as const;
+```
+
+| Property | Effect |
+|---|---|
+| `type` | `person_name`, `organization`, `email`, `phone`, `url`, `date`, `number`, `id`, `string`. Selects the pattern set and the normalizer. |
+| `multi` | the value is a list; every value is verified separately |
+| `threshold` | confidence below which the field reports `abstained` instead of a value |
+| `required` | reported as a contract violation when the model omits it |
+| `enumValues` | closed set, enforced by schema validation |
+| `examples` | shown to the model in the prompt |
+
+## How a document is processed
+
+```
+text ──► DocumentIR ──► chunks ──► deterministic candidates ──► unresolved fields
+              │                                                     │
+              │                                     ┌───────────────┘
+              │                                     ▼
+              │                          chunk ranking + token budget
+              │                                     ▼
+              │                            model call (JSON payload)
+              │                                     ▼
+              └──────────────► verification: schema → evidence → normalization → confidence
+```
+
+1. **Reading order and chunking.** Plain text is split into blocks; page input
+   is ordered top-to-bottom, left-to-right. Chunks are windows over the
+   document with character offsets, so every answer can point back into the
+   source.
+2. **Deterministic candidates.** Emails, phones, URLs, identifiers and names
+   are found with patterns and scoring. A field resolved here at 0.9 confidence
+   or better never reaches the model.
+3. **Chunk ranking.** Only the chunks most likely to hold the unresolved fields
+   are sent, under a hard character budget (`maxLlmChunks`, `maxLlmChars`). An
+   optional embedding provider reorders them semantically.
+4. **Verification.** The payload must satisfy the schema; every value must be
+   supported by the document text; the value must pass its type's normalizer.
+   Only then is it `ok`.
+
+## Result semantics
+
+`status` is the contract. Treat `missing` and `unaligned` differently, because
+they mean different things about your document and your model.
+
+| Status | Meaning | What to do |
+|---|---|---|
+| `ok` | value verified against the document | use it |
+| `abstained` | a value was found but confidence is below `threshold` | review, or lower the threshold |
+| `missing` | the document does not state this field | nothing — this is an answer |
+| `unaligned` | the model answered, but no quoted span occurs in the document | inspect: this is a hallucination signal |
+| `invalid` | the value did not survive its type's normalizer (e.g. a 3-digit phone) | inspect the document |
+| `invalid_schema` | the payload violated the schema even after one repair round | inspect the prompt or the model |
+
+A wrong answer is never returned as a value. `unaligned` and `invalid` both
+carry `missingReason`, and the rejected answer is preserved in the diagnostic
+path rather than being erased.
+
+## Evidence and multiple values
+
+Every field may cite one span or a list of spans. A list is what makes a
+multi-valued answer verifiable: two phone numbers in different sections cannot
+both appear inside one quote.
+
+```ts
+{ value: ['0161 555 0134', '07700 900456'],
+  evidence: ['0161 555 0134', 'Mobile 07700 900456'] }
+```
+
+Verification rules, in order:
+
+1. a quoted span that does not occur in the document is dropped;
+2. a value supported by a surviving span is accepted at full confidence;
+3. a value that no span supports but that occurs **verbatim** elsewhere in the
+   document is accepted at reduced confidence — the model misquoted, it did not
+   invent;
+4. a value that appears nowhere in the document is dropped.
+
+Rule 3 exists because reasoning models routinely return one quote for three
+values. Without it, a correct answer is discarded over a citation style.
+
+## Providers, weak and strong models
+
+Any OpenAI-compatible endpoint works; three presets ship with pricing and JSON
+mode already configured.
+
+```ts
+import { createLLMProvider } from '@agentix-e/entity-resolver-extract';
+
+const provider = createLLMProvider({
+  kind: 'deepseek',
+  model: 'deepseek-chat',
+  apiKey: process.env.DEEPSEEK_API_KEY!,
+});
+
+const strong = createLLMProvider({
+  kind: 'deepseek',
+  model: 'deepseek-reasoner',   // reasoning model
+  apiKey: process.env.DEEPSEEK_API_KEY!,
+});
+```
+
+A custom provider is an object with two properties and one method — no base
+class, no registration:
+
+```ts
+import type { LLMProvider } from '@agentix-e/entity-resolver-extract';
+
+const provider: LLMProvider = {
+  id: 'internal-gateway',
+  model: 'my-model',
+  async complete(request) {
+    const response = await fetch('https://llm.internal/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        model: 'my-model',
+        messages: [
+          { role: 'system', content: request.system },
+          { role: 'user', content: request.user },
+        ],
+        response_format: { type: 'json_object' },
+      }),
+    });
+    const body = await response.json();
+    return {
+      content: body.choices[0].message.content,
+      usage: { promptTokens: body.usage.prompt_tokens, completionTokens: body.usage.completion_tokens },
+      model: 'my-model',
+    };
+  },
+};
+```
+
+Reasoning models are handled by leaving sampling decisions to the provider: the
+pipeline never relies on `temperature` for determinism, and never assumes a
+completion arrived in one shot.
+
+## Cost
+
+The pipeline is pattern-first by design, and the benchmark shows what that
+buys. On the 24-document corpus in `benchmarks/datasets/doc-extract`:
+
+| Mode | Micro F1 | Tokens | Cost per 24 documents | Latency |
+|---|---:|---:|---:|---:|
+| patterns only | 0.4513 | 0 | $0.0000 | < 1 ms |
+| `deepseek-chat` | 0.7789 | 13,687 | $0.0043 | 0.9 s/doc |
+| `deepseek-reasoner` | see the workflow artifact | 15,334 | $0.0053 | 2.8 s/doc |
+
+Email extraction is essentially free: patterns reach F1 0.98 and the model is
+never asked. The tokens are spent on names, titles, organizations and
+addresses, which no pattern finds reliably.
+
+Knobs, in the order that matters:
+
+| Option | Default | Effect |
+|---|---:|---|
+| `maxLlmChunks` | 3 | chunks sent per document |
+| `maxLlmChars` | 6000 | hard character budget per document |
+| `maxTokensPerCall` | provider default | cap on the completion |
+| `minConfidence` | 0.5 | fields below this abstain instead of guessing |
+| `reaskOnInvalid` | `true` | one repair round when the payload breaks the schema |
+| `embeddingProvider` | none | semantic chunk ranking when lexical ranking is not enough |
+
+`cost` on the result reports calls, prompt and completion tokens, and an
+estimated amount in USD from the provider's price table — measured from the
+response where the provider reports usage, estimated from characters otherwise.
+
+## Quality
+
+The benchmark runs in CI on every push to `master`
+(`benchmarks/extract.ts`), in three modes that share the corpus, the field
+specs and the chunk budget. Numbers live in the `Benchmark` workflow artifact
+as `extraction-summary.json`; the corpus and the protocol are described in
+[BENCHMARKS.md](https://github.com/AgentiX-E/entity-resolver/blob/master/BENCHMARKS.md).
+
+Known weaknesses, measured rather than assumed:
+
+- **Phone precision.** The pattern layer over-matches numeric strings: invoice
+  totals and order numbers look like phone numbers. Precision is 0.35 without
+  the model.
+- **Masked values.** `138****1234` is a redaction, not a phone number. The
+  pipeline reports the field as absent, which is correct for compliance work
+  and surprising if you expected the mask returned verbatim.
+- **Addresses.** No pattern finds a postal address; they come from the model or
+  not at all.
+- **Reasoning models cite once.** See [evidence](#evidence-and-multiple-values).
+
+## Recipes
+
+**Batch over a folder, deterministic first.** Resolve the free fields, then
+call the model only for documents that still have gaps:
+
+```ts
+const fields = [...];
+for (const doc of documents) {
+  const free = await extractDocument(doc.text, { fields });
+  const gaps = fields.filter((f) => free.fields[f.name]?.status !== 'ok');
+  if (gaps.length === 0) {
+    yield free;
+    continue;
+  }
+  yield await extractDocument(doc.text, { fields: gaps, provider });
+}
+```
+
+**Bilingual documents.** Nothing to configure: patterns cover CJK and Latin
+scripts, and the prompt instructs the model to keep the original writing system.
+
+**Strict schema for downstream tools.** The same JSON Schema the pipeline
+validates against is exported, so a second consumer cannot drift:
+
+```ts
+import { buildExtractionSchema } from '@agentix-e/entity-resolver-extract';
+const jsonSchema = buildExtractionSchema(fields);
+```
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| every field `missing` in model mode | the provider returned nothing; check `cost.calls` — 0 means the model was never called |
+| every field `unaligned` | the model quoted translated or reformatted text; tighten the system prompt or lower `maxLlmChars` so it sees contiguous text |
+| `invalid_schema` on one field only | the model used a shape the schema rejects; the field spec's `description` is usually the fix |
+| high token count, low recall | chunks are ranked away from the contact block; raise `maxLlmChunks` or supply an `embeddingProvider` |
+| provider errors under load | the provider retries on 429/5xx with backoff; sustained failure surfaces as `LLMProviderError` with `retryable` set |

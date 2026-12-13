@@ -107,6 +107,7 @@ export function buildExtractionPrompt(
     'You extract structured data from unstructured business documents.',
     'Return a single JSON object and nothing else.',
     'Copy evidence verbatim from the text: it must be an exact substring.',
+    'Fields marked array take every distinct value the text contains, one entry each, even when several people or places are named.',
     'When a field has several values, give one verbatim quote per value: evidence may be a list.',
     'If a field is absent, set value to null and evidence to an empty string.',
     'Never invent values. Never translate. Keep the original writing system.',
