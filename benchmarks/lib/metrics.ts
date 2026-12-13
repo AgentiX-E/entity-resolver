@@ -27,6 +27,21 @@ export function loadGroundTruth(mappingPath: string, delimiter = ','): Set<strin
 }
 
 /**
+ * Canonical key for an unordered pair.
+ *
+ * In deduplication both records live in the same table, so a predicted pair
+ * carries no left/right orientation: whether blocking emits (a, b) or (b, a)
+ * depends only on their positions in the array. Ground truth is written with a
+ * fixed orientation, so comparing raw `left|right` strings silently counts half
+ * the true matches as false positives. Ordering both ends makes the comparison
+ * orientation-independent, and is harmless for linkage because the two ID
+ * spaces do not overlap.
+ */
+function pairKey(left: string, right: string): string {
+  return left <= right ? `${left}|${right}` : `${right}|${left}`;
+}
+
+/**
  * Compute classification metrics for a set of predicted pairs against
  * ground truth. Uses ID-based matching where pairs[p].leftId/rightId
  * are indices into the left/right record arrays.
@@ -45,17 +60,23 @@ export function computeMetrics(
     if (effectiveScore >= threshold) {
       const lId = leftIds[pair.leftId] ?? String(pair.leftId);
       const rId = rightIds[pair.rightId] ?? String(pair.rightId);
-      predicted.add(`${lId}|${rId}`);
+      predicted.add(pairKey(lId, rId));
     }
+  }
+
+  const expected = new Set<string>();
+  for (const entry of groundTruth) {
+    const [left, right] = entry.split('|');
+    expected.add(left !== undefined && right !== undefined ? pairKey(left, right) : entry);
   }
 
   let tp = 0;
   for (const p of predicted) {
-    if (groundTruth.has(p)) tp++;
+    if (expected.has(p)) tp++;
   }
 
   const fp = predicted.size - tp;
-  const fn = groundTruth.size - tp;
+  const fn = expected.size - tp;
 
   return {
     precision: predicted.size > 0 ? tp / predicted.size : 0,
@@ -65,7 +86,7 @@ export function computeMetrics(
     falsePositives: fp,
     falseNegatives: fn,
     predictedPairs: predicted.size,
-    truePairs: groundTruth.size,
+    truePairs: expected.size,
   };
 }
 

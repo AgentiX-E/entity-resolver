@@ -33,6 +33,15 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     rightPath: repoPath('benchmarks/datasets/DBLP-ACM/ACM.csv'),
     mappingPath: repoPath('benchmarks/datasets/DBLP-ACM/DBLP-ACM_perfectMapping.csv'),
     encoding: 'latin1',
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'authors', kind: 'jaroWinkler' },
+        { field: 'venue', kind: 'exact' },
+        { field: 'year', kind: 'exact' },
+      ],
+    },
   },
   {
     name: 'Abt-Buy',
@@ -44,6 +53,13 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     rightPath: repoPath('benchmarks/datasets/Abt-Buy/Buy.csv'),
     mappingPath: repoPath('benchmarks/datasets/Abt-Buy/abt_buy_perfectMapping.csv'),
     encoding: 'latin1',
+    competitorFields: {
+      primary: 'name',
+      compare: [
+        { field: 'name', kind: 'jaroWinkler' },
+        { field: 'description', kind: 'jaroWinkler' },
+      ],
+    },
   },
   {
     name: 'Amazon-Google',
@@ -58,6 +74,14 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     ),
     encoding: 'latin1',
     renameColumns: { name: 'title' },
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'description', kind: 'jaroWinkler' },
+        { field: 'manufacturer', kind: 'exact' },
+      ],
+    },
   },
 ];
 

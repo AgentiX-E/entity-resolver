@@ -49,6 +49,14 @@ export interface TimingStats {
   perRunMs: number[];
 }
 
+/** Comparison/scoring profile used to drive an external competitor fairly. */
+export interface CompetitorProfile {
+  /** Field the blocking keys are derived from. */
+  primary: string;
+  /** Fields to compare and the comparison type applied to each. */
+  compare: readonly { field: string; kind: 'jaroWinkler' | 'exact' }[];
+}
+
 /** Dataset descriptor with standard metadata. */
 export interface DatasetConfig {
   /** Unique identifier (e.g., "DBLP-ACM"). */
@@ -71,6 +79,8 @@ export interface DatasetConfig {
   encoding: string;
   /** Column renames for right-side CSV (e.g., {name: "title"}). */
   renameColumns?: Record<string, string>;
+  /** Fields a competitor should compare, so every tool sees the same signal. */
+  competitorFields: CompetitorProfile;
 }
 
 /** Result for a single tool on a single dataset. */

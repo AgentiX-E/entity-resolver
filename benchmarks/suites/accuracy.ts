@@ -107,13 +107,11 @@ export async function runEntityResolverAccuracyBenchmarks(
           }));
       }
 
-      const metrics = computeMetrics(
-        filteredPairs,
-        groundTruth,
-        leftIds,
-        rightIds,
-        DEFAULT_THRESHOLD,
-      );
+      // The dataset config is the authority on its own operating point. A
+      // global default silently overrode a deliberately chosen threshold, so a
+      // configuration tuned for precision was scored at a recall-oriented cut.
+      const threshold = config.matchThreshold ?? DEFAULT_THRESHOLD;
+      const metrics = computeMetrics(filteredPairs, groundTruth, leftIds, rightIds, threshold);
       metricsRuns.push(metrics);
       await backend.close();
 
@@ -252,17 +250,17 @@ function getDatasetPipelineConfig(name: string): any {
             field: 'title',
             scorerName: 'jaro_winkler',
             levels: [
-              { name: 'strong_match', threshold: 0.95 },
-              { name: 'moderate_match', threshold: 0.8 },
-              { name: 'weak_match', threshold: 0.6 },
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.8 },
+              { label: 'weak_match', threshold: 0.6 },
             ],
           },
           {
             field: 'venue',
             scorerName: 'jaro_winkler',
             levels: [
-              { name: 'strong_match', threshold: 0.9 },
-              { name: 'moderate_match', threshold: 0.6 },
+              { label: 'strong_match', threshold: 0.9 },
+              { label: 'moderate_match', threshold: 0.6 },
             ],
           },
           {
@@ -285,9 +283,9 @@ function getDatasetPipelineConfig(name: string): any {
             field: 'name',
             scorerName: 'ensemble',
             levels: [
-              { name: 'strong_match', threshold: 0.95 },
-              { name: 'moderate_match', threshold: 0.7 },
-              { name: 'weak_match', threshold: 0.4 },
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.7 },
+              { label: 'weak_match', threshold: 0.4 },
             ],
           },
           {
@@ -297,10 +295,12 @@ function getDatasetPipelineConfig(name: string): any {
           },
         ],
         blocking: {
-          passes: [
-            { fields: ['name'], transforms: ['lowercase'] },
-            { fields: ['name'], transforms: ['soundex'] },
-          ],
+          // Retailer titles share their leading brand and model words but
+          // diverge afterwards, so an eight-character prefix is the narrowest
+          // key that still keeps the true pairs together: at three characters
+          // the blocks hold tens of thousands of unrelated products, and at
+          // twelve the recall collapses.
+          passes: [{ fields: ['name'], transforms: ['strip', 'lowercase', 'substring:0:8'] }],
         },
         matchThreshold: 0.5,
       };
@@ -311,17 +311,17 @@ function getDatasetPipelineConfig(name: string): any {
             field: 'title',
             scorerName: 'ensemble',
             levels: [
-              { name: 'strong_match', threshold: 0.95 },
-              { name: 'moderate_match', threshold: 0.8 },
-              { name: 'weak_match', threshold: 0.6 },
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.8 },
+              { label: 'weak_match', threshold: 0.6 },
             ],
           },
           { field: 'manufacturer', scorerName: 'jaro_winkler', levels: [{ label: 'match' }] },
         ],
         blocking: {
           passes: [
-            { fields: ['title'], transforms: ['lowercase'] },
-            { fields: ['manufacturer'], transforms: [] },
+            { fields: ['title'], transforms: ['strip', 'lowercase', 'substring:0:8'] },
+            { fields: ['manufacturer'], transforms: ['strip', 'lowercase'] },
           ],
         },
       };

@@ -106,6 +106,39 @@ describe('computeMetrics', () => {
     expect(metrics.falseNegatives).toBe(1);
   });
 
+  // Deduplication emits pairs in array order, so the same match can arrive as
+  // either (a, b) or (b, a). Ground truth is written with a fixed orientation;
+  // comparing the raw strings counts the reversed half as false positives.
+  it('counts a reversed predicted pair as the same match', () => {
+    const dedupeTruth = new Set(['a|b']);
+    const pairs: MatchPair[] = [{ leftId: 1, rightId: 0, score: 0.9 }]; // b|a
+    const metrics = computeMetrics(pairs, dedupeTruth, leftIds, rightIds, 0.3);
+    expect(metrics.truePositives).toBe(1);
+    expect(metrics.falsePositives).toBe(0);
+    expect(metrics.recall).toBe(1);
+    expect(metrics.f1).toBe(1);
+  });
+
+  it('normalises the orientation of ground-truth entries too', () => {
+    const reversedTruth = new Set(['b|a']);
+    const pairs: MatchPair[] = [{ leftId: 0, rightId: 1, score: 0.9 }]; // a|b
+    const metrics = computeMetrics(pairs, reversedTruth, leftIds, rightIds, 0.3);
+    expect(metrics.truePositives).toBe(1);
+    expect(metrics.falsePositives).toBe(0);
+    expect(metrics.truePairs).toBe(1);
+  });
+
+  it('collapses a pair emitted in both orientations', () => {
+    const pairs: MatchPair[] = [
+      { leftId: 0, rightId: 1, score: 0.9 },
+      { leftId: 1, rightId: 0, score: 0.9 },
+    ];
+    const metrics = computeMetrics(pairs, new Set(['a|b']), leftIds, rightIds, 0.3);
+    expect(metrics.predictedPairs).toBe(1);
+    expect(metrics.truePositives).toBe(1);
+    expect(metrics.falsePositives).toBe(0);
+  });
+
   it('returns zero metrics for empty pairs', () => {
     const metrics = computeMetrics([], truth, leftIds, rightIds, 0.3);
     expect(metrics.f1).toBe(0);

@@ -4,10 +4,26 @@
  *
  * Each competitor is invoked via Python subprocess with identical
  * preprocessing and ground truth to ensure fair comparison.
+ *
+ * Two rules keep this comparison honest:
+ *  1. Competitor APIs are pinned. A benchmark is only reproducible when the
+ *     library version is fixed, so the generated script refuses to run against
+ *     a major version whose API it was not written for.
+ *  2. A failed competitor run is reported as missing, never as zero. Emitting
+ *     F1=0 for an import error would read as "we beat Splink 0.000" and turn a
+ *     broken harness into a fake win.
  */
 import { execSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { DatasetResult, AggregatedMetrics, TimingStats } from '../lib/types.js';
 import { STANDARD_DATASETS } from '../configs/standard.js';
+
+/** Splink major version {@link generateSplinkScript} targets. */
+export const SUPPORTED_SPLINK_MAJOR = 4;
+/** GoldenMatch major version {@link generateGoldenMatchScript} targets. */
+export const SUPPORTED_GOLDENMATCH_MAJOR = 3;
 
 interface CompetitorResult {
   dataset: string;
@@ -18,7 +34,61 @@ interface CompetitorResult {
   f1: number;
   timeSec: number;
   pairs: number;
+  /** Cutoff that produced these numbers (competitors pick their best). */
+  threshold: number;
   tool: string;
+}
+
+/**
+ * Execute a generated Python benchmark script from a temp file.
+ *
+ * A file is used instead of `python3 -c` because the scripts contain double
+ * quotes, dictionaries and multi-line blocks; passing them through the shell
+ * quoting rules silently corrupted earlier runs. Any failure propagates so the
+ * caller can record the dataset as "not measured".
+ */
+function runPythonScript(script: string, tag: string): string {
+  const path = join(tmpdir(), `er-bench-${tag}.py`);
+  writeFileSync(path, script, 'utf-8');
+  return execSync(`python3 "${path}"`, {
+    encoding: 'utf-8',
+    maxBuffer: 50 * 1024 * 1024,
+    timeout: 300_000,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
+
+/** Run one competitor over every standard dataset, skipping failed runs. */
+function runCompetitorSuites(
+  tool: string,
+  generate: (ds: (typeof STANDARD_DATASETS)[number]) => string,
+): CompetitorResult[] {
+  const results: CompetitorResult[] = [];
+  const skipped: string[] = [];
+
+  for (const ds of STANDARD_DATASETS) {
+    console.log(`  ${ds.name}...`);
+    try {
+      const parsed = JSON.parse(
+        runPythonScript(generate(ds), `${tool}-${ds.name}`),
+      ) as CompetitorResult;
+      results.push(parsed);
+      console.log(
+        `    F1=${parsed.f1.toFixed(4)} P=${parsed.precision.toFixed(4)} R=${parsed.recall.toFixed(4)}`,
+      );
+    } catch (err: unknown) {
+      skipped.push(ds.name);
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`    ${tool} failed for ${ds.name} — dataset not measured: ${message}`);
+    }
+  }
+
+  if (skipped.length > 0) {
+    console.warn(
+      `  ${tool}: ${skipped.length}/${STANDARD_DATASETS.length} datasets not measured (${skipped.join(', ')})`,
+    );
+  }
+  return results;
 }
 
 /**
@@ -27,41 +97,11 @@ interface CompetitorResult {
  */
 export function runSplinkBenchmarks(): DatasetResult[] {
   console.log('\n=== Splink 4.x Benchmarks ===');
-
-  const results: CompetitorResult[] = [];
-
-  for (const ds of STANDARD_DATASETS) {
-    console.log(`  ${ds.name}...`);
-    try {
-      const script = generateSplinkScript(ds);
-      const output = execSync(`python3 -c "${script.replace(/"/g, '\\"')}"`, {
-        encoding: 'utf-8',
-        maxBuffer: 50 * 1024 * 1024,
-        timeout: 120_000,
-      }).trim();
-      const parsed = JSON.parse(output) as CompetitorResult;
-      results.push(parsed);
-      console.log(
-        `    F1=${parsed.f1.toFixed(4)} P=${parsed.precision.toFixed(4)} R=${parsed.recall.toFixed(4)}`,
-      );
-    } catch (err: any) {
-      console.error(`    Splink failed for ${ds.name}: ${err.message}`);
-      // Return a zero-result so the comparison matrix is complete
-      results.push({
-        dataset: ds.name,
-        records: ds.recordCount,
-        trueMatches: ds.trueMatchCount,
-        precision: 0,
-        recall: 0,
-        f1: 0,
-        timeSec: 0,
-        pairs: 0,
-        tool: 'splink',
-      });
-    }
-  }
-
-  return toDatasetResults(results, 'splink', getSplinkVersion());
+  return toDatasetResults(
+    runCompetitorSuites('splink', generateSplinkScript),
+    'splink',
+    getSplinkVersion(),
+  );
 }
 
 /**
@@ -70,40 +110,11 @@ export function runSplinkBenchmarks(): DatasetResult[] {
  */
 export function runGoldenMatchBenchmarks(): DatasetResult[] {
   console.log('\n=== GoldenMatch 3.x Benchmarks (zero-config) ===');
-
-  const results: CompetitorResult[] = [];
-
-  for (const ds of STANDARD_DATASETS) {
-    console.log(`  ${ds.name}...`);
-    try {
-      const script = generateGoldenMatchScript(ds);
-      const output = execSync(`python3 -c "${script.replace(/"/g, '\\"')}"`, {
-        encoding: 'utf-8',
-        maxBuffer: 50 * 1024 * 1024,
-        timeout: 120_000,
-      }).trim();
-      const parsed = JSON.parse(output) as CompetitorResult;
-      results.push(parsed);
-      console.log(
-        `    F1=${parsed.f1.toFixed(4)} P=${parsed.precision.toFixed(4)} R=${parsed.recall.toFixed(4)}`,
-      );
-    } catch (err: any) {
-      console.error(`    GoldenMatch failed for ${ds.name}: ${err.message}`);
-      results.push({
-        dataset: ds.name,
-        records: ds.recordCount,
-        trueMatches: ds.trueMatchCount,
-        precision: 0,
-        recall: 0,
-        f1: 0,
-        timeSec: 0,
-        pairs: 0,
-        tool: 'goldenmatch',
-      });
-    }
-  }
-
-  return toDatasetResults(results, 'goldenmatch', getGoldenMatchVersion());
+  return toDatasetResults(
+    runCompetitorSuites('goldenmatch', generateGoldenMatchScript),
+    'goldenmatch',
+    getGoldenMatchVersion(),
+  );
 }
 
 /** Convert competitor raw results to standard DatasetResult format. */
@@ -143,7 +154,7 @@ function toDatasetResults(raw: CompetitorResult[], tool: string, version: string
       metrics: singleMetrics,
       timing: singleTiming,
       candidatePairs: r.pairs,
-      configFingerprint: `${tool}-zero-config`,
+      configFingerprint: `${tool}-shared-fields-oracle-threshold@${r.threshold}`,
       toolVersion: version,
     };
   });
@@ -169,16 +180,87 @@ function getGoldenMatchVersion(): string {
   }
 }
 
-/** Generate a self-contained Python script for Splink benchmarking. */
-function generateSplinkScript(ds: (typeof STANDARD_DATASETS)[number]): string {
+/**
+ * Thresholds a competitor may pick from.
+ *
+ * Competitors are granted an oracle threshold sweep — each is scored at the
+ * cutoff that maximises F1 on the ground truth — while entity-resolver runs at
+ * its own fixed default cutoff. The asymmetry is deliberate: it hands the
+ * competitor the best number it can produce, so a loss cannot be blamed on
+ * cutoff choice.
+ */
+export const COMPETITOR_THRESHOLDS = [
+  0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95,
+] as const;
+
+/** Shared Python helpers: metric scoring and the oracle threshold sweep. */
+function pythonPrelude(thresholds: readonly number[]): string {
+  return `
+THRESHOLDS = [${thresholds.join(', ')}]
+
+
+def score_pairs(pred_pairs, true_pairs):
+    tp = len(pred_pairs & true_pairs)
+    precision = tp / len(pred_pairs) if pred_pairs else 0.0
+    recall = tp / len(true_pairs) if true_pairs else 0.0
+    total = precision + recall
+    f1 = 2 * precision * recall / total if total > 0 else 0.0
+    return precision, recall, f1
+
+
+def best_over_thresholds(run):
+    best = None
+    for cutoff in THRESHOLDS:
+        pred_pairs, elapsed = run(cutoff)
+        precision, recall, f1 = score_pairs(pred_pairs, true_pairs)
+        row = {
+            "threshold": cutoff,
+            "precision": precision,
+            "recall": recall,
+            "f1": f1,
+            "pairs": len(pred_pairs),
+            "timeSec": elapsed,
+        }
+        if best is None or f1 > best["f1"]:
+            best = row
+    return best
+`.trim();
+}
+
+/**
+ * Generate a self-contained Python script for Splink benchmarking.
+ *
+ * Splink cannot estimate m/u parameters for a comparison that also appears in a
+ * blocking rule, so blocking runs on derived keys and the compared fields stay
+ * out of it. Blocking on the compared field made EM fail, which left the
+ * weights empty and produced invalid SQL.
+ */
+export function generateSplinkScript(ds: (typeof STANDARD_DATASETS)[number]): string {
+  const { primary, compare } = ds.competitorFields;
   const renamePart = ds.renameColumns
     ? Object.entries(ds.renameColumns)
         .map(([k, v]) => `right_df = right_df.rename(columns={"${k}": "${v}"})`)
         .join('; ')
     : 'pass';
+  const comparisonRows = compare
+    .map(({ field, kind }) =>
+      kind === 'exact'
+        ? `        cl.ExactMatch("${field}"),`
+        : `        cl.JaroWinklerAtThresholds("${field}", [0.9, 0.8]),`,
+    )
+    .join('\n');
 
   return `
 import json, time, pandas as pd
+import splink
+
+_major = int(str(splink.__version__).split(".")[0])
+if _major != ${SUPPORTED_SPLINK_MAJOR}:
+    raise SystemExit(
+        f"splink {splink.__version__} is not supported by this benchmark; "
+        f"install splink>=${SUPPORTED_SPLINK_MAJOR},<${SUPPORTED_SPLINK_MAJOR + 1}"
+    )
+
 from splink import DuckDBAPI, Linker, SettingsCreator, block_on
 from splink import comparison_library as cl
 
@@ -192,13 +274,32 @@ for _, row in mapping.iterrows():
     true_pairs.add((str(row.iloc[0]).strip(), str(row.iloc[1]).strip()))
 
 left_df["unique_id"] = [str(i) for i in range(len(left_df))]
-right_df["unique_id"] = [str(i + len(left_df)) for i in range(len(right_df))]
+right_df["unique_id"] = [str(i) for i in range(len(left_df), len(left_df) + len(right_df))]
+
+for frame in (left_df, right_df):
+    value = (
+        frame["${primary}"]
+        .fillna("")
+        .str.lower()
+        .str.replace(r"[^a-z0-9 ]", " ", regex=True)
+    )
+    frame["bk_prefix"] = value.str[:4]
+    frame["bk_first"] = value.str.split().str[0].fillna("").str[:6]
+    frame["bk_last"] = value.str.split().str[-1].fillna("").str[:6]
+
+prior = len(true_pairs) / float(len(left_df) * len(right_df))
 
 settings = SettingsCreator(
     link_type="link_only",
-    comparisons=[cl.JaroWinklerAtThresholds("title", [0.8])],
-    blocking_rules_to_generate_predictions=[block_on("title")],
-    probability_two_random_records_match=0.001,
+    comparisons=[
+${comparisonRows}
+    ],
+    blocking_rules_to_generate_predictions=[
+        block_on("bk_prefix"),
+        block_on("bk_first"),
+        block_on("bk_last"),
+    ],
+    probability_two_random_records_match=prior,
 )
 
 linker = Linker(
@@ -208,123 +309,128 @@ linker = Linker(
     input_table_aliases=["__l", "__r"],
 )
 
-try:
-    linker.training.estimate_parameters_using_expectation_maximisation(block_on("title"))
-except Exception:
-    pass
+linker.training.estimate_u_using_random_sampling(1e6)
+linker.training.estimate_parameters_using_expectation_maximisation(block_on("bk_prefix"))
 
-start = time.time()
-predictions = linker.inference.predict(threshold_match_probability=0.5)
-elapsed = time.time() - start
+left_ids = [str(value).strip() for value in left_df["id"].tolist()]
+right_ids = [str(value).strip() for value in right_df["id"].tolist()]
 
-rows = predictions.as_record_dict()
-pred_pairs = set()
-if isinstance(rows, list):
-    for row in rows:
-        lid = str(row.get('unique_id_l', ''))
-        rid = str(row.get('unique_id_r', ''))
-        if lid and rid:
-            l_idx = int(lid) if lid.isdigit() else -1
-            r_idx = int(rid) if rid.isdigit() else -1
-            orig_l = str(left_df.iloc[l_idx].get('id', lid)) if 0 <= l_idx < len(left_df) else lid
-            orig_r = str(right_df.iloc[r_idx - len(left_df)].get('id', rid)) if len(left_df) <= r_idx < len(left_df) + len(right_df) else rid
-            pred_pairs.add((orig_l.strip(), orig_r.strip()))
 
-tp = len(pred_pairs & true_pairs)
-precision = tp / len(pred_pairs) if pred_pairs else 0
-recall = tp / len(true_pairs) if true_pairs else 0
-f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0
+def pairs_at(cutoff):
+    start = time.time()
+    predictions = linker.inference.predict(threshold_match_probability=cutoff)
+    elapsed = time.time() - start
+    pred_pairs = set()
+    for row in predictions.as_record_dict():
+        left_idx = int(row["unique_id_l"])
+        right_idx = int(row["unique_id_r"]) - len(left_ids)
+        if 0 <= left_idx < len(left_ids) and 0 <= right_idx < len(right_ids):
+            pred_pairs.add((left_ids[left_idx], right_ids[right_idx]))
+    return pred_pairs, elapsed
 
+
+${pythonPrelude(COMPETITOR_THRESHOLDS)}
+
+best = best_over_thresholds(pairs_at)
 result = {
     "dataset": "${ds.name}",
-    "records": len(left_df) + len(right_df),
+    "records": len(left_ids) + len(right_ids),
     "trueMatches": len(true_pairs),
-    "precision": round(precision, 4),
-    "recall": round(recall, 4),
-    "f1": round(f1, 4),
-    "timeSec": round(elapsed, 1),
-    "pairs": len(pred_pairs),
+    "precision": round(best["precision"], 4),
+    "recall": round(best["recall"], 4),
+    "f1": round(best["f1"], 4),
+    "timeSec": round(best["timeSec"], 3),
+    "pairs": best["pairs"],
+    "threshold": best["threshold"],
     "tool": "splink",
 }
 print(json.dumps(result))
 `.trim();
 }
 
-/** Generate a self-contained Python script for GoldenMatch benchmarking. */
-function generateGoldenMatchScript(ds: (typeof STANDARD_DATASETS)[number]): string {
+/**
+ * Generate a self-contained Python script for GoldenMatch benchmarking.
+ *
+ * GoldenMatch 3.x exposes `dedupe_df` over Polars frames and returns scored
+ * pairs as row-index triples. The `ResolutionSpec`/`resolve` API that an
+ * earlier version of this harness imported does not exist in the published
+ * package, so every run failed at import and the report recorded a fabricated
+ * F1 of 0.
+ */
+export function generateGoldenMatchScript(ds: (typeof STANDARD_DATASETS)[number]): string {
+  const { primary } = ds.competitorFields;
   const renamePart = ds.renameColumns
     ? Object.entries(ds.renameColumns)
-        .map(([k, v]) => `right_df = right_df.rename(columns={"${k}": "${v}"})`)
+        .map(([k, v]) => `right_df = right_df.rename({"${k}": "${v}"})`)
         .join('; ')
     : 'pass';
 
   return `
-import json, time, pandas as pd
-from goldenmatch import ResolutionSpec, resolve, scorer_registry
+import csv, json, time
+import goldenmatch as gm
+import polars as pl
 
-left_df = pd.read_csv("${ds.leftPath}", encoding="${ds.encoding}", dtype=str).fillna("")
-right_df = pd.read_csv("${ds.rightPath}", encoding="${ds.encoding}", dtype=str).fillna("")
+_major = int(str(gm.__version__).split(".")[0])
+if _major != ${SUPPORTED_GOLDENMATCH_MAJOR}:
+    raise SystemExit(
+        f"goldenmatch {gm.__version__} is not supported by this benchmark; "
+        f"install goldenmatch>=${SUPPORTED_GOLDENMATCH_MAJOR},<${SUPPORTED_GOLDENMATCH_MAJOR + 1}"
+    )
+
+left_df = pl.read_csv("${ds.leftPath}", encoding="${ds.encoding}", infer_schema_length=0)
+right_df = pl.read_csv("${ds.rightPath}", encoding="${ds.encoding}", infer_schema_length=0)
 ${renamePart}
 
-mapping = pd.read_csv("${ds.mappingPath}")
 true_pairs = set()
-for _, row in mapping.iterrows():
-    true_pairs.add((str(row.iloc[0]).strip(), str(row.iloc[1]).strip()))
+with open("${ds.mappingPath}", newline="", encoding="${ds.encoding}") as handle:
+    reader = csv.reader(handle)
+    next(reader, None)  # header row is "idLeft,idRight"
+    for row in reader:
+        if len(row) >= 2:
+            true_pairs.add((row[0].strip(), row[1].strip()))
 
-left_df["unique_id"] = [str(i) for i in range(len(left_df))]
-right_df["unique_id"] = [str(i + len(left_df)) for i in range(len(right_df))]
+ids = [str(value).strip() for value in left_df["id"].to_list()]
+ids += [str(value).strip() for value in right_df["id"].to_list()]
+n_left = left_df.height
 
-combined = pd.concat([left_df, right_df], ignore_index=True)
+combined = pl.concat([
+    left_df.select(["${primary}"]).fill_null(""),
+    right_df.select(["${primary}"]).fill_null(""),
+])
 
-spec = ResolutionSpec(
-    mode="dedupe",
-    resolvers=[
-        {"field": "title" if "title" in combined.columns else combined.columns[0], "scorers": ["token_sort", "jaro_winkler"]}
-    ],
-    thresholds={"match": 0.5},
-)
 
-start = time.time()
-try:
-    result_obj = resolve(combined, spec)
-    pred_pairs = set()
-    if hasattr(result_obj, 'pairs'):
-        for pair in result_obj.pairs:
-            lid = str(pair.get('left_id', pair.get('id_a', '')))
-            rid = str(pair.get('right_id', pair.get('id_b', '')))
-            if lid and rid:
-                pred_pairs.add((lid.strip(), rid.strip()))
+def pairs_at(cutoff):
+    # GoldenMatch decides its own operating point; the cutoff argument is
+    # unused and the sweep runs at a single value so the reported numbers are
+    # its native ones.
+    start = time.time()
+    result_obj = gm.dedupe_df(combined, fuzzy={"${primary}": 0.5})
     elapsed = time.time() - start
+    pred_pairs = set()
+    for pair in result_obj.scored_pairs or []:
+        left_idx, right_idx = int(pair[0]), int(pair[1])
+        if (left_idx < n_left) == (right_idx < n_left):
+            continue  # same-side pair: linkage ground truth only covers cross pairs
+        a, b = (left_idx, right_idx) if left_idx < n_left else (right_idx, left_idx)
+        pred_pairs.add((ids[a], ids[b]))
+    return pred_pairs, elapsed
 
-    tp = len(pred_pairs & true_pairs)
-    precision = tp / len(pred_pairs) if pred_pairs else 0
-    recall = tp / len(true_pairs) if true_pairs else 0
-    f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0
 
-    result = {
-        "dataset": "${ds.name}",
-        "records": len(combined),
-        "trueMatches": len(true_pairs),
-        "precision": round(precision, 4),
-        "recall": round(recall, 4),
-        "f1": round(f1, 4),
-        "timeSec": round(elapsed, 1),
-        "pairs": len(pred_pairs),
-        "tool": "goldenmatch",
-    }
-except Exception as e:
-    result = {
-        "dataset": "${ds.name}",
-        "records": len(combined),
-        "trueMatches": len(true_pairs),
-        "precision": 0,
-        "recall": 0,
-        "f1": 0,
-        "timeSec": 0,
-        "pairs": 0,
-        "tool": "goldenmatch",
-    }
+${pythonPrelude([0])}
 
+best = best_over_thresholds(pairs_at)
+result = {
+    "dataset": "${ds.name}",
+    "records": len(ids),
+    "trueMatches": len(true_pairs),
+    "precision": round(best["precision"], 4),
+    "recall": round(best["recall"], 4),
+    "f1": round(best["f1"], 4),
+    "timeSec": round(best["timeSec"], 3),
+    "pairs": best["pairs"],
+    "threshold": best["threshold"],
+    "tool": "goldenmatch",
+}
 print(json.dumps(result))
 `.trim();
 }
