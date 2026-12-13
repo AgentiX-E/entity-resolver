@@ -70,3 +70,41 @@ jobs:
             benchmarks/output/benchmark-report.html
             benchmarks/output/benchmark-matrix.csv
           retention-days: 7
+
+  # Non-templated document extraction: the product's other half. Runs the real
+  # pipeline over the labelled corpus in three modes (patterns only, weak model,
+  # reasoning model) so the model's contribution is measured, not assumed. The
+  # job fails when a requested mode cannot run or when the reasoning model
+  # under-performs the non-reasoning one, because a comparison nobody can fail
+  # is not a gate.
+  extraction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Run document extraction benchmark
+        run: node --import tsx benchmarks/extract.ts --require-strong-wins
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      - name: Upload extraction artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extraction-report
+          path: benchmarks/output/extraction-*.json
+          retention-days: 7
