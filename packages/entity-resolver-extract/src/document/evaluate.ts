@@ -151,13 +151,16 @@ export function documentExactMatch(
   return exact / gold.length;
 }
 
-export interface CalibrationPoint {
+export interface ExtractionCalibrationPoint {
   readonly confidence: number;
   readonly correct: boolean;
 }
 
 /** Expected calibration error over equal-width confidence bins. */
-export function expectedCalibrationError(points: readonly CalibrationPoint[], bins = 10): number {
+export function expectedCalibrationError(
+  points: readonly ExtractionCalibrationPoint[],
+  bins = 10,
+): number {
   if (points.length === 0) return 0;
   const width = 1 / bins;
   let total = 0;

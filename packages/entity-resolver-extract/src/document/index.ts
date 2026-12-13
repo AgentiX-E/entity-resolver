@@ -87,7 +87,7 @@ export type {
   FieldPrediction,
   FieldScore,
   ScoreSummary,
-  CalibrationPoint,
+  ExtractionCalibrationPoint,
 } from './evaluate.js';
 
 export type {

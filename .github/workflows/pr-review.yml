@@ -18,9 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Version comes from package.json (packageManager); naming it here as well
+      # makes pnpm/action-setup abort with ERR_PNPM_BAD_PM_VERSION.
       - uses: pnpm/action-setup@v6
-        with:
-          version: 9.15.0
 
       - uses: actions/setup-node@v7
         with:
