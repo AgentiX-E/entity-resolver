@@ -69,6 +69,10 @@ describe('findPhones', () => {
     expect(findPhones('order 12345')).toEqual([]);
   });
 
+  it('keeps a seven-digit local number, which is too short to be a date', () => {
+    expect(findPhones('Tel: 5550142').map((e) => e.value)).toEqual(['5550142']);
+  });
+
   it('records offsets that map back to the source', () => {
     const text = 'mobile +86 138 0013 8000.';
     const [candidate] = findPhones(text);
@@ -154,6 +158,7 @@ describe('findOrganizations', () => {
 
   it('ignores short tokens', () => {
     expect(findOrganizations('有限公司')).toEqual([]);
+    expect(findOrganizations('甲方集团')).toEqual([]);
   });
 
   it('strips a label in front of the name and says so in the confidence', () => {
@@ -190,6 +195,12 @@ describe('findOrganizations', () => {
     expect(
       findOrganizations('K. Iyer Company Secretary Sundaram Textiles Ltd').map((e) => e.value),
     ).toEqual(['Sundaram Textiles Ltd']);
+  });
+
+  it('drops a capture that is nothing but a label and a suffix', () => {
+    // `Company Secretary Ltd` trims back to `Ltd`, which is a suffix, not a
+    // name — a legal form with nothing before it describes no one.
+    expect(findOrganizations('Company Secretary Ltd')).toEqual([]);
   });
 
   it('keeps a plain vendor line intact', () => {
