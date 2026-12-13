@@ -1,0 +1,147 @@
+/**
+ * The SQL pipeline's term-frequency plumbing, at the statement level.
+ *
+ * The engine is scripted here because the assertions are about what the
+ * pipeline emits — the frequency table it builds, the correction column it
+ * projects, the term it adds to the score. Whether DuckDB evaluates that SQL
+ * the same way the JavaScript implementation does is checked separately, in
+ * `entity-resolver-node`, against a real engine.
+ */
+import { describe, it, expect } from 'vitest';
+import type { ISqlBackend, SqlRow, TempTableConfig } from '../../interfaces/ISqlBackend.js';
+import { runSqlLinkage, runSqlPipeline } from '../../pipeline/sql-pipeline.js';
+import type { PipelineConfig } from '../../pipeline/runner.js';
+
+class RecordingBackend implements ISqlBackend {
+  readonly execs: string[] = [];
+  readonly queries: string[] = [];
+  readonly tables: { name: string; records: readonly Record<string, unknown>[] }[] = [];
+
+  query(sql: string): Promise<SqlRow[]> {
+    this.queries.push(sql);
+    return Promise.resolve([]);
+  }
+
+  createTempTable(
+    records: readonly Record<string, unknown>[],
+    config: TempTableConfig,
+  ): Promise<void> {
+    this.tables.push({ name: config.name, records });
+    return Promise.resolve();
+  }
+
+  async streamToTable(
+    source: AsyncIterable<Record<string, unknown>>,
+    config: TempTableConfig,
+  ): Promise<void> {
+    const drained: Record<string, unknown>[] = [];
+    for await (const row of source) drained.push(row);
+    this.tables.push({ name: config.name, records: drained });
+  }
+
+  rowCount(): Promise<number> {
+    return Promise.resolve(1);
+  }
+
+  dropTempTable(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  exec(sql: string): Promise<void> {
+    this.execs.push(sql);
+    return Promise.resolve();
+  }
+
+  close(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  /** Rows written into the frequency table, if one was created. */
+  frequencies(): Record<string, unknown>[] {
+    return (this.tables.find((t) => t.name.startsWith('__er_vf_'))?.records ?? []).slice();
+  }
+}
+
+const CONFIG: PipelineConfig = {
+  comparisons: [
+    {
+      field: 'surname',
+      scorerName: 'jaro_winkler',
+      levels: [{ label: 'exact_match', threshold: 0.99 }],
+    },
+  ],
+  blocking: { passes: [{ fields: ['surname'], transforms: ['lowercase'] }] },
+  matchThreshold: 0.5,
+};
+
+const LEFT = [{ surname: 'smith' }, { surname: 'smith' }, { surname: 'uniqua' }];
+const RIGHT = [{ surname: 'smith' }, { surname: 'uniqua' }];
+
+describe('runSqlLinkage — frequency table', () => {
+  it('profiles both pools together and counts each value once per record', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(LEFT, RIGHT, { ...CONFIG, tfFields: ['surname'] }, backend);
+
+    const rows = backend
+      .frequencies()
+      .sort((a, b) => String(a.value).localeCompare(String(b.value)));
+
+    expect(rows).toStrictEqual([
+      { field: 'surname', value: 'smith', df: 3 },
+      { field: 'surname', value: 'uniqua', df: 2 },
+    ]);
+  });
+
+  it('skips the frequency table when the config names no field', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(LEFT, RIGHT, CONFIG, backend);
+
+    expect(backend.frequencies()).toStrictEqual([]);
+    expect(backend.execs.some((sql) => sql.includes('__tf'))).toBe(false);
+  });
+
+  it('projects the correction next to the level it belongs to', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(LEFT, RIGHT, { ...CONFIG, tfFields: ['surname'] }, backend);
+
+    const statement = backend.execs.find((sql) => sql.includes('__tf'));
+    expect(statement).toBeDefined();
+    expect(statement).toContain('"surname__tf"');
+    // The level index is what says whether the field agreed; a string sentinel
+    // would compare a number against text.
+    expect(statement).toContain('"surname_level" <> -1');
+    expect(statement).toContain('ln(');
+  });
+
+  it('adds the correction to the score instead of multiplying the probability', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(LEFT, RIGHT, { ...CONFIG, tfFields: ['surname'] }, backend);
+
+    const scoring = backend.queries.find((sql) => sql.includes('AS match_weight'));
+    expect(scoring).toContain('COALESCE("surname__tf",0)');
+    // A multiplicative form would have turned a probability into something
+    // below one irrespective of how much evidence the pair carried.
+    expect(scoring).not.toMatch(/\*\s*COALESCE\("surname__tf"/);
+  });
+});
+
+describe('runSqlPipeline — frequency table', () => {
+  it('profiles the single pool once', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline([...LEFT, ...RIGHT], { ...CONFIG, tfFields: ['surname'] }, backend);
+
+    expect(
+      backend.frequencies().sort((a, b) => String(a.value).localeCompare(String(b.value))),
+    ).toStrictEqual([
+      { field: 'surname', value: 'smith', df: 3 },
+      { field: 'surname', value: 'uniqua', df: 2 },
+    ]);
+  });
+
+  it('ignores a field the comparison set does not use', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(LEFT, { ...CONFIG, tfFields: ['unused'] }, backend);
+
+    expect(backend.frequencies()).toStrictEqual([]);
+  });
+});
