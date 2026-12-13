@@ -40,7 +40,13 @@ interface SerializedFSParameters {
 interface SerializedComparisonSpec {
   readonly field: string;
   readonly scorerName: string;
-  readonly levels: readonly { readonly label: string; readonly threshold: number }[];
+  readonly levels: readonly {
+    readonly label: string;
+    /** Absent on exact/null levels, which test the raw values instead. */
+    readonly threshold?: number;
+    readonly isExact?: boolean;
+    readonly isNull?: boolean;
+  }[];
 }
 
 interface SerializedBlockingConfig {
@@ -146,11 +152,13 @@ export function deserializeModel(json: string): DeserializedModel {
       else {
         for (let j = 0; j < comp.levels.length; j++) {
           const lvl: unknown = comp.levels[j];
-          if (
-            !isRecord(lvl) ||
-            typeof lvl.label !== 'string' ||
-            typeof lvl.threshold !== 'number'
-          ) {
+          // A level carries either a similarity threshold or one of the two
+          // structural tests. Requiring a number for every level made a saved
+          // model with an exact level impossible to load, which is a round-trip
+          // that silently dropped the comparison it described.
+          const hasThreshold = isRecord(lvl) && typeof lvl.threshold === 'number';
+          const isStructural = isRecord(lvl) && (lvl.isExact === true || lvl.isNull === true);
+          if (!isRecord(lvl) || typeof lvl.label !== 'string' || !(hasThreshold || isStructural)) {
             errors.push(`comparisons[${i}].levels[${j}]: invalid level`);
           }
         }
@@ -219,7 +227,12 @@ function serializeComparisonSpec(spec: ComparisonSpec): SerializedComparisonSpec
   return {
     field: spec.field,
     scorerName: spec.scorerName,
-    levels: spec.levels.map((l) => ({ label: l.label, threshold: l.threshold })),
+    levels: spec.levels.map((l) => ({
+      label: l.label,
+      ...(l.threshold === undefined ? {} : { threshold: l.threshold }),
+      ...(l.isExact === true ? { isExact: true } : {}),
+      ...(l.isNull === true ? { isNull: true } : {}),
+    })),
   };
 }
 
