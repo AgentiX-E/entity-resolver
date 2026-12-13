@@ -204,17 +204,18 @@ buys. On the 24-document corpus in `benchmarks/datasets/doc-extract`:
 | Mode | Micro F1 | Macro F1 | Tokens | Cost per 24 documents | Latency |
 |---|---:|---:|---:|---:|---:|
 | patterns only | 0.6243 | 0.4522 | 0 | $0.0000 | < 1 ms |
-| `deepseek-chat` | 0.9297 | 0.9304 | 17,633 | $0.0055 | 0.90 s/doc |
-| `deepseek-reasoner` | 0.9297 | 0.9310 | 60,462 | $0.0227 | 6.8 s/doc |
+| `deepseek-chat` | 0.9297 – 0.9453 | 0.9304 – 0.9529 | ~17,600 | ~$0.0055 | 0.9 – 1.0 s/doc |
+| `deepseek-reasoner` | 0.9231 – 0.9297 | 0.9235 – 0.9310 | 60,000 – 63,000 | ~$0.024 | 6.8 – 7.0 s/doc |
 
 Email extraction is essentially free: patterns reach F1 0.98 and the model is
 never asked. The tokens are spent on names, titles, organizations and
 addresses, which no pattern finds reliably.
 
-The reasoning model **ties** the chat model here at 3.4× the tokens and 7.5×
-the wall clock: 0.9297 micro F1 both, macro 0.9310 against 0.9304, and paired
-over the 144 field slots it won 2 and lost 4 (exact McNemar p = 0.69). That is
-not a gap, it is the same answer twice. Do not pay for it on this task.
+The reasoning model does **not** separate from the chat model here, at 3.4× the
+tokens and 7× the wall clock. Two runs of the same code: 0.9297 against 0.9297,
+then 0.9453 against 0.9231. Paired over the 144 field slots it won 2 and lost 4
+(p = 0.69) and then won none and lost 5 (p = 0.0625) — it has not been ahead in
+any run. Do not pay for it on this task.
 
 Use `deepseek-chat` for extraction; reach for a reasoning model when the task is
 diagnosis rather than field filling. If you do, the pipeline treats a reply cut

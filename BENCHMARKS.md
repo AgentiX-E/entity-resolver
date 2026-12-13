@@ -150,6 +150,9 @@ the tiers from the run-to-run spread:
 | `5906a2b` | `deterministic` |   0.6243 |   0.4522 |  0.08 |       0 |  0.0000 |      0 |
 | `5906a2b` | `weak`          |   0.9297 |   0.9304 |  0.50 |  17,633 |  0.0055 |    901 |
 | `5906a2b` | `strong`        |   0.9297 |   0.9310 |  0.42 |  60,462 |  0.0227 |  6,756 |
+| `89e4432` | `deterministic` |   0.6243 |   0.4522 |  0.08 |       0 |  0.0000 |      0 |
+| `89e4432` | `weak`          |   0.9453 |   0.9529 |  0.54 |  17,649 |  0.0055 |    983 |
+| `89e4432` | `strong`        |   0.9231 |   0.9235 |  0.46 |  62,949 |  0.0236 |  7,009 |
 
 The deterministic row is stable to four decimals because nothing about it is
 sampled. The model rows move by up to 1.6 points between runs on the same
@@ -185,12 +188,16 @@ Reading the numbers:
 - **The model earns its price on names, titles, organizations and addresses** —
   the four fields no deterministic rule finds. It costs about half a cent per
   twenty-four documents.
-- **The reasoning tier ties the chat tier** at 3.4× the tokens and 7.5× the wall
-  clock: 0.9297 both on micro F1, macro 0.9310 against 0.9304, paired over 144
-  field slots 2 won and 4 lost (exact McNemar p = 0.69). This task is
-  transcription with grounding, which is not where deliberation buys anything;
-  the same difference shows up as over-inclusion (`Staff Engineer` as a current
-  title, `Facilities` as an organization).
+- **The reasoning tier does not separate from the chat tier**, at 3.4× the tokens
+  and 7× the wall clock. Same extraction code, two runs: 0.9297 against 0.9297,
+  then 0.9453 against 0.9231. Paired over the 144 field slots the reasoning model
+  won 2 and lost 4 in the first run (exact McNemar p = 0.69) and won none and
+  lost 5 in the second (p = 0.0625). It has not been ahead in any run. This task
+  is transcription with grounding — deterministic candidates, a schema, a
+  verifier that refuses ungrounded values — and what is left is judgment about
+  scope, where the reasoner's extra deliberation shows up as over-inclusion:
+  `Staff Engineer` as a current title, `Facilities` as an organization,
+  `procurement operations` as a company name.
 - **`invalid_schema` no longer occurs.** The four documents that used to end in
   it were empty replies from the reasoning model: the retry doubled a budget
   that had been spent entirely on thinking. An empty reply now goes straight to
