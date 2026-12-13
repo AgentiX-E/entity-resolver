@@ -325,6 +325,57 @@ Reading it:
 
 ---
 
+## What a model adds at the boundary
+
+The lexical levers are spent: soft token matching loses 7.0 points on Abt-Buy,
+a second blocking pass is worth 0.0001, and at its own optimum the shipped
+comparison runs at precision 0.48 / 0.42 — the pairs it ranks highest include
+accessories and sibling models (`Canon PowerShot SD500` / `Canon SD500 battery`),
+which no token statistic separates.
+
+So: send the boundary pairs to a model and measure what its verdicts change.
+"Boundary" is read off the run — the pairs nearest the F1-optimal cut — because
+the posteriors are bimodal (Abt-Buy: p50 = 0.0038, optimum = 0.9437), and any
+fixed numeric band is empty or arbitrary.
+
+Produced by `node --import tsx benchmarks/rerank.ts --dataset <name> --around
+--top 600 --model <model>`; on dispatch only, because the answers are not
+deterministic and the run costs tokens. The artifact is attached to the run.
+
+| Dataset | Model | Pairs sent | F1 before | F1 gated | Δ | Same drops by score | Gate minus that |
+| ------- | ----- | ---------: | --------: | -------: | --: | ------------------: | --------------: |
+| Abt-Buy | `deepseek-chat` | 600 | 0.5603 | **0.6343** | **+0.0739** | 0.5354 | **+0.0989** |
+| Abt-Buy | `deepseek-reasoner` | 600 | 0.5603 | **0.6412** | **+0.0808** | 0.5154 | **+0.1258** |
+| Amazon-Google | `deepseek-chat` | 600 | 0.5343 | **0.5673** | **+0.0330** | 0.5301 | **+0.0371** |
+
+Costs, at the provider's published rates: 145K / 234K / 144K tokens, $0.025 /
+$0.048 / $0.025 per dataset — ¥0.18, ¥0.34, ¥0.18.
+
+Reading it:
+
+- **The gain is not a threshold in disguise.** Dropping the same number of pairs
+  by score, with no model involved, *lowers* F1 on Abt-Buy by 2.5 points: the
+  lowest-scoring pairs near the cut include true matches, so a matcher that only
+  knows the score must keep them. The model removes 322 of 600 and keeps the
+  matches among them, which is why the gate beats the same-size re-cut by 9.9
+  points. That margin is the measurement of the model, and it is the first
+  evidence that the remaining error is semantic rather than statistical.
+- **The stronger tier is better, by less than an order of magnitude.** The
+  reasoning model adds 0.7 points over the chat model for 1.6× the tokens and
+  ~2× the cost. Both are far above the control, so the effect is the model
+  reading the pair, not the tier.
+- **Amazon-Google gains less** (3.3 vs 7.4). Its boundary pairs are harder: the
+  two catalogues describe the same products with different naming conventions,
+  and the model agrees with the ranking more often.
+- **The gate can only remove.** It cannot rescue a true pair that the lexical
+  score buried below the cut, and it only sees 600 of 15,163 pairs. The ceiling
+  reported here is a floor on what a boundary gate is worth.
+
+Wiring the gate into the pipeline as an option — with the token budget as a
+first-class setting — is the next iteration; these numbers say it is worth doing.
+
+---
+
 ## Scaling
 
 Synthetic dedupe, 20% duplication, two-field Jaro-Winkler, single process —
