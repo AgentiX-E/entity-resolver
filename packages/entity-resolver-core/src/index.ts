@@ -103,6 +103,20 @@ export {
   dateComparisonSpec,
 } from './matching/comparison.js';
 
+// Corpus-fitted comparison (IDF-weighted cosine)
+export type { CorpusStatistics, FieldTokenStatistics } from './matching/corpus-stats.js';
+export {
+  CORPUS_SCORERS,
+  IDF_COSINE,
+  IdfCosineScorer,
+  buildCorpusStatistics,
+  inverseDocumentFrequency,
+  requiresCorpus,
+} from './matching/corpus-stats.js';
+
+// Shared tokenisation rule
+export { comparisonTokens } from './matching/tokenize.js';
+
 // SQL Comparison
 export type {
   SqlComparisonConfig,

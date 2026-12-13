@@ -12,6 +12,7 @@
  * matching comparison level, producing a ComparisonVector.
  */
 
+import { ScoringError } from '../errors/hierarchy.js';
 import { resolveLevelThreshold } from './comparison.js';
 import type { ComparisonSpec, ComparisonLevel, ComparisonVector } from './comparison.js';
 import type { SqlRow } from '../interfaces/ISqlBackend.js';
@@ -73,6 +74,15 @@ function scorerToSql(scorerName: string, field: string): string {
       // SQL can't compute these natively without UDF.
       // Return -1 as a sentinel: callers must patch with JS/WASM scorer.
       return '-1.0';
+
+    case 'idf_cosine':
+      // Supported by the pipeline, which materialises the token vectors the
+      // expression needs. This legacy comparison builder has no corpus, and
+      // silently scoring exact equality here would mean something else.
+      throw new ScoringError(
+        'Scorer "idf_cosine" needs corpus statistics: use runSqlLinkage/runSqlPipeline, ' +
+          'which build them, rather than buildComparisonQuery',
+      );
 
     default:
       // Unknown scorer: fall back to exact match

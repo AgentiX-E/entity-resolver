@@ -28,6 +28,7 @@ import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
 import { weightToProbability } from '../fellegi-sunter/match-weight.js';
 import type { FSParameters } from '../fellegi-sunter/parameters.js';
 import { DEFAULT_LEVEL_THRESHOLD, resolveLevelThreshold } from '../matching/comparison.js';
+import { requiresCorpus } from '../matching/corpus-stats.js';
 import { getFieldString } from '../types/core.js';
 import {
   NO_LEVEL,
@@ -204,6 +205,7 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
   // The input tables are owned by this call, so cleanup covers them too.
   // Dropping the same name twice is harmless: `dropAll` ignores failures.
   const tables = [keyTable, blockedTable, levelTable, leftTable, rightTable];
+  let vectorTable: string | undefined;
 
   // Scorers that need engine-side macros. `createFunction('ensemble_similarity')`
   // installs the whole family (token_sort_similarity, dl_normalized_similarity,
@@ -274,14 +276,33 @@ WHERE ${sidePredicate}`,
 SELECT b.left_id, b.right_id FROM ${blockedTable} b`,
       );
     } else {
-      const levelProjection = comparisons.map((c) => renderLevelExpr(c)).join(',\n');
+      // Corpus-fitted comparisons need one vector table for the run, shared by
+      // the level table and the random-pair sample that estimates `u`.
+      const corpusFields = [
+        ...new Set(comparisons.filter((c) => requiresCorpus(c.scorerName)).map((c) => c.field)),
+      ];
+      if (corpusFields.length > 0) {
+        vectorTable = await buildTokenVectorTables({
+          backend,
+          fields: corpusFields,
+          leftTable,
+          rightTable,
+          lineage,
+          leftCount: args.leftRecords.length,
+          stamp,
+          tables,
+        });
+      }
       await backend.exec(
         `CREATE TABLE ${levelTable} AS
-SELECT b.left_id, b.right_id,
-${levelProjection}
-FROM ${blockedTable} b
-JOIN ${leftTable} l ON l.__row_id = b.left_id
-JOIN ${rightTable} r ON r.__row_id = b.right_id`,
+${buildLevelQuery({
+  comparisons,
+  blockedTable,
+  leftTable,
+  rightTable,
+  rightOffset: lineage === 'linkage' ? args.leftRecords.length : 0,
+  ...(vectorTable === undefined ? {} : { vectorTable }),
+})}`,
       );
     }
     const comparisonMs = performance.now() - t1;
@@ -366,7 +387,15 @@ ${joins.join('\n')}`,
         : [];
     const randomRows =
       comparisons.length > 0
-        ? await readRandomLevels(backend, comparisons, leftTable, rightTable, lineage)
+        ? await readRandomLevels(
+            backend,
+            comparisons,
+            leftTable,
+            rightTable,
+            lineage,
+            lineage === 'linkage' ? args.leftRecords.length : 0,
+            vectorTable,
+          )
         : [];
     // One-to-one linkage bound: at most `min(|L|, |R|)` pairs can match.
     const matchRateBound =
@@ -507,14 +536,31 @@ async function readRandomLevels(
   leftTable: string,
   rightTable: string,
   lineage: 'dedupe' | 'linkage',
+  rightOffset: number,
+  vectorTable?: string,
 ): Promise<number[][]> {
-  const levelProjection = comparisons.map((c) => renderLevelExpr(c)).join(',\n');
+  // The chance-agreement distribution is measured on pairs nothing selected for
+  // agreeing, so a corpus-fitted comparison has to be scored here too — leaving
+  // it out would tell the estimator that a field only ever agrees by chance.
+  const { inner, joins, levels } = renderEvidence(comparisons, {
+    leftId: 'CAST(l.__row_id AS BIGINT)',
+    rightId: `CAST(r.__row_id AS BIGINT)${rightOffset === 0 ? '' : ` + ${rightOffset}`}`,
+    leftVectorId: 'CAST(l.__row_id AS BIGINT)',
+    rightVectorId: `CAST(r.__row_id AS BIGINT)${rightOffset === 0 ? '' : ` + ${rightOffset}`}`,
+    ...(vectorTable === undefined ? {} : { vectorTable }),
+  });
   const selfPairGuard =
     lineage === 'dedupe' ? ' WHERE CAST(l.__row_id AS BIGINT) <> CAST(r.__row_id AS BIGINT)' : '';
   const rows = await backend.query(
     `WITH ls AS (SELECT * FROM ${leftTable} USING SAMPLE ${RANDOM_PAIRS_PER_SIDE} ROWS (reservoir, 42)),
      rs AS (SELECT * FROM ${rightTable} USING SAMPLE ${RANDOM_PAIRS_PER_SIDE} ROWS (reservoir, 7))
-SELECT ${levelProjection} FROM ls l CROSS JOIN rs r${selfPairGuard}`,
+SELECT ${levels.join(',\n')}
+FROM (
+  SELECT ${inner.join(',\n  ')}
+  FROM ls l CROSS JOIN rs r
+  ${joins.join('\n  ')}
+  ${selfPairGuard}
+) evidence`,
   );
   return rows.map((r: SqlRow) => comparisons.map((c) => Number(r[`${c.field}_level`] ?? NO_LEVEL)));
 }
@@ -571,9 +617,16 @@ function comparisonLevels(c: ComparisonSpec): readonly ComparisonLevel[] {
   return c.levels.length > 0 ? c.levels : DEFAULT_LEVELS;
 }
 
-/** Render the discriminator CASE that projects a pair onto a level index.
- *  Highest level wins, and `-1` marks "no level matched". */
-function renderLevelExpr(c: ComparisonSpec): string {
+/** Project a pair onto a level index from the columns the inner query computed.
+ *
+ *  Highest level wins, and `NO_LEVEL` marks "no level matched". The evidence
+ *  columns are computed once per comparison in the inner query — `__sim_n` for
+ *  a threshold level, `__eq_n` for an exact level, `__null_n` for a null level
+ *  — because inlining the similarity into every branch evaluated it once per
+ *  level: a three-level token comparison split both titles three times and
+ *  re-ran the intersection each time.
+ */
+function renderLevelExpr(c: ComparisonSpec, index: number): string {
   const f = esc(c.field);
   const lvls = comparisonLevels(c);
   // Levels are declared strongest-first and the first matching branch wins, so
@@ -586,16 +639,25 @@ function renderLevelExpr(c: ComparisonSpec): string {
     const l = lvls[i]!;
     if (l.isExact || c.scorerName === 'exact') {
       // Exact comparison: SQL equality beats a similarity function.
-      caseSql += ` WHEN l."${f}"=r."${f}" THEN ${i}`;
+      caseSql += ` WHEN "__eq_${index}" THEN ${i}`;
     } else if (l.isNull) {
-      caseSql += ` WHEN l."${f}" IS NULL OR r."${f}" IS NULL THEN ${i}`;
+      caseSql += ` WHEN "__null_${index}" THEN ${i}`;
     } else {
-      const threshold = resolveLevelThreshold(l);
-      const similarity = renderSimilarity(c.scorerName, `l."${f}"`, `r."${f}"`);
-      caseSql += ` WHEN ${similarity}>=${threshold} THEN ${i}`;
+      caseSql += ` WHEN "__sim_${index}" >= ${resolveLevelThreshold(l)} THEN ${i}`;
     }
   }
   return `${caseSql} ELSE ${NO_LEVEL} END AS ${f}_level`;
+}
+
+/** Which evidence columns a comparison needs in the inner query. */
+function levelEvidence(c: ComparisonSpec): { exact: boolean; null: boolean; similarity: boolean } {
+  const lvls = comparisonLevels(c);
+  const exactScorer = c.scorerName === 'exact';
+  return {
+    exact: exactScorer || lvls.some((l) => l.isExact === true),
+    null: lvls.some((l) => l.isNull === true),
+    similarity: !exactScorer && lvls.some((l) => l.isExact !== true && l.isNull !== true),
+  };
 }
 
 /**
@@ -605,10 +667,18 @@ function renderLevelExpr(c: ComparisonSpec): string {
  * yield the tokens `10` and `100`, not `10100`. Repeated separators collapse so
  * that a stray double space does not create an empty token that inflates every
  * denominator.
+ *
+ * The character class is `\p{L}\p{N}`, not `a-z0-9`: an ASCII rule deletes CJK
+ * text entirely, so a Chinese title compared against itself scored zero while
+ * the same comparison in JavaScript scored one. `comparisonTokens` in
+ * `matching/tokenize.ts` is the JavaScript half of this rule, and the two are
+ * pinned together by a parity test.
  */
 function normalisedText(expr: string): string {
-  const cast = `lower(CAST(${expr} AS VARCHAR))`;
-  return `trim(regexp_replace(regexp_replace(${cast}, '[^a-z0-9]+', ' ', 'g'), ' +', ' ', 'g'))`;
+  // `strip_accents` folds `Müller` to `Muller`; the JavaScript side does the
+  // same with NFKD, so the two see the same token for the same name.
+  const cast = `lower(strip_accents(CAST(${expr} AS VARCHAR)))`;
+  return `trim(regexp_replace(${cast}, '[^\\p{L}\\p{N}]+', ' ', 'g'))`;
 }
 
 /** Token-set Jaccard similarity as a SQL expression, in [0, 1]. */
@@ -619,6 +689,29 @@ function tokenJaccard(left: string, right: string): string {
     `(len(list_intersect(${a}, ${b}))::DOUBLE ` +
     `/ NULLIF(len(list_distinct(list_concat(${a}, ${b}))), 0))`
   );
+}
+
+/**
+ * IDF-weighted cosine of two pre-materialised token vectors, in [0, 1].
+ *
+ * Each record's tokens arrive as a `MAP(token → IDF weight)` plus the vector's
+ * L2 norm, both computed once per record instead of once per candidate pair.
+ * The dot product walks the left map and keeps the keys the right map also
+ * has, which is exactly the intersection of the two token sets — the term that
+ * makes a shared rare token worth more than a shared common one.
+ *
+ * A missing vector (a record with no tokens) leaves `norm` NULL, so the
+ * division yields NULL and the `COALESCE` turns it into 0: absence is not
+ * agreement, the same rule the JavaScript scorer applies.
+ */
+function idfCosineExpression(leftAlias: string, rightAlias: string): string {
+  const l = `${leftAlias}.v`;
+  const r = `${rightAlias}.v`;
+  return `COALESCE(
+      list_sum(list_transform(
+        list_filter(map_keys(${l}), k -> map_contains(${r}, k)),
+        k -> ${l}[k] * ${r}[k])) / NULLIF(${leftAlias}.norm * ${rightAlias}.norm, 0),
+      0)`;
 }
 
 /**
@@ -645,9 +738,29 @@ function renderSimilarity(scorerName: string, left: string, right: string): stri
     case 'damerau_levenshtein':
     case 'hamming':
       return normalizedDistanceSimilarity(scorerName, a, b);
+    case 'numeric_diff':
+    case 'numericDiff':
+      return numericDifferenceSimilarity(a, b);
     default:
       return `${dbFn(scorerName)}(${a},${b})`;
   }
+}
+
+/**
+ * Relative numeric agreement as a SQL expression, in [0, 1].
+ *
+ * Mirrors `numericDiffScorer`: `1 - |a - b| / max(|a|, |b|, 1)`. A difference
+ * of one is large on a price of two and negligible on a price of two hundred,
+ * which is what a price comparison has to mean. Non-numeric values score 0 —
+ * a missing price is not a price that agrees.
+ */
+function numericDifferenceSimilarity(a: string, b: string): string {
+  const left = `TRY_CAST(${a} AS DOUBLE)`;
+  const right = `TRY_CAST(${b} AS DOUBLE)`;
+  return `CASE
+      WHEN ${left} IS NULL OR ${right} IS NULL THEN 0.0
+      ELSE 1.0 - abs(${left} - ${right}) / GREATEST(abs(${left}), abs(${right}), 1.0)
+    END`;
 }
 
 /**
@@ -659,6 +772,203 @@ function renderSimilarity(scorerName: string, left: string, right: string): stri
  */
 function normalizedDistanceSimilarity(scorerName: string, a: string, b: string): string {
   return `(1.0 - ${scorerName}(${a},${b})::DOUBLE ` + `/ GREATEST(length(${a}), length(${b}), 1))`;
+}
+
+/**
+ * Quote a value for use in generated SQL.
+ *
+ * Field names come from the caller's records, and a name with an apostrophe
+ * would otherwise terminate the string literal and turn a comparison into a
+ * syntax error at scoring time.
+ */
+function sqlString(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+/** Arguments the level query needs. */
+interface LevelQueryArgs {
+  readonly comparisons: readonly ComparisonSpec[];
+  readonly blockedTable: string;
+  readonly leftTable: string;
+  readonly rightTable: string;
+  /** Offset added to right-hand row ids in the vector table. */
+  readonly rightOffset: number;
+  /** Per-record token vectors, when a comparison is corpus-fitted. */
+  readonly vectorTable?: string;
+}
+
+/**
+ * Materialise one IDF-weighted token vector per (field, record).
+ *
+ * Three passes over a token table, all inside the engine:
+ *   1. `tok` — one row per distinct (field, record, token).
+ *   2. `df` / `dn` — how many records use each token, and how many records have
+ *      any token in the field at all.
+ *   3. `vec` — per record, the token→weight map and the vector's L2 norm.
+ *
+ * Doing this once per run is the whole point: the weights depend on the corpus,
+ * not on a pair, so a cosine over half a million candidate pairs must not
+ * recompute them. Right-hand row ids are offset past the left pool so a left
+ * record and a right record can never share an identifier in the vector table.
+ */
+async function buildTokenVectorTables(args: {
+  readonly backend: ISqlBackend;
+  readonly fields: readonly string[];
+  readonly leftTable: string;
+  readonly rightTable: string;
+  readonly lineage: 'dedupe' | 'linkage';
+  readonly leftCount: number;
+  readonly stamp: string;
+  readonly tables: string[];
+}): Promise<string> {
+  const { backend, fields, leftTable, rightTable, lineage, leftCount, stamp, tables } = args;
+  const tokTable = `__er_tok_${stamp}`;
+  const dfTable = `__er_df_${stamp}`;
+  const dnTable = `__er_dn_${stamp}`;
+  const vecTable = `__er_vec_${stamp}`;
+  tables.push(tokTable, dfTable, dnTable, vecTable);
+
+  const projection = (table: string, offset: number): string =>
+    fields
+      .map(
+        (field) => `SELECT ${sqlString(field)} AS f,
+         CAST(__row_id AS BIGINT)${offset === 0 ? '' : ` + ${offset}`} AS rid,
+         unnest(string_split(${normalisedText(`"${esc(field)}"`)}, ' ')) AS token
+       FROM ${table}`,
+      )
+      .join('\n       UNION ALL\n       ');
+
+  const segments =
+    lineage === 'linkage'
+      ? [projection(leftTable, 0), projection(rightTable, leftCount)]
+      : [projection(leftTable, 0)];
+
+  await backend.exec(
+    `CREATE TABLE ${tokTable} AS
+SELECT DISTINCT f, rid, token FROM (
+       ${segments.join('\n       UNION ALL\n       ')}
+) WHERE token <> ''`,
+  );
+
+  await backend.exec(
+    `CREATE TABLE ${dfTable} AS
+SELECT f, token, COUNT(DISTINCT rid) AS df FROM ${tokTable} GROUP BY f, token`,
+  );
+
+  await backend.exec(
+    `CREATE TABLE ${dnTable} AS
+SELECT f, COUNT(DISTINCT rid) AS n FROM ${tokTable} GROUP BY f`,
+  );
+
+  // `ln((n + 1) / (df + 0.5))` is the same smoothed IDF the JavaScript side
+  // computes in `inverseDocumentFrequency`; the parity test compares the two to
+  // ten decimal places.
+  const weight = `ln((d.n + 1.0) / (c.df + 0.5))`;
+  await backend.exec(
+    `CREATE TABLE ${vecTable} AS
+SELECT t.f AS f,
+       t.rid AS rid,
+       map(list(t.token), list(${weight})) AS v,
+       sqrt(sum(pow(${weight}, 2))) AS norm
+FROM ${tokTable} t
+JOIN ${dfTable} c ON c.f = t.f AND c.token = t.token
+JOIN ${dnTable} d ON d.f = t.f
+GROUP BY t.f, t.rid, d.n`,
+  );
+
+  return vecTable;
+}
+
+/**
+ * Build the query that projects each candidate pair onto comparison levels.
+ *
+ * The inner query computes each comparison's evidence exactly once — a
+ * similarity, an equality flag or a null flag — and the outer query turns that
+ * evidence into the level index the estimator consumes. Splitting it this way
+ * keeps an expensive similarity (a token intersection, a corpus-fitted cosine)
+ * out of every level branch.
+ */
+function buildLevelQuery(args: LevelQueryArgs): string {
+  const { comparisons, blockedTable, leftTable, rightTable } = args;
+
+  const { inner, joins, levels } = renderEvidence(comparisons, {
+    leftId: 'b.left_id',
+    rightId: 'b.right_id',
+    leftVectorId: 'b.left_id',
+    rightVectorId: `b.right_id${args.rightOffset === 0 ? '' : ` + ${args.rightOffset}`}`,
+    ...(args.vectorTable === undefined ? {} : { vectorTable: args.vectorTable }),
+  });
+
+  return `SELECT
+  ${['left_id', 'right_id', ...levels].join(',\n  ')}
+FROM (
+  SELECT
+    ${['b.left_id AS left_id', 'b.right_id AS right_id', ...inner].join(',\n    ')}
+  FROM ${blockedTable} b
+  JOIN ${leftTable} l ON l.__row_id = b.left_id
+  JOIN ${rightTable} r ON r.__row_id = b.right_id
+  ${joins.join('\n  ')}
+) evidence`;
+}
+
+/** How the evidence columns are addressed for one query shape. */
+interface EvidenceIds {
+  /** SQL expression for the candidate pair's left record id. */
+  readonly leftId: string;
+  /** SQL expression for the candidate pair's right record id. */
+  readonly rightId: string;
+  /** SQL expression for that left id as stored in the vector table. */
+  readonly leftVectorId: string;
+  /** SQL expression for that right id as stored in the vector table. */
+  readonly rightVectorId: string;
+  /** Vector table, when the query compares a corpus-fitted field. */
+  readonly vectorTable?: string;
+}
+
+/**
+ * Render the per-comparison evidence columns and the level CASEs over them.
+ *
+ * Shared by the level table and the random-pair sample that estimates the
+ * chance-agreement distribution: both need the same similarity, and a
+ * corpus-fitted field would otherwise have to be skipped in one of them.
+ */
+function renderEvidence(
+  comparisons: readonly ComparisonSpec[],
+  ids: EvidenceIds,
+): { inner: string[]; joins: string[]; levels: string[] } {
+  const inner: string[] = [];
+  const joins: string[] = [];
+  const levels: string[] = [];
+
+  comparisons.forEach((c, index) => {
+    const f = esc(c.field);
+    const evidence = levelEvidence(c);
+
+    if (evidence.exact) inner.push(`l."${f}" = r."${f}" AS "__eq_${index}"`);
+    if (evidence.null) inner.push(`(l."${f}" IS NULL OR r."${f}" IS NULL) AS "__null_${index}"`);
+
+    if (evidence.similarity) {
+      if (requiresCorpus(c.scorerName)) {
+        // The caller builds a vector table exactly when a comparison needs one,
+        // so this is an invariant rather than a condition. Asserting it would
+        // create a branch nothing can reach; leaving it unchecked keeps the
+        // failure loud (a binder error naming the missing table) without
+        // pretending the case exists.
+        const vectorTable = ids.vectorTable!;
+        joins.push(
+          `LEFT JOIN ${vectorTable} vl${index} ON vl${index}.f = ${sqlString(c.field)} AND vl${index}.rid = ${ids.leftVectorId}`,
+          `LEFT JOIN ${vectorTable} vr${index} ON vr${index}.f = ${sqlString(c.field)} AND vr${index}.rid = ${ids.rightVectorId}`,
+        );
+        inner.push(`${idfCosineExpression(`vl${index}`, `vr${index}`)} AS "__sim_${index}"`);
+      } else {
+        inner.push(`${renderSimilarity(c.scorerName, `l."${f}"`, `r."${f}"`)} AS "__sim_${index}"`);
+      }
+    }
+
+    levels.push(renderLevelExpr(c, index));
+  });
+
+  return { inner, joins, levels };
 }
 
 /**
@@ -709,6 +1019,7 @@ const DUCKDB_SCORER_MAP: Readonly<Record<string, string>> = {
   ensemble: 'ensemble_similarity',
   token_sort: 'token_sort_similarity',
   token_set: '__token_jaccard__',
+  numeric_diff: '__numeric_diff__',
 };
 
 /**
@@ -724,6 +1035,9 @@ const UNSUPPORTED_SQL_SCORERS: Readonly<Record<string, string>> = {
   jaccard:
     'its JavaScript form is a character n-gram Jaccard; use token_set for a token-level measure',
   dice: 'its JavaScript form is a character n-gram Dice; use token_set for a token-level measure',
+  idf_cosine:
+    'it needs corpus statistics, which only the pipeline entry points build; the scoring stage ' +
+    'renders it from per-record token vectors',
 };
 
 /** Resolve a scorer name to its DuckDB SQL function name.

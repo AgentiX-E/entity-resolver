@@ -4,6 +4,7 @@
 
 import type { IScorer } from '../../../interfaces/IScorer.js';
 import type { FieldMetadata } from '../../../types/core.js';
+import { comparisonTokens } from '../../tokenize.js';
 import {
   levenshteinSimilarity,
   damerauLevenshtein,
@@ -41,12 +42,16 @@ function damerauLevenshteinSimilarity(a: string, b: string): number {
   return clamp01(1 - dist / Math.max(a.length, b.length));
 }
 
-/** Tokenize a string into words. */
+/** Tokenize a string into words.
+ *
+ * Delegates to the shared rule so that `token_set`, `token_sort` and the SQL
+ * pushdown all split text the same way. They used to disagree: this function
+ * kept punctuation attached ("(sd500)" stayed one token while the SQL side
+ * produced "sd500"), so a config naming `token_set` compared different things
+ * on the two backends.
+ */
 function tokenize(s: string): string[] {
-  return s
-    .toLowerCase()
-    .split(/[\s,._\-:;]+/)
-    .filter(Boolean);
+  return comparisonTokens(s);
 }
 
 // ─── Scorer implementations ────────────────────────────────────

@@ -8,6 +8,7 @@ import type { ComparisonSpec } from '../matching/comparison.js';
 import type { BlockingConfig, CandidatePair } from '../blocking/types.js';
 import { preprocessRecords } from '../preprocessing/cleaner.js';
 import { generateComparisonVectors } from '../matching/comparison.js';
+import { buildCorpusScorer } from './runner.js';
 import { computeAggregateMatchWeight } from '../fellegi-sunter/match-weight.js';
 import { estimateParameters } from '../fellegi-sunter/em.js';
 import { standardBlocking } from '../blocking/standard.js';
@@ -70,10 +71,11 @@ export async function gazetteerMatch(
   }
 
   // Generate comparison vectors grouped by pair for EM
+  const corpus = buildCorpusScorer(allRecords, config.comparisons);
   const pairVectors = crossPairs.map((pair) => {
     const a = allRecords[pair.leftId]!;
     const b = allRecords[pair.rightId]!;
-    return generateComparisonVectors(a, b, config.comparisons, new Map());
+    return generateComparisonVectors(a, b, config.comparisons, new Map(), corpus);
   });
 
   // Estimate FS parameters from cross-set pairs
@@ -185,10 +187,11 @@ export async function linkRecords(
   }
 
   // Group vectors by pair for EM
+  const corpus = buildCorpusScorer(allRecords, config.comparisons);
   const pairVectors = candidates.map((pair) => {
     const a = allRecords[pair.leftId]!;
     const b = allRecords[pair.rightId]!;
-    return generateComparisonVectors(a, b, config.comparisons, new Map());
+    return generateComparisonVectors(a, b, config.comparisons, new Map(), corpus);
   });
 
   const emResult = estimateParameters(pairVectors);

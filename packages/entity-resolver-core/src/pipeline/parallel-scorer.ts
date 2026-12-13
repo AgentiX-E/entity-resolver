@@ -19,6 +19,8 @@
 import type { RawRecord, ScoredPair } from '../types/core.js';
 import type { FieldMetadata } from '../types/core.js';
 import type { ComparisonSpec } from '../matching/comparison.js';
+import type { IdfCosineScorer } from '../matching/corpus-stats.js';
+import { buildCorpusScorer } from './runner.js';
 
 /**
  * Batch comparison config.
@@ -51,13 +53,16 @@ export async function compareBlocks(
 
   // Limit concurrency to avoid memory pressure
   const slots = Math.min(concurrency, blocks.length, 8);
+  // Corpus-fitted comparisons need statistics from the whole corpus, not from a
+  // block: the weight of a token is a property of the corpus the run was given.
+  const corpus = buildCorpusScorer(records, comparisons);
 
   // Process blocks in batches of 'slots' size
   const results: ScoredPair[] = [];
   for (let i = 0; i < blocks.length; i += slots) {
     const batch = blocks.slice(i, i + slots);
     const batchResults = await Promise.all(
-      batch.map((block) => compareBlock(block, records, comparisons, fieldMeta)),
+      batch.map((block) => compareBlock(block, records, comparisons, fieldMeta, corpus)),
     );
     for (const r of batchResults) results.push(...r);
   }
@@ -73,6 +78,7 @@ async function compareBlock(
   records: readonly RawRecord[],
   comparisons: readonly ComparisonSpec[],
   fieldMeta: Map<string, FieldMetadata>,
+  corpus: IdfCosineScorer | undefined,
 ): Promise<ScoredPair[]> {
   const { generateComparisonVectors } = await import('../matching/comparison.js');
 
@@ -80,7 +86,7 @@ async function compareBlock(
   for (const pair of block) {
     const a = records[pair.leftId]!;
     const b = records[pair.rightId]!;
-    const vecs = generateComparisonVectors(a, b, comparisons, fieldMeta);
+    const vecs = generateComparisonVectors(a, b, comparisons, fieldMeta, corpus);
 
     // Compute aggregate score from comparison vectors
     let scoreSum = 0;

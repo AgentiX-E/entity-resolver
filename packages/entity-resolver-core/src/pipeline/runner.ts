@@ -31,6 +31,11 @@ import {
 } from '../fellegi-sunter/tf-adjust.js';
 import { weightToProbability } from '../fellegi-sunter/match-weight.js';
 import { generateComparisonVectors } from '../matching/comparison.js';
+import {
+  buildCorpusStatistics,
+  IdfCosineScorer,
+  requiresCorpus,
+} from '../matching/corpus-stats.js';
 import { connectedComponents } from '../clustering/algorithms.js';
 
 /** Pipeline configuration. */
@@ -248,7 +253,16 @@ export async function runPipeline(
   });
 
   // Stage 3: Matching — generate comparison vectors
-  const pairVectors = generateComparisonVectorsForPairs(cleaned, candidates, config.comparisons);
+  //
+  // A corpus-fitted comparison needs the corpus before it can score a pair, and
+  // the corpus is exactly the records this run was handed. Building it here
+  // keeps the statistics batch-scoped and the run deterministic.
+  const pairVectors = generateComparisonVectorsForPairs(
+    cleaned,
+    candidates,
+    config.comparisons,
+    buildCorpusScorer(cleaned, config.comparisons),
+  );
 
   // Parallel block scoring: enriches scores without replacing EM vectors
 
@@ -360,10 +374,29 @@ export async function runPipelineFromSource(
 // Internal helpers
 // ══════════════════════════════════════════════════════════════
 
+/**
+ * Build the corpus-fitted scorer a configuration needs, or `undefined` when it
+ * names none.
+ *
+ * Only fields named by a corpus-fitted comparison are profiled: a corpus with a
+ * thousand free-text columns should not pay to index the ones nothing compares.
+ */
+export function buildCorpusScorer(
+  records: readonly RawRecord[],
+  comparisons: readonly ComparisonSpec[],
+): IdfCosineScorer | undefined {
+  const fields = [
+    ...new Set(comparisons.filter((c) => requiresCorpus(c.scorerName)).map((c) => c.field)),
+  ];
+  if (fields.length === 0) return undefined;
+  return new IdfCosineScorer(buildCorpusStatistics(records, fields));
+}
+
 function generateComparisonVectorsForPairs(
   records: RawRecord[],
   candidates: readonly CandidatePair[],
   comparisons: readonly ComparisonSpec[],
+  corpus: IdfCosineScorer | undefined,
 ): ComparisonVector[][] {
   const fieldMeta = new Map<string, FieldMetadata>();
   for (const c of comparisons) {
@@ -377,7 +410,7 @@ function generateComparisonVectorsForPairs(
   return candidates.map((pair) => {
     const a = records[pair.leftId]!;
     const b = records[pair.rightId]!;
-    return generateComparisonVectors(a, b, comparisons, fieldMeta);
+    return generateComparisonVectors(a, b, comparisons, fieldMeta, corpus);
   });
 }
 
