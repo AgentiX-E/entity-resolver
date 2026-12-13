@@ -137,6 +137,7 @@ export async function runPipeline(
       rightId: p.rightId,
       score: p.score,
       probability: p.score,
+      weight: p.weight,
     }));
 
     // Union-Find connected components — guarantees transitive closure:

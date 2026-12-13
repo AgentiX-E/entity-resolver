@@ -46,6 +46,15 @@ export interface ScoredPair {
   readonly score: number;
   /** Match probability from the Fellegi-Sunter model, if available. */
   readonly probability?: number;
+  /**
+   * Posterior log-odds in bits (log2), before the probability squash.
+   *
+   * `score`/`probability` saturate at 1 for any weight above ~53 bits, so two
+   * pairs that differ by tens of bits of evidence become indistinguishable at
+   * that scale. Ranking or sweeping thresholds on the weight keeps the
+   * resolution; the probability is for humans.
+   */
+  readonly weight?: number;
 }
 
 /** A cluster of records representing one real-world entity. */

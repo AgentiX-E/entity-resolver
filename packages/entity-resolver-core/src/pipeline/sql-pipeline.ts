@@ -37,8 +37,18 @@ import {
 import { buildBlockingKeys, buildTokenVocabulary } from '../blocking/standard.js';
 
 export interface SqlPipelineResult {
-  /** Scored candidate pairs; `score` and `probability` are both the posterior. */
-  pairs: { leftId: number; rightId: number; score: number; probability: number }[];
+  /**
+   * Scored candidate pairs. `score` and `probability` are the posterior
+   * probability; `weight` is the same posterior as log-odds in bits, which
+   * stays informative above the point where the probability rounds to 1.
+   */
+  pairs: {
+    leftId: number;
+    rightId: number;
+    score: number;
+    probability: number;
+    weight: number;
+  }[];
   timing: { blockingMs: number; comparisonMs: number; emMs: number };
   stats: { inputRows: number; blockedPairs: number; scoredPairs: number };
 }
@@ -307,7 +317,8 @@ JOIN ${rightTable} r ON r.__row_id = b.right_id`,
 
     return {
       pairs: scoredRows.map((r: SqlRow) => {
-        const probability = weightToProbability(clampWeight(Number(r.match_weight)));
+        const weight = Number(r.match_weight);
+        const probability = weightToProbability(clampWeight(weight));
         return {
           leftId: Number(r.left_id),
           // Each pool has its own row-id space starting at zero, so both ids
@@ -316,6 +327,7 @@ JOIN ${rightTable} r ON r.__row_id = b.right_id`,
           rightId: Number(r.right_id),
           score: probability,
           probability,
+          weight,
         };
       }),
       timing: { blockingMs, comparisonMs, emMs: Math.round(emMs) },

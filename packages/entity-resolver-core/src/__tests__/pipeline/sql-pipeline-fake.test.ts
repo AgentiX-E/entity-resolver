@@ -375,6 +375,19 @@ describe('runSqlPipeline — training and scoring', () => {
     // Weight 0 is even odds.
     expect(result.pairs[0]!.score).toBeCloseTo(0.5, 6);
     expect(result.pairs[0]!.probability).toBeCloseTo(0.5, 6);
+    expect(result.pairs[0]!.weight).toBeCloseTo(0, 6);
+  });
+
+  it('keeps the weight above the point where the probability saturates', async () => {
+    // Both weights clamp to the same probability, but only the weight can tell
+    // them apart — that is what a threshold search ranks on.
+    const backend = withCandidates([
+      { left_id: 0, right_id: 1, match_weight: 60 },
+      { left_id: 0, right_id: 2, match_weight: 200 },
+    ]);
+    const result = await runSqlPipeline(records, config, backend);
+    expect(result.pairs.map((p) => p.weight)).toEqual([60, 200]);
+    for (const pair of result.pairs) expect(pair.probability).toBeCloseTo(1 - 2 ** -20, 9);
   });
 
   it('maps a non-finite weight to even odds instead of NaN', async () => {
