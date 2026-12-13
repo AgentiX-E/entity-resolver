@@ -52,12 +52,16 @@ export const BENCHMARK_FIELDS = [
   {
     name: 'full_name',
     type: 'person_name' as const,
-    // Deliberately explicit about cardinality: "a person" is ambiguous in a
-    // letter that names four, and the two model tiers resolved the ambiguity
-    // differently (the reasoning model returned one name, the chat model all of
-    // them). The field means every contact, so it says so.
+    // Deliberately explicit about cardinality and about the boundary: "a
+    // person" is ambiguous in a letter that names four, and "exclude passing
+    // mentions" is ambiguous about a former contact who still has an email on
+    // the page. Both tiers resolved the boundary differently, so the contract
+    // states it. The gold labels were written against this reading: a chat
+    // participant and a former contact count, an absentee and a background
+    // mention do not.
     description:
-      'Full name of every person named as a contact or signatory, as written. Exclude passing mentions.',
+      'Full name of every person the document addresses, names as a signatory, gives contact details for, or who takes part in the exchange — former contacts and chat participants included. Exclude people named only as absent or in background narrative.',
+
     multi: true,
     threshold: 0.5,
   },
