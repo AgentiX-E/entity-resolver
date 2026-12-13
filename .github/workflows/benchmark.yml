@@ -54,7 +54,7 @@ jobs:
         # resolves Splink 5, whose API the harness rejects, and the suite then
         # reports "not measured" for every dataset — a comparison table with a
         # silently empty competitor column is worse than a failing job.
-        run: pip install pandas "splink>=4,<5" "goldenmatch>=3,<4"
+        run: pip install pandas polars "splink>=4,<5" "goldenmatch>=3,<4"
 
       - name: Run unified benchmark suite (I31)
         run: node --import tsx benchmarks/run.ts
