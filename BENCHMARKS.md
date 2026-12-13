@@ -53,7 +53,7 @@ Latest run: 2026-12-13, GitHub Actions, Node 22, 3 runs per dataset
 
 | Dataset       | Records | True pairs | entity-resolver F1 |      P |      R | Splink F1 | GoldenMatch F1 | Winner          |
 | ------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
-| DBLP-ACM      |   4,910 |      2,224 | **0.9408** ±0.0000 | 0.9563 | 0.9258 |    0.8804 |         0.9332 | entity-resolver |
+| DBLP-ACM      |   4,910 |      2,224 | **0.9558** ±0.0000 | 0.9647 | 0.9469 |    0.8804 |         0.9332 | entity-resolver |
 | Abt-Buy       |   2,173 |      1,097 | **0.3920** ±0.0000 | 0.2887 | 0.6108 |    0.3259 |         0.3865 | entity-resolver |
 | Amazon-Google |   4,589 |      1,300 | **0.3408** ±0.0000 | 0.4335 | 0.2808 |    0.1511 |         0.3168 | entity-resolver |
 | FEBRL-1000    |   1,200 |        200 | **0.9975** ±0.0000 | 0.9950 | 1.0000 |         — |              — | entity-resolver |
@@ -71,14 +71,18 @@ Wall-clock for the same run (fit + score):
 ### What the numbers mean
 
 - **DBLP-ACM** is the cleanest signal in the field: two bibliographic catalogues,
-  ~2.2k true pairs. entity-resolver leads by 0.8 points over GoldenMatch and 6.0
+  ~2.2k true pairs. entity-resolver leads by 2.3 points over GoldenMatch and 7.5
   over Splink. Splink's pairs are ranked and cut at its own best operating point,
   exactly as ours are, so the gap is a gap in ranking quality rather than in
   where the cut was placed. Every competitor row is re-measured on each run; the
   artifact of that run, not this table, is what a challenge should be argued
   against. The configuration compares title (Jaro-Winkler), authors (token
   set), venue (Jaro-Winkler) and year (exact), blocks on title tokens and venue,
-  and learns m/u by EM on the candidate set.
+  and learns m/u by EM on the candidate set. It also switches on the
+  term-frequency correction for the three text fields: bibliographic values
+  repeat (a few hundred venues across thousands of papers), so agreement on a
+  common one is weak evidence. That correction is worth +1.5 points here and is
+  measured in the ablation below.
 - **Abt-Buy and Amazon-Google** are the hard pair: product titles are written by
   different retailers, prices differ by shipping and currency, and descriptions
   are marketing copy. Unsupervised F1 in the 0.31–0.39 band is the published
@@ -219,6 +223,69 @@ Known and unfixed, in order of size:
    manifest that also names its carrier: both tiers include the carrier.
 3. **Addresses from the model only.** No pattern finds one, so the zero-token
    mode scores 0.000 there by construction.
+
+---
+
+## Module ablation
+
+What each module is worth, on the three real datasets. Every variant is the
+shipped configuration with exactly one thing removed — not a hand-written
+"baseline", which drifts from the shipped config the moment someone tunes the
+latter and then measures something nobody ships. Scoring is the leaderboard's:
+best F1 over the exact PR curve, on the published mapping. Two runs per variant;
+the workflow fails if the two disagree.
+
+Produced by `node --import tsx benchmarks/ablation.ts`; the artifact is attached
+to every Benchmark run.
+
+| Dataset | Variant | F1 | Δ F1 | P | R |
+| ------- | ------- | -: | ---: | -: | -: |
+| DBLP-ACM | `full` | 0.9558 | — | 0.9647 | 0.9469 |
+| DBLP-ACM | `levels:single` | 0.9123 | **-0.0434** | 0.9735 | 0.8584 |
+| DBLP-ACM | `drop:title` | 0.9204 | -0.0353 | 0.9027 | 0.9388 |
+| DBLP-ACM | `tf:off` | 0.9408 | -0.0149 | 0.9563 | 0.9258 |
+| DBLP-ACM | `drop:authors` | 0.9421 | -0.0137 | 0.9303 | 0.9541 |
+| DBLP-ACM | `drop:year` | 0.9463 | -0.0094 | 0.9413 | 0.9514 |
+| DBLP-ACM | `drop:venue` | 0.9563 | +0.0005 | 0.9739 | 0.9393 |
+| DBLP-ACM | `blocking:first-pass` | 0.9558 | +0.0000 | 0.9647 | 0.9469 |
+| Abt-Buy | `full` | 0.3920 | — | 0.2887 | 0.6108 |
+| Abt-Buy | `drop:name` | 0.1200 | **-0.2720** | 0.0644 | 0.8897 |
+| Abt-Buy | `drop:description` | 0.3875 | -0.0045 | 0.2864 | 0.5989 |
+| Abt-Buy | `levels:single` | 0.3875 | -0.0045 | 0.2864 | 0.5989 |
+| Abt-Buy | `scorer:jaro` | 0.3827 | -0.0094 | 0.2919 | 0.5552 |
+| Abt-Buy | `drop:price` | 0.3920 | +0.0000 | 0.2887 | 0.6108 |
+| Abt-Buy | `tf:on` | 0.3920 | +0.0000 | 0.2887 | 0.6108 |
+| Amazon-Google | `full` | 0.3408 | — | 0.4335 | 0.2808 |
+| Amazon-Google | `drop:title` | 0.2184 | **-0.1224** | 0.1963 | 0.2462 |
+| Amazon-Google | `drop:description` | 0.3067 | -0.0341 | 0.2074 | 0.5885 |
+| Amazon-Google | `drop:price` | 0.3145 | -0.0263 | 0.2111 | 0.6162 |
+| Amazon-Google | `levels:single` | 0.3145 | -0.0263 | 0.2163 | 0.5762 |
+| Amazon-Google | `drop:manufacturer` | 0.3234 | -0.0174 | 0.4832 | 0.2431 |
+| Amazon-Google | `scorer:jaro` | 0.3273 | -0.0135 | 0.2334 | 0.5477 |
+| Amazon-Google | `tf:on` | 0.3359 | -0.0049 | 0.2407 | 0.5554 |
+
+Reading it:
+
+- **Level granularity is the largest single lever on the bibliographic pair**
+  (-4.3 points). Collapsing the graded scale to one level per field costs more
+  than removing any field: the weight matrix's ability to distinguish a
+  near-identical title from a loosely related one is what carries DBLP-ACM.
+- **The name comparison carries the product datasets** (-27.2 on Abt-Buy,
+  -12.2 on Amazon-Google). Nothing else comes close, which is why the next
+  optimisation target is title similarity rather than more fields.
+- **Term-frequency correction pays where values repeat and is inert where they
+  do not.** On DBLP-ACM it is +1.5 points; on Abt-Buy it is exactly 0.0000 —
+  product titles are near-unique, so `mean df ≈ 1` and the correction evaluates
+  to zero by construction — and on Amazon-Google it costs 0.5. That is why the
+  bibliographic config enables it and the product configs do not.
+- **The venue blocking pass adds no candidate pairs** on DBLP-ACM: title tokens
+  already cover every pair venue blocking would propose. It is kept because it
+  costs 0.4s and protects recall on corpora where titles are short, and the
+  ablation says so rather than implying it earns something.
+- **`drop:venue` was +1.1 points before the correction existed and is +0.05
+  after.** The venue comparison was not harmful in itself; it was harmful
+  because a shared venue ("VLDB") was being read as strong evidence. This is the
+  clearest evidence that the correction addresses a real mechanism.
 
 ---
 

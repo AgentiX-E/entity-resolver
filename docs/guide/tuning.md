@@ -254,18 +254,81 @@ console.log(`P(match) = ${(probability * 100).toFixed(1)}%`); // ≈ 99.87%
 
 ### Term Frequency Adjustment
 
-Common values receive reduced weights to prevent false positives:
+Agreement on a common value is weak evidence: two records called "Smith" agree
+by coincidence far more often than two records called "Xylophone". The
+correction is a **log-odds term added to the match weight**, computed per agreed
+field:
+
+```
+correction = log2( mean_df² / (df_left × df_right) )
+```
+
+where `df` is how many records carry that value on each side and `mean_df` is the
+field's average document frequency. An average value earns nothing, a value
+twice as common as average on both sides costs about two bits, a unique pair
+earns about two bits.
+
+Turn it on per field. It applies to the in-memory pipeline and to both SQL paths
+(`runSqlPipeline`, `runSqlLinkage`):
 
 ```typescript
-import { buildTermFrequencies, adjustWeightByTF } from '@agentix-e/entity-resolver-core';
+import type { PipelineConfig } from '@agentix-e/entity-resolver-core';
 
-const frequencies = buildTermFrequencies(records, 'last_name');
-// "Smith" appears 500 times → receives ~0.3 weight reduction
-// "Xylophone" appears 1 time → receives full weight
-
-const adjustedWeight = adjustWeightByTF(rawWeight, 'Smith', frequencies);
-console.log(`Adjusted: ${adjustedWeight.toFixed(2)} (was: ${rawWeight.toFixed(2)})`);
+const config: PipelineConfig = {
+  comparisons: [
+    {
+      field: 'last_name',
+      scorerName: 'jaro_winkler',
+      levels: [{ label: 'exact', threshold: 0.95 }, { label: 'near', threshold: 0.8 }],
+    },
+  ],
+  blocking: { passes: [{ fields: ['last_name'], transforms: ['lowercase'] }] },
+  matchThreshold: 0.5,
+  // Bibliographic and registry data: values repeat heavily.
+  tfFields: ['last_name'],
+};
 ```
+
+When it pays, measured on the standard datasets:
+
+| Corpus | Fields repeating? | Effect on F1 |
+| ------ | ----------------- | -----------: |
+| DBLP-ACM (venues, authors) | yes | +1.5 points |
+| Abt-Buy (product titles) | no — values are near-unique | 0.0000 |
+| Amazon-Google (product titles) | partly | −0.5 points |
+
+A field whose values are almost all distinct has `mean_df ≈ 1`, so the
+correction evaluates to zero and enabling it is harmless. The cost on
+Amazon-Google comes from its repeated manufacturer and description values, where
+the correction moves the optimal cut without improving the ordering — measure
+before enabling it on a new corpus.
+
+The pure helpers are exported if you want to apply the adjustment yourself:
+
+```typescript
+import {
+  buildTermFrequencies,
+  computeTermFrequencyCorrection,
+  TFAdjustmentLookup,
+} from '@agentix-e/entity-resolver-core';
+
+// The second argument is a list of fields, not a single field.
+const frequencies = buildTermFrequencies(records, ['last_name']);
+const lookup = new TFAdjustmentLookup(frequencies);
+
+const bits = computeTermFrequencyCorrection(
+  lookup.getFrequency('last_name', 'Smith'),
+  lookup.getFrequency('last_name', 'Smith'),
+  lookup.meanFrequency('last_name'),
+);
+console.log(`${bits.toFixed(2)} bits of extra evidence`); // negative when common
+```
+
+> **Behaviour change:** until this release the adjustment multiplied the match
+> probability by a factor below one, once per enabled field. Four fields at 0.4 turned a 0.99
+> match into 0.025, so a fixed threshold silently rejected confident matches.
+> Evidence adds in log-odds, so it is added to the weight and squashed to a
+> probability once, at the end.
 
 ## 5. EM Parameter Tuning
 
