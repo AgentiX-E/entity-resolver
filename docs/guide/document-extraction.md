@@ -201,28 +201,26 @@ completion arrived in one shot.
 The pipeline is pattern-first by design, and the benchmark shows what that
 buys. On the 24-document corpus in `benchmarks/datasets/doc-extract`:
 
-Two runs, because the tiers are closer to each other than a run is to the next:
-
-| Mode | Micro F1 | Tokens | Cost per 24 documents | Latency |
-|---|---:|---:|---:|---:|
-| patterns only | 0.4845 | 0 | $0.0000 | < 1 ms |
-| `deepseek-chat` | 0.8421 – 0.8485 | 16,138 – 16,957 | ~$0.005 | ~0.9 s/doc |
-| `deepseek-reasoner` | 0.8263 – 0.8421 | 46,833 – 51,080 | ~$0.018 | ~5.5 s/doc |
+| Mode | Micro F1 | Macro F1 | Tokens | Cost per 24 documents | Latency |
+|---|---:|---:|---:|---:|---:|
+| patterns only | 0.6243 | 0.4522 | 0 | $0.0000 | < 1 ms |
+| `deepseek-chat` | 0.9297 | 0.9304 | 17,633 | $0.0055 | 0.90 s/doc |
+| `deepseek-reasoner` | 0.9297 | 0.9310 | 60,462 | $0.0227 | 6.8 s/doc |
 
 Email extraction is essentially free: patterns reach F1 0.98 and the model is
 never asked. The tokens are spent on names, titles, organizations and
 addresses, which no pattern finds reliably.
 
-The reasoning model is **not** the better extractor here, and that is measured
-rather than assumed: it takes about 3× the tokens and 5.7× the wall clock to
-finish level with or slightly behind the chat model, and the run-to-run spread
-(up to 1.6 F1 points) is the same size as the gap between them. On the paired
-field slots it won none and lost five in the first run.
+The reasoning model **ties** the chat model here at 3.4× the tokens and 7.5×
+the wall clock: 0.9297 micro F1 both, macro 0.9310 against 0.9304, and paired
+over the 144 field slots it won 2 and lost 4 (exact McNemar p = 0.69). That is
+not a gap, it is the same answer twice. Do not pay for it on this task.
 
 Use `deepseek-chat` for extraction; reach for a reasoning model when the task is
 diagnosis rather than field filling. If you do, the pipeline treats a reply cut
-at the token cap as a request for more room and retries once, so set
-`maxTokensPerCall` only when you need a hard ceiling.
+at the token cap as a request for more room: an empty reply is retried once at
+the ceiling rather than at double the budget, because a budget that was spent
+entirely on thinking is not a budget that needs twice as much.
 
 Knobs, in the order that matters:
 

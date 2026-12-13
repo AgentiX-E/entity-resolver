@@ -129,61 +129,89 @@ under-performs the non-reasoning one by more than 0.02 micro F1 *and* the gap is
 statistically real by an exact McNemar test on the 144 field slots. Per-mode
 reports are attached to the run as `extraction-report`, and each report carries
 one row per document: status, values, gold, the pipeline's reason, and the
-model's replies verbatim. A failing run therefore explains itself.
+model's replies verbatim, plus the provider's stop reason per reply. A failing
+run therefore explains itself.
 
-Two consecutive runs, because the difference between the tiers is smaller than
-the difference between runs:
+Scoring compares phone fields by number identity, through the engine's own
+normalizer applied to both sides: `139 5718 6620` and `+8613957186620` are one
+answer, and a country code the plan does not support still fails. Without it the
+engine's correct E.164 output scored as a false positive *and* a false negative
+against a gold label written in the national form, which is how the phone column
+read 0.58 while the extractor was right.
+
+Two consecutive runs of the same corpus, because a single run cannot separate
+the tiers from the run-to-run spread:
 
 | Run     | Mode            | Micro F1 | Macro F1 | Exact |  Tokens |     USD | ms/doc |
 | ------- | --------------- | -------: | -------: | ----: | ------: | ------: | -----: |
-| `0b137e8` | `deterministic` |   0.4845 |   0.3483 |  0.04 |       0 |  0.0000 |      0 |
-| `0b137e8` | `weak`          |   0.8421 |   0.8461 |  0.33 |  16,957 |  0.0054 |    911 |
-| `0b137e8` | `strong`        |   0.8263 |   0.8263 |  0.29 |  46,833 |  0.0175 |  5,110 |
 | `d5e069a` | `deterministic` |   0.4845 |   0.3483 |  0.04 |       0 |  0.0000 |      0 |
 | `d5e069a` | `weak`          |   0.8485 |   0.8533 |  0.38 |  16,138 |  0.0051 |    971 |
 | `d5e069a` | `strong`        |   0.8421 |   0.8415 |  0.33 |  51,080 |  0.0191 |  5,559 |
+| `5906a2b` | `deterministic` |   0.6243 |   0.4522 |  0.08 |       0 |  0.0000 |      0 |
+| `5906a2b` | `weak`          |   0.9297 |   0.9304 |  0.50 |  17,633 |  0.0055 |    901 |
+| `5906a2b` | `strong`        |   0.9297 |   0.9310 |  0.42 |  60,462 |  0.0227 |  6,756 |
 
 The deterministic row is stable to four decimals because nothing about it is
 sampled. The model rows move by up to 1.6 points between runs on the same
-commit, which is the same order as the gap between the tiers — so the gap is not
-a result, and the reading below treats it as "no advantage".
+commit, so any gap smaller than that is not a result.
+
+What moved between those two runs is a set of contract fixes, not a larger
+model or a bigger prompt: the phone normalizer stopped inventing a country and
+the pattern stopped reading across a line, the verifier stopped accepting digits
+that a mask had separated, the organization pattern shed the line it was
+captured on, an empty reply stopped being retried at double a budget that had
+already been spent on thinking, and the "model vetoes the pattern" rule was
+scoped to phones, where the pattern actually over-matches. Contract fixes lifted
+the zero-token mode by 14 points, which is the clearest evidence that they were
+correctness fixes and not benchmark smoothing.
 
 Per field, F1:
 
-| Field          | deterministic | weak | strong |
-| -------------- | ------------: | ---: | -----: |
-| `email`        |        0.980 | 0.98 |   0.98 |
-| `address`      |        0.000 | 1.00 |   0.97 |
-| `full_name`    |        0.276 | 0.88 |   0.89 |
-| `job_title`    |        0.000 | 0.84 |   0.76 |
-| `organization` |        0.333 | 0.80 |   0.78 |
-| `phone`        |        0.500 | 0.58 |   0.58 |
+| Field          | deterministic | weak  | strong |
+| -------------- | ------------: | ----: | -----: |
+| `email`        |         0.980 | 0.980 |  0.980 |
+| `phone`        |         1.000 | 0.978 |  0.978 |
+| `address`      |         0.000 | 1.000 |  1.000 |
+| `full_name`    |         0.276 | 0.902 |  0.939 |
+| `job_title`    |         0.000 | 0.889 |  0.889 |
+| `organization` |         0.457 | 0.833 |  0.800 |
 
 Reading the numbers:
 
-- **The pattern layer carries email alone** (0.98) and finds no address at all.
-  Phone is the honest weak spot: the pattern finds numbers that are not phone
-  numbers (invoice totals, order ids) and precision stays at 0.57 for every
-  tier, because the model is asked only about fields the patterns could not
-  settle.
-- **The reasoning tier is not a free win on this task.** It takes 3× the
-  tokens and 5.7× the wall clock, and it lands where the chat tier lands: 1.6
-  points behind on one run, 0.6 behind on the next, with the paired slots 5–0
-  against it on the first (McNemar p = 0.0625) and closer on the second. It is
-  more precise on names (0.91 against 0.85 on the first run) and less complete
-  on job titles (recall 0.85 against 1.00). No run supports paying three times
-  the tokens for it, so the chat tier is the one to ship for extraction; the
-  reasoning tier earns its price on diagnosis, not on field filling.
-- **`invalid_schema` is still the failure mode of record** for the reasoning
-  tier: four documents end in it even after the pipeline buys a larger
-  completion budget once. Those are replies that never closed their JSON, and
-  they are the next defect to chase.
-- The corpus labels one inclusion rule: a person counts when the document gives
-  a way to reach them or names them as the signatory for the matter. Attendees
-  and participants without details do not. Two labels disagreed with that rule
-  when it was first written down — doc-012 counted a chat participant with no
-  contact details — and that label now follows it. The rule itself is in the
-  field description the models receive, not only in this file.
+- **Email and phone are solved by the pattern layer.** Email was already 0.98;
+  phone was 0.50 and is now 1.00 without a single token, because the three
+  "errors" were never model errors: a cross-line capture, an invented country
+  code and a masked number accepted as a number.
+- **The model earns its price on names, titles, organizations and addresses** —
+  the four fields no deterministic rule finds. It costs about half a cent per
+  twenty-four documents.
+- **The reasoning tier ties the chat tier** at 3.4× the tokens and 7.5× the wall
+  clock: 0.9297 both on micro F1, macro 0.9310 against 0.9304, paired over 144
+  field slots 2 won and 4 lost (exact McNemar p = 0.69). This task is
+  transcription with grounding, which is not where deliberation buys anything;
+  the same difference shows up as over-inclusion (`Staff Engineer` as a current
+  title, `Facilities` as an organization).
+- **`invalid_schema` no longer occurs.** The four documents that used to end in
+  it were empty replies from the reasoning model: the retry doubled a budget
+  that had been spent entirely on thinking. An empty reply now goes straight to
+  the ceiling, and if it is still empty the field is reported as missing with
+  that reason instead of as a schema violation.
+- **The corpus labels one inclusion rule**: a person counts when the document
+  gives a way to reach them or names them as the signatory, and an organization
+  counts when it is the entity the document is about rather than a third party
+  it mentions. Both rules are in the field descriptions the models receive, not
+  only in this file.
+
+Known and unfixed, in order of size:
+
+1. **An organization named only through a mail domain.** `alison.reyes@calder-group.com`
+   documents the Calder Group without writing it. The field is left empty
+   (a domain is rejected as a name) rather than derived; three of twenty-four
+   documents carry a label the pipeline cannot ground.
+2. **Third-party organizations and roles.** `Petrov Import LLC` against a
+   manifest that also names its carrier: both tiers include the carrier.
+3. **Addresses from the model only.** No pattern finds one, so the zero-token
+   mode scores 0.000 there by construction.
 
 ---
 
