@@ -172,6 +172,10 @@ export interface ExtractionRow {
   readonly fields: Readonly<Record<string, ExtractionFieldRow>>;
   /** Model calls the pipeline made for this document. */
   readonly calls?: number;
+  /** Calls the harness itself observed on the provider. */
+  readonly providerCalls?: number;
+  /** Provider failures for this document, verbatim. */
+  readonly errors?: readonly string[];
   /** Chunks the pipeline built for this document. */
   readonly chunks?: number;
   /**
@@ -273,9 +277,28 @@ export async function runExtractionMode(
   for (const doc of documents) {
     const started = performance.now();
     const replies: string[] = [];
+    // Count calls where they actually happen. The pipeline's own counter only
+    // reports the calls it completed, so a call that never reached the provider
+    // and a call the pipeline skipped look identical from the outside.
+    const errors: string[] = [];
+    let providerCalls = 0;
+    const counted: LLMProvider | null =
+      provider === null
+        ? null
+        : {
+            id: provider.id,
+            model: provider.model,
+            complete(request) {
+              providerCalls++;
+              return provider.complete(request).catch((error: unknown) => {
+                errors.push(error instanceof Error ? error.message : String(error));
+                throw error;
+              });
+            },
+          };
     const result = (await extract(doc.text, {
       fields: BENCHMARK_FIELDS,
-      ...(provider === null ? {} : { provider }),
+      ...(counted === null ? {} : { provider: counted }),
       onModelResponse: (event: { content: string }) => {
         replies.push(event.content.slice(0, 2000));
       },
@@ -309,7 +332,9 @@ export async function runExtractionMode(
       id: doc.id,
       fields: rowFields,
       calls: result.cost?.calls ?? 0,
+      providerCalls,
       chunks: result.chunks ?? 0,
+      ...(errors.length > 0 ? { errors } : {}),
       ...(replies.length > 0 ? { replies } : {}),
     });
 

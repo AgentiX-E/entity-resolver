@@ -53,7 +53,7 @@ Latest run: 2026-12-13, GitHub Actions, Node 22, 3 runs per dataset
 
 | Dataset       | Records | True pairs | entity-resolver F1 |      P |      R | Splink F1 | GoldenMatch F1 | Winner          |
 | ------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
-| DBLP-ACM      |   4,910 |      2,224 | **0.9408** ±0.0000 | 0.9563 | 0.9258 |    0.8618 |         0.9332 | entity-resolver |
+| DBLP-ACM      |   4,910 |      2,224 | **0.9408** ±0.0000 | 0.9563 | 0.9258 |    0.8804 |         0.9332 | entity-resolver |
 | Abt-Buy       |   2,173 |      1,097 | **0.3920** ±0.0000 | 0.2887 | 0.6108 |    0.3259 |         0.3865 | entity-resolver |
 | Amazon-Google |   4,589 |      1,300 | **0.3408** ±0.0000 | 0.4335 | 0.2808 |    0.1511 |         0.3168 | entity-resolver |
 | FEBRL-1000    |   1,200 |        200 | **0.9975** ±0.0000 | 0.9950 | 1.0000 |         — |              — | entity-resolver |
@@ -71,8 +71,12 @@ Wall-clock for the same run (fit + score):
 ### What the numbers mean
 
 - **DBLP-ACM** is the cleanest signal in the field: two bibliographic catalogues,
-  ~2.2k true pairs. entity-resolver leads by 0.8 points over GoldenMatch and 7.9
-  over Splink. The configuration compares title (Jaro-Winkler), authors (token
+  ~2.2k true pairs. entity-resolver leads by 0.8 points over GoldenMatch and 6.0
+  over Splink. Splink's pairs are ranked and cut at its own best operating point,
+  exactly as ours are, so the gap is a gap in ranking quality rather than in
+  where the cut was placed. Every competitor row is re-measured on each run; the
+  artifact of that run, not this table, is what a challenge should be argued
+  against. The configuration compares title (Jaro-Winkler), authors (token
   set), venue (Jaro-Winkler) and year (exact), blocks on title tokens and venue,
   and learns m/u by EM on the candidate set.
 - **Abt-Buy and Amazon-Google** are the hard pair: product titles are written by
