@@ -82,10 +82,11 @@ describe('runPipeline — SQL pushdown backend', () => {
     expect(result.clusters.size).toBe(1);
     expect([...[...result.clusters.values()][0]!.memberIds].sort()).toStrictEqual([0, 1]);
     expect([...result.singletons].sort((a, b) => a - b)).toStrictEqual([2, 3]);
-    expect(result.scoredPairs).toStrictEqual([
-      { leftId: 0, rightId: 1, score: 2.5, probability: 2.5 },
-      { leftId: 2, rightId: 3, score: -3, probability: -3 },
-    ]);
+    expect(result.scoredPairs).toHaveLength(2);
+    expect(result.scoredPairs[0]).toMatchObject({ leftId: 0, rightId: 1 });
+    expect(result.scoredPairs[0]!.score).toBeCloseTo(0.8497, 3);
+    expect(result.scoredPairs[1]).toMatchObject({ leftId: 2, rightId: 3 });
+    expect(result.scoredPairs[1]!.score).toBeCloseTo(0.1111, 3);
     expect(result.statistics).toMatchObject({
       totalRecords: 4,
       matchedRecords: 2,

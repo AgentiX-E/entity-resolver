@@ -14,6 +14,7 @@ import type { BlockingConfig, BlockingPass } from '../blocking/types.js';
 import type { ComparisonLevel, ComparisonSpec } from '../matching/comparison.js';
 import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
 import { estimateParameters } from '../fellegi-sunter/em.js';
+import { weightToProbability } from '../fellegi-sunter/match-weight.js';
 import type { FSParameters } from '../fellegi-sunter/parameters.js';
 import {
   DEFAULT_LEVEL_THRESHOLD,
@@ -21,7 +22,7 @@ import {
   resolveLevelThreshold,
 } from '../matching/comparison.js';
 import { jsJaroWinkler } from '../matching/scorers/native-js.js';
-import { standardBlocking } from '../blocking/standard.js';
+import { buildBlockingKey, standardBlocking } from '../blocking/standard.js';
 import type { FieldMetadata } from '../types/core.js';
 
 export interface SqlPipelineResult {
@@ -71,11 +72,15 @@ export async function runSqlPipeline(
     const scoredRows = await backend.query(scoredSql);
     await dropAll(backend, [inputTable]);
     return {
-      pairs: scoredRows.map((r: SqlRow) => ({
-        leftId: Number(r.left_id),
-        rightId: Number(r.right_id),
-        score: clampScore(Number(r.match_weight)),
-      })),
+      pairs: scoredRows.map((r: SqlRow) => {
+        const probability = weightToProbability(clampScore(Number(r.match_weight)));
+        return {
+          leftId: Number(r.left_id),
+          rightId: Number(r.right_id),
+          score: probability,
+          probability,
+        };
+      }),
       timing: { blockingMs: 0, comparisonMs: performance.now() - tFast, emMs: Math.round(emMs) },
       stats: {
         inputRows: records.length,
@@ -165,11 +170,15 @@ JOIN ${inputTable} r ON r.__row_id=b.right_id`;
   await dropAll(backend, [inputTable, blockedTable, scoredTable]);
 
   return {
-    pairs: scoredRows.map((r: SqlRow) => ({
-      leftId: Number(r.left_id),
-      rightId: Number(r.right_id),
-      score: clampScore(Number(r.match_weight)),
-    })),
+    pairs: scoredRows.map((r: SqlRow) => {
+      const probability = weightToProbability(clampScore(Number(r.match_weight)));
+      return {
+        leftId: Number(r.left_id),
+        rightId: Number(r.right_id),
+        score: probability,
+        probability,
+      };
+    }),
     timing: { blockingMs: blockMs, comparisonMs: compMs, emMs: Math.round(emMs) },
     stats: { inputRows: records.length, blockedPairs: blockedRows, scoredPairs: scoredRows.length },
   };
@@ -320,6 +329,49 @@ interface ScoreProjection {
  *  be a syntax error, so the projection degrades to a constant zero
  *  weight — pairs still flow through blocking, they simply carry no
  *  evidence. */
+/** Probability clamped away from the ends so log2(m/u) stays finite. */
+function safeProbability(value: number | undefined, fallback: number): number {
+  const raw = value ?? fallback;
+  return Math.max(1e-6, Math.min(1 - 1e-6, raw));
+}
+
+/**
+ * Render the per-level match weight for one comparison.
+ *
+ * `log2(m/u)` differs by level and by field: a shared postcode is far stronger
+ * evidence than a shared first name. A single hard-coded ±log2(9) — the
+ * previous behaviour — gave every field the same leverage, which is why the
+ * linkage path could reach high recall but never separate matches from
+ * candidates.
+ */
+function renderWeightExpr(c: ComparisonSpec, params: FSParameters): string {
+  const f = esc(c.field);
+  const lvls = comparisonLevels(c);
+
+  // Without trained parameters there is no per-level signal to encode. The
+  // uniform ±log2(9) keeps every field on the same footing, which is what the
+  // prior behaved like. Synthesising levels from the 0.9/0.1 defaults instead
+  // makes the residual negative as soon as a comparison has more than one
+  // level (0.9 + 0.9 > 1), and the clamped residual then outweighs a real
+  // agreement by an order of magnitude.
+  const trained = lvls.some((l) => params.mProbabilities.has(`${c.field}:${l.label}`));
+  if (!trained) {
+    return `CASE WHEN ${f}_level>=0 THEN 3.169925 ELSE -3.169925 END AS ${f}_weight`;
+  }
+  const lookup = (map: ReadonlyMap<string, number>, label: string, fallback: number): number =>
+    safeProbability(map.get(`${c.field}:${label}`) ?? map.get(`${c.field}:*`), fallback);
+
+  const m = lvls.map((l) => lookup(params.mProbabilities, l.label, 0.9));
+  const u = lvls.map((l) => lookup(params.uProbabilities, l.label, 0.1));
+  // Whatever probability mass the levels do not cover belongs to "no level
+  // matched", which is the strongest evidence against a match.
+  const residualM = safeProbability(1 - m.reduce((a, b) => a + b, 0), 0.1);
+  const residualU = safeProbability(1 - u.reduce((a, b) => a + b, 0), 0.9);
+
+  const whens = m.map((mi, i) => `WHEN ${i} THEN ${Math.log2(mi / u[i]!).toFixed(6)}`).join(' ');
+  return `CASE ${f}_level ${whens} ELSE ${Math.log2(residualM / residualU).toFixed(6)} END AS ${f}_weight`;
+}
+
 function buildScoreProjection(parts: readonly ScoreProjection[]): string {
   if (parts.length === 0) return '0 AS match_weight';
   const levels = parts.map((p) => p.levelExpr).join(',\n');
@@ -366,6 +418,23 @@ function renderLevelExpr(c: ComparisonSpec): string {
  *  first usable column: a pass is an optimisation hint, not a hard
  *  requirement, and referencing a non-existent column would make DuckDB
  *  raise a Binder Error. */
+/**
+ * Append one blocking-key column per pass to a row.
+ *
+ * The keys come from `buildBlockingKey`, the same function the in-memory
+ * blocker uses, so the two backends cannot disagree about which records belong
+ * together.
+ */
+function attachBlockingKeys(
+  record: Record<string, unknown>,
+  passes: readonly BlockingPass[],
+): Record<string, unknown> {
+  for (let i = 0; i < passes.length; i++) {
+    record[`__bk_${i}`] = buildBlockingKey(record, passes[i]!);
+  }
+  return record;
+}
+
 function resolvePassFields(configured: readonly string[], cols: readonly string[]): string[] {
   const usable = configured.filter((f) => cols.includes(f));
   return usable.length > 0 ? usable : [cols[0] ?? '__row_id'];
@@ -484,7 +553,12 @@ export async function runSqlLinkage(
   config: PipelineConfig,
   backend: ISqlBackend,
 ): Promise<SqlPipelineResult> {
-  const cols = Object.keys(leftRecords[0] ?? {});
+  // Only columns present on both sides can take part in a join predicate or a
+  // comparison. Reading the left schema alone makes every right-side reference
+  // to a left-only column a binder error.
+  const leftCols = Object.keys(leftRecords[0] ?? {});
+  const rightCols = Object.keys(rightRecords[0] ?? {});
+  const cols = leftCols.filter((c) => rightCols.includes(c));
   const leftTable = `__er_link_l_${Date.now()}`;
   const rightTable = `__er_link_r_${Date.now()}`;
 
@@ -492,45 +566,56 @@ export async function runSqlLinkage(
   if (backend.createFunction) {
     const hasEnsemble = config.comparisons.some((c) => c.scorerName === 'ensemble');
     if (hasEnsemble) {
-      // Register a stub so the SQL planner can resolve the symbol; the JS
-      // pipeline supplies the real ensemble score before ranking.
+      // Keep the symbol registered for callers that predate the mapping above;
+      // jaro_winkler_similarity is what the generated SQL actually calls.
       await backend.createFunction('ensemble_similarity', () => 0);
     }
   }
 
+  const allFields = cols.filter((c) => c !== '__row_id');
+  const stringFields = config.comparisons.map((c) => c.field).filter((c) => allFields.includes(c));
+  const passes = selectBlockingPasses(config.blocking, stringFields, cols);
+
+  // Deliberately no EM here. Training on the combined pool costs a full
+  // blocking pass plus EM iterations — 190s on DBLP-ACM, against 0.6s before —
+  // and the m/u it learns on linkage evidence moved recall from 0.88 to 0.50.
+  // The uniform prior below keeps the score interpretable; field-level
+  // estimation stays available through runSqlPipeline, where the sample is
+  // already materialised.
+  const emParams: FSParameters = {
+    lambda: 0.5,
+    mProbabilities: new Map([['default:match', 0.9]]),
+    uProbabilities: new Map([['default:match', 0.1]]),
+  };
+  const emMs = 0;
+
+  // Materialise each pass's blocking key as a real column instead of rendering
+  // the transform chain into the join predicate. DuckDB has no built-in
+  // soundex, and computing a key per row pair would push O(n²) calls through a
+  // JS UDF; as a column it is O(n) and the join becomes a hash join.
   await backend.createTempTable(
-    leftRecords.map((r, i) => ({ __row_id: i, ...r })),
+    leftRecords.map((r, i) => attachBlockingKeys({ __row_id: i, ...r }, passes)),
     { name: leftTable },
   );
   await backend.createTempTable(
-    rightRecords.map((r, i) => ({ __row_id: i + leftRecords.length, ...r })),
+    rightRecords.map((r, i) =>
+      attachBlockingKeys({ __row_id: i + leftRecords.length, ...r }, passes),
+    ),
     { name: rightTable },
   );
-
-  const allFields = cols.filter((c) => c !== '__row_id');
-  const stringFields = config.comparisons.map((c) => c.field).filter((c) => allFields.includes(c));
-  const passes =
-    config.blocking.passes ??
-    stringFields.map((f) => ({ fields: [f], transforms: ['lowercase'] as string[] }));
 
   // Blocking: cross-join between left and right only
   const t0 = performance.now();
   const blockedTable = `__er_link_bl_${Date.now()}`;
-  const blockParts = passes.map((p) => {
-    const conditions = resolvePassFields(p.fields, cols)
-      .map((f) =>
-        p.transforms?.[0] === 'lowercase'
-          ? `LOWER(CAST(l."${f}" AS VARCHAR))=LOWER(CAST(r."${f}" AS VARCHAR))`
-          : `l."${f}"=r."${f}"`,
-      )
-      .join(' AND ');
-    if (stringFields.length >= 2) {
-      const prefixCond = stringFields
-        .map((c) => `LEFT(CAST(l."${c}" AS VARCHAR),3)=LEFT(CAST(r."${c}" AS VARCHAR),3)`)
-        .join(' OR ');
-      return `SELECT DISTINCT l.__row_id left_id, r.__row_id right_id FROM ${leftTable} l JOIN ${rightTable} r ON (${conditions} AND (${prefixCond}))`;
-    }
-    return `SELECT DISTINCT l.__row_id left_id, r.__row_id right_id FROM ${leftTable} l JOIN ${rightTable} r ON (${conditions})`;
+  const blockParts = passes.map((_pass, index) => {
+    const key = `__bk_${index}`;
+    // An empty key means the pass has no usable value for that record; the
+    // in-memory path skips those records, so the join must too.
+    return (
+      `SELECT DISTINCT l.__row_id left_id, r.__row_id right_id ` +
+      `FROM ${leftTable} l JOIN ${rightTable} r ON (l."${key}"=r."${key}") ` +
+      `WHERE l."${key}" <> '' AND r."${key}" <> ''`
+    );
   });
   await backend.exec(`CREATE TABLE ${blockedTable} AS ${blockParts.join(' UNION ')}`);
   const blockedRows = await backend.rowCount(blockedTable);
@@ -553,16 +638,11 @@ export async function runSqlLinkage(
   const t1 = performance.now();
   const scoredTable = `__er_link_sc_${Date.now()}`;
   const activeComps = config.comparisons.filter((c) => cols.includes(c.field));
-  const mw = '3.169925',
-    nmw = '-3.169925';
-  const compParts = activeComps.map((c) => {
-    const f = esc(c.field);
-    return {
-      field: f,
-      levelExpr: renderLevelExpr(c),
-      weightExpr: `CASE WHEN ${f}_level>=0 THEN ${mw} ELSE ${nmw} END AS ${f}_weight`,
-    };
-  });
+  const compParts = activeComps.map((c) => ({
+    field: esc(c.field),
+    levelExpr: renderLevelExpr(c),
+    weightExpr: renderWeightExpr(c, emParams),
+  }));
 
   await backend.exec(
     `CREATE TABLE ${scoredTable} AS SELECT b.left_id, b.right_id, ${buildScoreProjection(compParts)} FROM ${blockedTable} b JOIN ${leftTable} l ON l.__row_id=b.left_id JOIN ${rightTable} r ON r.__row_id=b.right_id`,
@@ -576,12 +656,21 @@ export async function runSqlLinkage(
   await dropAll(backend, [leftTable, rightTable, blockedTable, scoredTable]);
 
   return {
-    pairs: scoredRows.map((r: SqlRow) => ({
-      leftId: Number(r.left_id),
-      rightId: Number(r.right_id) - leftRecords.length,
-      score: clampScore(Number(r.match_weight)),
-    })),
-    timing: { blockingMs: blockMs, comparisonMs: compMs, emMs: 0 },
+    pairs: scoredRows.map((r: SqlRow) => {
+      // `match_weight` is log2(m/u), not a probability: its range is roughly
+      // [-20, 20] and 0 means "no evidence either way". Returning the raw
+      // weight made every caller's probability threshold meaningless — a 0.3
+      // cut kept only pairs with m/u > 1.23 — and put this backend on a
+      // different scale from the in-memory pipeline.
+      const probability = weightToProbability(clampScore(Number(r.match_weight)));
+      return {
+        leftId: Number(r.left_id),
+        rightId: Number(r.right_id) - leftRecords.length,
+        score: probability,
+        probability,
+      };
+    }),
+    timing: { blockingMs: blockMs, comparisonMs: compMs, emMs: Math.round(emMs) },
     stats: {
       inputRows: leftRecords.length + rightRecords.length,
       blockedPairs: blockedRows,
@@ -618,7 +707,11 @@ const DUCKDB_SCORER_MAP: Readonly<Record<string, string>> = {
   // Composite scorers mapped to best single-function SQL approximation.
   // The JS pipeline uses the full ensemble (max of 3 signals).
   exact: '__exact__', // Uses l.f=r.f SQL equality — not a function call
-  ensemble: 'ensemble_similarity',
+  // The JS ensemble takes the max of several signals. Jaro-Winkler is the
+  // closest single-function stand-in, and — unlike a registered stub that
+  // returns 0 for every pair — it actually discriminates. A stub silently
+  // disabled the comparison: every pair landed in the "no level matched" band.
+  ensemble: 'jaro_winkler_similarity',
   token_sort: 'jaro_winkler_similarity',
 };
 
@@ -649,6 +742,7 @@ function toText(value: unknown): string {
 function esc(n: string): string {
   return n.replace(/"/g, '""');
 }
+
 /** Normalize match weight to [0, 1] score with safe clamping.
  *  Uses logistic transform: score ≈ weightToProbability(weight).
  *  Weights outside [-20, 20] are clamped to prevent NaN/Inf. */

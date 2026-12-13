@@ -16,6 +16,8 @@ class ScriptedBackend implements ISqlBackend {
   readonly queries: string[] = [];
   readonly created: string[] = [];
   readonly dropped: string[] = [];
+  /** Rows handed to each temp table, so blocking keys can be asserted. */
+  readonly tables: { name: string; records: readonly Record<string, unknown>[] }[] = [];
   readonly functions: string[] = [];
   readonly rowCounts = new Map<string, number>();
   private readonly answer: (sql: string) => SqlRow[];
@@ -34,6 +36,7 @@ class ScriptedBackend implements ISqlBackend {
     config: TempTableConfig,
   ): Promise<void> {
     this.created.push(`${config.name}:${records.length}`);
+    this.tables.push({ name: config.name, records });
     return Promise.resolve();
   }
 
@@ -119,31 +122,37 @@ describe('runSqlPipeline — fast path', () => {
     ];
     const result = await runSqlPipeline(records, config, backend);
 
-    expect(result.pairs).toStrictEqual([
-      { leftId: 0, rightId: 1, score: 2.5 },
-      { leftId: 2, rightId: 3, score: -3 },
-    ]);
+    // match_weight is log2(m/u). Callers receive a probability so a 0.5
+    // threshold means the same thing here as in the in-memory pipeline.
+    expect(result.pairs).toHaveLength(2);
+    expect(result.pairs[0]).toMatchObject({ leftId: 0, rightId: 1 });
+    expect(result.pairs[0]!.score).toBeCloseTo(0.8497, 3);
+    expect(result.pairs[1]).toMatchObject({ leftId: 2, rightId: 3 });
+    expect(result.pairs[1]!.score).toBeCloseTo(0.1111, 3);
     expect(result.stats).toStrictEqual({ inputRows: 4, blockedPairs: 2, scoredPairs: 2 });
     expect(backend.queries).toHaveLength(1);
     expect(backend.queries[0]).toContain('jaro_winkler_similarity');
     expect(backend.dropped).toHaveLength(1);
   });
 
-  it('clamps an infinite match weight to zero', async () => {
+  it('maps a non-finite match weight to the 0.5 prior', async () => {
     const backend = new ScriptedBackend(() => [
       { left_id: 0, right_id: 1, match_weight: Number.POSITIVE_INFINITY },
     ]);
     const result = await runSqlPipeline([{ name: 'a' }, { name: 'a' }], config, backend);
-    expect(result.pairs[0]!.score).toBe(0);
+    // An unusable weight carries no evidence, which is a probability of 0.5 —
+    // not 0, which would read as "certainly different".
+    expect(result.pairs[0]!.score).toBe(0.5);
   });
 
-  it('clamps extreme weights to the [-20, 20] band', async () => {
+  it('saturates extreme weights at the ends of the probability range', async () => {
     const backend = new ScriptedBackend(() => [
       { left_id: 0, right_id: 1, match_weight: 99 },
       { left_id: 1, right_id: 2, match_weight: -99 },
     ]);
     const result = await runSqlPipeline([{ name: 'a' }], config, backend);
-    expect(result.pairs.map((p) => p.score)).toStrictEqual([20, -20]);
+    expect(result.pairs[0]!.score).toBeGreaterThan(0.9999);
+    expect(result.pairs[1]!.score).toBeLessThan(0.0001);
   });
 
   it('derives blocking passes from the comparison fields when none are given', async () => {
@@ -290,7 +299,9 @@ describe('runSqlPipeline — CTAS path', () => {
     });
 
     const result = await runSqlPipeline(corpus, config, backend);
-    expect(result.pairs).toStrictEqual([{ leftId: 5, rightId: 9, score: 1.75 }]);
+    expect(result.pairs).toHaveLength(1);
+    expect(result.pairs[0]).toMatchObject({ leftId: 5, rightId: 9 });
+    expect(result.pairs[0]!.score).toBeCloseTo(0.7709, 3);
     expect(result.stats.blockedPairs).toBe(1);
     expect(result.stats.scoredPairs).toBe(1);
     // input + blocked + scored tables are all released.
@@ -332,11 +343,33 @@ describe('runSqlLinkage', () => {
     });
     const result = await runSqlLinkage(left, right, config, backend);
     // right pool starts at index left.length, so 3 maps back to 1.
-    expect(result.pairs).toStrictEqual([{ leftId: 0, rightId: 1, score: 4 }]);
+    expect(result.pairs).toHaveLength(1);
+    expect(result.pairs[0]).toMatchObject({ leftId: 0, rightId: 1 });
+    expect(result.pairs[0]!.score).toBeCloseTo(0.9412, 3);
     expect(result.stats.inputRows).toBe(4);
   });
 
-  it('adds a prefix filter once two comparable fields are declared', async () => {
+  it('materialises the whole transform chain as a blocking-key column', async () => {
+    // The join predicate used to be built from transforms[0] alone, so a pass
+    // written as ['strip', 'lowercase', 'substring:0:3'] fell through to a
+    // full-column equality: exact-match recall at exact-match selectivity, with
+    // no sign that two thirds of the configuration had been dropped.
+    const backend = new ScriptedBackend();
+    const stacked: PipelineConfig = {
+      ...config,
+      blocking: {
+        passes: [{ fields: ['name'], transforms: ['strip', 'lowercase', 'substring:0:3'] }],
+      },
+    };
+    await runSqlLinkage([{ name: '  ALPHA beta' }], [{ name: 'alpha gamma' }], stacked, backend);
+    expect(backend.tables[0]!.records[0]!.__bk_0).toBe('alp');
+    expect(backend.execs[0]).toContain('l."__bk_0"=r."__bk_0"');
+  });
+
+  it('does not widen blocking with an implicit prefix predicate', async () => {
+    // A pass means exactly what its transforms say. The old code ANDed in a
+    // three-character prefix match over every comparison column, which changed
+    // the candidate set behind the configuration's back.
     const backend = new ScriptedBackend();
     const twoField: PipelineConfig = {
       ...config,
@@ -346,16 +379,6 @@ describe('runSqlLinkage', () => {
       ],
     };
     await runSqlLinkage(left, right, twoField, backend);
-    expect(backend.execs[0]).toContain('LEFT(CAST(l."city" AS VARCHAR),3)');
-  });
-
-  it('skips the prefix filter for a single comparable field', async () => {
-    const backend = new ScriptedBackend();
-    const singleField: PipelineConfig = {
-      ...config,
-      comparisons: [config.comparisons[0]!],
-    };
-    await runSqlLinkage([{ name: 'a' }], [{ name: 'a' }], singleField, backend);
     expect(backend.execs[0]).not.toContain('LEFT(CAST');
   });
 
@@ -522,7 +545,9 @@ describe('runSqlPipeline — EM training sample', () => {
       num: String(i % 25),
     }));
     const result = await runSqlPipeline(corpus, multiLevel, backend);
-    expect(result.pairs).toStrictEqual([{ leftId: 0, rightId: 1, score: 2 }]);
+    expect(result.pairs).toHaveLength(1);
+    expect(result.pairs[0]).toMatchObject({ leftId: 0, rightId: 1 });
+    expect(result.pairs[0]!.score).toBeCloseTo(0.8, 3);
     const sql = backend.queries[0] ?? '';
     // Trained weights replace the untrained m=0.9 / u=0.1 defaults (log2 9).
     expect(sql).toContain('name_weight');
@@ -555,23 +580,26 @@ describe('runSqlLinkage — degenerate rendering', () => {
     const backend = new ScriptedBackend();
     const result = await runSqlLinkage([], [{ name: 'a' }], config, backend);
     expect(result.stats.inputRows).toBe(1);
-    expect(backend.execs[0]).toContain('LOWER(CAST(l."__row_id" AS VARCHAR))');
+    expect(backend.execs[0]).toContain('l."__bk_0"=r."__bk_0"');
   });
 
-  it('derives blocking passes and renders plain equality without a transform', async () => {
+  it('derives a lowercase pass per comparison field when none are declared', async () => {
     const backend = new ScriptedBackend();
     const noPasses: PipelineConfig = { ...config, blocking: {} };
-    await runSqlLinkage([{ name: 'a' }], [{ name: 'a' }], noPasses, backend);
-    expect(backend.execs[0]).toContain('LOWER(CAST(l."name" AS VARCHAR))');
+    await runSqlLinkage([{ name: 'MiXeD' }], [{ name: 'mixed' }], noPasses, backend);
+    expect(backend.tables[0]!.records[0]!.__bk_0).toBe('mixed');
+    expect(backend.execs[0]).toContain('l."__bk_0"=r."__bk_0"');
+  });
 
+  it('keeps the raw value when a pass declares no transforms', async () => {
     const plain = new ScriptedBackend();
     const noTransform: PipelineConfig = {
       blocking: { passes: [{ fields: ['name'], transforms: [] }] },
       comparisons: config.comparisons,
       matchThreshold: 0.5,
     };
-    await runSqlLinkage([{ name: 'a' }], [{ name: 'a' }], noTransform, plain);
-    expect(plain.execs[0]).toContain('l."name"=r."name"');
+    await runSqlLinkage([{ name: 'MiXeD' }], [{ name: 'MiXeD' }], noTransform, plain);
+    expect(plain.tables[0]!.records[0]!.__bk_0).toBe('MiXeD');
   });
 
   it('renders exact, null and threshold-less levels on the scoring CTAS', async () => {
