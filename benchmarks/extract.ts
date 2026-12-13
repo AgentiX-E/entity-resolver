@@ -15,6 +15,7 @@ import { resolve } from 'node:path';
 import {
   EXTRACTION_MODES,
   loadCorpus,
+  pairedOutcome,
   renderExtractionDiagnosis,
   renderExtractionTable,
   runExtractionMode,
@@ -122,13 +123,27 @@ async function main(): Promise<void> {
       `token cost: ${weak.tokens.total} → ${strong.tokens.total} ` +
         `($${weak.estimatedUsd.toFixed(4)} → $${strong.estimatedUsd.toFixed(4)})`,
     );
+    const paired = pairedOutcome(weak, strong);
+    console.log(
+      `paired slots: weak-only ${paired.aOnly}, strong-only ${paired.bOnly}, both ${paired.both} ` +
+        `— McNemar p=${paired.pValue.toFixed(4)}`,
+    );
     if (delta < 0) console.log(renderExtractionDiagnosis(weak, strong));
-    if (has('require-strong-wins') && delta < -STRONG_TOLERANCE) {
+    // A gate that fires on any negative delta over 144 slots would fail on
+    // noise. It fires when the gap is both beyond tolerance and statistically
+    // real; anything else is reported, not punished.
+    const significant = paired.pValue < 0.05;
+    if (has('require-strong-wins') && delta < -STRONG_TOLERANCE && significant) {
       console.error(
         `✗ reasoning model under-performs the non-reasoning model by ${(-delta).toFixed(4)} ` +
-          `(tolerance ${STRONG_TOLERANCE})`,
+          `(tolerance ${STRONG_TOLERANCE}, McNemar p=${paired.pValue.toFixed(4)})`,
       );
       process.exitCode = 1;
+    } else if (delta < -STRONG_TOLERANCE) {
+      console.warn(
+        `! reasoning model trails by ${(-delta).toFixed(4)} but the gap is not significant ` +
+          `(McNemar p=${paired.pValue.toFixed(4)}); the corpus cannot resolve it`,
+      );
     }
   }
 }

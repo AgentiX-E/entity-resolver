@@ -32,8 +32,10 @@ import {
   type Pricing,
 } from '../../packages/entity-resolver-core/dist/llm/providers.js';
 import {
+  canonicalize,
   scoreFields,
   documentExactMatch,
+  mcnemarExact,
   type FieldGold,
   type FieldPrediction,
 } from '../../packages/entity-resolver-extract/dist/document/evaluate.js';
@@ -52,16 +54,16 @@ export const BENCHMARK_FIELDS = [
   {
     name: 'full_name',
     type: 'person_name' as const,
-    // Deliberately explicit about cardinality and about the boundary: "a
-    // person" is ambiguous in a letter that names four, and "exclude passing
-    // mentions" is ambiguous about a former contact who still has an email on
-    // the page. Both tiers resolved the boundary differently, so the contract
-    // states it. The gold labels were written against this reading: a chat
-    // participant and a former contact count, an absentee and a background
-    // mention do not.
+    // Deliberately explicit about cardinality and about the boundary. "Every
+    // name" is unambiguous about cardinality and silent about the boundary: a
+    // former contact who still has an email on the page is inside it, an
+    // absentee is outside, and a chat participant with no details is the case
+    // the two tiers read differently. The rule below is the one every other
+    // label already follows: doc-012's label was the single exception and now
+    // follows it too, because a participant who leaves no way to reach them is
+    // the same case as an attendee listed without details.
     description:
-      'Full name of every person the document addresses, names as a signatory, gives contact details for, or who takes part in the exchange — former contacts and chat participants included. Exclude people named only as absent or in background narrative.',
-
+      'Full name of each person the document gives a way to reach (email, phone or postal address) or names as the signatory or contact for the matter. Exclude people mentioned only in narrative: absent members, background references, and participants who leave no contact details.',
     multi: true,
     threshold: 0.5,
   },
@@ -470,4 +472,53 @@ export function renderExtractionDiagnosis(
   lines.push(`  values lost, by field: ${ranking.map(([f, n]) => `${f}=${n}`).join(' ')}`);
   lines.push(...detail);
   return lines.join('\n');
+}
+
+/** Paired per-slot outcome of two modes over the same corpus. */
+export interface PairedOutcome {
+  /** Field slots only `b` got right. */
+  readonly bOnly: number;
+  /** Field slots only `a` got right. */
+  readonly aOnly: number;
+  /** Slots both got right. */
+  readonly both: number;
+  /** Three of the exact two-sided McNemar test on the discordant pairs. */
+  readonly pValue: number;
+}
+
+/** A slot counts as right only when its value set equals the gold set. */
+function slotCorrect(predicted: readonly string[], gold: readonly string[]): boolean {
+  const key = (values: readonly string[]) =>
+    [...new Set(values.map(canonicalize))].sort().join('|');
+  return key(predicted) === key(gold);
+}
+
+/**
+ * Compare two modes slot by slot.
+ *
+ * A 24-document corpus cannot resolve a two-point F1 difference by inspection:
+ * 144 field slots move a few at a time, and an unpaired comparison cannot say
+ * whether a gap is a capability difference or a coin flip. The paired test can,
+ * because it only looks at the slots where the two disagree.
+ */
+export function pairedOutcome(a: ExtractionModeResult, b: ExtractionModeResult): PairedOutcome {
+  const byId = new Map(a.rows.map((row) => [row.id, row]));
+  let aOnly = 0;
+  let bOnly = 0;
+  let both = 0;
+  for (const rowB of b.rows) {
+    const rowA = byId.get(rowB.id);
+    if (!rowA) continue;
+    for (const field of BENCHMARK_FIELDS) {
+      const slotA = rowA.fields[field.name];
+      const slotB = rowB.fields[field.name];
+      if (!slotA || !slotB) continue;
+      const okA = slotCorrect(slotA.predicted, slotA.gold);
+      const okB = slotCorrect(slotB.predicted, slotB.gold);
+      if (okA && okB) both++;
+      else if (okA) aOnly++;
+      else if (okB) bOnly++;
+    }
+  }
+  return { aOnly, bOnly, both, pValue: mcnemarExact(aOnly, bOnly) };
 }

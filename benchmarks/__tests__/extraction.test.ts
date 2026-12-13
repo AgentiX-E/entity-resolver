@@ -15,6 +15,7 @@ import {
   BENCHMARK_FIELDS,
   EXTRACTION_MODES,
   loadCorpus,
+  pairedOutcome,
   renderExtractionDiagnosis,
   renderExtractionTable,
   runExtractionMode,
@@ -250,5 +251,64 @@ describe('failure diagnosis', () => {
     expect(result?.rows[1]?.fields.email?.status).toBe('missing');
     expect(result?.rows[1]?.fields.email?.reason).toBe('no grounded candidate');
     expect(result?.rows[0]?.fields.email?.predicted).toEqual(['a@b.co']);
+  });
+});
+
+describe('paired comparison', () => {
+  function mode(id: string, rows: ExtractionModeResult['rows']): ExtractionModeResult {
+    return {
+      mode: id,
+      label: id,
+      model: id,
+      documents: rows.length,
+      macroF1: 0,
+      microF1: 0,
+      microPrecision: 0,
+      microRecall: 0,
+      exactMatchRate: 0,
+      perField: [],
+      tokens: { prompt: 0, completion: 0, total: 0 },
+      estimatedUsd: 0,
+      latencyMs: { mean: 0, p95: 0 },
+      statusCounts: {},
+      fieldsPerDocument: 0,
+      rows,
+    };
+  }
+
+  it('counts only the slots where the two modes disagree', () => {
+    const weak = mode('weak', [
+      {
+        id: 'd1',
+        fields: { email: { status: 'ok', predicted: ['a@b.co'], gold: ['a@b.co'] } },
+      },
+    ]);
+    const strong = mode('strong', [
+      {
+        id: 'd1',
+        fields: { email: { status: 'missing', predicted: [], gold: ['a@b.co'] } },
+      },
+    ]);
+    const paired = pairedOutcome(weak, strong);
+    expect(paired.aOnly).toBe(1);
+    expect(paired.bOnly).toBe(0);
+    expect(paired.both).toBe(0);
+    expect(paired.pValue).toBe(1);
+  });
+
+  it('treats a set-equal answer in a different order as correct', () => {
+    const weak = mode('weak', [
+      {
+        id: 'd1',
+        fields: { phone: { status: 'ok', predicted: ['1', '2'], gold: ['2', '1'] } },
+      },
+    ]);
+    const strong = mode('strong', [
+      {
+        id: 'd1',
+        fields: { phone: { status: 'ok', predicted: ['2', '1'], gold: ['2', '1'] } },
+      },
+    ]);
+    expect(pairedOutcome(weak, strong).both).toBe(1);
   });
 });
