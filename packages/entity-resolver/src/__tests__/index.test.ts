@@ -109,3 +109,26 @@ describe('umbrella re-exports', () => {
     // No naming conflict detected
   });
 });
+
+/**
+ * The facade itself is code, and it was the only file in the repository with no
+ * coverage gate: the package set its thresholds to zero because "re-exports do
+ * not need coverage", which left `src/index.ts` untested and unmeasured. A
+ * re-export that names the wrong symbol is exactly what a facade can break.
+ */
+describe('umbrella facade', () => {
+  it('exposes the pipeline entry point through its own module', async () => {
+    const facade = await import('../index.js');
+    expect(facade).toHaveProperty('runPipeline');
+    expect(facade).toHaveProperty('linkRecords');
+    expect(facade).toHaveProperty('getScorers');
+  });
+
+  it('re-exports every sub-package symbol the facade advertises', async () => {
+    const facade = await import('../index.js');
+    const core = await import('@agentix-e/entity-resolver-core');
+    for (const [name, value] of Object.entries(core)) {
+      expect(facade[name as keyof typeof facade], name).toBe(value);
+    }
+  });
+});
