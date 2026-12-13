@@ -170,6 +170,10 @@ export interface ExtractionFieldRow {
 export interface ExtractionRow {
   readonly id: string;
   readonly fields: Readonly<Record<string, ExtractionFieldRow>>;
+  /** Model calls the pipeline made for this document. */
+  readonly calls?: number;
+  /** Chunks the pipeline built for this document. */
+  readonly chunks?: number;
   /**
    * Every model reply for this document, verbatim and truncated.
    *
@@ -282,7 +286,8 @@ export async function runExtractionMode(
       pricing,
     })) as {
       fields: ExtractionFields;
-      cost?: { promptTokens: number; completionTokens: number };
+      chunks?: number;
+      cost?: { calls?: number; promptTokens: number; completionTokens: number };
     };
     latencies.push(performance.now() - started);
 
@@ -300,7 +305,13 @@ export async function runExtractionMode(
         ...(fieldResult?.missingReason !== undefined ? { reason: fieldResult.missingReason } : {}),
       };
     }
-    rows.push({ id: doc.id, fields: rowFields, ...(replies.length > 0 ? { replies } : {}) });
+    rows.push({
+      id: doc.id,
+      fields: rowFields,
+      calls: result.cost?.calls ?? 0,
+      chunks: result.chunks ?? 0,
+      ...(replies.length > 0 ? { replies } : {}),
+    });
 
     goldList.push(doc.gold);
     predictionList.push(prediction);

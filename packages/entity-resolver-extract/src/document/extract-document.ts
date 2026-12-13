@@ -73,6 +73,15 @@ export interface DocumentExtractOptions {
   readonly embeddingProvider?: EmbeddingProvider;
   /** Cost table used for reporting; defaults to zero. */
   readonly pricing?: Pricing;
+  /**
+   * Completion cap per call, in tokens.
+   *
+   * Defaults to a cap sized to the schema: a six-field document answer with
+   * evidence spans does not fit in the provider's 800-token default, and a
+   * truncated reply is a lost document. Observed on the reasoning model: the
+   * JSON was cut mid-object at 285 characters and every field in it was
+   * reported as a schema violation.
+   */
   readonly maxTokensPerCall?: number;
   /**
    * Observer for every model reply, verbatim.
@@ -97,6 +106,16 @@ export interface ModelResponseEvent {
 }
 
 const DEFAULT_MAX_CHUNKS = 3;
+
+/**
+ * Completion cap sized to how much the schema can ask for.
+ *
+ * The cap is a ceiling, not a target: it costs nothing unless the model writes
+ * that much. Too low a ceiling silently deletes answers.
+ */
+function defaultMaxTokens(fieldCount: number): number {
+  return Math.min(4096, 200 + 250 * Math.max(1, fieldCount));
+}
 const DEFAULT_MAX_CHARS = 6000;
 const DEFAULT_MIN_CONFIDENCE = 0.5;
 
@@ -406,6 +425,8 @@ export async function extractDocument(
     estimatedUsd: 0,
   };
 
+  const maxTokensPerCall = options.maxTokensPerCall ?? defaultMaxTokens(unresolved.length);
+
   const provider = options.provider;
   if (provider && unresolved.length > 0 && chunks.length > 0) {
     const selected = await selectChunks(chunks, unresolved, options);
@@ -436,9 +457,7 @@ export async function extractDocument(
           system: prompt.system,
           user: prompt.user,
           jsonSchema,
-          ...(options.maxTokensPerCall !== undefined
-            ? { maxTokens: options.maxTokensPerCall }
-            : {}),
+          maxTokens: maxTokensPerCall,
         });
         calls++;
         promptTokens += response.usage.promptTokens;
@@ -473,9 +492,7 @@ export async function extractDocument(
               .map((field) => field.name)
               .join(', ')}. Return the full JSON object again.`,
             jsonSchema,
-            ...(options.maxTokensPerCall !== undefined
-              ? { maxTokens: options.maxTokensPerCall }
-              : {}),
+            maxTokens: maxTokensPerCall,
           });
           calls++;
           promptTokens += repair.usage.promptTokens;

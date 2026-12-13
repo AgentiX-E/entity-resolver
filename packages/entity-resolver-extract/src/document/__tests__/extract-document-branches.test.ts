@@ -549,6 +549,92 @@ describe('extractDocument — a single value the pipeline refuses', () => {
   });
 });
 
+describe('extractDocument — every option set at once', () => {
+  it('runs with chunking, budget, pricing and an embedding ranker supplied', async () => {
+    // Each option has a default; supplying all of them at once exercises the
+    // other side of every default and is how the option surface is kept honest.
+    const doc = ['alpha zz@example.com', 'beta yy@example.com'].join('\n\n');
+    const { provider, prompts } = scriptedProvider([
+      payload({ note: { value: 'beta', evidence: 'beta', confidence: 0.95 } }),
+    ]);
+    const result = await extractDocument(doc, {
+      fields: [{ name: 'note', type: 'string', description: 'x' }],
+      provider,
+      chunking: { maxChars: 20, overlapChars: 0, minChars: 1 },
+      maxLlmChunks: 2,
+      maxLlmChars: 2000,
+      minConfidence: 0.5,
+      reaskOnInvalid: false,
+      schemaVersion: '2.0.0',
+      maxTokensPerCall: 512,
+      pricing: { inputPerMillionUsd: 0.27, outputPerMillionUsd: 1.1 },
+      embeddingProvider: {
+        id: 'stub',
+        model: 'stub',
+        dimensions: 2,
+        embed(texts) {
+          return Promise.resolve(texts.map(() => [1, 0]));
+        },
+      },
+      onModelResponse: () => undefined,
+    });
+    expect(result.schemaVersion).toBe('2.0.0');
+    expect(result.cost.calls).toBeGreaterThan(0);
+    expect(result.cost.estimatedUsd).toBeGreaterThan(0);
+    expect(prompts.length).toBeGreaterThan(0);
+    expect(result.chunks).toBeGreaterThan(1);
+  });
+});
+
+describe('extractDocument — completion budget', () => {
+  /** Provider that records the request so the cap can be asserted. */
+  function recordingProvider(content: string): {
+    provider: LLMProvider;
+    calls: LLMRequest[];
+  } {
+    const calls: LLMRequest[] = [];
+    return {
+      calls,
+      provider: {
+        id: 'recording',
+        model: 'recording',
+        complete(request: LLMRequest) {
+          calls.push(request);
+          return Promise.resolve({
+            content,
+            usage: { promptTokens: 1, completionTokens: 1 },
+            model: 'recording',
+          });
+        },
+      },
+    };
+  }
+
+  it('sizes the cap to the number of fields asked for', async () => {
+    // A six-field answer with evidence spans does not fit in the provider's
+    // 800-token default; a cut reply loses the whole document.
+    const { provider, calls } = recordingProvider(payload({ tags: { value: [] } }));
+    await extractDocument('some text here', {
+      fields: [
+        { name: 'tags', type: 'string', description: 'x' },
+        { name: 'notes', type: 'string', description: 'y' },
+      ],
+      provider,
+    });
+    expect(calls[0]?.maxTokens).toBeGreaterThanOrEqual(700);
+  });
+
+  it('honours an explicit cap', async () => {
+    const { provider, calls } = recordingProvider(payload({ tags: { value: [] } }));
+    await extractDocument('some text here', {
+      fields: [{ name: 'tags', type: 'string', description: 'x' }],
+      provider,
+      maxTokensPerCall: 123,
+    });
+    expect(calls[0]?.maxTokens).toBe(123);
+  });
+});
+
 describe('extractDocument — payload edge shapes', () => {
   const tags: readonly FieldSpec[] = [
     { name: 'tags', type: 'string', description: 'labels', multi: true, threshold: 0.5 },
