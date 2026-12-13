@@ -284,8 +284,13 @@ export function getDatasetPipelineConfig(name: string): any {
             ],
           },
           {
+            // Authors are a short list of rare tokens: one differing surname is
+            // most of the evidence, and unweighted Jaccard reads it as "two of
+            // three tokens agree". Weighting each token by how rare it is in the
+            // corpus restores the discrimination (0.9516 → 0.9560 once the
+            // tokeniser stopped splitting at diacritics).
             field: 'authors',
-            scorerName: 'token_set',
+            scorerName: 'idf_cosine',
             levels: [
               { label: 'moderate_match', threshold: 0.6 },
               { label: 'weak_match', threshold: 0.3 },
@@ -316,10 +321,10 @@ export function getDatasetPipelineConfig(name: string): any {
         },
         // Bibliographic values repeat: venues number in the hundreds across
         // thousands of papers and author names recur constantly, so agreement
-        // on a common one is weak evidence. Measured: 0.9408 → 0.9558 F1.
-        // The product configs leave this off — their titles are near-unique, so
-        // the correction evaluates to zero on Abt-Buy (0.3920 either way) and
-        // costs 0.0049 on Amazon-Google.
+        // on a common one is weak evidence. Measured: 0.9463 → 0.9560 F1.
+        // The product configs leave this off: with weighted titles the
+        // correction is worth +0.0111 on Abt-Buy but costs 0.0636 on
+        // Amazon-Google, and one product configuration serves both.
         tfFields: ['title', 'authors', 'venue'],
         matchThreshold: 0.5,
       };
@@ -327,8 +332,12 @@ export function getDatasetPipelineConfig(name: string): any {
       return {
         comparisons: [
           {
+            // Product titles are word-order-free and heavily padded with
+            // marketing vocabulary, so the measure has to be (a) token-level and
+            // (b) weight a shared "canon" above a shared "and". Corpus-weighted
+            // cosine is both: 0.3920 → 0.5603 F1, measured in the ablation.
             field: 'name',
-            scorerName: 'ensemble',
+            scorerName: 'idf_cosine',
             levels: [
               { label: 'strong_match', threshold: 0.95 },
               { label: 'moderate_match', threshold: 0.7 },
@@ -344,15 +353,23 @@ export function getDatasetPipelineConfig(name: string): any {
             ],
           },
           {
-            // Price belongs to the shared product-family field set: it is the
-            // one field both catalogues state in the same units, and it is the
-            // strongest single discriminator on Amazon-Google (F1 0.3145 without
-            // it, 0.3408 with). The same field is declared here so both product
-            // datasets run one configuration; per-dataset tuning would report
-            // how well a config was fitted to a benchmark.
+            // Price belongs to the shared product-family field set. It is
+            // worth 2.1 points on Amazon-Google and exactly 0 on Abt-Buy, where
+            // the two catalogues do not agree on prices at all; the same field
+            // is declared for both so that the family runs one configuration
+            // rather than one config per dataset.
+            // Relative agreement, not string equality: the two catalogues
+            // quote different shipping and currencies, so an exact string match
+            // almost never fires even when the price is the same. A relative
+            // ladder costs nothing where prices really do differ (Abt-Buy) and
+            // is worth +0.014 F1 where they mostly agree (Amazon-Google).
             field: 'price',
-            scorerName: 'exact',
-            levels: [{ label: 'match', isExact: true as any }],
+            scorerName: 'numeric_diff',
+            levels: [
+              { label: 'very_close', threshold: 0.995 },
+              { label: 'close', threshold: 0.95 },
+              { label: 'same_order', threshold: 0.8 },
+            ],
           },
         ],
         blocking: {
@@ -368,8 +385,9 @@ export function getDatasetPipelineConfig(name: string): any {
       return {
         comparisons: [
           {
+            // Same reasoning as Abt-Buy: title tokens, weighted by rarity.
             field: 'title',
-            scorerName: 'ensemble',
+            scorerName: 'idf_cosine',
             levels: [
               { label: 'strong_match', threshold: 0.95 },
               { label: 'moderate_match', threshold: 0.7 },
@@ -385,19 +403,15 @@ export function getDatasetPipelineConfig(name: string): any {
             ],
           },
           {
-            field: 'manufacturer',
-            scorerName: 'token_set',
-            levels: [
-              { label: 'moderate_match', threshold: 0.6 },
-              { label: 'weak_match', threshold: 0.3 },
-            ],
-          },
-          {
             // Same shared product-family field set as Abt-Buy. Measured effect
-            // here: F1 0.3145 → 0.3408, precision 0.2111 → 0.4335.
+            // here: dropping price costs 2.1 points (0.5343 → 0.5135).
             field: 'price',
-            scorerName: 'exact',
-            levels: [{ label: 'match', isExact: true as any }],
+            scorerName: 'numeric_diff',
+            levels: [
+              { label: 'very_close', threshold: 0.995 },
+              { label: 'close', threshold: 0.95 },
+              { label: 'same_order', threshold: 0.8 },
+            ],
           },
         ],
         blocking: {

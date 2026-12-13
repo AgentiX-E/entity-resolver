@@ -122,6 +122,22 @@ export function buildVariants(base: any): Variant[] {
       : { ...base, tfFields: comparisons.map((c) => c.field) },
   });
 
+  // Corpus weighting: the IDF-weighted cosine replaced by the unweighted
+  // token-set measure over the same tokens. This is the ablation that says what
+  // "weight a token by how rare it is" is worth on its own.
+  if (comparisons.some((c) => c.scorerName === 'idf_cosine')) {
+    variants.push({
+      name: 'corpus:unweighted',
+      description: 'idf_cosine replaced by unweighted token_set',
+      config: {
+        ...base,
+        comparisons: comparisons.map((c) =>
+          c.scorerName === 'idf_cosine' ? { ...c, scorerName: 'token_set' } : c,
+        ),
+      },
+    });
+  }
+
   // Scorer family: the ensemble replaced by its strongest single member.
   if (comparisons.some((c) => c.scorerName === 'ensemble')) {
     variants.push({

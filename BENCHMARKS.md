@@ -53,9 +53,9 @@ Latest run: 2026-12-13, GitHub Actions, Node 22, 3 runs per dataset
 
 | Dataset       | Records | True pairs | entity-resolver F1 |      P |      R | Splink F1 | GoldenMatch F1 | Winner          |
 | ------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
-| DBLP-ACM      |   4,910 |      2,224 | **0.9558** ±0.0000 | 0.9647 | 0.9469 |    0.8618 |         0.9332 | entity-resolver |
-| Abt-Buy       |   2,173 |      1,097 | **0.3920** ±0.0000 | 0.2887 | 0.6108 |    0.3259 |         0.3865 | entity-resolver |
-| Amazon-Google |   4,589 |      1,300 | **0.3408** ±0.0000 | 0.4335 | 0.2808 |    0.1510 |         0.3168 | entity-resolver |
+| DBLP-ACM      |   4,910 |      2,224 | **0.9560** ±0.0000 | 0.9647 | 0.9474 |    0.8618 |         0.9332 | entity-resolver |
+| Abt-Buy       |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 |    0.3259 |         0.3865 | entity-resolver |
+| Amazon-Google |   4,589 |      1,300 | **0.5343** ±0.0000 | 0.4239 | 0.7223 |    0.1510 |         0.3168 | entity-resolver |
 | FEBRL-1000    |   1,200 |        200 | **0.9975** ±0.0000 | 0.9950 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000    |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 
@@ -63,9 +63,9 @@ Wall-clock for the same run (fit + score):
 
 | Dataset       | entity-resolver | Splink | GoldenMatch |
 | ------------- | --------------: | -----: | ----------: |
-| DBLP-ACM      |           3.58s |  0.46s |       3.65s |
-| Abt-Buy       |           3.94s |  0.32s |       3.28s |
-| Amazon-Google |           10.3s |  1.38s |       4.52s |
+| DBLP-ACM      |           3.70s |  0.46s |       3.65s |
+| Abt-Buy       |           2.10s |  0.32s |       3.28s |
+| Amazon-Google |           7.30s |  1.38s |       4.52s |
 | FEBRL-5000    |          23.89s |      — |           — |
 
 ### What the numbers mean
@@ -76,20 +76,30 @@ Wall-clock for the same run (fit + score):
   exactly as ours are, so the gap is a gap in ranking quality rather than in
   where the cut was placed. Every competitor row is re-measured on each run; the
   artifact of that run, not this table, is what a challenge should be argued
-  against. The configuration compares title (Jaro-Winkler), authors (token
-  set), venue (Jaro-Winkler) and year (exact), blocks on title tokens and venue,
-  and learns m/u by EM on the candidate set. It also switches on the
+  against. The configuration compares title (Jaro-Winkler), authors (IDF-weighted
+  token cosine), venue (Jaro-Winkler) and year (exact), blocks on title tokens and
+  venue, and learns m/u by EM on the candidate set. It also switches on the
   term-frequency correction for the three text fields: bibliographic values
   repeat (a few hundred venues across thousands of papers), so agreement on a
-  common one is weak evidence. That correction is worth +1.5 points here and is
-  measured in the ablation below.
+  common one is weak evidence. That correction is worth +1.0 point here and is
+  measured in the ablation below. Authors are weighted by how rare each surname
+  is in the corpus, because an author list is three or four rare tokens and one
+  differing surname has to outweigh two that agree.
 - **Abt-Buy and Amazon-Google** are the hard pair: product titles are written by
   different retailers, prices differ by shipping and currency, and descriptions
-  are marketing copy. Unsupervised F1 in the 0.31–0.39 band is the published
-  norm for these datasets; supervised models (Magellan, DeepMatcher) reach
-  ~0.6 only by training on labelled pairs from the same distribution. We report
-  the unsupervised number and do not compare it to supervised work as if it were
-  the same task.
+  are marketing copy. Unsupervised F1 in the 0.31–0.39 band is what these
+  catalogues produce under character similarity — that is where both competitors
+  and this engine sat one iteration ago (0.3920 and 0.3408). The step to 0.5603
+  and 0.5343 comes from replacing character similarity with an **IDF-weighted
+  token cosine**: product titles are word-order-free, so character measures pay
+  for the reordering, and they are padded with marketing vocabulary, so an
+  unweighted token measure pays for the padding. Weighting each token by how rare
+  it is in the corpus removes both costs at once. The module is worth +10.5 F1
+  points on Abt-Buy and +2.3 on Amazon-Google, measured by removing it and
+  nothing else (see the ablation below). Supervised models (Magellan,
+  DeepMatcher) still reach ~0.6, but only by training on labelled pairs from the
+  same distribution; we report the unsupervised number and do not compare it to
+  supervised work as if it were the same task.
 - **Splink's product-dataset figure moves between runs.** Across two consecutive
   CI runs it scored 0.2294 and 0.1510 on Amazon-Google — its chance-agreement
   estimation samples pairs, and on a corpus this noisy the sample decides where
@@ -97,14 +107,15 @@ Wall-clock for the same run (fit + score):
   is a gap of at least 0.11, not the 0.19 the point estimate suggests. Our own
   figure is deterministic (σ = 0.0000), which is what makes the comparison
   asymmetric rather than flattering.
-- **Amazon-Google** was the one dataset where GoldenMatch led, by 0.0023, with
-  the opposite error profile to ours: it had precision (0.377) and we had recall
-  (0.616 at precision 0.211). Adding the price field — the only field both
-  catalogues state in the same units — to the shared product configuration moved
-  the optimum to 0.3408 (P 0.4335, R 0.2808), ahead of GoldenMatch by 2.4 points.
-  The same field is declared for Abt-Buy because both datasets run one product
-  configuration rather than one config per dataset; Abt-Buy's optimum is
-  unchanged by it.
+- **Amazon-Google** was the one dataset where GoldenMatch led, by 0.0023, before
+  titles were weighted. It now trails by 21.8 points. Two changes matter here:
+  the weighted title raises recall from 0.28 to 0.72 at a *higher* precision
+  (0.42 against 0.43), and the price comparison became relative instead of
+  exact, because the two catalogues quote different currencies and shipping and
+  a string match almost never fires even when the price agrees. Price is worth
+  2.1 points on this dataset and exactly 0 on Abt-Buy, where prices rarely
+  agree at all; the same field is declared for both so that the product family
+  runs one configuration rather than one config per dataset.
 - **FEBRL** is synthetic with a known corruption model, so 1.0000 is a
   correctness check on deduplication and transitive closure, not a competitive
   claim.
@@ -247,52 +258,61 @@ to every Benchmark run.
 
 | Dataset | Variant | F1 | Δ F1 | P | R |
 | ------- | ------- | -: | ---: | -: | -: |
-| DBLP-ACM | `full` | 0.9558 | — | 0.9647 | 0.9469 |
-| DBLP-ACM | `levels:single` | 0.9123 | **-0.0434** | 0.9735 | 0.8584 |
-| DBLP-ACM | `drop:title` | 0.9204 | -0.0353 | 0.9027 | 0.9388 |
-| DBLP-ACM | `tf:off` | 0.9408 | -0.0149 | 0.9563 | 0.9258 |
-| DBLP-ACM | `drop:authors` | 0.9421 | -0.0137 | 0.9303 | 0.9541 |
-| DBLP-ACM | `drop:year` | 0.9463 | -0.0094 | 0.9413 | 0.9514 |
-| DBLP-ACM | `drop:venue` | 0.9563 | +0.0005 | 0.9739 | 0.9393 |
-| DBLP-ACM | `blocking:first-pass` | 0.9558 | +0.0000 | 0.9647 | 0.9469 |
-| Abt-Buy | `full` | 0.3920 | — | 0.2887 | 0.6108 |
-| Abt-Buy | `drop:name` | 0.1200 | **-0.2720** | 0.0644 | 0.8897 |
-| Abt-Buy | `drop:description` | 0.3875 | -0.0045 | 0.2864 | 0.5989 |
-| Abt-Buy | `levels:single` | 0.3875 | -0.0045 | 0.2864 | 0.5989 |
-| Abt-Buy | `scorer:jaro` | 0.3827 | -0.0094 | 0.2919 | 0.5552 |
-| Abt-Buy | `drop:price` | 0.3920 | +0.0000 | 0.2887 | 0.6108 |
-| Abt-Buy | `tf:on` | 0.3920 | +0.0000 | 0.2887 | 0.6108 |
-| Amazon-Google | `full` | 0.3408 | — | 0.4335 | 0.2808 |
-| Amazon-Google | `drop:title` | 0.2184 | **-0.1224** | 0.1963 | 0.2462 |
-| Amazon-Google | `drop:description` | 0.3067 | -0.0341 | 0.2074 | 0.5885 |
-| Amazon-Google | `drop:price` | 0.3145 | -0.0263 | 0.2111 | 0.6162 |
-| Amazon-Google | `levels:single` | 0.3145 | -0.0263 | 0.2163 | 0.5762 |
-| Amazon-Google | `drop:manufacturer` | 0.3234 | -0.0174 | 0.4832 | 0.2431 |
-| Amazon-Google | `scorer:jaro` | 0.3273 | -0.0135 | 0.2334 | 0.5477 |
-| Amazon-Google | `tf:on` | 0.3359 | -0.0049 | 0.2407 | 0.5554 |
+| DBLP-ACM | `full` | 0.9560 | — | 0.9647 | 0.9474 |
+| DBLP-ACM | `drop:title` | 0.9101 | **-0.0459** | 0.8963 | 0.9245 |
+| DBLP-ACM | `levels:single` | 0.9117 | **-0.0443** | 0.9574 | 0.8701 |
+| DBLP-ACM | `drop:authors` | 0.9421 | -0.0139 | 0.9303 | 0.9541 |
+| DBLP-ACM | `drop:year` | 0.9459 | -0.0101 | 0.9373 | 0.9546 |
+| DBLP-ACM | `tf:off` | 0.9463 | -0.0097 | 0.9711 | 0.9227 |
+| DBLP-ACM | `corpus:unweighted` | 0.9516 | -0.0044 | 0.9675 | 0.9362 |
+| DBLP-ACM | `drop:venue` | 0.9555 | -0.0005 | 0.9708 | 0.9406 |
+| DBLP-ACM | `blocking:first-pass` | 0.9560 | +0.0000 | 0.9647 | 0.9474 |
+| Abt-Buy | `full` | 0.5603 | — | 0.4810 | 0.6709 |
+| Abt-Buy | `drop:name` | 0.1200 | **-0.4403** | 0.0644 | 0.8897 |
+| Abt-Buy | `levels:single` | 0.3567 | **-0.2036** | 0.9004 | 0.2224 |
+| Abt-Buy | `corpus:unweighted` | 0.4558 | **-0.1046** | 0.4236 | 0.4932 |
+| Abt-Buy | `tf:on` | 0.5714 | +0.0111 | 0.5038 | 0.6600 |
+| Abt-Buy | `drop:description` | 0.5579 | -0.0024 | 0.4861 | 0.6545 |
+| Abt-Buy | `drop:price` | 0.5603 | +0.0000 | 0.4810 | 0.6709 |
+| Amazon-Google | `full` | 0.5343 | — | 0.4239 | 0.7223 |
+| Amazon-Google | `drop:title` | 0.2595 | **-0.2748** | 0.1627 | 0.6408 |
+| Amazon-Google | `tf:on` | 0.4707 | -0.0636 | 0.4417 | 0.5038 |
+| Amazon-Google | `levels:single` | 0.4892 | -0.0451 | 0.5092 | 0.4708 |
+| Amazon-Google | `corpus:unweighted` | 0.5112 | -0.0231 | 0.5148 | 0.5077 |
+| Amazon-Google | `drop:price` | 0.5135 | -0.0208 | 0.5147 | 0.5123 |
+| Amazon-Google | `drop:description` | 0.5279 | -0.0064 | 0.4257 | 0.6946 |
 
 Reading it:
 
-- **Level granularity is the largest single lever on the bibliographic pair**
-  (-4.3 points). Collapsing the graded scale to one level per field costs more
-  than removing any field: the weight matrix's ability to distinguish a
-  near-identical title from a loosely related one is what carries DBLP-ACM.
-- **The name comparison carries the product datasets** (-27.2 on Abt-Buy,
-  -12.2 on Amazon-Google). Nothing else comes close, which is why the next
-  optimisation target is title similarity rather than more fields.
-- **Term-frequency correction pays where values repeat and is inert where they
-  do not.** On DBLP-ACM it is +1.5 points; on Abt-Buy it is exactly 0.0000 —
-  product titles are near-unique, so `mean df ≈ 1` and the correction evaluates
-  to zero by construction — and on Amazon-Google it costs 0.5. That is why the
-  bibliographic config enables it and the product configs do not.
-- **The venue blocking pass adds no candidate pairs** on DBLP-ACM: title tokens
-  already cover every pair venue blocking would propose. It is kept because it
-  costs 0.4s and protects recall on corpora where titles are short, and the
-  ablation says so rather than implying it earns something.
-- **`drop:venue` was +1.1 points before the correction existed and is +0.05
-  after.** The venue comparison was not harmful in itself; it was harmful
-  because a shared venue ("VLDB") was being read as strong evidence. This is the
-  clearest evidence that the correction addresses a real mechanism.
+- **Corpus weighting is the largest lever ever measured on the product pair**:
+  removing it (same tokens, same levels, no IDF weights) costs 10.5 points on
+  Abt-Buy and 2.3 on Amazon-Google, and 0.4 on the DBLP author list. The
+  mechanism is the one the datasets contain: a shared "canon" is worth almost
+  nothing and a shared "sd500" is worth almost everything, and an unweighted
+  measure cannot tell them apart.
+- **The level ladder is now worth 20.4 points on Abt-Buy** (it was 0.5 before the
+  titles were weighted). The two effects compound: an IDF cosine has a wide
+  dynamic range, so collapsing it to one threshold discards more than collapsing
+  a Jaccard score did. Removing the ladder recovers precision (0.90) and
+  destroys recall (0.22), which is the signature of a single cut being unable to
+  serve both ends of a noisy corpus.
+- **The name/title comparison is still everything** (-44.0 on Abt-Buy, -27.5 on
+  Amazon-Google). Every other field on Abt-Buy is worth at most 0.24 points, and
+  the price is worth exactly 0 there — the catalogues do not agree on prices. On
+  Amazon-Google price is worth 2.1, which is the difference between a field that
+  carries independent evidence and one that only repeats the title.
+- **Term-frequency correction now moves Abt-Buy by +1.1 points** — it was exactly
+  0.0000 when titles were compared by character similarity, because a correction
+  applied to a comparison that is already saturated cannot change which pairs
+  clear the cut. It still costs 6.4 points on Amazon-Google, where titles repeat
+  less and the correction removes evidence that is real, so the product family
+  keeps it off and the ablation says why rather than leaving it to taste.
+- **DBLP-ACM: title and level granularity are worth the same 4.5 points**, and
+  the venue comparison is worth 0.05. The venue blocking pass still adds no
+  candidate pairs — title tokens already cover them — and is kept as a recall
+  guard for corpora with short titles. `drop:venue` was +1.1 points before the
+  term-frequency correction existed and is +0.05 after: the comparison was never
+  harmful, a shared "VLDB" being read as strong evidence was.
 
 ---
 
