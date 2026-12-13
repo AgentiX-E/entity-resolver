@@ -289,4 +289,42 @@ describe('Deserialization error edge cases', () => {
       deserializeFSParamsFromJSON(JSON.stringify({ m: [], u: [] }));
     }).toThrow();
   });
+
+  it('S-round-trip: keeps an exact level exact through JSON', () => {
+    // A level with `isExact` carries no threshold. Serialising it as
+    // `{ label, threshold: undefined }` dropped the flag, so the reloaded model
+    // compared with a similarity threshold instead of equality — and the
+    // validator rejected it outright for missing a number.
+    const configurable: ComparisonSpec[] = [
+      {
+        field: 'year',
+        scorerName: 'exact',
+        levels: [{ label: 'match', isExact: true }],
+      },
+      {
+        field: 'name',
+        scorerName: 'jaro_winkler',
+        levels: [
+          { label: 'missing', isNull: true },
+          { label: 'match', threshold: 0.8 },
+        ],
+      },
+    ];
+
+    const model = serializeModel(makeSampleEMResult(), configurable, sampleBlocking, 0.5);
+    // `serializeModel` emits text and `deserializeModel` consumes text; the
+    // round trip is therefore exactly "load what was saved".
+    const reloaded = deserializeModel(model);
+
+    expect(reloaded.valid).toBe(true);
+    expect(reloaded.model?.comparisons).toEqual(configurable);
+  });
+
+  it('S-validate: rejects a level with neither a threshold nor a structural test', () => {
+    const model = serializeModel(makeSampleEMResult(), sampleComparisons, sampleBlocking, 0.5);
+    // `serializeModel` returns text; parse it to mutate the snapshot.
+    const broken = JSON.parse(model);
+    broken.comparisons[0].levels[0] = { label: 'nothing' };
+    expect(deserializeModel(broken).valid).toBe(false);
+  });
 });

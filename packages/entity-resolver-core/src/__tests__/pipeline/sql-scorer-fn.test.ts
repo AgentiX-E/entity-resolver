@@ -72,10 +72,19 @@ describe('resolveSqlScorerFn', () => {
     );
   });
 
-  it('throws for unsupported scorer numeric_diff', () => {
-    expect(() => resolveSqlScorerFn('numeric_diff')).toThrow(
-      'Scorer "numeric_diff" is not supported in the SQL pipeline',
-    );
+  it('maps numeric_diff to the relative-agreement marker', () => {
+    // Price-like fields need relative agreement: an exact string match almost
+    // never fires across two catalogues, and the expression is rendered rather
+    // than looked up, so the map entry is a marker like token_set's.
+    expect(resolveSqlScorerFn('numeric_diff')).toBe('__numeric_diff__');
+  });
+
+  it('rejects idf_cosine with the reason that it needs corpus statistics', () => {
+    // It is supported — by the pipeline, which builds the token vectors the
+    // expression reads. A bare function lookup cannot honour the contract, and
+    // silently degrading to exact matching would change what the comparison
+    // means.
+    expect(() => resolveSqlScorerFn('idf_cosine')).toThrow(/corpus statistics/);
   });
 
   it('throws for unsupported scorer date_diff', () => {

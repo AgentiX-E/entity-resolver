@@ -260,7 +260,9 @@ describe('runSqlPipeline — blocking and comparison SQL', () => {
       },
       backend,
     );
-    expect(backend.levelSql()).toContain('l."name"=r."name"');
+    // Equality is materialised once as an evidence column; the level CASE reads
+    // that column instead of re-evaluating the predicate per level.
+    expect(backend.levelSql()).toContain('l."name" = r."name" AS "__eq_0"');
   });
 
   it('renders a token scorer as a token-set expression, not a function name', async () => {

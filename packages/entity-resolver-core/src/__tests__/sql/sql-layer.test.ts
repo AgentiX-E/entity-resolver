@@ -348,4 +348,20 @@ describe('sqlEstimateParameters', () => {
     expect(backend.executed.some((sql) => sql.includes("o''brien"))).toBe(true);
     expect(backend.executed.at(-1)).toBe('DROP TABLE IF EXISTS custom_vectors');
   });
+
+  it('refuses idf_cosine, which needs statistics this layer does not have', () => {
+    // The pipeline builds per-record token vectors for it. Scoring exact
+    // equality here instead would silently change what the comparison means.
+    expect(() =>
+      buildComparisonQuery({
+        comparisons: [
+          {
+            field: 'name',
+            scorerName: 'idf_cosine',
+            levels: [{ label: 'match', threshold: 0.7 }],
+          },
+        ],
+      }),
+    ).toThrow(/corpus statistics/);
+  });
 });
