@@ -36,6 +36,9 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      - name: Typecheck benchmark harness
+        run: pnpm typecheck:bench
+
       - name: Lint
         run: pnpm lint
 
@@ -45,6 +48,13 @@ jobs:
       # escape hatch.
       - name: Tests with coverage gates
         run: pnpm -r test
+
+      # The benchmark harness is code too: the operating-point search, the
+      # competitor script generators and the corpus integrity checks all have
+      # unit tests, and they run here so a silent change to the measurement
+      # protocol cannot ship as "just a benchmark change".
+      - name: Benchmark harness tests
+        run: pnpm test:bench
 
       - name: Formatting
         run: pnpm format

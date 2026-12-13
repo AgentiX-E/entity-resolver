@@ -91,6 +91,21 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
  * This mirrors the LCG-based generator in the original benchmark
  * but with proper documentation of the process.
  */
+/**
+ * One generated FEBRL record.
+ *
+ * Declared as a type alias, not an interface: only type aliases get an implicit
+ * index signature, and the pipeline entry points accept `Record<string, unknown>`.
+ */
+export type FebrlRecord = {
+  _er_id: number;
+  first: string;
+  last: string;
+  city: string;
+  email: string;
+  dob: string;
+};
+
 export interface FebrlConfig {
   name: string;
   scale: number; // base record count
@@ -113,7 +128,7 @@ export function generateFebrlRecords(
   scale: number,
   seed: number,
 ): {
-  records: Array<Record<string, string>>;
+  records: FebrlRecord[];
   groundTruth: Set<string>;
 } {
   let r = seed;
@@ -247,7 +262,7 @@ export function generateFebrlRecords(
   ];
 
   // Build base records with unique IDs + unique-per-record email for blocking
-  const records: Array<Record<string, string> & { _er_id: number }> = [];
+  const records: FebrlRecord[] = [];
   for (let i = 0; i < scale; i++) {
     records.push({
       _er_id: i,
@@ -263,6 +278,10 @@ export function generateFebrlRecords(
   const dupCount = Math.floor(scale * 0.2);
   for (let i = 0; i < dupCount; i++) {
     const orig = records[i % scale]!;
+    // Index-signature reads are `string | undefined` under
+    // noUncheckedIndexedAccess; the generator only ever writes strings.
+    const origFirst = orig.first;
+    const origLast = orig.last;
     const vt = Math.floor(nf() * 5);
     let first: string;
     let last: string;
@@ -270,34 +289,31 @@ export function generateFebrlRecords(
     switch (vt) {
       case 0: // Adjacent character transposition
         first =
-          orig.first.length > 3
-            ? orig.first.slice(0, 1) +
-              orig.first.charAt(2) +
-              orig.first.charAt(1) +
-              orig.first.slice(3)
-            : orig.first + 'x';
+          origFirst.length > 3
+            ? origFirst.slice(0, 1) + origFirst.charAt(2) + origFirst.charAt(1) + origFirst.slice(3)
+            : origFirst + 'x';
         last =
-          orig.last.length > 3
-            ? orig.last.slice(0, -2) +
-              orig.last.charAt(orig.last.length - 1) +
-              orig.last.charAt(orig.last.length - 2)
-            : orig.last;
+          origLast.length > 3
+            ? origLast.slice(0, -2) +
+              origLast.charAt(origLast.length - 1) +
+              origLast.charAt(origLast.length - 2)
+            : origLast;
         break;
       case 1: // Drop last character
-        first = orig.first.length > 2 ? orig.first.slice(0, -1) : orig.first;
-        last = orig.last;
+        first = origFirst.length > 2 ? origFirst.slice(0, -1) : origFirst;
+        last = origLast;
         break;
       case 2: // Insert extra char
-        first = orig.first + 'abcdefghijklmnopqrstuvwxyz'[Math.floor(nf() * 26)];
-        last = orig.last;
+        first = origFirst + 'abcdefghijklmnopqrstuvwxyz'[Math.floor(nf() * 26)];
+        last = origLast;
         break;
       case 3: // Nickname (shortened)
-        first = orig.first.slice(0, 3);
-        last = orig.last;
+        first = origFirst.slice(0, 3);
+        last = origLast;
         break;
       default: // Truncated last name
-        first = orig.first;
-        last = orig.last.slice(0, Math.max(3, orig.last.length - 2));
+        first = origFirst;
+        last = origLast.slice(0, Math.max(3, origLast.length - 2));
     }
 
     // Duplicates share the same email and DOB (strong matching clues)
@@ -322,5 +338,5 @@ export function generateFebrlRecords(
     groundTruth.add(`${i % scale}|${scale + i}`);
   }
 
-  return { records: records as Array<Record<string, string>>, groundTruth };
+  return { records, groundTruth };
 }

@@ -1,0 +1,69 @@
+{
+  "documents": 24,
+  "results": [
+    {
+      "mode": "deterministic",
+      "label": "patterns only (0 tokens)",
+      "model": null,
+      "documents": 24,
+      "macroF1": 0.3258986928104575,
+      "microF1": 0.4512820512820513,
+      "microPrecision": 0.6470588235294118,
+      "microRecall": 0.3464566929133858,
+      "exactMatchRate": 0.041666666666666664,
+      "perField": [
+        {
+          "field": "address",
+          "precision": 0,
+          "recall": 0,
+          "f1": 0
+        },
+        {
+          "field": "email",
+          "precision": 0.9615384615384616,
+          "recall": 1,
+          "f1": 0.9803921568627451
+        },
+        {
+          "field": "full_name",
+          "precision": 0.8,
+          "recall": 0.16,
+          "f1": 0.26666666666666666
+        },
+        {
+          "field": "job_title",
+          "precision": 0,
+          "recall": 0,
+          "f1": 0
+        },
+        {
+          "field": "organization",
+          "precision": 0.5454545454545454,
+          "recall": 0.24,
+          "f1": 0.3333333333333333
+        },
+        {
+          "field": "phone",
+          "precision": 0.34615384615384615,
+          "recall": 0.4090909090909091,
+          "f1": 0.37500000000000006
+        }
+      ],
+      "tokens": {
+        "prompt": 0,
+        "completion": 0,
+        "total": 0
+      },
+      "estimatedUsd": 0,
+      "latencyMs": {
+        "mean": 0,
+        "p95": 1
+      },
+      "statusCounts": {
+        "missing": 93,
+        "ok": 51
+      },
+      "fieldsPerDocument": 2.125
+    }
+  ]
+}
