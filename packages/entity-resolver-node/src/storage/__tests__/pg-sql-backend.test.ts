@@ -11,7 +11,11 @@ const { mockQuery, mockRelease, mockConnect, MockPool, mockPoolEnd } = vi.hoiste
   const mockRelease = vi.fn();
   const mockPoolEnd = vi.fn();
   const mockConnect = vi.fn(() => Promise.resolve({ query: mockQuery, release: mockRelease }));
-  const MockPool = vi.fn(() => ({ connect: mockConnect, end: mockPoolEnd }));
+  // `new Pool(...)` is a constructor call: an arrow implementation has no
+  // [[Construct]], and vitest 5 rejects the mock instead of coercing it.
+  const MockPool = vi.fn(function MockPool() {
+    return { connect: mockConnect, end: mockPoolEnd };
+  });
   return { mockQuery, mockRelease, mockConnect, MockPool, mockPoolEnd };
 });
 

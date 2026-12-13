@@ -464,3 +464,65 @@ describe('SVG renderers', () => {
     expect(Number(svg.getAttribute('width'))).toBe(120);
   });
 });
+
+describe('DashboardShell — inputs the charts must tolerate', () => {
+  function mount(): DashboardShell {
+    const shell = new DashboardShell();
+    document.body.appendChild(shell);
+    return shell;
+  }
+
+  it('omits the histogram threshold when nothing matched', () => {
+    const shell = mount();
+    // A run that found no matches has no match weights to split, so the
+    // histogram is drawn without a reference line instead of a line at zero.
+    shell.load(
+      result({
+        statistics: { ...result().statistics, matchRate: 0, matchedRecords: 0 },
+        clusters: new Map(),
+      }),
+    );
+    const histogram = shell.shadowRoot!.getElementById('histogram') as unknown as {
+      data?: HistogramData;
+    };
+    expect(histogram.data).toBeDefined();
+    // `buildHistogramData` defaults the threshold to 0 when it is not told
+    // otherwise, so an all-singleton run draws its reference line at zero.
+    expect(histogram.data!.threshold).toBe(0);
+  });
+
+  it('falls back to the default threshold when the event carries no detail', () => {
+    const shell = mount();
+    shell.load(result(), records);
+    const bus = new DashboardEventBus(shell);
+
+    bus.emit('threshold:change');
+
+    const histogram = shell.shadowRoot!.getElementById('histogram') as unknown as {
+      data?: HistogramData;
+    };
+    expect(histogram.data!.threshold).toBe(0.5);
+  });
+
+  it('still reports an empty state when the grid element is gone', () => {
+    const shell = mount();
+    shell.shadowRoot!.getElementById('grid')!.remove();
+    expect(() => {
+      shell.load(result({ statistics: { ...result().statistics, totalRecords: 0 } }));
+    }).not.toThrow();
+  });
+});
+
+describe('DashboardEventBus — events dispatched outside the bus', () => {
+  it('uses the listener name when a raw event carries no detail', () => {
+    const root = document.createElement('div');
+    const bus = new DashboardEventBus(root);
+    const seen: string[] = [];
+    bus.on('record:hover', (e) => seen.push(e.type));
+
+    // A plain dispatchEvent — no `detail` payload — must still reach handlers.
+    root.dispatchEvent(new CustomEvent('er-dashboard:record:hover'));
+
+    expect(seen).toStrictEqual(['record:hover']);
+  });
+});

@@ -56,7 +56,12 @@ vi.mock('@duckdb/duckdb-wasm', () => {
   };
   return {
     default: {},
-    AsyncDuckDB: vi.fn().mockImplementation(() => mockDB),
+    // Called with `new`, so the implementation must be a plain function: an
+    // arrow function has no [[Construct]] and the store would fall back to
+    // memory instead of exercising the WASM path.
+    AsyncDuckDB: vi.fn(function MockAsyncDuckDB() {
+      return mockDB;
+    }),
     ConsoleLogger: vi.fn(),
     getJsDelivrBundles: vi
       .fn()
@@ -73,10 +78,20 @@ describe('DuckDBWasmStore init paths', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Mock Worker and Blob for WASM worker creation
-    vi.stubGlobal('Worker', vi.fn());
+    // Both are constructed with `new`; arrow mocks are not constructors.
+    vi.stubGlobal(
+      'Worker',
+      vi.fn(function MockWorker() {
+        // The store only needs a constructible handle; no worker messages are
+        // exchanged on this path.
+        this.onmessage = null;
+      }),
+    );
     vi.stubGlobal(
       'Blob',
-      vi.fn().mockImplementation((content: string[]) => content),
+      vi.fn(function MockBlob(content: string[]) {
+        return content;
+      }),
     );
     vi.stubGlobal('URL', {
       createObjectURL: vi.fn().mockReturnValue('blob:mock'),

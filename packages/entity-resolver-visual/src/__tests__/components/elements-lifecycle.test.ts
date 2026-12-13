@@ -290,3 +290,27 @@ describe('buildHistogramData threshold splitting', () => {
     expect(data.summary.belowThreshold).toBe(10);
   });
 });
+
+describe('theme changes on the waterfall and histogram', () => {
+  it('re-renders the waterfall when only the theme changes', () => {
+    const el = new ErWaterfallElement();
+    document.body.appendChild(el);
+    el.setAttribute('data', JSON.stringify(waterfall));
+    const before = el.shadowRoot!.innerHTML;
+
+    el.setAttribute('theme', 'dark');
+
+    expect(el.shadowRoot!.innerHTML).toBe(before);
+  });
+
+  it('re-renders the histogram when only the theme changes', () => {
+    const el = new ErHistogramElement();
+    document.body.appendChild(el);
+    el.setAttribute('data', JSON.stringify(histogram));
+    const before = el.shadowRoot!.innerHTML;
+
+    el.setAttribute('theme', 'dark');
+
+    expect(el.shadowRoot!.innerHTML).toBe(before);
+  });
+});

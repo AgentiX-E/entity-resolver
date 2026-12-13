@@ -8,6 +8,32 @@ import { DuckDBWasmStore } from '../storage/duckdb-wasm-store.js';
 
 // ─── Mock helpers ───────────────────────────────────────────────
 
+// `vi.mock` is hoisted above the imports and its factory may not close over
+// module scope, so the replacement module is spelled out here. Vitest 5 also
+// rejects a `vi.mock` call nested in a hook: it would run before the hook body
+// anyway, which made the old ordering a lie.
+vi.mock('@duckdb/duckdb-wasm', () => ({
+  getJsDelivrBundles: () => [{ mainModule: '/cdn/duckdb.wasm', mainWorker: '/cdn/worker.js' }],
+  selectBundle: async (_bundles: unknown[]) => ({
+    mainModule: '/cdn/duckdb-eh.wasm',
+    mainWorker: '/cdn/duckdb-browser-eh.worker.js',
+  }),
+  AsyncDuckDB: class {
+    async instantiate(_mod: string) {}
+    async connect() {
+      return {
+        async query(_sql: string, _params?: unknown[]) {
+          return { toArray: () => [] };
+        },
+        async close() {},
+      };
+    }
+    async terminate() {}
+  },
+  ConsoleLogger: class {},
+}));
+
+/** A fresh copy of the same module, for the per-test `vi.doMock` below. */
 function createMockDuckDBModule() {
   return {
     getJsDelivrBundles: () => [{ mainModule: '/cdn/duckdb.wasm', mainWorker: '/cdn/worker.js' }],
@@ -34,11 +60,8 @@ function createMockDuckDBModule() {
 // ─── Tests ──────────────────────────────────────────────────────
 
 describe('DuckDBWasmStore — edge cases', () => {
-  let mockDuckdbModule: ReturnType<typeof createMockDuckDBModule>;
-
   beforeEach(() => {
-    mockDuckdbModule = createMockDuckDBModule();
-    vi.mock('@duckdb/duckdb-wasm', () => mockDuckdbModule);
+    vi.resetModules();
   });
 
   afterEach(() => {
