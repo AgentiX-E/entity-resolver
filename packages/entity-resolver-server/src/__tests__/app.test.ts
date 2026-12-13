@@ -763,17 +763,26 @@ describe('API endpoints', () => {
     expect(body.crossPairs).toBeDefined();
   });
 
-  it('POST /api/v1/mcp/execute handles er_benchmark without dataset', async () => {
-    const app = createApp();
-    const res = await app.request('/api/v1/mcp/execute', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tool: 'er_benchmark', params: {} }),
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body.dataset).toBeDefined();
-  });
+  // The unnamed dataset is the first one in the catalogue, so this asserts the
+  // default the caller actually gets, and that means scoring FEBRL end to end:
+  // 5,000 records through blocking, EM and evaluation. The 5s default holds
+  // only on an idle machine — an unchanged code path took over 5s on a runner
+  // busy with the rest of the suite — so the budget is the route's real cost.
+  it(
+    'POST /api/v1/mcp/execute handles er_benchmark without dataset',
+    { timeout: 60_000 },
+    async () => {
+      const app = createApp();
+      const res = await app.request('/api/v1/mcp/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: 'er_benchmark', params: {} }),
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body.dataset).toBeDefined();
+    },
+  );
 
   it('returns 404 for unknown route', async () => {
     const app = createApp();
