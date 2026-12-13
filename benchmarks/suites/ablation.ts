@@ -21,7 +21,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { STANDARD_DATASETS } from '../configs/standard.js';
-import { loadGroundTruth, bestOperatingPoint, type ClassificationMetrics } from '../lib/metrics.js';
+import { loadGroundTruth, bestOperatingPoint } from '../lib/metrics.js';
+import type { ClassificationMetrics } from '../lib/types.js';
 import { loadCsvViaPython, ensureIds } from '../lib/csv.js';
 import { getDatasetPipelineConfig } from './accuracy.js';
 
