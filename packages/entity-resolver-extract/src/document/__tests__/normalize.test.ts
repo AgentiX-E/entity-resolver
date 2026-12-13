@@ -222,3 +222,70 @@ describe('isValidCnId', () => {
     expect(isValidCnId('1101051949123100')).toBe(false);
   });
 });
+
+describe('normalizePhoneValue — country inference', () => {
+  it('does not attach a Chinese country code to a UK landline', () => {
+    // 0161 555 0134 has the same shape as a Chinese landline (leading zero,
+    // eleven digits) and used to be rewritten as +861615550134.
+    const result = normalizePhoneValue('0161 555 0134');
+    expect(result.e164).toBeNull();
+    expect(result.digits).toBe('01615550134');
+    expect(result.kind).toBe('landline');
+  });
+
+  it('keeps a real mainland landline dialable', () => {
+    const result = normalizePhoneValue('0512-6688 7712');
+    expect(result.e164).toBe('+8651266887712');
+    expect(result.kind).toBe('landline');
+  });
+
+  it('keeps a three-digit area code with an eleven-digit number', () => {
+    const result = normalizePhoneValue('010 1234 5678');
+    expect(result.e164).toBe('+861012345678');
+  });
+
+  it('still recognises a mainland mobile', () => {
+    expect(normalizePhoneValue('139 5718 6620').e164).toBe('+8613957186620');
+  });
+
+  it('leaves an explicitly international number alone', () => {
+    expect(normalizePhoneValue('+48 512 447 908').e164).toBe('+48512447908');
+  });
+
+  it('covers the plan province by province, not just the capitals', () => {
+    // One code per region, including prefecture cities that are easy to forget.
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ['0310 302 1234', '+863103021234'],
+      ['0359 202 1234', '+863592021234'],
+      ['0470 823 1234', '+864708231234'],
+      ['0410 484 1234', '+864104841234'],
+      ['0457 273 1234', '+864572731234'],
+      ['0510 827 1234', '+865108271234'],
+      ['0559 251 1234', '+865592511234'],
+      ['0635 822 1234', '+866358221234'],
+      ['0396 281 1234', '+863962811234'],
+      ['0746 622 1234', '+867466221234'],
+      ['0660 333 1234', '+866603331234'],
+      ['0770 282 1234', '+867702821234'],
+      ['0890 123 4567', '+868901234567'],
+      ['0837 282 1234', '+868372821234'],
+      ['0853 322 1234', '+868533221234'],
+      ['0897 282 1234', '+868972821234'],
+      ['0910 321 1234', '+869103211234'],
+      ['0943 822 1234', '+869438221234'],
+      ['0955 701 1234', '+869557011234'],
+      ['0977 822 1234', '+869778221234'],
+      ['0999 802 1234', '+869998021234'],
+    ];
+    for (const [raw, expected] of cases) {
+      expect(normalizePhoneValue(raw).e164, raw).toBe(expected);
+    }
+  });
+
+  it('does not read an unused prefix as a Chinese area code', () => {
+    // "0111" is not allocated; treating it as Beijing would invent a country.
+    const result = normalizePhoneValue('0111 555 0134');
+    expect(result.e164).toBeNull();
+    expect(result.digits).toBe('01115550134');
+  });
+});

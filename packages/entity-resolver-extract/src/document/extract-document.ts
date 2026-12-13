@@ -364,8 +364,16 @@ export async function extractDocument(
 
   const resolvedDeterministically = new Set<string>();
   for (const field of options.fields) {
-    const best = deterministic.get(field.name)?.[0];
-    if (best && best.confidence >= 0.9) resolvedDeterministically.add(field.name);
+    const candidates = deterministic.get(field.name) ?? [];
+    const best = candidates[0];
+    if (!best || best.confidence < 0.9) continue;
+    // A multi-valued field with more than one pattern hit is not resolved: the
+    // pattern layer cannot tell a genuine second value from a lookalike (an
+    // invoice number that parses as a phone number, a date that parses as an
+    // ID). Sending it to the model is what lets the model's confirmation decide
+    // which candidates survive; short-circuiting here kept the lookalike.
+    if (field.multi && candidates.length > 1) continue;
+    resolvedDeterministically.add(field.name);
   }
 
   const unresolved = options.fields.filter((field) => !resolvedDeterministically.has(field.name));
@@ -842,27 +850,44 @@ function finalizeMulti(
   let confidence = 0;
   let extractor = 'none';
 
-  for (const candidate of patternCandidates) {
-    const verified = verifyValue(field, candidate.value);
-    if (verified.status !== 'ok') continue;
-    const normalized = String(verified.value);
-    if (values.includes(normalized)) continue;
-    values.push(normalized);
-    provenance.push(provenanceFor(doc, candidate.charStart, candidate.charEnd));
-    confidence = Math.max(confidence, Math.min(candidate.confidence, verified.confidence));
-    extractor = candidate.extractor;
-  }
+  // Values the model reported and the pipeline verified.
+  const modelValues: string[] = [];
   for (const candidate of modelCandidates) {
     const items = Array.isArray(candidate.value) ? candidate.value : [];
     for (const item of items) {
       const verified = verifyValue(field, item);
       if (verified.status !== 'ok') continue;
       const normalized = String(verified.value);
-      if (values.includes(normalized)) continue;
-      values.push(normalized);
-      confidence = Math.max(confidence, candidate.confidence);
-      extractor = 'llm';
+      if (!modelValues.includes(normalized)) modelValues.push(normalized);
     }
+  }
+
+  // A verified model answer outranks an unverified pattern match. On free text
+  // the phone pattern matches invoice totals and order numbers, which is why
+  // its precision alone is 0.35; when the model has read the document and
+  // confirmed which numbers are telephone numbers, keeping the rest of the
+  // pattern matches would re-inject exactly those errors. With no model answer
+  // the patterns stand on their own.
+  const confirmed = new Set(modelValues);
+  for (const candidate of patternCandidates) {
+    const verified = verifyValue(field, candidate.value);
+    if (verified.status !== 'ok') continue;
+    const normalized = String(verified.value);
+    if (values.includes(normalized)) continue;
+    if (modelValues.length > 0 && !confirmed.has(normalized)) continue;
+    values.push(normalized);
+    provenance.push(provenanceFor(doc, candidate.charStart, candidate.charEnd));
+    confidence = Math.max(confidence, Math.min(candidate.confidence, verified.confidence));
+    extractor = candidate.extractor;
+  }
+  for (const normalized of modelValues) {
+    if (values.includes(normalized)) continue;
+    values.push(normalized);
+    confidence = Math.max(
+      confidence,
+      modelCandidates.reduce((best, candidate) => Math.max(best, candidate.confidence), 0),
+    );
+    extractor = 'llm';
   }
 
   if (values.length === 0) {

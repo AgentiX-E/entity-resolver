@@ -376,6 +376,36 @@ describe('extractDocument — chunk selection', () => {
   });
 });
 
+describe('extractDocument — verified model answers outrank pattern matches', () => {
+  const phones: readonly FieldSpec[] = [
+    { name: 'phones', type: 'phone', description: 'numbers', multi: true, threshold: 0.5 },
+  ];
+  const text = 'Invoice 2026-0417 total 8420\nTel: 0161 555 0134';
+
+  it('keeps only the pattern matches the model confirms', async () => {
+    const { provider, prompts } = scriptedProvider([
+      payload({
+        phones: { value: ['0161 555 0134'], evidence: ['0161 555 0134'], confidence: 0.9 },
+      }),
+    ]);
+    const result = await extractDocument(text, { fields: phones, provider });
+    // "8420" and the invoice number are not telephone numbers; the pattern
+    // layer cannot tell, the model can. The value must still be traced to the
+    // layer that produced its span: the model vetoed the lookalikes, it did not
+    // supply the number.
+    expect(prompts).toHaveLength(1);
+    expect(result.fields.phones?.value).toStrictEqual(['01615550134']);
+    expect(result.fields.phones?.extractor).toBe('pattern:phone');
+  });
+
+  it('keeps every pattern match when the model reports nothing', async () => {
+    const result = await extractDocument(text, { fields: phones });
+    expect(result.fields.phones?.status).toBe('ok');
+    expect((result.fields.phones?.value as string[]).length).toBeGreaterThan(0);
+    expect(result.fields.phones?.extractor).toBe('pattern:phone');
+  });
+});
+
 describe('extractDocument — evidence spans', () => {
   const roles: readonly FieldSpec[] = [
     { name: 'roles', type: 'string', description: 'job titles', multi: true, threshold: 0.5 },
