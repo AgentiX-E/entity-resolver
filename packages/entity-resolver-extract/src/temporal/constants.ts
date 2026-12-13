@@ -407,9 +407,16 @@ export const UNIT_PATTERNS: Record<TemporalUnit, RegExp> = {
 
 // ─── Time expression regex ───────────────────────────────────────────
 
-/** CJK time: "3点", "3時", "3시", "下午3点30分", "午後3時半" */
+/**
+ * CJK time: "3点", "3時", "3시", "下午3点30分", "午後3時半", "十二点".
+ *
+ * The numeral groups repeat: a time written with a CJK numeral is often two or
+ * three characters ("十点", "十二点"), and a single-character class silently
+ * matched only the tail — "十二点" parsed as 02:00. The separator class carries
+ * both the simplified and traditional forms of 点 and 時.
+ */
 export const CJK_TIME_PATTERN =
-  /((?:凌晨|早[晨上]?|清晨|morning|朝|あさ|上午|午前|오전|ごぜん|中午|正午|noon|正午|낮|ひる|下午|午后|午後|오후|ごご|傍晚|黄昏|evening|夕方|ゆうがた|저녁|晚上|夜[里晚]?|night|夜|よる|밤)\s*)?(\d{1,2}|[一二两兩三四五六七八九十])\s*(?:[点點時:：])\s*(?:(\d{1,2}|[一二两兩三四五六七八九十三])\s*(?:[分])\s*)?(?:(\d{1,2}|[一二两兩三四五六七八九十三])\s*(?:秒)\s*)?(?:[一1]?\s*(刻|quarter)\s*|(半)\s*)?/iu;
+  /((?:凌晨|早[晨上]?|清晨|morning|朝|あさ|上午|午前|오전|ごぜん|中午|正午|noon|正午|낮|ひる|下午|午后|午後|오후|ごご|傍晚|黄昏|evening|夕方|ゆうがた|저녁|晚上|夜[里晚]?|night|夜|よる|밤)\s*)?(\d{1,2}|[一二两兩三四五六七八九十]{1,3})\s*(?:[点點时時:：])\s*(?:(\d{1,2}|[一二两兩三四五六七八九十]{1,3})\s*(?:[分])\s*)?(?:(\d{1,2}|[一二两兩三四五六七八九十]{1,3})\s*(?:秒)\s*)?(?:[一1]?\s*(刻|quarter)\s*|(半)\s*)?/iu;
 
 /** CJK date: "2024年1月15日", "令和6年1月15日" */
 export const CJK_DATE_PATTERN =

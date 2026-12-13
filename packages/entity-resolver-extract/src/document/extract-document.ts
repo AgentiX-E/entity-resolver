@@ -431,7 +431,8 @@ export async function extractDocument(
 
   const resolvedDeterministically = new Set<string>();
   for (const field of options.fields) {
-    const candidates = deterministic.get(field.name) ?? [];
+    // The map was filled by a loop over these same fields, so the entry exists.
+    const candidates = deterministic.get(field.name)!;
     const best = candidates[0];
     if (!best || best.confidence < 0.9) continue;
     // A multi-valued field with more than one pattern hit is not resolved: the
@@ -785,7 +786,7 @@ function finalize(
 
   for (const field of fields) {
     const threshold = field.threshold ?? minConfidence;
-    const patternCandidates = deterministic.get(field.name) ?? [];
+    const patternCandidates = deterministic.get(field.name)!;
     const modelCandidates = (llmCandidates.get(field.name) ?? []).filter(
       (candidate) => candidate.status === 'ok',
     );

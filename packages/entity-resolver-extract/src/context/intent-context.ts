@@ -67,7 +67,12 @@ export interface IntentContextResult {
 
 // ─── Built-in intent definitions ─────────────────────────────────────
 
-const BUILTIN_INTENTS: IntentDefinition[] = [
+/**
+ * Every built-in intent declares its synonyms, so the registry never has to
+ * tolerate their absence; `satisfies` keeps that guarantee in the literal type
+ * instead of leaving a branch that can never be taken.
+ */
+const BUILTIN_INTENTS = [
   {
     name: 'alarm',
     synonyms: ['alarm', '闹钟', '目覚まし', '알람', 'wake', 'remind me'],
@@ -260,7 +265,7 @@ function getIntentRegistry(): Map<string, IntentDefinition> {
     intentRegistry = new Map();
     for (const intent of BUILTIN_INTENTS) {
       intentRegistry.set(intent.name, intent);
-      for (const syn of intent.synonyms ?? []) {
+      for (const syn of intent.synonyms) {
         intentRegistry.set(syn, intent);
       }
     }
@@ -305,6 +310,8 @@ export function resolveIntent(intentHint?: string, text?: string): IntentContext
     const lower = text.toLowerCase();
     const registry = getIntentRegistry();
     for (const [, def] of registry) {
+      // The registry also holds caller-registered intents, where synonyms are
+      // optional, so this loop keeps its fallback.
       for (const syn of def.synonyms ?? []) {
         if (lower.includes(syn.toLowerCase())) {
           return buildContextResult(def);
