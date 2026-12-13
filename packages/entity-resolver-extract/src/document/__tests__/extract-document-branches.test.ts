@@ -407,6 +407,34 @@ describe('extractDocument — chunk selection', () => {
   });
 });
 
+describe('extractDocument — model reply observer', () => {
+  it('reports every reply verbatim, including one the pipeline rejects', async () => {
+    const doc = ['first block alpha@example.com', 'second block beta@example.com'].join('\n\n');
+    const scripted = payload({
+      emails: { value: ['alpha@example.com'], evidence: ['alpha@example.com'], confidence: 0.9 },
+    });
+    const { provider } = scriptedProvider([scripted, 'not json at all']);
+    const seen: { call: number; chunkIndex: number; content: string }[] = [];
+    await extractDocument(doc, {
+      fields: [
+        { name: 'emails', type: 'email', description: 'every email', multi: true, threshold: 0.5 },
+      ],
+      provider,
+      chunking: { maxChars: 25, overlapChars: 0 },
+      maxLlmChunks: 5,
+      onModelResponse: (event) => {
+        seen.push({ call: event.call, chunkIndex: event.chunkIndex, content: event.content });
+      },
+    });
+    // The unparseable reply is exactly the one a diagnosis needs to see, and
+    // the contract-violation retry is a reply like any other.
+    expect(seen[0]?.content).toBe(scripted);
+    expect(seen[1]?.content).toBe('not json at all');
+    expect(seen[2]?.content).toBe('not json at all');
+    expect(seen.map((event) => event.call)).toEqual([1, 2, 3]);
+  });
+});
+
 describe('extractDocument — verified model answers outrank pattern matches', () => {
   const phones: readonly FieldSpec[] = [
     { name: 'phones', type: 'phone', description: 'numbers', multi: true, threshold: 0.5 },
@@ -501,6 +529,84 @@ describe('extractDocument — evidence spans', () => {
     ]);
     const result = await extractDocument(twoRoles, { fields: roles, provider });
     expect(result.fields.roles?.status).toBe('unaligned');
+  });
+});
+
+describe('extractDocument — a single value the pipeline refuses', () => {
+  it('reports the verification failure, not a generic absence', async () => {
+    // "12345" is in the text and grounded, but it is not a telephone number the
+    // normalizer will accept: the caller must see why, not a generic absence.
+    const { provider } = scriptedProvider([
+      payload({ phone: { value: '12345', evidence: 'code 12345', confidence: 0.9 } }),
+    ]);
+    const result = await extractDocument('code 12345 here', {
+      fields: [{ name: 'phone', type: 'phone', description: 'phone', threshold: 0.5 }],
+      provider,
+    });
+    expect(result.fields.phone?.status).toBe('invalid');
+    expect(result.fields.phone?.extractor).toBe('llm');
+    expect(result.fields.phone?.missingReason).toBeDefined();
+  });
+});
+
+describe('extractDocument — payload edge shapes', () => {
+  const tags: readonly FieldSpec[] = [
+    { name: 'tags', type: 'string', description: 'labels', multi: true, threshold: 0.5 },
+  ];
+
+  it('upgrades a repeated value to its most confident answer', async () => {
+    // Two chunks see the same tag; the second is surer of it. The store keeps
+    // one entry and the higher confidence, not two rows.
+    const { provider } = scriptedProvider([
+      payload({ tags: { value: ['eta'], evidence: 'eta', confidence: 0.6 } }),
+      payload({ tags: { value: ['eta'], evidence: 'eta', confidence: 0.95 } }),
+    ]);
+    const result = await extractDocument('first eta block\n\nsecond eta block', {
+      fields: tags,
+      provider,
+      chunking: { maxChars: 20, overlapChars: 0 },
+      maxLlmChunks: 3,
+    });
+    expect(result.fields.tags?.value).toStrictEqual(['eta']);
+    expect(result.fields.tags?.confidence).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('defaults a missing confidence instead of discarding the answer', async () => {
+    const { provider } = scriptedProvider([
+      payload({ tags: { value: ['theta'], evidence: ['tag theta'] } }),
+    ]);
+    const result = await extractDocument('tag theta', {
+      fields: tags,
+      provider,
+      minConfidence: 0.4,
+    });
+    expect(result.fields.tags?.status).toBe('ok');
+    expect(result.fields.tags?.value).toStrictEqual(['theta']);
+    // No confidence in the payload: the verifier falls back to its own prior.
+    expect(result.fields.tags?.confidence).toBeCloseTo(0.6, 6);
+  });
+
+  it('treats an answer with no evidence at all as unaligned', async () => {
+    // No span means nothing to anchor: the answer is unverifiable even when
+    // the value happens to occur in the text.
+    const { provider } = scriptedProvider([payload({ tags: { value: ['theta'], evidence: [] } })]);
+    const result = await extractDocument('tag theta', {
+      fields: tags,
+      provider,
+      minConfidence: 0.4,
+    });
+    expect(result.fields.tags?.status).toBe('unaligned');
+  });
+
+  it('reports a structurally invalid payload instead of an absence', async () => {
+    const { provider } = scriptedProvider([payload({ tags: { value: { nested: true } } })]);
+    const result = await extractDocument('tag iota', {
+      fields: tags,
+      provider,
+      reaskOnInvalid: false,
+    });
+    expect(result.fields.tags?.status).toBe('invalid_schema');
+    expect(result.fields.tags?.missingReason).toContain('schema');
   });
 });
 

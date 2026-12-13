@@ -74,6 +74,26 @@ export interface DocumentExtractOptions {
   /** Cost table used for reporting; defaults to zero. */
   readonly pricing?: Pricing;
   readonly maxTokensPerCall?: number;
+  /**
+   * Observer for every model reply, verbatim.
+   *
+   * Diagnostics only: a caller that has to explain why a field came back empty
+   * needs the reply itself, not a summary of it. The benchmark records these so
+   * a failing run can be read from its artifact.
+   */
+  readonly onModelResponse?: (event: ModelResponseEvent) => void;
+}
+
+/** One model reply, as received. */
+export interface ModelResponseEvent {
+  /** 1-based call number within the document. */
+  readonly call: number;
+  /** Index of the chunk the call was built from. */
+  readonly chunkIndex: number;
+  /** Raw assistant content (JSON as the model wrote it). */
+  readonly content: string;
+  readonly promptTokens: number;
+  readonly completionTokens: number;
 }
 
 const DEFAULT_MAX_CHUNKS = 3;
@@ -395,7 +415,7 @@ export async function extractDocument(
     let completionTokens = 0;
     let estimatedUsd = 0;
 
-    for (const chunk of selected) {
+    for (const [chunkIndex, chunk] of selected.entries()) {
       const remaining = unresolved.filter((field) => {
         const accepted = llmCandidates.get(field.name) ?? [];
         const grounded = accepted.some((candidate) => candidate.status === 'ok');
@@ -426,6 +446,13 @@ export async function extractDocument(
         if (options.pricing) {
           estimatedUsd += estimateCostUsd(response.usage, options.pricing);
         }
+        options.onModelResponse?.({
+          call: calls,
+          chunkIndex,
+          content: response.content,
+          promptTokens: response.usage.promptTokens,
+          completionTokens: response.usage.completionTokens,
+        });
         const parsedResponse = parseModelResponse(response.content, remaining, doc, chunk);
         mergeLlmCandidates(llmCandidates, parsedResponse.candidates);
 
@@ -454,6 +481,13 @@ export async function extractDocument(
           promptTokens += repair.usage.promptTokens;
           completionTokens += repair.usage.completionTokens;
           if (options.pricing) estimatedUsd += estimateCostUsd(repair.usage, options.pricing);
+          options.onModelResponse?.({
+            call: calls,
+            chunkIndex,
+            content: repair.content,
+            promptTokens: repair.usage.promptTokens,
+            completionTokens: repair.usage.completionTokens,
+          });
           const repaired = parseModelResponse(repair.content, remaining, doc, chunk);
           mergeLlmCandidates(llmCandidates, repaired.candidates);
         }

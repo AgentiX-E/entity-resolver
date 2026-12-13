@@ -170,6 +170,14 @@ export interface ExtractionFieldRow {
 export interface ExtractionRow {
   readonly id: string;
   readonly fields: Readonly<Record<string, ExtractionFieldRow>>;
+  /**
+   * Every model reply for this document, verbatim and truncated.
+   *
+   * Without them a "missing" status is indistinguishable between "the model
+   * said nothing", "the model said something the pipeline refused" and "the
+   * reply never arrived"; a failing gate has to be explainable from the run.
+   */
+  readonly replies?: readonly string[];
 }
 
 /** Result of one mode over the whole corpus. */
@@ -260,9 +268,13 @@ export async function runExtractionMode(
 
   for (const doc of documents) {
     const started = performance.now();
+    const replies: string[] = [];
     const result = (await extract(doc.text, {
       fields: BENCHMARK_FIELDS,
       ...(provider === null ? {} : { provider }),
+      onModelResponse: (event: { content: string }) => {
+        replies.push(event.content.slice(0, 2000));
+      },
       // Identical budget in every mode, so the comparison is the model's.
       maxLlmChunks: 2,
       maxLlmChars: 4000,
@@ -288,7 +300,7 @@ export async function runExtractionMode(
         ...(fieldResult?.missingReason !== undefined ? { reason: fieldResult.missingReason } : {}),
       };
     }
-    rows.push({ id: doc.id, fields: rowFields });
+    rows.push({ id: doc.id, fields: rowFields, ...(replies.length > 0 ? { replies } : {}) });
 
     goldList.push(doc.gold);
     predictionList.push(prediction);

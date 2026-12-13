@@ -9,7 +9,7 @@ export {
   extractDocumentFromPages,
   buildExtractionPrompt,
 } from './extract-document.js';
-export type { DocumentExtractOptions } from './extract-document.js';
+export type { DocumentExtractOptions, ModelResponseEvent } from './extract-document.js';
 
 export { irFromText, irFromPages, chunkDocument, chunkCoverage, pageAt } from './chunker.js';
 export type { ChunkOptions, PageInput } from './chunker.js';
