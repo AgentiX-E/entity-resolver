@@ -188,6 +188,16 @@ describe('extractDocument — deterministic mode', () => {
     expect(result.fields.email?.status).toBe('missing');
   });
 
+  it('keeps a national landline national unless the caller names a country', async () => {
+    const text = 'Call the Manchester office on 0161 555 0134.';
+    const fields = [{ name: 'phone', type: 'phone' as const, description: 'Phone.' }];
+    const withoutHint = await extractDocument(text, { fields });
+    expect(withoutHint.fields.phone?.value).toBe('01615550134');
+
+    const withHint = await extractDocument(text, { fields, defaultCountry: 'GB' });
+    expect(withHint.fields.phone?.value).toBe('+441615550134');
+  });
+
   it('collects multi-valued fields without duplicates', async () => {
     const result = await extractDocument('a@b.com\n\nA@B.COM\n\nc@d.com', {
       fields: [{ name: 'emails', type: 'email', description: 'x', multi: true }],
@@ -448,7 +458,7 @@ describe('extractDocumentFromPages', () => {
       },
     );
     expect(result.fields.email?.value).toBe('a@b.com');
-    expect(result.fields.phone?.value).toBe('+861012345678');
+    expect(result.fields.phone?.value).toBe('01012345678');
     expect(result.chunks).toBe(1);
   });
 });

@@ -68,6 +68,44 @@ describe('scoreFields', () => {
   });
 });
 
+/**
+ * A normalizing extractor has to be scored with its own normalizer.
+ *
+ * The engine returns `+8613957186620` for a document that writes
+ * `139 5718 6620`: same number, two spellings. Scoring the raw strings calls
+ * that a miss, so every correct mobile in the corpus counted as a false
+ * positive *and* a false negative, and the phone column read 0.58 for reasons
+ * that had nothing to do with extraction. The comparison now applies the same
+ * deterministic rule to both sides, for phone fields only.
+ */
+describe('scoreFields — phone identity', () => {
+  it('matches a national spelling against its E.164 form', () => {
+    const summary = scoreFields([{ phone: ['+8613957186620'] }], [{ phone: ['139 5718 6620'] }]);
+    expect(summary.perField[0]).toMatchObject({ tp: 1, fp: 0, fn: 0, f1: 1 });
+  });
+
+  it('still rejects a number that differs by a country code the plan does not support', () => {
+    const summary = scoreFields([{ phone: ['+867700900123'] }], [{ phone: ['07700 900123'] }]);
+    expect(summary.perField[0]).toMatchObject({ tp: 0, fp: 1, fn: 1 });
+  });
+
+  it('applies the rule to document exact match as well', () => {
+    expect(
+      documentExactMatch([{ phone: ['+8613957186620'] }], [{ phone: ['139 5718 6620'] }]),
+    ).toBe(1);
+  });
+
+  it('leaves non-phone fields on the strict rule', () => {
+    const summary = scoreFields([{ id: ['13800138000'] }], [{ id: ['+8613800138000'] }]);
+    expect(summary.perField[0]?.f1).toBe(0);
+  });
+
+  it('falls back to text comparison for a value with no digits', () => {
+    const summary = scoreFields([{ phone: ['not a number'] }], [{ phone: ['not a number'] }]);
+    expect(summary.perField[0]?.f1).toBe(1);
+  });
+});
+
 describe('documentExactMatch', () => {
   it('returns 1 when every field matches exactly', () => {
     expect(documentExactMatch([{ a: ['1'], b: ['2'] }], [{ a: ['1'], b: ['2'] }])).toBe(1);

@@ -15,6 +15,8 @@
  * ignored, but characters are not deleted. A wrong digit is a wrong answer.
  */
 
+import { normalizePhoneValue } from './normalize.js';
+
 export type FieldGold = Readonly<Record<string, readonly string[]>>;
 
 export type FieldPrediction = Readonly<Record<string, readonly string[]>>;
@@ -47,15 +49,41 @@ export function canonicalize(value: string): string {
     .replace(/[.,;:：；，。、()（）[\]【】"'`\-–—_/\\]/g, '');
 }
 
-function countMatches(predicted: readonly string[], gold: readonly string[]): number {
+/**
+ * Canonical form for comparison, per field semantics.
+ *
+ * A normalizing extractor has to be scored with its own normalizer. The engine
+ * returns `+8613957186620` for a document that writes `139 5718 6620`: same
+ * number, two spellings. Comparing the raw strings counted every correct mobile
+ * as a false positive *and* a false negative, and the phone column read 0.58
+ * for reasons that had nothing to do with extraction.
+ *
+ * The rule is applied to both sides, so it cannot favour a prediction: a value
+ * still matches only when the numbering plan agrees. A phone that was given a
+ * country code the plan does not support — `+867700900123` for the London
+ * `07700 900123` — still fails.
+ */
+export function canonicalizeValue(field: string, value: string): string {
+  if (field === 'phone') {
+    const phone = normalizePhoneValue(value);
+    if (phone.digits.length >= 5) return phone.e164 ?? phone.digits;
+  }
+  return canonicalize(value);
+}
+
+function countMatches(
+  field: string,
+  predicted: readonly string[],
+  gold: readonly string[],
+): number {
   const goldSet = new Map<string, number>();
   for (const item of gold) {
-    const key = canonicalize(item);
+    const key = canonicalizeValue(field, item);
     goldSet.set(key, (goldSet.get(key) ?? 0) + 1);
   }
   let tp = 0;
   for (const item of predicted) {
-    const key = canonicalize(item);
+    const key = canonicalizeValue(field, item);
     const remaining = goldSet.get(key) ?? 0;
     if (remaining > 0) {
       tp++;
@@ -89,7 +117,7 @@ export function scoreFields(
     for (let i = 0; i < gold.length; i++) {
       const goldValues = gold[i]![field] ?? [];
       const predValues = predictions[i]![field] ?? [];
-      const matches = countMatches(predValues, goldValues);
+      const matches = countMatches(field, predValues, goldValues);
       tp += matches;
       fp += predValues.length - matches;
       fn += goldValues.length - matches;
@@ -133,7 +161,7 @@ export function documentExactMatch(
         ok = false;
         break;
       }
-      if (countMatches(predicted, values) !== values.length) {
+      if (countMatches(field, predicted, values) !== values.length) {
         ok = false;
         break;
       }

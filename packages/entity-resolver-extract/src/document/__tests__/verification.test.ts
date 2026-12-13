@@ -276,7 +276,7 @@ describe('multi-valued fields from the model', () => {
         reaskOnInvalid: false,
       });
       expect(result.fields.phones?.status).toBe('ok');
-      expect(result.fields.phones?.value).toEqual(['+8613800138000', '+861012345678']);
+      expect(result.fields.phones?.value).toEqual(['+8613800138000', '01012345678']);
     } finally {
       app.close();
     }

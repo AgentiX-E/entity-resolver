@@ -71,4 +71,22 @@ describe('evidenceSupportsValue', () => {
   it('rejects short numeric fragments', () => {
     expect(evidenceSupportsValue(SOURCE, '电话：+86 138 0013 8000', '138')).toBe(false);
   });
+
+  /**
+   * Deleting characters from a span must not create a number.
+   *
+   * `138****1234` is a masked number: the digits that a model can read are
+   * `138` and `1234`, and neither is the number. The old check stripped every
+   * non-digit from the span and compared, which turned the mask into
+   * `1381234` — a value the document never contained, accepted as grounded.
+   */
+  it('rejects a value that only exists after deleting mask characters', () => {
+    expect(evidenceSupportsValue('联系电话：138****1234', '138****1234', '1381234')).toBe(false);
+  });
+
+  it('joins digit groups separated by grouping punctuation', () => {
+    const source = `Northbridge Labs\n+1 (415) 555-0142\n1200 Folsom Street\n${SOURCE}`;
+    expect(evidenceSupportsValue(source, '+1 (415) 555-0142', '14155550142')).toBe(true);
+    expect(evidenceSupportsValue(source, '电话：+86 138 0013 8000', '8613800138000')).toBe(true);
+  });
 });

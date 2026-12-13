@@ -80,13 +80,13 @@ describe('extractDocument — value verification per field type', () => {
     expect(result.fields.phone?.missingReason).toBe('phone has too few digits');
   });
 
-  it('normalizes a model-provided landline to E.164', async () => {
+  it('normalizes a model-provided landline without inventing a country', async () => {
     const doc = 'call 01088886666 now';
     const { provider } = scriptedProvider([
       payload({ phone: { value: '01088886666', evidence: '01088886666' } }),
     ]);
     const result = await extractDocument(doc, { fields: [ALL_TYPES[1]!], provider });
-    expect(result.fields.phone?.value).toBe('+861088886666');
+    expect(result.fields.phone?.value).toBe('01088886666');
   });
 
   it('marks a non-string date as invalid', async () => {

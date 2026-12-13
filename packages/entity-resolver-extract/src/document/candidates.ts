@@ -29,7 +29,17 @@ export interface Candidate {
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 const URL_RE = /https?:\/\/[^\s<>"'）)】\]]+/g;
-const PHONE_RE = /(?:\+|00)?\d[\d\s\-().]{5,20}\d/g;
+/**
+ * A phone number does not continue on the next line.
+ *
+ * The separator class used to be `\s`, which matches `\n`, so a signature block
+ * produced one candidate spanning the number and the first token of the line
+ * below: `+1 (415) 555-0142` followed by `1200 Folsom Street` became
+ * `+141555501421200`. Horizontal whitespace only; a number wrapped by a PDF
+ * text layer is a separate problem, solved by joining lines before extraction
+ * rather than by letting this pattern swallow an address.
+ */
+const PHONE_RE = /(?:\+|00)?\d[\d \t\u00a0\-().\u3000]{5,20}\d/g;
 const USCC_RE = /\b[0-9A-HJ-NPQRTUWXY]{18}\b/g;
 const CN_ID_RE = /\b\d{17}[\dXx]\b/g;
 

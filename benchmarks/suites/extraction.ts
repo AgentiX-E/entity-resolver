@@ -32,7 +32,7 @@ import {
   type Pricing,
 } from '../../packages/entity-resolver-core/dist/llm/providers.js';
 import {
-  canonicalize,
+  canonicalizeValue,
   scoreFields,
   documentExactMatch,
   mcnemarExact,
@@ -63,21 +63,23 @@ export const BENCHMARK_FIELDS = [
     // follows it too, because a participant who leaves no way to reach them is
     // the same case as an attendee listed without details.
     description:
-      'Full name of each person the document gives a way to reach (email, phone or postal address) or names as the signatory or contact for the matter. Exclude people mentioned only in narrative: absent members, background references, and participants who leave no contact details.',
+      'Full name of each person the document gives a way to reach (email, phone or postal address) or names as the signatory or contact for the matter. A name with no email, phone or postal address anywhere in the document is not a contact: exclude it. Also exclude people mentioned only in narrative: absent members and background references.',
     multi: true,
     threshold: 0.5,
   },
   {
     name: 'organization',
     type: 'organization' as const,
-    description: 'Every organization named in the document, legal or trading name as written.',
+    description:
+      'The organization the document is about or represents: the sender, the employer of a named contact, or the entity whose contact details and postal address are given. Exclude organizations named only as background, past employers, investors, clients and other third parties.',
     multi: true,
     threshold: 0.5,
   },
   {
     name: 'job_title',
     type: 'string' as const,
-    description: 'Job title or role of each named contact, as written.',
+    description:
+      'Current job title or role of each named contact, as written. Exclude roles that appear only in an employment history, and generic desk labels such as "contact" or "sales desk".',
     multi: true,
     threshold: 0.5,
   },
@@ -486,10 +488,21 @@ export interface PairedOutcome {
   readonly pValue: number;
 }
 
-/** A slot counts as right only when its value set equals the gold set. */
-function slotCorrect(predicted: readonly string[], gold: readonly string[]): boolean {
+/**
+ * A slot counts as right only when its value set equals the gold set.
+ *
+ * Comparison is field-aware, because the engine normalizes: `139 5718 6620`
+ * and `+8613957186620` are one number, and scoring the raw strings called a
+ * correct answer both a false positive and a false negative. The rule is the
+ * same one used by `scoreFields`.
+ */
+function slotCorrect(
+  field: string,
+  predicted: readonly string[],
+  gold: readonly string[],
+): boolean {
   const key = (values: readonly string[]) =>
-    [...new Set(values.map(canonicalize))].sort().join('|');
+    [...new Set(values.map((value) => canonicalizeValue(field, value)))].sort().join('|');
   return key(predicted) === key(gold);
 }
 
@@ -513,8 +526,8 @@ export function pairedOutcome(a: ExtractionModeResult, b: ExtractionModeResult):
       const slotA = rowA.fields[field.name];
       const slotB = rowB.fields[field.name];
       if (!slotA || !slotB) continue;
-      const okA = slotCorrect(slotA.predicted, slotA.gold);
-      const okB = slotCorrect(slotB.predicted, slotB.gold);
+      const okA = slotCorrect(field.name, slotA.predicted, slotA.gold);
+      const okB = slotCorrect(field.name, slotB.predicted, slotB.gold);
       if (okA && okB) both++;
       else if (okA) aOnly++;
       else if (okB) bOnly++;

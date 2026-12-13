@@ -74,6 +74,22 @@ describe('findPhones', () => {
     const [candidate] = findPhones(text);
     expect(text.slice(candidate!.charStart, candidate!.charEnd)).toBe(candidate!.raw);
   });
+
+  /**
+   * A newline ends a telephone number.
+   *
+   * The character class used to include `\s`, which matches `\n`, so a
+   * signature block produced one candidate spanning the phone and the first
+   * token of the address below it — `+1 (415) 555-0142` followed by `1200`
+   * became the fifteen-digit `+141555501421200`.
+   */
+  it('does not run past the end of the line', () => {
+    const text = 'Priya Raghavan\n+1 (415) 555-0142\n1200 Folsom Street';
+    const found = findPhones(text);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.raw).toBe('+1 (415) 555-0142');
+    expect(found[0]?.raw.replace(/\D/g, '')).toBe('14155550142');
+  });
 });
 
 describe('findIdentifiers', () => {
@@ -138,6 +154,30 @@ describe('findOrganizations', () => {
 
   it('ignores short tokens', () => {
     expect(findOrganizations('有限公司')).toEqual([]);
+  });
+
+  it('strips a label in front of the name and says so in the confidence', () => {
+    // A name that needed a label removed is stronger evidence than a bare
+    // suffix match: the document itself said "this is the company name".
+    // The full-width colon ends the pattern's character class, so the label is
+    // only inside a match when nothing separates it from the name.
+    const found = findOrganizations('公司名称 苏州恒昌精密制造有限公司');
+    expect(found[0]?.value).toBe('苏州恒昌精密制造有限公司');
+    expect(found[0]?.confidence).toBe(0.95);
+  });
+
+  it('drops a name that is only a label remainder', () => {
+    expect(findOrganizations('名称：公司')).toEqual([]);
+  });
+});
+
+describe('candidate de-duplication', () => {
+  it('records one candidate when two patterns name the same person', () => {
+    // "联系人：张三先生" is both a labelled name and an honorific name, and both
+    // matches start at the same character. The verifier wants one candidate.
+    const found = findPersonNames('联系人：张三先生');
+    const zhangs = found.filter((entry) => entry.value === '张三');
+    expect(zhangs).toHaveLength(1);
   });
 });
 

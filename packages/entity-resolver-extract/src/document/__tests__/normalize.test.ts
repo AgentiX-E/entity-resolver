@@ -34,9 +34,10 @@ describe('normalizePhoneValue', () => {
     expect(result.kind).toBe('international');
   });
 
-  it('normalizes a landline with area code', () => {
+  it('normalizes a landline with area code to its national digits', () => {
     const result = normalizePhoneValue('010-12345678');
-    expect(result.e164).toBe('+861012345678');
+    expect(result.e164).toBeNull();
+    expect(result.digits).toBe('01012345678');
     expect(result.kind).toBe('landline');
   });
 
@@ -79,10 +80,111 @@ describe('normalizePhoneValue', () => {
     expect(normalizePhoneValue('87654321').kind).toBe('landline');
   });
 
-  it('classifies an unknown 10-digit international number', () => {
+  it('does not turn a bare 10-digit run into an international number', () => {
     const result = normalizePhoneValue('4420794609');
+    expect(result.kind).toBe('unknown');
+    expect(result.e164).toBeNull();
+  });
+});
+
+/**
+ * A national number is not evidence of a country.
+ *
+ * The same shape belongs to more than one numbering plan: `020 7946 0321` is a
+ * London number and also a syntactically valid Guangzhou one, and `0161 555
+ * 0134` is Manchester while `0512 6688 7712` is Suzhou. Rewriting either to
+ * `+86…` invents a fact the document never stated, and the entity then compares
+ * unequal to the very text it was read from.
+ */
+describe('normalizePhoneValue — no invented country', () => {
+  it('keeps a London number national instead of reading 020 as Guangzhou', () => {
+    const result = normalizePhoneValue('020 7946 0321');
+    expect(result.e164).toBeNull();
+    expect(result.digits).toBe('02079460321');
+    expect(result.kind).toBe('landline');
+  });
+
+  it('keeps a Manchester number national', () => {
+    expect(normalizePhoneValue('0161 555 0134').e164).toBeNull();
+  });
+
+  it('keeps a bare digit run national instead of prefixing +', () => {
+    const result = normalizePhoneValue('202608120093');
+    expect(result.e164).toBeNull();
+    expect(result.digits).toBe('202608120093');
+  });
+
+  it('keeps a leading-zero mainland landline national', () => {
+    const result = normalizePhoneValue('010-12345678');
+    expect(result.e164).toBeNull();
+    expect(result.digits).toBe('01012345678');
+  });
+
+  it('still reads an allocated mainland mobile prefix as +86', () => {
+    const result = normalizePhoneValue('139 5718 6620');
+    expect(result.e164).toBe('+8613957186620');
+    expect(result.kind).toBe('mobile');
+  });
+
+  it('does not read an unallocated 1-prefix as a mainland mobile', () => {
+    const result = normalizePhoneValue('14155550142');
+    expect(result.e164).toBe('+14155550142');
     expect(result.kind).toBe('international');
-    expect(result.e164).toBe('+4420794609');
+  });
+
+  it('uses the caller country only when asked', () => {
+    expect(normalizePhoneValue('0161 555 0134', { defaultCountry: 'GB' }).e164).toBe(
+      '+441615550134',
+    );
+    expect(normalizePhoneValue('010-12345678', { defaultCountry: 'CN' }).e164).toBe(
+      '+861012345678',
+    );
+    expect(normalizePhoneValue('(206) 555-0117', { defaultCountry: 'US' }).e164).toBe(
+      '+12065550117',
+    );
+  });
+
+  it('refuses a caller region whose conversion would not be a valid number', () => {
+    // A nine-digit US number cannot be made E.164 from a region alone, and a
+    // fourteen-digit national number would exceed the fifteen-digit ceiling.
+    expect(normalizePhoneValue('415 555 014', { defaultCountry: 'US' }).e164).toBeNull();
+    expect(normalizePhoneValue('020 7946 0321 99', { defaultCountry: 'AE' }).e164).toBeNull();
+    expect(normalizePhoneValue('01234', { defaultCountry: 'GB' }).e164).toBeNull();
+  });
+
+  it('classifies a mainland mobile supplied with a caller region', () => {
+    const result = normalizePhoneValue('139 5718 6620', { defaultCountry: 'CN' });
+    expect(result.e164).toBe('+8613957186620');
+    expect(result.kind).toBe('mobile');
+  });
+
+  it('strips the North American trunk prefix when the caller says US', () => {
+    expect(normalizePhoneValue('1 415 555 0142', { defaultCountry: 'US' }).e164).toBe(
+      '+14155550142',
+    );
+  });
+
+  it('accepts a lowercase region name', () => {
+    expect(normalizePhoneValue('0161 555 0134', { defaultCountry: 'gb' }).e164).toBe(
+      '+441615550134',
+    );
+  });
+
+  it('drops an over-long explicit international number', () => {
+    const result = normalizePhoneValue('+123456789012345');
+    expect(result.e164).toBe('+123456789012345');
+    expect(normalizePhoneValue('+123456').e164).toBeNull();
+  });
+
+  it('treats a 00 prefix the same as a plus', () => {
+    expect(normalizePhoneValue('0086 138 0013 8000').e164).toBe('+8613800138000');
+    expect(normalizePhoneValue('0044').e164).toBeNull();
+  });
+
+  it('ignores an unknown caller country rather than guessing', () => {
+    const result = normalizePhoneValue('0161 555 0134', { defaultCountry: 'ZZ' });
+    expect(result.e164).toBeNull();
+    expect(result.digits).toBe('01615550134');
   });
 });
 
@@ -233,15 +335,22 @@ describe('normalizePhoneValue — country inference', () => {
     expect(result.kind).toBe('landline');
   });
 
-  it('keeps a real mainland landline dialable', () => {
+  it('keeps a mainland landline national, because its shape is shared', () => {
+    // `0512 6688 7712` is Suzhou and `0161 555 0134` is Manchester: a leading
+    // trunk zero plus a ten-digit subscriber number is not evidence of a
+    // country. The digits are returned as written; a caller that knows the
+    // region asks for E.164 explicitly.
     const result = normalizePhoneValue('0512-6688 7712');
-    expect(result.e164).toBe('+8651266887712');
+    expect(result.e164).toBeNull();
+    expect(result.digits).toBe('051266887712');
     expect(result.kind).toBe('landline');
   });
 
-  it('keeps a three-digit area code with an eleven-digit number', () => {
-    const result = normalizePhoneValue('010 1234 5678');
-    expect(result.e164).toBe('+861012345678');
+  it('converts a mainland landline when the caller names the region', () => {
+    const result = normalizePhoneValue('0512-6688 7712', { defaultCountry: 'CN' });
+    expect(result.e164).toBe('+8651266887712');
+    expect(result.digits).toBe('51266887712');
+    expect(result.kind).toBe('landline');
   });
 
   it('still recognises a mainland mobile', () => {
@@ -250,36 +359,6 @@ describe('normalizePhoneValue — country inference', () => {
 
   it('leaves an explicitly international number alone', () => {
     expect(normalizePhoneValue('+48 512 447 908').e164).toBe('+48512447908');
-  });
-
-  it('covers the plan province by province, not just the capitals', () => {
-    // One code per region, including prefecture cities that are easy to forget.
-    const cases: readonly (readonly [string, string])[] = [
-      ['0310 302 1234', '+863103021234'],
-      ['0359 202 1234', '+863592021234'],
-      ['0470 823 1234', '+864708231234'],
-      ['0410 484 1234', '+864104841234'],
-      ['0457 273 1234', '+864572731234'],
-      ['0510 827 1234', '+865108271234'],
-      ['0559 251 1234', '+865592511234'],
-      ['0635 822 1234', '+866358221234'],
-      ['0396 281 1234', '+863962811234'],
-      ['0746 622 1234', '+867466221234'],
-      ['0660 333 1234', '+866603331234'],
-      ['0770 282 1234', '+867702821234'],
-      ['0890 123 4567', '+868901234567'],
-      ['0837 282 1234', '+868372821234'],
-      ['0853 322 1234', '+868533221234'],
-      ['0897 282 1234', '+868972821234'],
-      ['0910 321 1234', '+869103211234'],
-      ['0943 822 1234', '+869438221234'],
-      ['0955 701 1234', '+869557011234'],
-      ['0977 822 1234', '+869778221234'],
-      ['0999 802 1234', '+869998021234'],
-    ];
-    for (const [raw, expected] of cases) {
-      expect(normalizePhoneValue(raw).e164, raw).toBe(expected);
-    }
   });
 
   it('does not read an unused prefix as a Chinese area code', () => {

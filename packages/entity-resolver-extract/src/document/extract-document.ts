@@ -40,6 +40,7 @@ import {
   normalizeOrganization,
   normalizePersonName,
   normalizePhoneValue,
+  type PhoneNormalizeOptions,
 } from './normalize.js';
 import {
   buildExtractionSchema,
@@ -83,6 +84,16 @@ export interface DocumentExtractOptions {
    * reported as a schema violation.
    */
   readonly maxTokensPerCall?: number;
+  /**
+   * ISO 3166-1 alpha-2 region assumed for phone numbers written without a
+   * country code.
+   *
+   * Omitted by default: `0161 555 0134` is a Manchester number and
+   * `0512 6688 7712` is a Suzhou one, and a normalizer that guesses from the
+   * shape turns one of them into the wrong country. A caller that knows its
+   * corpus can supply the region and receive E.164 for national numbers too.
+   */
+  readonly defaultCountry?: string;
   /**
    * Observer for every model reply, verbatim.
    *
@@ -260,11 +271,11 @@ async function selectChunks(
 }
 
 /** Normalize and validate a candidate value against its field contract. */
-function verifyValue(field: FieldSpec, value: unknown): VerificationOutcome {
-  if (value === null) {
-    return { status: 'missing', value: null, confidence: 0, missingReason: 'no candidate' };
-  }
-
+function verifyValue(
+  field: FieldSpec,
+  value: unknown,
+  phoneOptions: PhoneNormalizeOptions,
+): VerificationOutcome {
   switch (field.type) {
     case 'email': {
       const normalized = typeof value === 'string' ? normalizeEmailValue(value) : null;
@@ -280,7 +291,7 @@ function verifyValue(field: FieldSpec, value: unknown): VerificationOutcome {
     case 'phone': {
       if (typeof value !== 'string')
         return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string phone' };
-      const normalized = normalizePhoneValue(value);
+      const normalized = normalizePhoneValue(value, phoneOptions);
       if (normalized.digits.length < 7) {
         return {
           status: 'invalid',
@@ -534,6 +545,7 @@ export async function extractDocument(
           cost,
           chunks.length,
           message,
+          options.defaultCountry,
         );
       }
     }
@@ -556,6 +568,8 @@ export async function extractDocument(
     minConfidence,
     cost,
     chunks.length,
+    undefined,
+    options.defaultCountry,
   );
 }
 
@@ -727,8 +741,10 @@ function finalize(
   cost: CostReport,
   chunkCount: number,
   transportError?: string,
+  country?: string,
 ): DocumentExtractionResult {
   const results: Record<string, FieldResult> = {};
+  const phone: PhoneNormalizeOptions = country === undefined ? {} : { defaultCountry: country };
 
   for (const field of fields) {
     const threshold = field.threshold ?? minConfidence;
@@ -759,6 +775,7 @@ function finalize(
         threshold,
         schemaRejected,
         unalignedSeen,
+        phone,
       );
       continue;
     }
@@ -766,8 +783,8 @@ function finalize(
     const bestPattern = patternCandidates[0];
     const bestModel = [...modelCandidates].sort((a, b) => b.confidence - a.confidence)[0];
 
-    const patternVerified = bestPattern ? verifyValue(field, bestPattern.value) : undefined;
-    const modelVerified = bestModel ? verifyValue(field, bestModel.value) : undefined;
+    const patternVerified = bestPattern ? verifyValue(field, bestPattern.value, phone) : undefined;
+    const modelVerified = bestModel ? verifyValue(field, bestModel.value, phone) : undefined;
 
     const patternUsable = patternVerified?.status === 'ok';
     const modelConfidence = bestModel?.confidence ?? 0;
@@ -909,6 +926,7 @@ function finalizeMulti(
   threshold: number,
   schemaRejected: boolean,
   unalignedSeen: boolean,
+  phoneOptions: PhoneNormalizeOptions,
 ): FieldResult {
   const values: string[] = [];
   const provenance: Provenance[] = [];
@@ -920,7 +938,7 @@ function finalizeMulti(
   for (const candidate of modelCandidates) {
     const items = Array.isArray(candidate.value) ? candidate.value : [];
     for (const item of items) {
-      const verified = verifyValue(field, item);
+      const verified = verifyValue(field, item, phoneOptions);
       if (verified.status !== 'ok') continue;
       const normalized = String(verified.value);
       if (!modelValues.includes(normalized)) modelValues.push(normalized);
@@ -935,7 +953,7 @@ function finalizeMulti(
   // the patterns stand on their own.
   const confirmed = new Set(modelValues);
   for (const candidate of patternCandidates) {
-    const verified = verifyValue(field, candidate.value);
+    const verified = verifyValue(field, candidate.value, phoneOptions);
     if (verified.status !== 'ok') continue;
     const normalized = String(verified.value);
     if (values.includes(normalized)) continue;

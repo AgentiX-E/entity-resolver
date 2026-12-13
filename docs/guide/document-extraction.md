@@ -234,10 +234,43 @@ Knobs, in the order that matters:
 | `minConfidence` | 0.5 | fields below this abstain instead of guessing |
 | `reaskOnInvalid` | `true` | one repair round when the payload breaks the schema |
 | `embeddingProvider` | none | semantic chunk ranking when lexical ranking is not enough |
+| `defaultCountry` | none | ISO 3166-1 alpha-2 region assumed for phone numbers written without a country code |
 
 `cost` on the result reports calls, prompt and completion tokens, and an
 estimated amount in USD from the provider's price table — measured from the
 response where the provider reports usage, estimated from characters otherwise.
+
+### Phone numbers and the country they belong to
+
+A `phone` field returns E.164 when the document states or proves the country,
+and the national digits exactly as written otherwise:
+
+| Input | Output | Why |
+|---|---|---|
+| `+1 (415) 555-0142` | `+14155550142` | the `+` states the country |
+| `0086 138 0013 8000` | `+8613800138000` | `00` is the international access prefix |
+| `139 5718 6620` | `+8613957186620` | `139` is an allocated mainland mobile prefix, and no other plan uses an eleven-digit `139…` number |
+| `1 415 555 0142` | `+14155550142` | a written-out North American trunk prefix; area codes never start with `0` or `1` |
+| `0161 555 0134` | `01615550134` | Manchester, but the shape is shared — not provable |
+| `020 7946 0321` | `02079460321` | London, and also a valid Guangzhou shape — not provable |
+| `400 123 4567` | `4001234567` | a service number is not dialable internationally |
+
+The third and fourth rows are the two cases where the numbering plan is
+unambiguous, so inference is not a guess. Everything else stays national: a
+normalizer may remove ambiguity the document already resolved, but adding a
+country the document never stated produced `+86` Manchester numbers and made
+correct extractions compare unequal to the text they came from.
+
+If your corpus is single-country, say so and get E.164 everywhere:
+
+```ts
+const result = await extractDocument(text, { fields, defaultCountry: 'GB' });
+// "0161 555 0134" -> "+441615550134"
+```
+
+Scoring follows the same rule: `scoreFields` compares phone fields by number
+identity, so `+8613957186620` and `139 5718 6620` are one answer, while a
+country code the plan does not support is still a miss.
 
 ## Quality
 

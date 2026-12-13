@@ -76,10 +76,10 @@ export function alignEvidence(source: string, evidence: string | null): Alignmen
   const index = normalizedSource.text.indexOf(normalizedNeedle);
   if (index < 0) return UNALIGNED;
 
-  const start = normalizedSource.origin[index];
-  const lastIndex = index + normalizedNeedle.length - 1;
-  const lastOrigin = normalizedSource.origin[lastIndex];
-  if (start === undefined || lastOrigin === undefined) return UNALIGNED;
+  // The needle was found at `index`, so every offset up to its end exists in
+  // the origin map; asserting it is honest, an extra guard would be dead code.
+  const start = normalizedSource.origin[index]!;
+  const lastOrigin = normalizedSource.origin[index + normalizedNeedle.length - 1]!;
   return { status: 'ok', charStart: start, charEnd: lastOrigin + 1 };
 }
 
@@ -97,12 +97,36 @@ export function evidenceSupportsValue(source: string, evidence: string, value: s
   if (/^\d+$/.test(foldedValue) && foldedValue.length < 6) {
     // A short numeric fragment must be the complete number in the evidence,
     // otherwise "138" would be accepted for "+86 138 0013 8000".
-    return span.replace(/\D/g, '') === foldedValue;
+    return groupedDigits(span) === foldedValue;
   }
   const minimumLength = /^[\x00-\x7F]+$/.test(foldedValue) ? 2 : 1;
   if (foldedValue.length >= minimumLength && foldedSpan.includes(foldedValue)) return true;
   // Values are frequently normalized by the model (e.g. "+86 138" -> "138").
-  const digitsSpan = span.replace(/\D/g, '');
+  // The digits may only be joined across grouping punctuation: deleting a mask
+  // or a word between two digit groups would otherwise manufacture a number.
+  // `138****1234` is not `1381234`, and accepting it turned a masked field into
+  // a confident value the document never contained.
   const digitsValue = value.replace(/\D/g, '');
-  return digitsValue.length >= 6 && digitsSpan.includes(digitsValue);
+  if (digitsValue.length < 6) return false;
+  return groupedDigits(span).includes(digitsValue);
+}
+
+/** Characters that only group the digits of one number, never separate two. */
+const GROUPING_ONLY = /^[\s\u3000+\-–—.·()/\\]*$/;
+
+/**
+ * Digits of a span, joined across grouping punctuation only.
+ *
+ * Separators that separate groups of one number — spaces, dashes, dots,
+ * slashes, parentheses, a leading plus — are erased; anything else (a mask, a
+ * letter, a currency symbol) ends the run and is kept as a barrier, so a value
+ * cannot be assembled from digits that the text kept apart.
+ */
+function groupedDigits(span: string): string {
+  let out = '';
+  for (const part of span.match(/\d+|\D+/g) ?? []) {
+    if (/^\d+$/.test(part)) out += part;
+    else if (!GROUPING_ONLY.test(part)) out += '|';
+  }
+  return out;
 }
