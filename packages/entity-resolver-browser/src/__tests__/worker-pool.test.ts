@@ -7,7 +7,6 @@ import { BrowserWorkerPool } from '../worker-pool.js';
 
 // ─── Mocks ──────────────────────────────────────────────────────
 
- 
 class MockWorker {
   onmessage: ((e: MessageEvent) => void) | null = null;
   onerror: ((e: ErrorEvent) => void) | null = null;
@@ -30,9 +29,13 @@ class MockWorker {
     // Simulate worker processing: run the self-contained scoring script logic
     setTimeout(() => {
       try {
-        const results: { id: number; result: { score: number; scores: Record<string, number> } }[] = [];
+        const results: { id: number; result: { score: number; scores: Record<string, number> } }[] =
+          [];
         for (const task of data.tasks) {
-          const payload = task.payload as { left: Record<string, unknown>; right: Record<string, unknown> };
+          const payload = task.payload as {
+            left: Record<string, unknown>;
+            right: Record<string, unknown>;
+          };
           const p = payload.left || {};
           const q = payload.right || {};
           const scores: Record<string, number> = {};
@@ -44,8 +47,8 @@ class MockWorker {
             const a = p[k];
             const b = q[k];
             if (typeof a === 'string' && typeof b === 'string') {
-              const aLower = (a).toLowerCase();
-              const bLower = (b).toLowerCase();
+              const aLower = a.toLowerCase();
+              const bLower = b.toLowerCase();
               const bigramsA: string[] = [];
               const bigramsB: string[] = [];
               for (let i = 0; i < aLower.length - 1; i++) bigramsA.push(aLower.slice(i, i + 2));
@@ -80,7 +83,6 @@ class MockWorker {
     this.onmessage = null;
   }
 }
- 
 
 // ─── Setup / Teardown ───────────────────────────────────────────
 
@@ -91,7 +93,9 @@ describe('BrowserWorkerPool', () => {
   beforeEach(() => {
     workerInstances = [];
     originalWorker = (globalThis as Record<string, unknown>).Worker as typeof Worker;
-    (globalThis as Record<string, unknown>).Worker = class extends (MockWorker as unknown as new () => Worker) {
+    (globalThis as Record<string, unknown>).Worker = class extends (
+      (MockWorker as unknown as new () => Worker)
+    ) {
       constructor(_url?: string | URL, _options?: WorkerOptions) {
         super();
         workerInstances.push(this as unknown as MockWorker);
@@ -150,9 +154,7 @@ describe('BrowserWorkerPool', () => {
 
   it('4. executeAll with async task works', async () => {
     const pool = new BrowserWorkerPool({ maxWorkers: 2 });
-    const tasks = [
-      { id: 10, payload: { left: { val: 42 }, right: { val: 42 } } },
-    ];
+    const tasks = [{ id: 10, payload: { left: { val: 42 }, right: { val: 42 } } }];
     const processor = async (p: unknown) => {
       await new Promise((r) => setTimeout(r, 1));
       const pl = p as { left: { val: number }; right: { val: number } };
@@ -221,7 +223,9 @@ describe('BrowserWorkerPool', () => {
       Array.from({ length: 50 }, (_, i) => ({ id: i, payload: {} })),
       async () => 0,
     );
-    expect(() => { pool.terminate(); }).not.toThrow();
+    expect(() => {
+      pool.terminate();
+    }).not.toThrow();
     expect(pool.activeWorkers).toBe(0);
   });
 
@@ -439,7 +443,9 @@ describe('BrowserWorkerPool', () => {
     );
     pool.terminate();
     // Second terminate should not throw
-    expect(() => { pool.terminate(); }).not.toThrow();
+    expect(() => {
+      pool.terminate();
+    }).not.toThrow();
     expect(pool.activeWorkers).toBe(0);
   });
 
@@ -530,7 +536,9 @@ describe('BrowserWorkerPool — timers', () => {
       configurable: true,
       writable: true,
     });
-    (globalThis as Record<string, unknown>).Worker = class extends (MockWorker as unknown as new () => Worker) {
+    (globalThis as Record<string, unknown>).Worker = class extends (
+      (MockWorker as unknown as new () => Worker)
+    ) {
       constructor() {
         super();
         created.push(this as unknown as MockWorker);
@@ -564,7 +572,9 @@ describe('BrowserWorkerPool — timers', () => {
     vi.useFakeTimers();
     try {
       const pool = new BrowserWorkerPool({ maxWorkers: 1 });
-      (globalThis as Record<string, unknown>).Worker = class extends (MockWorker as unknown as new () => Worker) {
+      (globalThis as Record<string, unknown>).Worker = class extends (
+        (MockWorker as unknown as new () => Worker)
+      ) {
         override postMessage() {
           // Never responds — the pool must time out.
         }
@@ -594,11 +604,18 @@ describe('BrowserWorkerPool — environment and worker replies', () => {
       addEventListener(_t: string, h: (e: MessageEvent) => void) {
         this.onmessage = h;
       }
-      removeEventListener() {}
-      postMessage() {
-        setTimeout(() => this.onmessage?.({ data: { error: 'worker exploded' } } as MessageEvent), 0);
+      removeEventListener(_t: string, h: (e: MessageEvent) => void): void {
+        if (this.onmessage === h) this.onmessage = null;
       }
-      terminate() {}
+      postMessage(): void {
+        setTimeout(
+          () => this.onmessage?.({ data: { error: 'worker exploded' } } as MessageEvent),
+          0,
+        );
+      }
+      terminate(): void {
+        this.onmessage = null;
+      }
     };
     vi.stubGlobal('Worker', FailingWorker);
     Object.defineProperty(URL, 'createObjectURL', {
@@ -625,11 +642,15 @@ describe('BrowserWorkerPool — environment and worker replies', () => {
       addEventListener(_t: string, h: (e: MessageEvent) => void) {
         this.onmessage = h;
       }
-      removeEventListener() {}
-      postMessage() {
+      removeEventListener(_t: string, h: (e: MessageEvent) => void): void {
+        if (this.onmessage === h) this.onmessage = null;
+      }
+      postMessage(): void {
         setTimeout(() => this.onmessage?.({ data: {} } as MessageEvent), 0);
       }
-      terminate() {}
+      terminate(): void {
+        this.onmessage = null;
+      }
     };
     vi.stubGlobal('Worker', EmptyWorker);
     Object.defineProperty(URL, 'createObjectURL', {

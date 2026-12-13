@@ -2,8 +2,10 @@
 // Deployable HTTP/gRPC/MCP API. Stateless by default.
 // Production-ready with auth, rate limiting, and health monitoring.
 
-export { createApp } from './rest/app.js';
-export type { ServerConfig } from './rest/app.js';
+export { createApp, initiateShutdown, drainConnections } from './rest/app.js';
+export type { ServerConfig, DrainOptions } from './rest/app.js';
+export { formatError } from './rest/format-error.js';
+export type { FormattedError } from './rest/format-error.js';
 
 // Middleware
 export type { AuthConfig, JwtValidationResult } from './middleware/auth.js';
@@ -17,7 +19,8 @@ export type { McpTool } from './mcp/tools.js';
 export { getMcpTools, executeMcpTool } from './mcp/tools.js';
 
 // MCP JSON-RPC 2.0 Server
-export { createMcpApp, resetMcpState } from './mcp/server.js';
+export { createMcpApp, resetMcpState, sweepSseClients, getSseSessionCount } from './mcp/server.js';
+export type { SseClient } from './mcp/server.js';
 export type {
   JsonRpcRequest,
   JsonRpcResponse,
@@ -43,7 +46,12 @@ export {
 // Logging, Metrics & Health
 export { createLogger, logger } from './logging/logger.js';
 export type { ComponentStatus, HealthCheckResult } from './logging/health.js';
-export { registerHealthComponent, getHealth, initHealthComponents } from './logging/health.js';
+export {
+  registerHealthComponent,
+  clearHealthComponents,
+  getHealth,
+  initHealthComponents,
+} from './logging/health.js';
 
 // Metrics
 export {

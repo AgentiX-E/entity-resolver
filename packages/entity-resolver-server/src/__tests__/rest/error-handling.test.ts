@@ -290,23 +290,17 @@ describe('REST error handling', () => {
       expect(prodApp).toBeDefined();
     });
 
-    it('catch block returns error response on dedupe pipeline failure', async () => {
-      // Send valid JSON but potentially problematic data to trigger pipeline error
+    it('answers 500 when the pipeline cannot estimate parameters', async () => {
       const app2 = createApp();
       const res = await app2.request('/api/v1/dedupe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          records: [{ a: null, b: undefined }],
-        }),
+        body: JSON.stringify({ records: [{ a: null }] }),
       });
 
+      expect(res.status).toBe(500);
       const body = (await res.json()) as Record<string, unknown>;
-      // Either 200 (success) or 500 (error) — both exercise code paths
-      expect([200, 500]).toContain(res.status);
-      if (res.status === 500) {
-        expect(body).toHaveProperty('error');
-      }
+      expect(body).toHaveProperty('error');
     });
   });
 

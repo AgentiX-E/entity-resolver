@@ -182,7 +182,10 @@ function xyCut(items: readonly TextItem[], minGapRatio: number, overlapRatio: nu
     if (useH && (!useV || hGap >= vGap)) {
       const [top, bottom] = splitAtHorizontalGutter(items);
       if (top.length === 0 || bottom.length === 0) return fallback(items, overlapRatio);
-      return [...xyCut(top, minGapRatio, overlapRatio), ...xyCut(bottom, minGapRatio, overlapRatio)];
+      return [
+        ...xyCut(top, minGapRatio, overlapRatio),
+        ...xyCut(bottom, minGapRatio, overlapRatio),
+      ];
     }
     const [left, right] = splitAtVerticalGutter(items);
     if (left.length === 0 || right.length === 0) return fallback(items, overlapRatio);
@@ -222,10 +225,7 @@ export function readingOrder(
  * starts when the vertical position moves to a new line band. This keeps
  * hyphen-free word boundaries intact while preserving paragraph structure.
  */
-export function joinItems(
-  items: readonly TextItem[],
-  options: ReadingOrderOptions = {},
-): string {
+export function joinItems(items: readonly TextItem[], options: ReadingOrderOptions = {}): string {
   const ordered = readingOrder(items, options);
   const overlapRatio = options.lineOverlapRatio ?? DEFAULT_LINE_OVERLAP;
   const lines = groupLines(ordered, overlapRatio);

@@ -129,11 +129,9 @@ export function createRateLimitMiddleware(config: RateLimitConfig = {}): RateLim
 function resolveClientIp(c: Context, trustedProxies?: readonly string[]): string {
   // Get the actual connecting IP (not spoofable headers)
   const env = c.env as Record<string, unknown> | undefined;
+  const remoteAddr = typeof env?.remoteAddr === 'string' ? env.remoteAddr : undefined;
   const directIp: string =
-    c.req.header('CF-Connecting-IP') ??
-    c.req.header('X-Real-IP') ??
-    (env?.remoteAddr as string) ??
-    'anonymous';
+    c.req.header('CF-Connecting-IP') ?? c.req.header('X-Real-IP') ?? remoteAddr ?? 'anonymous';
 
   if (!trustedProxies || trustedProxies.length === 0) {
     return directIp;

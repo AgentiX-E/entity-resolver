@@ -12,6 +12,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
+import { HTTPException } from 'hono/http-exception';
 import type { Context, Next } from 'hono';
 import { z } from 'zod';
 import {
@@ -31,6 +32,7 @@ import type { RateLimitConfig } from '../middleware/rate-limit.js';
 import { getMcpTools, executeMcpTool } from '../mcp/tools.js';
 import { metricsMiddleware, metricsEndpoint, recordPipeline } from '../metrics/prometheus.js';
 import { traceContextMiddleware } from '../middleware/trace.js';
+import { formatError } from './format-error.js';
 
 /** Server configuration. */
 export interface ServerConfig {
@@ -89,11 +91,30 @@ function requestTrackingMiddleware(): (c: Context, next: Next) => Promise<void> 
 /**
  * Wait for pending requests to drain, then resolve.
  * Used by process.on('SIGTERM') handlers.
+ *
+ * The pending counter, clock and sleep are injectable so the drain loop can be
+ * exercised deterministically instead of racing real in-flight requests.
  */
-export async function drainConnections(): Promise<void> {
-  const deadline = Date.now() + SHUTDOWN_TIMEOUT_MS;
-  while (_pendingRequests > 0 && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 100));
+export interface DrainOptions {
+  /** Upper bound on the wait. Default: 15 000 ms. */
+  readonly timeoutMs?: number;
+  /** Delay between pending-count polls. Default: 100 ms. */
+  readonly pollIntervalMs?: number;
+  /** Pending-request reader. Default: the live in-flight counter. */
+  readonly pending?: () => number;
+  /** Sleep implementation. Default: `setTimeout` based. */
+  readonly sleep?: (ms: number) => Promise<void>;
+}
+
+export async function drainConnections(options: DrainOptions = {}): Promise<void> {
+  const pending = options.pending ?? (() => _pendingRequests);
+  const pollIntervalMs = options.pollIntervalMs ?? 100;
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const deadline = Date.now() + (options.timeoutMs ?? SHUTDOWN_TIMEOUT_MS);
+
+  while (pending() > 0 && Date.now() < deadline) {
+    await sleep(pollIntervalMs);
   }
 }
 
@@ -149,22 +170,6 @@ const McpExecuteSchema = z
 
 // ─── Security helpers ─────────────────────────────────────────────
 
-/**
- * Format an error for API response. In production (debug=false),
- * stack traces and internal messages are stripped.
- */
-function formatError(err: unknown, debug: boolean): { error: string; detail?: string } {
-  if (debug && err instanceof Error) {
-    const result: { error: string; detail?: string } = { error: err.message };
-    if (err.stack) result.detail = err.stack;
-    return result;
-  }
-  if (err instanceof Error) {
-    return { error: err.message };
-  }
-  return { error: 'Internal server error' };
-}
-
 /** Add security headers to every response. */
 function securityHeadersMiddleware(): (c: Context, next: Next) => Promise<void> {
   return async (c: Context, next: Next) => {
@@ -219,6 +224,17 @@ async function safeJson<T = unknown>(c: Context): Promise<T | Response> {
 export function createApp(config: ServerConfig = {}): Hono {
   const app = new Hono();
   const debug = config.debug ?? false;
+
+  // ── Single error boundary ──
+  // Routes deliberately omit local try/catch so error formatting and status
+  // mapping stay identical everywhere. HTTPException carries its own status
+  // (e.g. 413 from bodyLimit); anything else is an internal failure.
+  app.onError((err, c) => {
+    if (err instanceof HTTPException) {
+      return c.json(formatError(err, debug), err.status);
+    }
+    return c.json(formatError(err, debug), 500);
+  });
 
   // ── Security middleware (outermost layer) ──
 
@@ -346,22 +362,18 @@ export function createApp(config: ServerConfig = {}): Hono {
     if (err) return err;
 
     const { records } = body as z.infer<typeof DedupeSchema>;
-    try {
-      const auto = autoConfigure(records);
-      const result = await runPipeline(records, auto.config);
-      recordPipeline(
-        records.length,
-        result.statistics.totalClusters,
-        result.statistics.executionTimeMs,
-      );
-      return c.json({
-        clusters: Object.fromEntries(result.clusters),
-        statistics: result.statistics,
-        scoredPairs: result.scoredPairs.length,
-      });
-    } catch (err) {
-      return c.json(formatError(err, debug), 500);
-    }
+    const auto = autoConfigure(records);
+    const result = await runPipeline(records, auto.config);
+    recordPipeline(
+      records.length,
+      result.statistics.totalClusters,
+      result.statistics.executionTimeMs,
+    );
+    return c.json({
+      clusters: Object.fromEntries(result.clusters),
+      statistics: result.statistics,
+      scoredPairs: result.scoredPairs.length,
+    });
   });
 
   // Auto-configure
@@ -412,23 +424,19 @@ export function createApp(config: ServerConfig = {}): Hono {
     if (err) return err;
 
     const { queryRecords, indexRecords, threshold } = body as z.infer<typeof GazetteerSchema>;
-    try {
-      const auto = autoConfigure([...queryRecords, ...indexRecords]);
-      const result = await gazetteerMatch(queryRecords, indexRecords, {
-        comparisons: auto.config.comparisons,
-        matchThreshold: threshold ?? 0.5,
-      });
-      return c.json({
-        matches: result.queryToIndexMatches.map((p) => ({
-          queryIndex: p.leftId,
-          indexIndex: p.rightId - queryRecords.length,
-          score: p.score,
-        })),
-        totalMatches: result.queryToIndexMatches.length,
-      });
-    } catch (err) {
-      return c.json(formatError(err, debug), 500);
-    }
+    const auto = autoConfigure([...queryRecords, ...indexRecords]);
+    const result = await gazetteerMatch(queryRecords, indexRecords, {
+      comparisons: auto.config.comparisons,
+      matchThreshold: threshold ?? 0.5,
+    });
+    return c.json({
+      matches: result.queryToIndexMatches.map((p) => ({
+        queryIndex: p.leftId,
+        indexIndex: p.rightId - queryRecords.length,
+        score: p.score,
+      })),
+      totalMatches: result.queryToIndexMatches.length,
+    });
   });
 
   // Record linking
@@ -440,20 +448,16 @@ export function createApp(config: ServerConfig = {}): Hono {
     if (err) return err;
 
     const { left, right, threshold } = body as z.infer<typeof LinkSchema>;
-    try {
-      const auto = autoConfigure([...left, ...right]);
-      const result = await linkRecords(left, right, {
-        comparisons: auto.config.comparisons,
-        matchThreshold: threshold ?? 0.5,
-      });
-      return c.json({
-        crossPairs: result.crossPairs,
-        totalPairs: result.crossPairs.length,
-        statistics: result.statistics,
-      });
-    } catch (err) {
-      return c.json(formatError(err, debug), 500);
-    }
+    const auto = autoConfigure([...left, ...right]);
+    const result = await linkRecords(left, right, {
+      comparisons: auto.config.comparisons,
+      matchThreshold: threshold ?? 0.5,
+    });
+    return c.json({
+      crossPairs: result.crossPairs,
+      totalPairs: result.crossPairs.length,
+      statistics: result.statistics,
+    });
   });
 
   // Benchmark endpoints
@@ -508,31 +512,27 @@ export function createApp(config: ServerConfig = {}): Hono {
       return c.json({ error: 'Validation failed', details: parsed.error.issues }, 400);
     }
 
-    try {
-      const { extract } = await import('@agentix-e/entity-resolver-extract');
-      const { text, fields, intent, enableLlm } = parsed.data;
-      // Map to clean FieldDescriptor objects matching exactOptionalPropertyTypes
-      const descriptors = fields.map((f) => {
-        const desc: { name: string; type: string; description?: string; required?: boolean } = {
-          name: f.name,
-          type: f.type,
-        };
-        if (f.description) desc.description = f.description;
-        if (f.required) desc.required = f.required;
-        return desc;
-      });
-      const opts: { intent?: string; enableLlm?: boolean } = {};
-      if (intent) opts.intent = intent;
-      if (enableLlm) opts.enableLlm = enableLlm;
-      const result = extract(text, descriptors, opts);
-      return c.json({
-        values: result.values,
-        provenance: result.provenance,
-        confidence: result.confidence,
-      });
-    } catch (err) {
-      return c.json(formatError(err, debug), 500);
-    }
+    const { extract } = await import('@agentix-e/entity-resolver-extract');
+    const { text, fields, intent, enableLlm } = parsed.data;
+    // Map to clean FieldDescriptor objects matching exactOptionalPropertyTypes
+    const descriptors = fields.map((f) => {
+      const desc: { name: string; type: string; description?: string; required?: boolean } = {
+        name: f.name,
+        type: f.type,
+      };
+      if (f.description) desc.description = f.description;
+      if (f.required) desc.required = f.required;
+      return desc;
+    });
+    const opts: { intent?: string; enableLlm?: boolean } = {};
+    if (intent) opts.intent = intent;
+    if (enableLlm) opts.enableLlm = enableLlm;
+    const result = extract(text, descriptors, opts);
+    return c.json({
+      values: result.values,
+      provenance: result.provenance,
+      confidence: result.confidence,
+    });
   });
 
   // MCP tools
@@ -548,12 +548,8 @@ export function createApp(config: ServerConfig = {}): Hono {
     if (err) return err;
 
     const { tool, params } = body as z.infer<typeof McpExecuteSchema>;
-    try {
-      const result = await executeMcpTool(tool, params ?? {});
-      return c.json(result);
-    } catch (err) {
-      return c.json(formatError(err, debug), 500);
-    }
+    const result = await executeMcpTool(tool, params ?? {});
+    return c.json(result);
   });
 
   return app;

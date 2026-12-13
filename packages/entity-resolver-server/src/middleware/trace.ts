@@ -33,24 +33,30 @@ function generateSpanId(): string {
 // ═══════════════════════════════════════════════════════════════
 
 /**
+ * W3C Trace Context Level 2 `traceparent`:
+ * `00-<32 hex trace-id>-<16 hex parent-id>-<2 hex flags>` — always 55 chars.
+ */
+const TRACEPARENT_PATTERN = /^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/;
+
+/** Offset of the flags field within a traceparent header value. */
+const FLAGS_OFFSET = 53;
+
+/**
  * Parse a W3C traceparent header value.
  * Format: 00-{traceId}-{spanId}-{flags}
  * Example: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+ *
+ * The pattern validates the whole header, so the fixed-width slices below are
+ * guaranteed to line up — no index-access guards needed.
  */
 function parseTraceparent(header: string): TraceContext | null {
-  const parts = header.split('-');
-  if (parts.length !== 4 || parts[0] !== '00') return null;
+  if (!TRACEPARENT_PATTERN.test(header)) return null;
 
-  const traceId = parts[1];
-  const spanId = parts[2];
-  const flags = parts[3];
-
-  if (traceId?.length !== 32 || !/^[0-9a-f]{32}$/.test(traceId)) return null;
-  if (spanId?.length !== 16 || !/^[0-9a-f]{16}$/.test(spanId)) return null;
-
-  const sampled = (flags ?? '00') === '01';
-
-  return { traceId, spanId, sampled };
+  return {
+    traceId: header.slice(3, 35),
+    spanId: header.slice(36, 52),
+    sampled: header.slice(FLAGS_OFFSET, FLAGS_OFFSET + 2) === '01',
+  };
 }
 
 /**
@@ -116,5 +122,5 @@ export function traceContextMiddleware(): (c: Context, next: Next) => Promise<vo
  * Returns null if the trace middleware hasn't executed.
  */
 export function getTraceContext(c: Context): TraceContext | null {
-  return (c.get('traceContext') as TraceContext) ?? null;
+  return (c.get('traceContext') as TraceContext | undefined) ?? null;
 }

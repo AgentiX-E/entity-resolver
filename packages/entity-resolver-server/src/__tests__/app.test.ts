@@ -500,9 +500,7 @@ describe('API endpoints', () => {
       headers: { 'Content-Type': 'application/json' },
       body: 'not-json',
     });
-    // Hono's json() parser throws SyntaxError internally → 500
-    // TODO: add JSON parse error middleware for graceful 400
-    expect([400, 500]).toContain(res.status);
+    expect(res.status).toBe(400);
   });
 
   it('POST /api/v1/dedupe processes valid records', async () => {
@@ -783,18 +781,18 @@ describe('API endpoints', () => {
     expect(res.status).toBe(404);
   });
 
-  it('handles pipeline failure in dedupe gracefully', async () => {
+  it('reports an unestimable configuration as 500', async () => {
     const app = createApp();
-    // Records with insufficient fields may cause pipeline to fail
+    // Every field is null, so no comparison vectors can be built and EM has
+    // nothing to estimate parameters from.
     const res = await app.request('/api/v1/dedupe', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        records: [{ x: 1 }, { x: 1 }],
-      }),
+      body: JSON.stringify({ records: [{ name: null }] }),
     });
-    // Pipeline may succeed or return 500 — both are acceptable
-    expect([200, 500]).toContain(res.status);
+    expect(res.status).toBe(500);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(String(body.error)).toContain('Cannot estimate parameters');
   });
 
   it('auth middleware returns 403 for various invalid token formats', async () => {
@@ -885,8 +883,9 @@ describe('Dashboard endpoints', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ records: [] }),
     });
-    // OK with partial/empty result
-    expect([200, 500]).toContain(res.status);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.pipelineResult).toBeDefined();
   });
 
   it('POST /api/v1/dashboard/data handles empty body', async () => {
@@ -896,6 +895,8 @@ describe('Dashboard endpoints', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     });
-    expect([200, 500]).toContain(res.status);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.records).toEqual([]);
   });
 });

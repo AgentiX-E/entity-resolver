@@ -105,22 +105,41 @@ function diffFields(left: Record<string, unknown>, right: Record<string, unknown
   const fields = new Set([...Object.keys(left), ...Object.keys(right)]);
   const scores: FieldScore[] = [];
   for (const f of fields) {
-    const lv = typeof left[f] === 'string' ? left[f] : '';
-    const rv = typeof right[f] === 'string' ? right[f] : '';
-    if (lv === '' && rv === '') continue;
+    const leftValue = left[f];
+    const rightValue = right[f];
+    // Nothing to compare when neither side carries a value.
+    if (isBlank(leftValue) && isBlank(rightValue)) continue;
+
     let s: number;
-    if (typeof lv === 'string' && typeof rv === 'string') {
-      const a = bigrams(lv.toLowerCase());
-      const b = bigrams(rv.toLowerCase());
-      const inter = a.filter((x) => b.includes(x)).length;
-      const uni = new Set([...a, ...b]).size;
-      s = uni > 0 ? inter / uni : 0;
+    if (typeof leftValue === 'string' && typeof rightValue === 'string') {
+      s = bigramJaccard(leftValue, rightValue);
+    } else if (
+      (typeof leftValue === 'number' && typeof rightValue === 'number') ||
+      (typeof leftValue === 'boolean' && typeof rightValue === 'boolean')
+    ) {
+      // Numeric and boolean fields compare by equality; feeding them through the
+      // string path used to collapse them to '' and drop the field entirely.
+      s = leftValue === rightValue ? 1.0 : 0.0;
     } else {
-      s = lv === rv ? 1.0 : 0.0;
+      s = 0.0; // Mismatched types, or a value present on one side only.
     }
-    scores.push({ fieldName: f, leftValue: lv, rightValue: rv, score: s });
+    scores.push({ fieldName: f, leftValue, rightValue, score: s });
   }
   return scores;
+}
+
+/** A value that carries no information for the field diff. */
+function isBlank(value: unknown): boolean {
+  return value === undefined || value === null || value === '';
+}
+
+/** Jaccard similarity over character bigrams. */
+function bigramJaccard(left: string, right: string): number {
+  const a = bigrams(left.toLowerCase());
+  const b = bigrams(right.toLowerCase());
+  const inter = a.filter((x) => b.includes(x)).length;
+  const uni = new Set([...a, ...b]).size;
+  return uni > 0 ? inter / uni : 0;
 }
 
 function bigrams(str: string): string[] {

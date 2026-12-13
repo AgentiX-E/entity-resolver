@@ -19,7 +19,9 @@ interface Recorded {
 
 type Handler = (request: Recorded, response: ServerResponse) => void;
 
-function startServer(handler: Handler): Promise<{ server: Server; port: number; requests: Recorded[] }> {
+function startServer(
+  handler: Handler,
+): Promise<{ server: Server; port: number; requests: Recorded[] }> {
   const requests: Recorded[] = [];
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
@@ -69,7 +71,12 @@ describe('estimateCostUsd', () => {
   });
 
   it('returns zero for zero usage', () => {
-    expect(estimateCostUsd({ promptTokens: 0, completionTokens: 0 }, { inputPerMillionUsd: 1, outputPerMillionUsd: 1 })).toBe(0);
+    expect(
+      estimateCostUsd(
+        { promptTokens: 0, completionTokens: 0 },
+        { inputPerMillionUsd: 1, outputPerMillionUsd: 1 },
+      ),
+    ).toBe(0);
   });
 });
 
@@ -242,9 +249,7 @@ describe('createLLMProvider', () => {
         baseUrl: `http://127.0.0.1:${empty.port}/v1`,
         maxRetries: 0,
       });
-      await expect(provider.complete({ system: 's', user: 'u' })).rejects.toThrow(
-        /no content/,
-      );
+      await expect(provider.complete({ system: 's', user: 'u' })).rejects.toThrow(/no content/);
     } finally {
       empty.server.close();
     }

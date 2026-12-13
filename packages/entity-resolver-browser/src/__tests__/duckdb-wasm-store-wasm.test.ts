@@ -55,7 +55,9 @@ function makeModule(): Record<string, unknown> {
         return Promise.resolve();
       }
     },
-    ConsoleLogger: class {},
+    ConsoleLogger: class {
+      level = 'silent';
+    },
   };
 }
 
@@ -65,7 +67,12 @@ const { DuckDBWasmStore } = await import('../storage/duckdb-wasm-store.js');
 
 /** jsdom has no Worker and no object URLs; the store needs both. */
 class StubWorker {
-  constructor(_url: string) {}
+  onmessage: ((e: MessageEvent) => void) | null = null;
+  readonly url: string;
+
+  constructor(url: string) {
+    this.url = url;
+  }
 }
 
 const entity = (id: string, members: number[], cohesion = 0.5): EntityRecord => ({
@@ -142,11 +149,9 @@ describe('DuckDBWasmStore — WASM tier', () => {
     const sqls = state.executed.map((e) => e.sql);
     expect(sqls.some((s) => s.startsWith('INSERT OR REPLACE'))).toBe(true);
     expect(sqls.some((s) => s.startsWith('DELETE FROM er_entities'))).toBe(true);
-    expect(state.executed.find((e) => e.sql.startsWith('INSERT OR REPLACE'))!.params).toStrictEqual([
-      'e1',
-      '[1,2]',
-      0.5,
-    ]);
+    expect(state.executed.find((e) => e.sql.startsWith('INSERT OR REPLACE'))!.params).toStrictEqual(
+      ['e1', '[1,2]', 0.5],
+    );
   });
 
   it('merges two entities and removes the source', async () => {
@@ -183,7 +188,13 @@ describe('DuckDBWasmStore — WASM tier', () => {
 
   it('defaults absent columns to an empty member list and zero cohesion', async () => {
     const store = await readyStore();
-    state.rows = [{ cluster_id: 'e7', members_json: null as unknown as string, cohesion: null as unknown as number }];
+    state.rows = [
+      {
+        cluster_id: 'e7',
+        members_json: null as unknown as string,
+        cohesion: null as unknown as number,
+      },
+    ];
     expect(await store.getEntity('e7')).toStrictEqual({
       clusterId: 'e7',
       memberIds: [],
@@ -239,11 +250,15 @@ describe('DuckDBWasmStore — WASM tier', () => {
 
 describe('DuckDBWasmStore — tier escalation', () => {
   it('tries the next tier when worker creation fails', async () => {
-    vi.stubGlobal('Worker', class {
-      constructor() {
-        throw new Error('Worker unavailable');
-      }
-    });
+    vi.stubGlobal(
+      'Worker',
+      class {
+        readonly kind = 'unavailable';
+        constructor() {
+          throw new Error('Worker unavailable');
+        }
+      },
+    );
     const store = new DuckDBWasmStore({ wasmUrl: 'https://cdn.invalid/duckdb.wasm' });
     const result = await store.init();
     expect(result.wasmActive).toBe(false);

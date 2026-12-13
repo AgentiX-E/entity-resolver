@@ -2,6 +2,8 @@
 // Command-line tool for entity resolver deduplication, matching, and diagnostics.
 
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { BenchmarkResult } from '@agentix-e/entity-resolver-core';
 
 // TUI Diagnostics
 export {
@@ -12,6 +14,16 @@ export {
   renderThresholdTUI,
   renderNavHint,
 } from './tui/renderers.js';
+
+/**
+ * Render a thrown value as a single-line message for stderr.
+ *
+ * Shared by every command so failure output stays consistent and the
+ * `instanceof` check lives in exactly one place.
+ */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 /** Parse a CSV file into records. Handles quoted fields. */
 function readCsvFile(path: string): Record<string, unknown>[] {
@@ -55,9 +67,23 @@ function parseCsvLine(line: string): string[] {
 }
 
 /**
+ * Collaborators that embedding callers (and tests) may substitute.
+ *
+ * The benchmark runner is a seam because the real suite executes every
+ * benchmark dataset — minutes of work that does not belong in a unit test.
+ */
+export interface CliDependencies {
+  /** Runs the benchmark suite. Defaults to the core runner over all datasets. */
+  readonly runAllBenchmarks?: () => Promise<{ readonly results: readonly BenchmarkResult[] }>;
+}
+
+/**
  * CLI entry point — called when the package is invoked as a command.
  */
-export async function main(args: string[] = process.argv.slice(2)): Promise<void> {
+export async function main(
+  args: string[] = process.argv.slice(2),
+  dependencies: CliDependencies = {},
+): Promise<void> {
   if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
     printHelp();
     return;
@@ -82,7 +108,7 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
     case 'gazetteer':
       return cmdGazetteer(args.slice(1));
     case 'benchmark':
-      return cmdBenchmark(args.slice(1));
+      return cmdBenchmark(args.slice(1), dependencies);
     case 'autoconfigure':
       return cmdAutoconfigure(args.slice(1));
     case 'extract':
@@ -117,7 +143,7 @@ async function cmdDedupe(args: string[]): Promise<void> {
     console.log(`Match rate: ${(result.statistics.matchRate * 100).toFixed(1)}%`);
     console.log(`Time: ${result.statistics.executionTimeMs}ms`);
   } catch (err) {
-    console.error(err instanceof Error ? err.message : String(err));
+    console.error(errorMessage(err));
     process.exitCode = 1;
   }
 }
@@ -139,7 +165,7 @@ async function cmdMatch(args: string[]): Promise<void> {
     console.log(`Cross pairs: ${result.crossPairs.length}`);
     console.log(`Match rate: ${result.statistics.matchRate}`);
   } catch (err) {
-    console.error(err instanceof Error ? err.message : String(err));
+    console.error(errorMessage(err));
     process.exitCode = 1;
   }
 }
@@ -163,23 +189,25 @@ async function cmdGazetteer(args: string[]): Promise<void> {
     });
     console.log(`Matches: ${result.queryToIndexMatches.length}`);
   } catch (err) {
-    console.error(err instanceof Error ? err.message : String(err));
+    console.error(errorMessage(err));
     process.exitCode = 1;
   }
 }
 
-async function cmdBenchmark(args: string[]): Promise<void> {
+async function cmdBenchmark(args: string[], dependencies: CliDependencies): Promise<void> {
   const datasetFilter = args[0];
   try {
     const { runAllBenchmarks, formatBenchmarkReport } =
       await import('@agentix-e/entity-resolver-core');
-    const { results } = await runAllBenchmarks();
+    // Direct reference (no wrapper) so the default path adds no extra closure.
+    const runSuite = dependencies.runAllBenchmarks ?? runAllBenchmarks;
+    const { results } = await runSuite();
     const filtered = datasetFilter
       ? results.filter((r) => r.dataset.includes(datasetFilter))
       : results;
-    console.log(formatBenchmarkReport(filtered));
+    console.log(formatBenchmarkReport([...filtered]));
   } catch (err) {
-    console.error(err instanceof Error ? err.message : String(err));
+    console.error(errorMessage(err));
     process.exitCode = 1;
   }
 }
@@ -202,7 +230,7 @@ async function cmdAutoconfigure(args: string[]): Promise<void> {
     console.log(`\nComparisons: ${result.config.comparisons.length}`);
     console.log(`Threshold: ${result.config.matchThreshold}`);
   } catch (err) {
-    console.error(err instanceof Error ? err.message : String(err));
+    console.error(errorMessage(err));
     process.exitCode = 1;
   }
 }
@@ -230,10 +258,19 @@ async function cmdExtract(args: string[]): Promise<void> {
     const fieldsRaw = parseStringFlag(args, '--fields');
     let fields: { name: string; type: string }[];
     if (fieldsRaw) {
-      fields = fieldsRaw.split(',').map((f) => {
-        const [name, type] = f.split(':');
-        return { name: name!.trim(), type: type?.trim() ?? 'string' };
-      });
+      fields = fieldsRaw
+        .split(',')
+        .map((entry) => {
+          // `name` or `name:type`; a missing type defaults to string.
+          const separator = entry.indexOf(':');
+          const name = (separator === -1 ? entry : entry.slice(0, separator)).trim();
+          const declared = separator === -1 ? '' : entry.slice(separator + 1).trim();
+          return { name, type: declared === '' ? 'string' : declared };
+        })
+        .filter((field) => field.name.length > 0);
+      if (fields.length === 0) {
+        throw new Error('No usable fields in --fields; expected "name:type,name:type"');
+      }
     } else {
       // Default fields for general extraction
       fields = [{ name: 'text', type: 'string' }];
@@ -253,7 +290,7 @@ async function cmdExtract(args: string[]): Promise<void> {
       ),
     );
   } catch (err) {
-    console.error(err instanceof Error ? err.message : String(err));
+    console.error(errorMessage(err));
     process.exitCode = 1;
   }
 }
@@ -316,9 +353,7 @@ TUI Renderers (imported programmatically):
 // - When imported as a library (e.g., `import { main } from '...'`), argv[1] won't match
 // The binary name is "entity-resolver" per package.json bin field.
 const _scriptPath = process.argv[1] ?? '';
-const _modulePath = import.meta.url.startsWith('file://')
-  ? import.meta.url.slice(7) // Strip file:// prefix for comparison
-  : import.meta.url;
+const _modulePath = fileURLToPath(import.meta.url);
 const _isCliInvocation =
   _scriptPath.includes('/entity-resolver-cli/') ||
   _scriptPath.includes('\\entity-resolver-cli\\') ||
@@ -326,18 +361,25 @@ const _isCliInvocation =
   _scriptPath.endsWith('/entity-resolver') ||
   _scriptPath.endsWith('\\entity-resolver');
 
+/**
+ * Report a fatal error on stderr and terminate with exit code 1.
+ *
+ * Exported so the bootstrap can be exercised without ending the test process.
+ */
+export function reportFatal(reason: unknown, prefix?: string): void {
+  const message = reason instanceof Error ? reason.message : String(reason);
+  console.error(prefix === undefined ? message : `${prefix} ${message}`);
+  process.exit(1);
+}
+
+/** Process-level handler for rejections nobody awaited. */
+export function handleUnhandledRejection(reason: unknown): void {
+  reportFatal(reason, 'Unhandled rejection:');
+}
+
 if (_isCliInvocation) {
-  // Initialize with a shebang-compatible unhandled rejection handler.
-  // This catches errors that might occur before main() starts.
-  process.on('unhandledRejection', (reason) => {
-    console.error(
-      'Unhandled rejection:',
-      reason instanceof Error ? reason.message : String(reason),
-    );
-    process.exit(1);
-  });
-  main().catch((err: unknown) => {
-    console.error(err instanceof Error ? err.message : String(err));
-    process.exit(1);
-  });
+  // Shebang-compatible failure path: catches errors raised before main()
+  // finishes (including rejections that escape it).
+  process.on('unhandledRejection', handleUnhandledRejection);
+  main().catch(reportFatal);
 }

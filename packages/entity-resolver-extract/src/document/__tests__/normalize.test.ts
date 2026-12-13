@@ -12,7 +12,12 @@ import {
 describe('normalizePhoneValue', () => {
   it('normalizes a mainland mobile number with spaces', () => {
     const result = normalizePhoneValue('138 0013 8000');
-    expect(result).toEqual({ e164: '+8613800138000', digits: '13800138000', extension: null, kind: 'mobile' });
+    expect(result).toEqual({
+      e164: '+8613800138000',
+      digits: '13800138000',
+      extension: null,
+      kind: 'mobile',
+    });
   });
 
   it('normalizes a mobile with dashes and country code', () => {

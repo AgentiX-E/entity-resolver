@@ -3,10 +3,7 @@
  * abort timer that keeps a stalled endpoint from hanging the tab.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import {
-  BrowserApiEmbeddingProvider,
-  openAICompatibleAdapter,
-} from '../embedding/api-provider.js';
+import { BrowserApiEmbeddingProvider, openAICompatibleAdapter } from '../embedding/api-provider.js';
 import type { ApiEmbeddingConfig } from '../embedding/api-provider.js';
 
 const adapter = openAICompatibleAdapter('test-embed');
@@ -93,9 +90,7 @@ describe('BrowserApiEmbeddingProvider', () => {
   });
 
   it('surfaces the status and body of a failed request', async () => {
-    vi.stubGlobal('fetch', () =>
-      Promise.resolve(new Response('quota exhausted', { status: 429 })),
-    );
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('quota exhausted', { status: 429 })));
     const provider = new BrowserApiEmbeddingProvider(config());
     await expect(provider.embed(['x'])).rejects.toThrow(/HTTP 429: quota exhausted/);
   });
@@ -120,7 +115,9 @@ describe('BrowserApiEmbeddingProvider', () => {
         signal.addEventListener('abort', () => {
           aborted = true;
         });
-        setTimeout(() => resolve(echoEmbeddings(['x'])), 40);
+        setTimeout(() => {
+          resolve(echoEmbeddings(['x']));
+        }, 40);
       });
     });
 

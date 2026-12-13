@@ -188,8 +188,7 @@ describe('traceContextMiddleware', () => {
     const app = createApp();
 
     // Contains non-hex characters
-    const nonHexTraceparent =
-      '00-gggggggggggggggggggggggggggggggg-00f067aa0ba902b7-01';
+    const nonHexTraceparent = '00-gggggggggggggggggggggggggggggggg-00f067aa0ba902b7-01';
     const res = await app.request('/test', {
       headers: { traceparent: nonHexTraceparent },
     });

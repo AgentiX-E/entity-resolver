@@ -57,15 +57,33 @@ class Counter {
   }
 }
 
+/**
+ * Append one label pair to an already-rendered label set.
+ *
+ * Prometheus requires a single label block per sample, so `{a="1"}` plus
+ * `le="2"` must become `{a="1",le="2"}` — never `{a="1"}{le="2"}`, which the
+ * exposition format rejects.
+ */
+function appendLabel(rendered: string, name: string, value: string): string {
+  const pair = `${name}="${value}"`;
+  return rendered === '' ? `{${pair}}` : `${rendered.slice(0, -1)},${pair}}`;
+}
+
+/** Accumulated observations for one label set. */
+interface HistogramSample {
+  /** Per-bucket observation counts (each value is already the `le` total). */
+  readonly buckets: Map<number, number>;
+  sum: number;
+  count: number;
+}
+
 /** A Prometheus histogram — bucket-based distribution. */
 class Histogram {
   readonly name: string;
   readonly help: string;
   readonly labelNames: readonly string[];
   readonly buckets: readonly number[];
-  private bucketCounts = new Map<string, Map<number, number>>();
-  private sums = new Map<string, number>();
-  private counts = new Map<string, number>();
+  private samples = new Map<string, HistogramSample>();
 
   constructor(
     name: string,
@@ -83,38 +101,33 @@ class Histogram {
 
   observe(value: number, labels: MetricLabel = {}): void {
     const key = this.labelKey(labels);
-    // Update sum and count
-    this.sums.set(key, (this.sums.get(key) ?? 0) + value);
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
-
-    // Update buckets
-    let bucketMap = this.bucketCounts.get(key);
-    if (!bucketMap) {
-      bucketMap = new Map<number, number>();
-      this.bucketCounts.set(key, bucketMap);
+    let sample = this.samples.get(key);
+    if (!sample) {
+      sample = { buckets: new Map<number, number>(), sum: 0, count: 0 };
+      this.samples.set(key, sample);
     }
+
+    sample.sum += value;
+    sample.count += 1;
     for (const b of this.buckets) {
       if (value <= b) {
-        bucketMap.set(b, (bucketMap.get(b) ?? 0) + 1);
+        sample.buckets.set(b, (sample.buckets.get(b) ?? 0) + 1);
       }
     }
   }
 
   export(): string {
     const lines: string[] = [`# HELP ${this.name} ${this.help}`, `# TYPE ${this.name} histogram`];
-    for (const key of this.bucketCounts.keys()) {
-      const bucketMap = this.bucketCounts.get(key)!;
-      const sum = this.sums.get(key)!;
-      const count = this.counts.get(key)!;
-      let cumulative = 0;
-
+    for (const [key, sample] of this.samples) {
+      // Bucket counts are already cumulative: every observation <= b was
+      // counted in bucket b, so the stored value is the `le` total.
       for (const b of this.buckets) {
-        cumulative += bucketMap.get(b) ?? 0;
-        lines.push(`${this.name}_bucket${key}{le="${b}"} ${cumulative}`);
+        const labels = appendLabel(key, 'le', String(b));
+        lines.push(`${this.name}_bucket${labels} ${sample.buckets.get(b) ?? 0}`);
       }
-      lines.push(`${this.name}_bucket${key}{le="+Inf"} ${count}`);
-      lines.push(`${this.name}_sum${key} ${sum}`);
-      lines.push(`${this.name}_count${key} ${count}`);
+      lines.push(`${this.name}_bucket${appendLabel(key, 'le', '+Inf')} ${sample.count}`);
+      lines.push(`${this.name}_sum${key} ${sample.sum}`);
+      lines.push(`${this.name}_count${key} ${sample.count}`);
     }
     return lines.join('\n');
   }
@@ -228,9 +241,11 @@ export function metricsMiddleware(): (c: Context, next: Next) => Promise<void> {
     const start = performance.now();
     await next();
     const duration = (performance.now() - start) / 1000;
+    // `routePath` stays a route pattern (bounded label cardinality); Hono
+    // reports the wildcard pattern for unmatched paths, so it is never empty.
     // eslint-disable-next-line @typescript-eslint/no-deprecated
-    const route = c.req.routePath || c.req.path || 'unknown';
-    const status = String(c.res.status || 200);
+    const route = c.req.routePath;
+    const status = String(c.res.status);
     requestCounter.inc({ method: c.req.method, route, status });
     requestDuration.observe(duration, { method: c.req.method, route });
   };

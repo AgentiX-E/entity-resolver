@@ -165,7 +165,7 @@ export async function executeMcpTool(
     case 'er_gazetteer': {
       const queryRecords = params.queryRecords as Record<string, unknown>[];
       const indexRecords = params.indexRecords as Record<string, unknown>[];
-      const matchThreshold = (params.threshold as number) ?? 0.5;
+      const matchThreshold = (params.threshold as number | undefined) ?? 0.5;
       const auto = autoConfigure([...queryRecords, ...indexRecords]);
       const result = await gazetteerMatch(queryRecords, indexRecords, {
         comparisons: auto.config.comparisons,
@@ -184,7 +184,7 @@ export async function executeMcpTool(
     case 'er_link': {
       const left = params.left as Record<string, unknown>[];
       const right = params.right as Record<string, unknown>[];
-      const threshold = (params.threshold as number) ?? 0.5;
+      const threshold = (params.threshold as number | undefined) ?? 0.5;
       const auto = autoConfigure([...left, ...right]);
       const result = await linkRecords(left, right, {
         comparisons: auto.config.comparisons,

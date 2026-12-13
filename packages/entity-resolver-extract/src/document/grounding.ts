@@ -88,11 +88,7 @@ export function alignEvidence(source: string, evidence: string | null): Alignmen
  *
  * Guards against a model that returns correct evidence for a different value.
  */
-export function evidenceSupportsValue(
-  source: string,
-  evidence: string,
-  value: string,
-): boolean {
+export function evidenceSupportsValue(source: string, evidence: string, value: string): boolean {
   const alignment = alignEvidence(source, evidence);
   if (alignment.status !== 'ok') return false;
   const span = source.slice(alignment.charStart, alignment.charEnd);

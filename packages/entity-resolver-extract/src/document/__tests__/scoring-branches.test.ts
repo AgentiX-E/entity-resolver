@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  bootstrapCI,
-  documentExactMatch,
-  scoreFields,
-} from '../evaluate.js';
-import {
-  buildExtractionSchema,
-  parseJsonObject,
-  validateExtractionPayload,
-} from '../schema.js';
+import { bootstrapCI, documentExactMatch, scoreFields } from '../evaluate.js';
+import { buildExtractionSchema, parseJsonObject, validateExtractionPayload } from '../schema.js';
 import { isValidUscc, normalizeEmailValue } from '../normalize.js';
 import { joinItems, readingOrder, unionBBox } from '../reading-order.js';
 import type { FieldSpec, TextItem } from '../types.js';
@@ -63,7 +55,9 @@ describe('buildExtractionSchema', () => {
   it('constrains array items to the enum for a multi-valued field', () => {
     const schema = JSON.stringify(buildExtractionSchema([enumMultiField]));
     expect(schema).toContain('"colors":{"type":"object"');
-    expect(schema).toContain('"value":{"type":"array","items":{"type":"string","enum":["red","blue"]}');
+    expect(schema).toContain(
+      '"value":{"type":"array","items":{"type":"string","enum":["red","blue"]}',
+    );
   });
 });
 

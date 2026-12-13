@@ -8,10 +8,7 @@ function item(text: string, x0: number, y0: number, x1: number, y1: number): Tex
 
 describe('unionBBox', () => {
   it('computes the bounding box of several items', () => {
-    const box = unionBBox([
-      item('a', 0, 0, 10, 10),
-      item('b', 20, 5, 30, 15),
-    ]);
+    const box = unionBBox([item('a', 0, 0, 10, 10), item('b', 20, 5, 30, 15)]);
     expect(box).toEqual({ x0: 0, y0: 0, x1: 30, y1: 15 });
   });
 
@@ -31,10 +28,7 @@ describe('readingOrder', () => {
   });
 
   it('orders words inside a line left to right', () => {
-    const items = [
-      item('World', 60, 0, 100, 10),
-      item('Hello', 0, 0, 50, 10),
-    ];
+    const items = [item('World', 60, 0, 100, 10), item('Hello', 0, 0, 50, 10)];
     expect(readingOrder(items).map((entry) => entry.text)).toEqual(['Hello', 'World']);
   });
 
@@ -84,22 +78,14 @@ describe('readingOrder', () => {
   });
 
   it('is deterministic across runs', () => {
-    const items = [
-      item('x', 300, 0, 340, 10),
-      item('y', 0, 0, 40, 10),
-      item('z', 150, 0, 190, 10),
-    ];
+    const items = [item('x', 300, 0, 340, 10), item('y', 0, 0, 40, 10), item('z', 150, 0, 190, 10)];
     const first = readingOrder(items).map((entry) => entry.text);
     const second = readingOrder(items).map((entry) => entry.text);
     expect(first).toEqual(second);
   });
 
   it('handles overlapping items without looping', () => {
-    const items = [
-      item('a', 0, 0, 100, 100),
-      item('b', 10, 10, 90, 90),
-      item('c', 20, 20, 80, 80),
-    ];
+    const items = [item('a', 0, 0, 100, 100), item('b', 10, 10, 90, 90), item('c', 20, 20, 80, 80)];
     expect(readingOrder(items)).toHaveLength(3);
   });
 });
@@ -115,10 +101,7 @@ describe('joinItems', () => {
   });
 
   it('skips empty text items', () => {
-    const items = [
-      item('   ', 0, 0, 40, 10),
-      item('Body', 0, 20, 40, 30),
-    ];
+    const items = [item('   ', 0, 0, 40, 10), item('Body', 0, 20, 40, 30)];
     expect(joinItems(items)).toBe('Body');
   });
 

@@ -20,35 +20,60 @@ export interface DashboardEvent {
 
 type EventHandler = (event: DashboardEvent) => void;
 
+/** Every event type the bus bridges between DOM and internal handlers. */
+const EVENT_TYPES: readonly DashboardEventType[] = [
+  'cluster:select',
+  'pair:select',
+  'threshold:change',
+  'record:hover',
+  'view:switch',
+];
+
 /** Singleton event bus shared across all dashboard components. */
 class DashboardEventBus {
   private handlers = new Map<DashboardEventType, Set<EventHandler>>();
   private element: HTMLElement;
+  private domListeners: (() => void)[] = [];
 
   constructor(root: HTMLElement) {
     this.element = root;
+    // Bridge the DOM back into the handler map. Every emission travels as a
+    // CustomEvent, so a bus instance shares events with any other bus (or
+    // plain dispatchEvent call) on the same element instead of being an
+    // isolated island.
+    for (const type of EVENT_TYPES) {
+      const name = `er-dashboard:${type}`;
+      const listener = (e: Event): void => {
+        const event = (e as CustomEvent<DashboardEvent>).detail ?? { type };
+        this.dispatchLocal(event);
+      };
+      root.addEventListener(name, listener);
+      this.domListeners.push(() => {
+        root.removeEventListener(name, listener);
+      });
+    }
   }
 
-  /** Dispatch an event to all registered handlers. */
+  /** Dispatch an event to every bus listening on the same element. */
   emit(type: DashboardEventType, detail?: Record<string, unknown>): void {
-    const event: DashboardEvent = { type, detail };
-    // DOM CustomEvent for Web Component interop
     this.element.dispatchEvent(
       new CustomEvent(`er-dashboard:${type}`, {
         bubbles: true,
         composed: true,
-        detail: event,
+        detail: { type, detail } satisfies DashboardEvent,
       }),
     );
-    // Internal handler dispatch
-    const listeners = this.handlers.get(type);
-    if (listeners) {
-      for (const handler of listeners) {
-        try {
-          handler(event);
-        } catch {
-          // Never let one handler crash break others
-        }
+  }
+
+  /** Run the local handlers for one event, isolating handler failures. */
+  private dispatchLocal(event: DashboardEvent): void {
+    const listeners = this.handlers.get(event.type);
+    if (!listeners) return;
+    for (const handler of listeners) {
+      try {
+        handler(event);
+      } catch {
+        // Never let one handler crash break others
       }
     }
   }
@@ -66,9 +91,11 @@ class DashboardEventBus {
     };
   }
 
-  /** Remove all handlers. Used for cleanup on unmount. */
+  /** Remove all handlers and DOM bridges. Used for cleanup on unmount. */
   destroy(): void {
     this.handlers.clear();
+    for (const off of this.domListeners) off();
+    this.domListeners = [];
   }
 }
 

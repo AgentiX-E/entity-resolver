@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  chunkCoverage,
-  chunkDocument,
-  irFromPages,
-  irFromText,
-  pageAt,
-} from '../chunker.js';
+import { chunkCoverage, chunkDocument, irFromPages, irFromText, pageAt } from '../chunker.js';
 import type { TextItem } from '../types.js';
 
 const PARAGRAPH_A =
@@ -48,7 +42,10 @@ describe('irFromText', () => {
 });
 
 describe('irFromPages', () => {
-  const page = (pageNumber: number, items: TextItem[]): Parameters<typeof irFromPages>[0][number] => ({
+  const page = (
+    pageNumber: number,
+    items: TextItem[],
+  ): Parameters<typeof irFromPages>[0][number] => ({
     page: pageNumber,
     width: 595,
     height: 842,
@@ -57,12 +54,8 @@ describe('irFromPages', () => {
 
   it('orders pages and reconstructs reading order', () => {
     const doc = irFromPages([
-      page(2, [
-        { text: 'Page two body', bbox: { x0: 0, y0: 0, x1: 100, y1: 10 } },
-      ]),
-      page(1, [
-        { text: 'Page one body', bbox: { x0: 0, y0: 0, x1: 100, y1: 10 } },
-      ]),
+      page(2, [{ text: 'Page two body', bbox: { x0: 0, y0: 0, x1: 100, y1: 10 } }]),
+      page(1, [{ text: 'Page one body', bbox: { x0: 0, y0: 0, x1: 100, y1: 10 } }]),
     ]);
     expect(doc.pages.map((entry) => entry.page)).toEqual([1, 2]);
     expect(doc.text).toBe('Page one body\nPage two body');
@@ -79,7 +72,10 @@ describe('irFromPages', () => {
   });
 
   it('marks the source as pdf when requested', () => {
-    const doc = irFromPages([page(1, [{ text: 'x', bbox: { x0: 0, y0: 0, x1: 1, y1: 1 } }])], 'pdf');
+    const doc = irFromPages(
+      [page(1, [{ text: 'x', bbox: { x0: 0, y0: 0, x1: 1, y1: 1 } }])],
+      'pdf',
+    );
     expect(doc.source).toBe('pdf');
   });
 });
@@ -198,6 +194,8 @@ describe('chunkCoverage', () => {
 
   it('reports partial coverage', () => {
     const doc = irFromText('abcdefghij');
-    expect(chunkCoverage(doc, [{ id: 'c0', text: 'abcde', charStart: 0, charEnd: 5, page: 1 }])).toBe(0.5);
+    expect(
+      chunkCoverage(doc, [{ id: 'c0', text: 'abcde', charStart: 0, charEnd: 5, page: 1 }]),
+    ).toBe(0.5);
   });
 });

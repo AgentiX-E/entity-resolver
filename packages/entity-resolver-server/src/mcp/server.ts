@@ -6,10 +6,12 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import {
   isJsonRpcRequest,
+  isJsonRpcNotification,
   buildResponse,
   buildErrorResponse,
   JSONRPC_ERRORS,
   type JsonRpcRequest,
+  type JsonRpcNotification,
   type JsonRpcResponse,
   type JsonRpcErrorResponse,
   type McpInitializeResult,
@@ -110,7 +112,7 @@ function toMcpToolDefinition(tool: McpTool) {
  */
 async function dispatchMethod(
   req: JsonRpcRequest,
-): Promise<JsonRpcResponse | JsonRpcErrorResponse | null> {
+): Promise<JsonRpcResponse | JsonRpcErrorResponse> {
   switch (req.method) {
     case 'initialize': {
       const result = handleInitialize(req);
@@ -127,19 +129,26 @@ async function dispatchMethod(
       return buildResponse(req.id, result);
     }
 
-    case 'notifications/initialised':
-    case 'notifications/initialized': {
-      // JSON-RPC 2.0: notifications (no "id" field) MUST NOT receive a response.
-      if (!('id' in req) || req.id === undefined || req.id === null) {
-        initialized = true;
-        return null; // No response for notifications
-      }
-      initialized = true;
-      return buildResponse(req.id, {});
-    }
-
     default:
       return buildErrorResponse(req.id, JSONRPC_ERRORS.METHOD_NOT_FOUND);
+  }
+}
+
+/**
+ * Handle a JSON-RPC 2.0 notification.
+ *
+ * Notifications never produce a response, so unknown methods are ignored
+ * silently rather than answered with METHOD_NOT_FOUND.
+ */
+function dispatchNotification(req: JsonRpcNotification): void {
+  switch (req.method) {
+    case 'notifications/initialised':
+    case 'notifications/initialized': {
+      initialized = true;
+      break;
+    }
+    default:
+      break;
   }
 }
 
@@ -147,45 +156,81 @@ async function dispatchMethod(
 // SSE Transport
 // ═══════════════════════════════════════════════════════════
 
-/** Map of active SSE connections by session ID. */
-const sseClients = new Map<string, { send: (data: string) => void; lastPing: number }>();
-
-/**
- * Start a periodic SSE heartbeat.
- * Clients inactive for >2x heartbeat interval are cleaned up.
- */
-function startSSEHeartbeat(clearExisting = true): () => void {
-  const HEARTBEAT_MS = 30000;
-
-  if (clearExisting) {
-    // Kill any previous heartbeat interval
-    _heartbeatId = setInterval(() => {
-      const now = Date.now();
-      for (const [sid, client] of sseClients) {
-        if (now - client.lastPing > HEARTBEAT_MS * 3) {
-          sseClients.delete(sid);
-        } else {
-          try {
-            client.send('event: ping\ndata: {}\n\n');
-          } catch {
-            sseClients.delete(sid);
-          }
-        }
-      }
-    }, HEARTBEAT_MS);
-
-    _heartbeatId.unref?.(); // Don't keep the process alive
-  }
-
-  return () => {
-    if (_heartbeatId) {
-      clearInterval(_heartbeatId);
-      _heartbeatId = null;
-    }
-  };
+/** A live SSE client. */
+export interface SseClient {
+  /**
+   * Push one SSE frame to the client. Throws if the stream is closed.
+   *
+   * @param event SSE event name (`message`, `ping`, …)
+   * @param data  Payload, serialised as the `data:` line
+   */
+  readonly send: (event: string, data: string) => void;
+  /** Timestamp of the last successful write, used for staleness sweeps. */
+  lastPing: number;
 }
 
+/** SSE wire format: one event name plus one data line, terminated by a blank line. */
+const sseEncoder = new TextEncoder();
+function encodeSseFrame(event: string, data: string): Uint8Array {
+  return sseEncoder.encode(`event: ${event}\ndata: ${data}\n\n`);
+}
+
+/** Heartbeat period. Clients idle for 3x this are considered gone. */
+const SSE_HEARTBEAT_MS = 30_000;
+const SSE_STALE_MS = SSE_HEARTBEAT_MS * 3;
+
+/** Map of active SSE connections by session ID. */
+const sseClients = new Map<string, SseClient>();
+
+/** Heartbeat interval handle, or null when no client is connected. */
 let _heartbeatId: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Drop stale or broken clients and ping the healthy ones.
+ *
+ * Exported so the heartbeat sweep can be exercised deterministically without
+ * waiting on a real 30 s timer.
+ */
+export function sweepSseClients(
+  clients: Map<string, SseClient>,
+  now: number,
+  staleAfterMs: number = SSE_STALE_MS,
+): void {
+  for (const [sessionId, client] of clients) {
+    if (now - client.lastPing > staleAfterMs) {
+      clients.delete(sessionId);
+      continue;
+    }
+    try {
+      client.send('ping', '{}');
+    } catch {
+      // Stream already closed — drop the client instead of retrying forever.
+      clients.delete(sessionId);
+    }
+  }
+}
+
+/** Start the heartbeat if it is not already running. */
+function ensureHeartbeat(): void {
+  if (_heartbeatId !== null) return;
+  _heartbeatId = setInterval(() => {
+    sweepSseClients(sseClients, Date.now());
+    stopHeartbeatIfIdle();
+  }, SSE_HEARTBEAT_MS);
+  _heartbeatId.unref(); // Don't keep the process alive
+}
+
+/** Stop the heartbeat once the last client disconnects. */
+function stopHeartbeatIfIdle(): void {
+  if (_heartbeatId === null || sseClients.size > 0) return;
+  clearInterval(_heartbeatId);
+  _heartbeatId = null;
+}
+
+/** Number of live SSE sessions. */
+export function getSseSessionCount(): number {
+  return sseClients.size;
+}
 
 /**
  * Send a Server-Sent Event to a client.
@@ -195,7 +240,7 @@ function sendSSE(sessionId: string, data: string): void {
   const client = sseClients.get(sessionId);
   if (client) {
     client.lastPing = Date.now();
-    client.send(data);
+    client.send('message', data);
   }
 }
 
@@ -203,23 +248,23 @@ function sendSSE(sessionId: string, data: string): void {
 function sseEndpoint(_c: Context): Response {
   const sessionId = crypto.randomUUID();
 
-  const stream = new ReadableStream({
+  const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      startSSEHeartbeat(false);
-
       // Register client for server-initiated events
       sseClients.set(sessionId, {
-        send: (data) => {
-          controller.enqueue(`event: message\ndata: ${data}\n\n`);
+        send: (event, data) => {
+          controller.enqueue(encodeSseFrame(event, data));
         },
         lastPing: Date.now(),
       });
+      ensureHeartbeat();
 
       // Send initial connection event
-      controller.enqueue(`event: endpoint\ndata: /mcp/message?sessionId=${sessionId}\n\n`);
+      controller.enqueue(encodeSseFrame('endpoint', `/mcp/message?sessionId=${sessionId}`));
     },
     cancel() {
       sseClients.delete(sessionId);
+      stopHeartbeatIfIdle();
     },
   });
 
@@ -265,17 +310,20 @@ export function createMcpApp(): Hono {
       return c.json(buildErrorResponse(null, JSONRPC_ERRORS.PARSE_ERROR), 400);
     }
 
+    if (isJsonRpcNotification(body)) {
+      // JSON-RPC 2.0: notifications are executed but never answered. MCP
+      // clients send `notifications/initialized` this way during the handshake,
+      // so replying with an error here would break the protocol handshake.
+      dispatchNotification(body);
+      return c.body(null, 204);
+    }
+
     if (!isJsonRpcRequest(body)) {
       return c.json(buildErrorResponse(null, JSONRPC_ERRORS.INVALID_REQUEST), 400);
     }
 
     try {
       const response = await dispatchMethod(body);
-
-      // Notifications receive no response (HTTP 204 No Content)
-      if (response === null) {
-        return c.body(null, 204);
-      }
 
       // If there's an active SSE session, send the response there too
       if (sessionId) {

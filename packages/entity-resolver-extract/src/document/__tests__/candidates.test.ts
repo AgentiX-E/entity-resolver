@@ -16,7 +16,10 @@ import type { FieldSpec } from '../types.js';
 describe('findEmails', () => {
   it('finds and normalizes addresses', () => {
     const found = findEmails('Write to Zhang.San@Example.COM or sales@acme.co.uk.');
-    expect(found.map((entry) => entry.value)).toEqual(['zhang.san@example.com', 'sales@acme.co.uk']);
+    expect(found.map((entry) => entry.value)).toEqual([
+      'zhang.san@example.com',
+      'sales@acme.co.uk',
+    ]);
   });
 
   it('skips invalid candidates', () => {
@@ -168,27 +171,46 @@ describe('candidatesForField', () => {
     expect(email[0]?.value).toBe('zhang.san@example.com');
     const phone = candidatesForField({ name: 'phone', type: 'phone', description: 'x' }, doc);
     expect(phone[0]?.value).toContain('138');
-    const name = candidatesForField({ name: 'contact', type: 'person_name', description: 'x' }, doc);
+    const name = candidatesForField(
+      { name: 'contact', type: 'person_name', description: 'x' },
+      doc,
+    );
     expect(name.some((entry) => entry.value === '张三')).toBe(true);
-    const org = candidatesForField({ name: 'company', type: 'organization', description: 'x' }, doc);
+    const org = candidatesForField(
+      { name: 'company', type: 'organization', description: 'x' },
+      doc,
+    );
     expect(org.some((entry) => entry.value.includes('有限公司'))).toBe(true);
   });
 
   it('uses name heuristics for generic string fields', () => {
-    const name = candidatesForField({ name: 'contact_name', type: 'string', description: 'x' }, doc);
+    const name = candidatesForField(
+      { name: 'contact_name', type: 'string', description: 'x' },
+      doc,
+    );
     expect(name.length).toBeGreaterThan(0);
-    const company = candidatesForField({ name: 'company_name', type: 'string', description: 'x' }, doc);
+    const company = candidatesForField(
+      { name: 'company_name', type: 'string', description: 'x' },
+      doc,
+    );
     expect(company.length).toBeGreaterThan(0);
   });
 
   it('returns no candidates for dates and numbers', () => {
-    expect(candidatesForField({ name: 'signed_on', type: 'date', description: 'x' }, doc)).toEqual([]);
-    expect(candidatesForField({ name: 'amount', type: 'number', description: 'x' }, doc)).toEqual([]);
+    expect(candidatesForField({ name: 'signed_on', type: 'date', description: 'x' }, doc)).toEqual(
+      [],
+    );
+    expect(candidatesForField({ name: 'amount', type: 'number', description: 'x' }, doc)).toEqual(
+      [],
+    );
   });
 
   it('deduplicates by normalized value keeping the strongest evidence', () => {
     const duplicateDoc = irFromText('联系人：张三\n本次由张三负责。');
-    const found = candidatesForField({ name: 'name', type: 'person_name', description: 'x' }, duplicateDoc);
+    const found = candidatesForField(
+      { name: 'name', type: 'person_name', description: 'x' },
+      duplicateDoc,
+    );
     expect(found.filter((entry) => entry.value === '张三')).toHaveLength(1);
   });
 

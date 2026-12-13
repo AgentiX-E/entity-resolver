@@ -114,7 +114,9 @@ export class ComparisonViewer extends HTMLElement {
       for (const [level, m] of params.mProbabilities) {
         const u = params.uProbabilities.get(level) ?? 0;
         const weight = u > 0 ? Math.log2(m / u) : 0;
-        const color = LEVEL_COLORS[level] ?? '#9aa0a6';
+        // Keys carry the field prefix ("name:exact_match"); the palette is
+        // keyed by the bare level name.
+        const color = LEVEL_COLORS[level.slice(level.lastIndexOf(':') + 1)] ?? '#9aa0a6';
         const scorePercent = Math.min(100, Math.max(0, Math.round(weight * 10 + 50)));
 
         rows.push(`

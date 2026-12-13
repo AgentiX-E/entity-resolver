@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extractDocument } from '../extract-document.js';
-import { createHashingEmbeddingProvider, createLLMProvider, type LLMProvider } from '../providers.js';
+import {
+  createHashingEmbeddingProvider,
+  createLLMProvider,
+  type LLMProvider,
+} from '../providers.js';
 import type { FieldSpec, FieldType } from '../types.js';
 
 interface Harness {
@@ -57,7 +61,11 @@ async function extractWith(
     fields: { [field.name]: { value, evidence, confidence: 0.9 } },
   });
   try {
-    return await extractDocument(text, { fields: [field], provider: app.provider, reaskOnInvalid: false });
+    return await extractDocument(text, {
+      fields: [field],
+      provider: app.provider,
+      reaskOnInvalid: false,
+    });
   } finally {
     app.close();
   }
@@ -65,23 +73,43 @@ async function extractWith(
 
 describe('verification by field type', () => {
   it('normalizes a date', async () => {
-    const result = await extractWith('签署日期 2026年3月5日', { name: 'signed_on', type: 'date', description: 'x' }, '2026年3月5日', '2026年3月5日');
+    const result = await extractWith(
+      '签署日期 2026年3月5日',
+      { name: 'signed_on', type: 'date', description: 'x' },
+      '2026年3月5日',
+      '2026年3月5日',
+    );
     expect(result.fields.signed_on?.value).toBe('2026-03-05');
   });
 
   it('rejects an impossible date', async () => {
-    const result = await extractWith('签署日期 2026-02-30', { name: 'signed_on', type: 'date', description: 'x' }, '2026-02-30', '2026-02-30');
+    const result = await extractWith(
+      '签署日期 2026-02-30',
+      { name: 'signed_on', type: 'date', description: 'x' },
+      '2026-02-30',
+      '2026-02-30',
+    );
     expect(result.fields.signed_on?.status).toBe('invalid');
     expect(result.fields.signed_on?.missingReason).toContain('date');
   });
 
   it('parses a numeric amount', async () => {
-    const result = await extractWith('金额 12,500.50 元', { name: 'amount', type: 'number', description: 'x' }, '12,500.50', '12,500.50');
+    const result = await extractWith(
+      '金额 12,500.50 元',
+      { name: 'amount', type: 'number', description: 'x' },
+      '12,500.50',
+      '12,500.50',
+    );
     expect(result.fields.amount?.value).toBe(12500.5);
   });
 
   it('rejects a non-numeric amount', async () => {
-    const result = await extractWith('金额 待定', { name: 'amount', type: 'number', description: 'x' }, '待定', '待定');
+    const result = await extractWith(
+      '金额 待定',
+      { name: 'amount', type: 'number', description: 'x' },
+      '待定',
+      '待定',
+    );
     expect(result.fields.amount?.status).toBe('invalid');
     expect(result.fields.amount?.missingReason).toContain('numeric');
   });
@@ -97,32 +125,62 @@ describe('verification by field type', () => {
   });
 
   it('rejects an identifier with a bad checksum', async () => {
-    const result = await extractWith('编号 91350100M000100Y44', { name: 'uscc', type: 'id', description: 'x' }, '91350100M000100Y44', '91350100M000100Y44');
+    const result = await extractWith(
+      '编号 91350100M000100Y44',
+      { name: 'uscc', type: 'id', description: 'x' },
+      '91350100M000100Y44',
+      '91350100M000100Y44',
+    );
     expect(result.fields.uscc?.status).toBe('invalid');
   });
 
   it('rejects a one-character name', async () => {
-    const result = await extractWith('联系人 王', { name: 'contact_name', type: 'person_name', description: 'x' }, '王', '王');
+    const result = await extractWith(
+      '联系人 王',
+      { name: 'contact_name', type: 'person_name', description: 'x' },
+      '王',
+      '王',
+    );
     expect(result.fields.contact_name?.status).toBe('invalid');
   });
 
   it('rejects a one-character organization', async () => {
-    const result = await extractWith('公司 甲', { name: 'company', type: 'organization', description: 'x' }, '甲', '甲');
+    const result = await extractWith(
+      '公司 甲',
+      { name: 'company', type: 'organization', description: 'x' },
+      '甲',
+      '甲',
+    );
     expect(result.fields.company?.status).toBe('invalid');
   });
 
   it('accepts a numeric value for a string field', async () => {
-    const result = await extractWith('编号 12345', { name: 'ref', type: 'string', description: 'x' }, 12345, '12345');
+    const result = await extractWith(
+      '编号 12345',
+      { name: 'ref', type: 'string', description: 'x' },
+      12345,
+      '12345',
+    );
     expect(result.fields.ref?.value).toBe('12345');
   });
 
   it('rejects a boolean value for a string field', async () => {
-    const result = await extractWith('编号 true', { name: 'ref', type: 'string', description: 'x' }, true, 'true');
+    const result = await extractWith(
+      '编号 true',
+      { name: 'ref', type: 'string', description: 'x' },
+      true,
+      'true',
+    );
     expect(result.fields.ref?.status).toBe('invalid');
   });
 
   it('reports an empty string as missing', async () => {
-    const result = await extractWith('编号 x', { name: 'ref', type: 'string', description: 'x' }, '   ', 'x');
+    const result = await extractWith(
+      '编号 x',
+      { name: 'ref', type: 'string', description: 'x' },
+      '   ',
+      'x',
+    );
     expect(result.fields.ref?.status).toBe('missing');
   });
 
@@ -155,7 +213,9 @@ describe('chunk selection', () => {
         'Invoice 3. Filler filler filler.',
       ].join('\n\n');
       const result = await extractDocument(text, {
-        fields: [{ name: 'notes', type: 'string', description: 'Contact details.', required: true }],
+        fields: [
+          { name: 'notes', type: 'string', description: 'Contact details.', required: true },
+        ],
         provider: app.provider,
         embeddingProvider: createHashingEmbeddingProvider(64),
         maxLlmChunks: 1,
@@ -281,12 +341,29 @@ describe('provenance', () => {
       {
         text: 'Page one text\n\nPage two contact a@b.com',
         pages: [
-          { page: 1, width: 100, height: 100, items: [{ text: 'Page one text', bbox: { x0: 0, y0: 0, x1: 10, y1: 10 } }] },
-          { page: 2, width: 100, height: 100, items: [{ text: 'Page two contact a@b.com', bbox: { x0: 0, y0: 0, x1: 10, y1: 10 } }] },
+          {
+            page: 1,
+            width: 100,
+            height: 100,
+            items: [{ text: 'Page one text', bbox: { x0: 0, y0: 0, x1: 10, y1: 10 } }],
+          },
+          {
+            page: 2,
+            width: 100,
+            height: 100,
+            items: [{ text: 'Page two contact a@b.com', bbox: { x0: 0, y0: 0, x1: 10, y1: 10 } }],
+          },
         ],
         blocks: [
           { id: 'b0', page: 1, text: 'Page one text', charStart: 0, charEnd: 13, order: 0 },
-          { id: 'b1', page: 2, text: 'Page two contact a@b.com', charStart: 15, charEnd: 39, order: 1 },
+          {
+            id: 'b1',
+            page: 2,
+            text: 'Page two contact a@b.com',
+            charStart: 15,
+            charEnd: 39,
+            order: 1,
+          },
         ],
         source: 'pdf',
       },

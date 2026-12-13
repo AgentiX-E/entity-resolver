@@ -68,7 +68,10 @@ export function irFromText(text: string): DocumentIR {
  * Reading order is reconstructed per page before joining, so multi-column
  * layouts produce coherent blocks instead of interleaved text.
  */
-export function irFromPages(pages: readonly PageInput[], source: 'pages' | 'pdf' = 'pages'): DocumentIR {
+export function irFromPages(
+  pages: readonly PageInput[],
+  source: 'pages' | 'pdf' = 'pages',
+): DocumentIR {
   const orderedPages: Page[] = [];
   const blocks: TextBlock[] = [];
   let text = '';
@@ -104,9 +107,7 @@ export function irFromPages(pages: readonly PageInput[], source: 'pages' | 'pdf'
 }
 
 /** Segment text into paragraph blocks with offsets relative to `text`. */
-function segmentBlocks(
-  text: string,
-): { text: string; charStart: number; charEnd: number }[] {
+function segmentBlocks(text: string): { text: string; charStart: number; charEnd: number }[] {
   const out: { text: string; charStart: number; charEnd: number }[] = [];
   const pattern = /\n[ \t]*\n+/g;
   let start = 0;
@@ -133,7 +134,17 @@ function pushBlock(
 
 /** True when `index` sits on a boundary character. */
 function isBoundaryChar(ch: string): boolean {
-  return ch === '\n' || ch === '。' || ch === '！' || ch === '？' || ch === '.' || ch === '!' || ch === '?' || ch === ';' || ch === '；';
+  return (
+    ch === '\n' ||
+    ch === '。' ||
+    ch === '！' ||
+    ch === '？' ||
+    ch === '.' ||
+    ch === '!' ||
+    ch === '?' ||
+    ch === ';' ||
+    ch === '；'
+  );
 }
 
 /**

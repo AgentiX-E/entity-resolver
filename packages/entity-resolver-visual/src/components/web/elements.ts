@@ -180,6 +180,16 @@ export class ErWaterfallElement extends ErBaseElement {
 
   private _data: WaterfallChartData | null = null;
 
+  /** Chart data; assigning re-renders the component. */
+  get data(): WaterfallChartData | null {
+    return this._data;
+  }
+
+  set data(value: WaterfallChartData | null) {
+    this._data = value;
+    this.render();
+  }
+
   connectedCallback(): void {
     this.render();
   }
@@ -219,6 +229,16 @@ export class ErHistogramElement extends ErBaseElement {
 
   private _data: HistogramData | null = null;
 
+  /** Chart data; assigning re-renders the component. */
+  get data(): HistogramData | null {
+    return this._data;
+  }
+
+  set data(value: HistogramData | null) {
+    this._data = value;
+    this.render();
+  }
+
   connectedCallback(): void {
     this.render();
   }
@@ -248,7 +268,7 @@ export class ErHistogramElement extends ErBaseElement {
   }
 }
 
-// ═���════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════
 // <er-cluster-explorer> — Cluster Tree Component
 // ══════════════════════════════════════════════════════════════
 
@@ -256,6 +276,16 @@ export class ErClusterExplorerElement extends ErBaseElement {
   static readonly observedAttributes = ['data', 'theme'];
 
   private _data: ClusterExplorerData | null = null;
+
+  /** Chart data; assigning re-renders the component. */
+  get data(): ClusterExplorerData | null {
+    return this._data;
+  }
+
+  set data(value: ClusterExplorerData | null) {
+    this._data = value;
+    this.render();
+  }
 
   connectedCallback(): void {
     this.render();
@@ -316,8 +346,9 @@ export class ErClusterExplorerElement extends ErBaseElement {
     );
     card.appendChild(stats);
 
-    if (this._data.tree?.children) {
-      for (const child of this._data.tree.children) {
+    const topLevel = this._data.tree.children;
+    if (topLevel.length > 0) {
+      for (const child of topLevel) {
         card.appendChild(this.buildTreeNodeElement(child, 0));
       }
     } else {
@@ -340,6 +371,16 @@ export class ErMuChartElement extends ErBaseElement {
   static readonly observedAttributes = ['data', 'theme'];
 
   private _data: MuChartData | null = null;
+
+  /** Chart data; assigning re-renders the component. */
+  get data(): MuChartData | null {
+    return this._data;
+  }
+
+  set data(value: MuChartData | null) {
+    this._data = value;
+    this.render();
+  }
 
   connectedCallback(): void {
     this.render();
@@ -441,6 +482,16 @@ export class ErEvaluationRadarElement extends ErBaseElement {
   static readonly observedAttributes = ['data', 'theme'];
 
   private _data: EvaluationRadarData | null = null;
+
+  /** Chart data; assigning re-renders the component. */
+  get data(): EvaluationRadarData | null {
+    return this._data;
+  }
+
+  set data(value: EvaluationRadarData | null) {
+    this._data = value;
+    this.render();
+  }
 
   connectedCallback(): void {
     this.render();

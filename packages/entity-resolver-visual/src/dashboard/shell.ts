@@ -20,6 +20,7 @@ import {
 import type { PipelineResult } from '@agentix-e/entity-resolver-core';
 import type { RawRecord } from '@agentix-e/entity-resolver-core';
 import { DashboardEventBus } from './interactions.js';
+import { registerAllElements } from '../components/web/elements.js';
 
 const STYLES = `
 :host {
@@ -212,9 +213,10 @@ export class DashboardShell extends HTMLElement {
 
   private setComponentData(selector: string, prop: string, value: unknown): void {
     const el = this.shadow.querySelector(selector);
-    if (el && prop in el) {
-      (el as unknown as Record<string, unknown>)[prop] = value;
-    }
+    if (!el) return;
+    // Every chart element exposes `data` as an accessor, so plain assignment
+    // triggers its render path.
+    (el as unknown as Record<string, unknown>)[prop] = value;
   }
 
   // ── Cross-component interactions ──
@@ -266,7 +268,11 @@ export class DashboardShell extends HTMLElement {
   }
 }
 
-// Register the custom element if not already registered
-if (typeof customElements !== 'undefined' && !customElements.get('er-dashboard')) {
-  customElements.define('er-dashboard', DashboardShell);
+// The shell owns child chart elements, so it guarantees they are upgraded
+// before the first render instead of leaving unknown elements in its shadow DOM.
+if (typeof customElements !== 'undefined') {
+  registerAllElements();
+  if (!customElements.get('er-dashboard')) {
+    customElements.define('er-dashboard', DashboardShell);
+  }
 }

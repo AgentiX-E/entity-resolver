@@ -5,6 +5,8 @@ import {
   pipelineRecordsTotal,
   pipelineClustersTotal,
   recordPipeline,
+  requestCounter,
+  requestDuration,
 } from '../metrics/prometheus.js';
 import { initHealthComponents } from '../logging/health.js';
 import { createApp } from '../rest/app.js';
@@ -135,5 +137,47 @@ describe('enhanced health check', () => {
     const res = await app.request('/metrics');
     // Should be accessible (metrics is not auth-protected like health)
     expect(res.status).toBe(200);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Label rendering
+// ═══════════════════════════════════════════════════════════════
+
+describe('metric label rendering', () => {
+  it('renders an empty string for label values the caller omitted', async () => {
+    const app = createApp();
+    requestCounter.inc({ method: 'GET' });
+    requestDuration.observe(0.25, { method: 'GET' });
+
+    const text = await (await app.request('/metrics')).text();
+
+    // Counter line: only `method` was supplied, the remaining labels are empty.
+    expect(text).toMatch(/er_requests_total\{method="GET",route="",status=""\}/);
+    expect(text).toMatch(/er_request_duration_seconds_bucket\{method="GET",route="",le="0\.005"\}/);
+  });
+
+  it('labels unmatched routes with the wildcard pattern, keeping cardinality bounded', async () => {
+    const app = createApp();
+    await app.request('/api/v1/definitely-not-a-route');
+
+    const text = await (await app.request('/metrics')).text();
+    expect(text).toContain('route="/*",status="404"');
+  });
+
+  it('emits one label block per histogram bucket', async () => {
+    const app = createApp();
+    await app.request('/health');
+
+    const text = await (await app.request('/metrics')).text();
+    const bucketLines = text
+      .split('\n')
+      .filter((line) => line.startsWith('er_request_duration_seconds_bucket{'));
+
+    expect(bucketLines.length).toBeGreaterThan(0);
+    // A second label block (`{...}{le=...}`) is invalid exposition format.
+    for (const line of bucketLines) {
+      expect(line.match(/\{/g)).toHaveLength(1);
+    }
   });
 });

@@ -24,6 +24,28 @@ Jon,Smith,1990-01-15,NYC,john@example.com
 Jane,Doe,1985-06-20,Los Angeles,jane@example.com
 Janet,Doe,1985-06-20,LA,jane@example.com`;
 
+/** Fixed benchmark results so the CLI report can be asserted without running the suite. */
+const BENCHMARK_RESULTS = [
+  {
+    dataset: 'Cora',
+    recordCount: 1879,
+    trueMatchCount: 300,
+    foundMatchCount: 280,
+    purity: 0.95,
+    completeness: 0.9,
+    executionTimeMs: 120,
+  },
+  {
+    dataset: 'FEBRL 5000',
+    recordCount: 5000,
+    trueMatchCount: 2000,
+    foundMatchCount: 1900,
+    purity: 0.93,
+    completeness: 0.91,
+    executionTimeMs: 340,
+  },
+];
+
 const PRODUCT_CSV = `name,price,brand
 iPhone 15,999,Apple
 Galaxy S24,1199,Samsung`;
@@ -50,7 +72,11 @@ describe('CLI coverage tests', () => {
   afterEach(() => {
     process.exitCode = originalExitCode;
     vi.restoreAllMocks();
-    try { if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true, force: true }); } catch { /* ok */ }
+    try {
+      if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true, force: true });
+    } catch {
+      /* ok */
+    }
   });
 
   // ── Help & Usage ────────────────────────────────────────────
@@ -117,10 +143,15 @@ describe('CLI coverage tests', () => {
     // In test env with mocked imports, this may fail gracefully
   }, 15000);
 
-  it('11. command parsing — benchmark with scale argument', async () => {
-    await main(['benchmark', 'Cora']);
-    // Should show benchmark output or error
-  }, 180000);
+  it('11. command parsing — benchmark with dataset filter', async () => {
+    const runAllBenchmarks = async () => ({ results: BENCHMARK_RESULTS });
+
+    await main(['benchmark', 'Cora'], { runAllBenchmarks });
+
+    expect(consoleOutput.some((line) => line.includes('Cora'))).toBe(true);
+    // The filter must drop every other dataset from the report.
+    expect(consoleOutput.some((line) => line.includes('FEBRL'))).toBe(false);
+  });
 
   // ── Error Handling ──────────────────────────────────────────
 

@@ -7,7 +7,7 @@ import type { Context, Next } from 'hono';
 import { jwtVerify, errors as joseErrors } from 'jose';
 import { timingSafeEqual } from 'node:crypto';
 
-const { JWTExpired, JWTInvalid, JOSEError } = joseErrors;
+const { JWTExpired } = joseErrors;
 
 /** Auth configuration. */
 export interface AuthConfig {
@@ -25,12 +25,15 @@ export interface AuthConfig {
   readonly allowUnauthenticated?: boolean;
 }
 
-/** Result of JWT validation. */
-export interface JwtValidationResult {
-  readonly valid: boolean;
-  readonly payload?: Record<string, unknown>;
-  readonly error?: string;
-}
+/**
+ * Result of JWT validation.
+ *
+ * A discriminated union so callers cannot read `payload` on a failure or
+ * `error` on a success — the `undefined`-checked variant is unrepresentable.
+ */
+export type JwtValidationResult =
+  | { readonly valid: true; readonly payload: Record<string, unknown> }
+  | { readonly valid: false; readonly error: string };
 
 /**
  * Create an auth middleware.
@@ -84,7 +87,7 @@ export function createAuthMiddleware(config: AuthConfig) {
       if (result.valid) {
         return next();
       }
-      return c.json({ error: result.error ?? 'Invalid credentials' }, 403);
+      return c.json({ error: result.error }, 403);
     }
 
     return c.json({ error: 'Invalid credentials' }, 403);
@@ -126,16 +129,13 @@ async function validateJwt(
       payload: payload,
     };
   } catch (err) {
+    // An expired token is the one failure worth surfacing distinctly: clients
+    // can act on it (refresh) rather than treating it as bad credentials.
     if (err instanceof JWTExpired) {
       return { valid: false, error: 'Token expired' };
     }
-    if (err instanceof JWTInvalid) {
-      return { valid: false, error: 'Invalid credentials' };
-    }
-    if (err instanceof JOSEError) {
-      return { valid: false, error: 'Invalid credentials' };
-    }
-    // Catch-all for unexpected errors
+    // Every other jose failure (bad signature, malformed token, claim mismatch)
+    // is indistinguishable to the caller and must not leak which check failed.
     return { valid: false, error: 'Invalid credentials' };
   }
 }

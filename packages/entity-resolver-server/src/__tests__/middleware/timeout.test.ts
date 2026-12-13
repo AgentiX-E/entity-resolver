@@ -103,9 +103,7 @@ describe('createTimeoutMiddleware', () => {
     await app.request('/test');
 
     // Verify the custom duration was passed to setTimeout
-    const foundCustom = setTimeoutSpy.mock.calls.some(
-      ([, duration]) => duration === 5000,
-    );
+    const foundCustom = setTimeoutSpy.mock.calls.some(([, duration]) => duration === 5000);
     expect(foundCustom).toBe(true);
     setTimeoutSpy.mockRestore();
   });
@@ -148,10 +146,7 @@ describe('createTimeoutMiddleware', () => {
     app.get('/test', (c: Context) => c.text('ok'));
 
     // Two concurrent fast requests should both succeed
-    const [res1, res2] = await Promise.all([
-      app.request('/test'),
-      app.request('/test'),
-    ]);
+    const [res1, res2] = await Promise.all([app.request('/test'), app.request('/test')]);
 
     expect(res1.status).toBe(200);
     expect(res2.status).toBe(200);
@@ -169,10 +164,7 @@ describe('createTimeoutMiddleware', () => {
       return _c.text('slow');
     });
 
-    const [fast, slow] = await Promise.all([
-      app.request('/fast'),
-      app.request('/slow'),
-    ]);
+    const [fast, slow] = await Promise.all([app.request('/fast'), app.request('/slow')]);
 
     expect(fast.status).toBe(200);
     expect(slow.status).toBe(408);
@@ -221,5 +213,30 @@ describe('createTimeoutMiddleware', () => {
 
     const res = await app.request('/test');
     expect(res.status).toBe(200);
+  });
+});
+
+describe('client disconnect propagation', () => {
+  it('aborts its inner controller when the request is cancelled by the client', async () => {
+    const app = new Hono();
+    app.use('*', createTimeoutMiddleware({ durationMs: 5000 }));
+    app.get('/slow', async (c: Context) => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 30);
+      });
+      return c.text('slow');
+    });
+
+    const client = new AbortController();
+    const pending = app.request('/slow', { signal: client.signal });
+    // Abort after the middleware has attached its listener but before the
+    // handler finishes.
+    setTimeout(() => {
+      client.abort();
+    }, 5);
+
+    const res = await pending;
+    // The middleware observes the abort and answers 408 instead of hanging.
+    expect(res.status).toBe(408);
   });
 });

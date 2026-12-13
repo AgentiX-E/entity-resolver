@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import type { PipelineResult, RawRecord } from '@agentix-e/entity-resolver-core';
 import { exportDashboardHTML } from '../dashboard/index.js';
 
-// ════��══════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════
 // DashboardEventBus
 // ═══════════════════════════════════════════════════════════════
 

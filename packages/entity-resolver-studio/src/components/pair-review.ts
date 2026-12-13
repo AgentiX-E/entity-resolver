@@ -80,9 +80,15 @@ export class StudioPairReviewElement extends HTMLElement {
     `;
 
     // Event wiring
-    this.querySelector('#s-btn-y')?.addEventListener('click', () => { this.dispatch('match'); });
-    this.querySelector('#s-btn-n')?.addEventListener('click', () => { this.dispatch('no-match'); });
-    this.querySelector('#s-btn-s')?.addEventListener('click', () => { this.dispatch('skip'); });
+    this.querySelector('#s-btn-y')?.addEventListener('click', () => {
+      this.dispatch('match');
+    });
+    this.querySelector('#s-btn-n')?.addEventListener('click', () => {
+      this.dispatch('no-match');
+    });
+    this.querySelector('#s-btn-s')?.addEventListener('click', () => {
+      this.dispatch('skip');
+    });
 
     // Keyboard
     const handler = (e: KeyboardEvent) => {

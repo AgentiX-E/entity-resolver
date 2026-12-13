@@ -35,6 +35,28 @@ iPhone 15,999,Apple
 iPhone 15 Pro,999,Apple
 Galaxy S24,1199,Samsung`;
 
+/** Fixed benchmark results — the real suite takes minutes and belongs in CI benchmarks. */
+const BENCHMARK_RESULTS = [
+  {
+    dataset: 'Cora',
+    recordCount: 1879,
+    trueMatchCount: 300,
+    foundMatchCount: 280,
+    purity: 0.95,
+    completeness: 0.9,
+    executionTimeMs: 120,
+  },
+  {
+    dataset: 'FEBRL 5000',
+    recordCount: 5000,
+    trueMatchCount: 2000,
+    foundMatchCount: 1900,
+    purity: 0.93,
+    completeness: 0.91,
+    executionTimeMs: 340,
+  },
+];
+
 const CSV_WITH_QUOTES = `name,description,price
 "iPhone 15", "Apple smartphone", 999
 "Galaxy S24", "Samsung flagship", 1199`;
@@ -180,15 +202,25 @@ describe('CLI main function', () => {
 
   // ── Benchmark ──
 
-  it('benchmark prints report', async () => {
-    await main(['benchmark']);
-    expect(consoleOutput.length).toBeGreaterThan(0);
-  }, 360000);
+  it('benchmark prints the full report', async () => {
+    await main(['benchmark'], { runAllBenchmarks: async () => ({ results: BENCHMARK_RESULTS }) });
 
-  it('benchmark with dataset filter', async () => {
-    await main(['benchmark', 'Cora']);
-    expect(consoleOutput.some((l) => l.includes('Cora'))).toBe(true);
-  }, 180000);
+    const report = consoleOutput.join('\n');
+    expect(report).toContain('Benchmark Report');
+    expect(report).toContain('Cora');
+    expect(report).toContain('FEBRL 5000');
+    expect(report).toContain('Total:');
+  });
+
+  it('benchmark filters datasets by name', async () => {
+    await main(['benchmark', 'Cora'], {
+      runAllBenchmarks: async () => ({ results: BENCHMARK_RESULTS }),
+    });
+
+    const report = consoleOutput.join('\n');
+    expect(report).toContain('Cora');
+    expect(report).not.toContain('FEBRL 5000');
+  });
 
   // ── Autoconfigure ──
 

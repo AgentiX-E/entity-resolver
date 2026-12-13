@@ -39,9 +39,7 @@ describe('padRight (via renderer functions)', () => {
       fields: [
         {
           field: 'name',
-          levels: [
-            { label: 'exact_match', mProbability: 0.95, uProbability: 0.05, weight: 4.25 },
-          ],
+          levels: [{ label: 'exact_match', mProbability: 0.95, uProbability: 0.05, weight: 4.25 }],
         },
       ],
       lambda: 0.001,
@@ -150,9 +148,7 @@ describe('renderTable (via renderMuTableTUI)', () => {
         },
         {
           field: 'surname',
-          levels: [
-            { label: 'exact_match', mProbability: 0.9, uProbability: 0.1, weight: 3.0 },
-          ],
+          levels: [{ label: 'exact_match', mProbability: 0.9, uProbability: 0.1, weight: 3.0 }],
         },
       ],
       lambda: 0.001,

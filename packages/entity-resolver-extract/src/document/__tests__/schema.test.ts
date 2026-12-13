@@ -8,7 +8,12 @@ import {
 import type { FieldSpec } from '../types.js';
 
 const FIELDS: readonly FieldSpec[] = [
-  { name: 'contact_name', type: 'person_name', description: 'Full name of the contact.', required: true },
+  {
+    name: 'contact_name',
+    type: 'person_name',
+    description: 'Full name of the contact.',
+    required: true,
+  },
   { name: 'email', type: 'email', description: 'Primary email address.' },
   { name: 'phones', type: 'phone', description: 'All phone numbers.', multi: true },
   { name: 'tier', type: 'string', description: 'Customer tier.', enumValues: ['gold', 'silver'] },
@@ -159,7 +164,12 @@ describe('validateExtractionPayload', () => {
 
   it('rejects non-array values for multi fields', () => {
     const result = validateExtractionPayload(
-      { fields: { contact_name: { value: 'A B', evidence: 'A B' }, phones: { value: '123', evidence: '123' } } },
+      {
+        fields: {
+          contact_name: { value: 'A B', evidence: 'A B' },
+          phones: { value: '123', evidence: '123' },
+        },
+      },
       FIELDS,
     );
     expect(result.valid).toBe(false);
@@ -181,7 +191,12 @@ describe('validateExtractionPayload', () => {
 
   it('rejects enum violations', () => {
     const result = validateExtractionPayload(
-      { fields: { contact_name: { value: 'A B', evidence: 'A B' }, tier: { value: 'bronze', evidence: 'bronze' } } },
+      {
+        fields: {
+          contact_name: { value: 'A B', evidence: 'A B' },
+          tier: { value: 'bronze', evidence: 'bronze' },
+        },
+      },
       FIELDS,
     );
     expect(result.valid).toBe(false);
@@ -214,7 +229,12 @@ describe('validateExtractionPayload', () => {
 
   it('accepts null optional values', () => {
     const result = validateExtractionPayload(
-      { fields: { contact_name: { value: 'A B', evidence: 'A B' }, email: { value: null, evidence: '' } } },
+      {
+        fields: {
+          contact_name: { value: 'A B', evidence: 'A B' },
+          email: { value: null, evidence: '' },
+        },
+      },
       FIELDS,
     );
     expect(result.valid).toBe(true);
@@ -232,7 +252,12 @@ describe('validateExtractionPayload', () => {
     // amount is optional and absent: still valid
     expect(result.valid).toBe(true);
     const deferred = validateExtractionPayload(
-      { fields: { contact_name: { value: 'A B', evidence: 'A B' }, amount: { value: 'NaN', evidence: 'x' } } },
+      {
+        fields: {
+          contact_name: { value: 'A B', evidence: 'A B' },
+          amount: { value: 'NaN', evidence: 'x' },
+        },
+      },
       [...FIELDS, { name: 'amount', type: 'number', description: 'x' }],
     );
     expect(deferred.valid).toBe(true);

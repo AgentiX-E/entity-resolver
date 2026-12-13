@@ -24,20 +24,10 @@ const ansi = {
     red: `${CSI}31m`,
     yellow: `${CSI}33m`,
     blue: `${CSI}34m`,
-    magenta: `${CSI}35m`,
-    cyan: `${CSI}36m`,
-    white: `${CSI}37m`,
   },
   bg: {
     green: `${CSI}42m`,
     red: `${CSI}41m`,
-    blue: `${CSI}44m`,
-  },
-  clear: `${CSI}2J${CSI}H`,
-  cursor: {
-    hide: `${CSI}?25l`,
-    show: `${CSI}?25h`,
-    move: (row: number, col: number) => `${CSI}${row};${col}H`,
   },
 } as const;
 
@@ -121,6 +111,14 @@ export function renderMuTableTUI(data: MuChartData, maxWidth = 72): string {
   lines.push('─'.repeat(maxWidth));
 
   for (const field of data.fields) {
+    if (field.levels.length === 0) {
+      // Keep the field visible: silently dropping it would hide a field whose
+      // probabilities are missing, which is exactly the case worth diagnosing.
+      lines.push(
+        `${padRight(field.field, 16)} ${padRight('(no levels)', 18)} ${'-'.padStart(8)}    ${'-'.padStart(8)}    ${'-'.padStart(6)}`,
+      );
+      continue;
+    }
     for (const level of field.levels) {
       const mStr = level.mProbability.toFixed(4).padStart(8);
       const uStr = level.uProbability.toFixed(4).padStart(8);

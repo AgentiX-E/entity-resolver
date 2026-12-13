@@ -23,7 +23,14 @@ import type {
   Provenance,
 } from './types.js';
 import { candidatesForField, type Candidate } from './candidates.js';
-import { chunkDocument, irFromPages, irFromText, pageAt, type ChunkOptions, type PageInput } from './chunker.js';
+import {
+  chunkDocument,
+  irFromPages,
+  irFromText,
+  pageAt,
+  type ChunkOptions,
+  type PageInput,
+} from './chunker.js';
 import { alignEvidence, evidenceSupportsValue } from './grounding.js';
 import {
   isValidCnId,
@@ -40,7 +47,13 @@ import {
   readPayloadFields,
   validateExtractionPayload,
 } from './schema.js';
-import { cosineSimilarity, estimateCostUsd, type EmbeddingProvider, type LLMProvider, type Pricing } from './providers.js';
+import {
+  cosineSimilarity,
+  estimateCostUsd,
+  type EmbeddingProvider,
+  type LLMProvider,
+  type Pricing,
+} from './providers.js';
 
 export interface DocumentExtractOptions {
   readonly fields: readonly FieldSpec[];
@@ -126,7 +139,10 @@ function signalScore(chunk: Chunk, fields: readonly FieldSpec[]): number {
   const text = chunk.text;
   if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(text)) score += 3;
   if (/(?:\+?86)?1[3-9]\d{9}/.test(text.replace(/[\s-]/g, ''))) score += 3;
-  if (/(?:电话|手机|邮箱|邮件|联系人|姓名|公司|地址|tel|phone|email|contact|name|address)/i.test(text)) score += 2;
+  if (
+    /(?:电话|手机|邮箱|邮件|联系人|姓名|公司|地址|tel|phone|email|contact|name|address)/i.test(text)
+  )
+    score += 2;
   if (/\d/.test(text)) score += 1;
   for (const field of fields) {
     if (field.type === 'person_name' && /[\u4e00-\u9fa5]{2,4}(?:先生|女士)/.test(text)) score += 1;
@@ -196,14 +212,26 @@ function verifyValue(field: FieldSpec, value: unknown): VerificationOutcome {
   switch (field.type) {
     case 'email': {
       const normalized = typeof value === 'string' ? normalizeEmailValue(value) : null;
-      if (!normalized) return { status: 'invalid', value: null, confidence: 0, missingReason: 'invalid email syntax' };
+      if (!normalized)
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'invalid email syntax',
+        };
       return { status: 'ok', value: normalized, confidence: 1 };
     }
     case 'phone': {
-      if (typeof value !== 'string') return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string phone' };
+      if (typeof value !== 'string')
+        return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string phone' };
       const normalized = normalizePhoneValue(value);
       if (normalized.digits.length < 7) {
-        return { status: 'invalid', value: null, confidence: 0, missingReason: 'phone has too few digits' };
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'phone has too few digits',
+        };
       }
       return {
         status: 'ok',
@@ -214,12 +242,23 @@ function verifyValue(field: FieldSpec, value: unknown): VerificationOutcome {
     case 'date': {
       const normalized = typeof value === 'string' ? normalizeDateValue(value) : null;
       if (!normalized) {
-        return { status: 'invalid', value: null, confidence: 0, missingReason: 'unparseable or impossible date' };
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'unparseable or impossible date',
+        };
       }
       return { status: 'ok', value: normalized, confidence: 1 };
     }
     case 'id': {
-      if (typeof value !== 'string') return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string identifier' };
+      if (typeof value !== 'string')
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'non-string identifier',
+        };
       const trimmed = value.trim().toUpperCase();
       if (isValidUscc(trimmed) || isValidCnId(trimmed)) {
         return { status: 'ok', value: trimmed, confidence: 1 };
@@ -227,7 +266,8 @@ function verifyValue(field: FieldSpec, value: unknown): VerificationOutcome {
       return { status: 'invalid', value: null, confidence: 0, missingReason: 'checksum failed' };
     }
     case 'number': {
-      const text = typeof value === 'number' ? String(value) : typeof value === 'string' ? value : '';
+      const text =
+        typeof value === 'number' ? String(value) : typeof value === 'string' ? value : '';
       const cleaned = text.replace(/[^\d.+-]/g, '');
       const numeric = cleaned.length === 0 ? Number.NaN : Number(cleaned);
       if (!Number.isFinite(numeric)) {
@@ -236,7 +276,8 @@ function verifyValue(field: FieldSpec, value: unknown): VerificationOutcome {
       return { status: 'ok', value: numeric, confidence: 1 };
     }
     case 'person_name': {
-      if (typeof value !== 'string') return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string name' };
+      if (typeof value !== 'string')
+        return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string name' };
       const normalized = normalizePersonName(value);
       if (normalized.length < 2) {
         return { status: 'invalid', value: null, confidence: 0, missingReason: 'name too short' };
@@ -244,24 +285,41 @@ function verifyValue(field: FieldSpec, value: unknown): VerificationOutcome {
       return { status: 'ok', value: normalized, confidence: 1 };
     }
     case 'organization': {
-      if (typeof value !== 'string') return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string organization' };
+      if (typeof value !== 'string')
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'non-string organization',
+        };
       const normalized = normalizeOrganization(value);
       if (normalized.length < 2) {
-        return { status: 'invalid', value: null, confidence: 0, missingReason: 'organization too short' };
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'organization too short',
+        };
       }
       return { status: 'ok', value: normalized, confidence: 1 };
     }
     case 'url':
     case 'string': {
       if (typeof value !== 'string') {
-        if (typeof value === 'number') return { status: 'ok', value: String(value), confidence: 0.9 };
+        if (typeof value === 'number')
+          return { status: 'ok', value: String(value), confidence: 0.9 };
         return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string value' };
       }
       const trimmed = value.trim();
       return { status: 'ok', value: trimmed, confidence: 1 };
     }
     default:
-      return { status: 'invalid', value: null, confidence: 0, missingReason: 'unsupported field type' };
+      return {
+        status: 'invalid',
+        value: null,
+        confidence: 0,
+        missingReason: 'unsupported field type',
+      };
   }
 }
 
@@ -298,7 +356,13 @@ export async function extractDocument(
 
   const unresolved = options.fields.filter((field) => !resolvedDeterministically.has(field.name));
   const llmCandidates = new Map<string, LlmCandidate[]>();
-  let cost: CostReport = { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, estimatedUsd: 0 };
+  let cost: CostReport = {
+    calls: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+    estimatedUsd: 0,
+  };
 
   const provider = options.provider;
   if (provider && unresolved.length > 0 && chunks.length > 0) {
@@ -341,14 +405,20 @@ export async function extractDocument(
         });
         // Re-ask only when the contract was violated. A model that legitimately
         // reports "not present" must not trigger a second paid call.
-        if (!parsedResponse.schemaValid && missingAfter.length > 0 && (options.reaskOnInvalid ?? true)) {
+        if (
+          !parsedResponse.schemaValid &&
+          missingAfter.length > 0 &&
+          (options.reaskOnInvalid ?? true)
+        ) {
           const repair = await provider.complete({
             system: prompt.system,
             user: `${prompt.user}\n\nYour previous answer was rejected. Missing or invalid fields: ${missingAfter
               .map((field) => field.name)
               .join(', ')}. Return the full JSON object again.`,
             jsonSchema,
-            ...(options.maxTokensPerCall !== undefined ? { maxTokens: options.maxTokensPerCall } : {}),
+            ...(options.maxTokensPerCall !== undefined
+              ? { maxTokens: options.maxTokensPerCall }
+              : {}),
           });
           calls++;
           promptTokens += repair.usage.promptTokens;
@@ -566,8 +636,7 @@ function finalize(
     const modelConfidence = bestModel?.confidence ?? 0;
     const patternConfidence = bestPattern?.confidence ?? 0;
     const preferModel =
-      modelVerified?.status === 'ok' &&
-      (!patternUsable || modelConfidence > patternConfidence);
+      modelVerified?.status === 'ok' && (!patternUsable || modelConfidence > patternConfidence);
 
     if (preferModel && bestModel && modelVerified) {
       const confidence = Math.min(0.99, modelConfidence);

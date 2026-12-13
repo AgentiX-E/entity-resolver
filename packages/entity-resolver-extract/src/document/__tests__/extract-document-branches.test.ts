@@ -90,9 +90,7 @@ describe('extractDocument — value verification per field type', () => {
   });
 
   it('marks a non-string date as invalid', async () => {
-    const { provider } = scriptedProvider([
-      payload({ signed_on: { value: 7, evidence: '7' } }),
-    ]);
+    const { provider } = scriptedProvider([payload({ signed_on: { value: 7, evidence: '7' } })]);
     const result = await extractDocument(DOC, { fields: [ALL_TYPES[2]!], provider });
     expect(result.fields.signed_on?.missingReason).toBe('unparseable or impossible date');
   });
@@ -133,9 +131,7 @@ describe('extractDocument — value verification per field type', () => {
   });
 
   it('marks a non-string person name as invalid', async () => {
-    const { provider } = scriptedProvider([
-      payload({ contact_name: { value: 9, evidence: '9' } }),
-    ]);
+    const { provider } = scriptedProvider([payload({ contact_name: { value: 9, evidence: '9' } })]);
     const result = await extractDocument(DOC, { fields: [ALL_TYPES[5]!], provider });
     expect(result.fields.contact_name?.missingReason).toBe('non-string name');
   });
@@ -169,7 +165,9 @@ describe('extractDocument — value verification per field type', () => {
   });
 
   it('marks a boolean url as invalid', async () => {
-    const { provider } = scriptedProvider([payload({ website: { value: true, evidence: 'true' } })]);
+    const { provider } = scriptedProvider([
+      payload({ website: { value: true, evidence: 'true' } }),
+    ]);
     const result = await extractDocument('flag true', { fields: [ALL_TYPES[7]!], provider });
     expect(result.fields.website?.missingReason).toBe('non-string value');
   });
@@ -184,9 +182,7 @@ describe('extractDocument — value verification per field type', () => {
   });
 
   it('accepts a value inside the declared enum', async () => {
-    const { provider } = scriptedProvider([
-      payload({ color: { value: 'red', evidence: 'red' } }),
-    ]);
+    const { provider } = scriptedProvider([payload({ color: { value: 'red', evidence: 'red' } })]);
     const result = await extractDocument('shade red', { fields: [ALL_TYPES[9]!], provider });
     expect(result.fields.color?.value).toBe('red');
   });

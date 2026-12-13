@@ -19,17 +19,39 @@ export interface HealthCheckResult {
 /** Track component health dynamically. */
 const componentStates = new Map<string, () => ComponentStatus>();
 
-/** Initialize built-in health checks (WASM, memory, uptime). */
-export function initHealthComponents(): void {
+/** Reads current memory usage. Injectable so thresholds are testable. */
+export type MemoryReader = () => NodeJS.MemoryUsage;
+
+/** Heap utilisation above which the process is considered out of headroom. */
+const HEAP_UNAVAILABLE_RATIO = 0.95;
+/** Heap utilisation above which the process is degraded but still serving. */
+const HEAP_DEGRADED_RATIO = 0.85;
+
+/**
+ * Initialize built-in health checks (memory, uptime).
+ *
+ * @param readMemory Memory reader. Defaults to `process.memoryUsage`; tests
+ *   inject a fixed reading to exercise the degradation thresholds.
+ */
+export function initHealthComponents(readMemory: MemoryReader = () => process.memoryUsage()): void {
   registerHealthComponent('memory', () => {
-    const mem = process.memoryUsage();
+    const mem = readMemory();
     const heapRatio = mem.heapUsed / mem.heapTotal;
-    if (heapRatio > 0.95) return { status: 'unavailable', message: 'Heap usage exceeds 95%' };
-    if (heapRatio > 0.85) return { status: 'degraded', message: 'Heap usage exceeds 85%' };
+    if (heapRatio > HEAP_UNAVAILABLE_RATIO) {
+      return { status: 'unavailable', message: 'Heap usage exceeds 95%' };
+    }
+    if (heapRatio > HEAP_DEGRADED_RATIO) {
+      return { status: 'degraded', message: 'Heap usage exceeds 85%' };
+    }
     return { status: 'ok' };
   });
 
   registerHealthComponent('uptime', () => ({ status: 'ok' }));
+}
+
+/** Remove every registered component. Intended for test isolation. */
+export function clearHealthComponents(): void {
+  componentStates.clear();
 }
 
 /** Register a component for health checking. */

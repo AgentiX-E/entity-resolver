@@ -71,9 +71,7 @@ export function scoreFields(
   gold: readonly FieldGold[],
 ): ScoreSummary {
   if (predictions.length !== gold.length) {
-    throw new Error(
-      `prediction/gold length mismatch: ${predictions.length} vs ${gold.length}`,
-    );
+    throw new Error(`prediction/gold length mismatch: ${predictions.length} vs ${gold.length}`);
   }
   const fields = new Set<string>();
   for (const entry of gold) for (const field of Object.keys(entry)) fields.add(field);
@@ -106,7 +104,8 @@ export function scoreFields(
   }
 
   const active = perField.filter((score) => score.tp + score.fp + score.fn > 0);
-  const macroF1 = active.length === 0 ? 1 : active.reduce((sum, score) => sum + score.f1, 0) / active.length;
+  const macroF1 =
+    active.length === 0 ? 1 : active.reduce((sum, score) => sum + score.f1, 0) / active.length;
   const microPrecision = totalTp + totalFp === 0 ? 1 : totalTp / (totalTp + totalFp);
   const microRecall = totalTp + totalFn === 0 ? 1 : totalTp / (totalTp + totalFn);
   const microF1 =
@@ -158,10 +157,7 @@ export interface CalibrationPoint {
 }
 
 /** Expected calibration error over equal-width confidence bins. */
-export function expectedCalibrationError(
-  points: readonly CalibrationPoint[],
-  bins = 10,
-): number {
+export function expectedCalibrationError(points: readonly CalibrationPoint[], bins = 10): number {
   if (points.length === 0) return 0;
   const width = 1 / bins;
   let total = 0;

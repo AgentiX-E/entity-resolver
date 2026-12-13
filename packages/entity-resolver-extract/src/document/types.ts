@@ -10,24 +10,11 @@
 
 /** Terminal state of a single field extraction. */
 export type FieldStatus =
-  | 'ok'
-  | 'unaligned'
-  | 'invalid'
-  | 'invalid_schema'
-  | 'abstained'
-  | 'missing';
+  'ok' | 'unaligned' | 'invalid' | 'invalid_schema' | 'abstained' | 'missing';
 
 /** Semantic field type. Drives candidate generation and normalization. */
 export type FieldType =
-  | 'string'
-  | 'person_name'
-  | 'organization'
-  | 'email'
-  | 'phone'
-  | 'url'
-  | 'date'
-  | 'number'
-  | 'id';
+  'string' | 'person_name' | 'organization' | 'email' | 'phone' | 'url' | 'date' | 'number' | 'id';
 
 /** Axis-aligned bounding box in page coordinates (origin: top-left). */
 export interface BBox {

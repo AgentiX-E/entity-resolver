@@ -40,6 +40,9 @@ describe('JSON-RPC 2.0 Message Validation', () => {
 
   it('rejects non-notifications', () => {
     expect(isJsonRpcNotification({ jsonrpc: '2.0', id: 1, method: 'test' })).toBe(false);
+    expect(isJsonRpcNotification({ jsonrpc: '2.0' })).toBe(false);
+    expect(isJsonRpcNotification(null)).toBe(false);
+    expect(isJsonRpcNotification('notifications/initialized')).toBe(false);
   });
 
   it('buildResponse produces valid structure', () => {
@@ -291,9 +294,29 @@ describe('MCP Protocol: error handling', () => {
     expect(body.error.code).toBe(-32601);
   });
 
-  it('notifications/initialized is ackd without response', async () => {
+  it('accepts notifications/initialized without producing a response', async () => {
     const res = await post({ jsonrpc: '2.0', method: 'notifications/initialized' });
-    expect(res.status).toBe(400); // No id = invalid request, but routing handles it
+    // JSON-RPC 2.0: a notification is never answered. MCP clients complete the
+    // handshake with this call, so a 4xx here would break every client.
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+  });
+
+  it('accepts the British spelling of the initialised notification', async () => {
+    const res = await post({ jsonrpc: '2.0', method: 'notifications/initialised' });
+    expect(res.status).toBe(204);
+  });
+
+  it('silently ignores unknown notifications', async () => {
+    const res = await post({ jsonrpc: '2.0', method: 'notifications/unknown' });
+    expect(res.status).toBe(204);
+  });
+
+  it('answers method-not-found when a notification method is sent with an id', async () => {
+    const res = await post({ jsonrpc: '2.0', id: 9, method: 'notifications/initialized' });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, any>;
+    expect(body.error.code).toBe(-32601);
   });
 });
 
@@ -302,6 +325,13 @@ describe('SSE endpoint', () => {
     const res = await app.request('/mcp/sse');
     expect(res.headers.get('Content-Type')).toContain('text/event-stream');
     expect(res.headers.get('Cache-Control')).toBe('no-cache');
+
+    const body = res.body;
+    if (!body) throw new Error('SSE response must expose a body stream');
+    const reader = body.getReader();
+    const frame = new TextDecoder().decode((await reader.read()).value);
+    expect(frame).toContain('event: endpoint');
+    await reader.cancel();
   });
 
   it('health endpoint returns ok', async () => {

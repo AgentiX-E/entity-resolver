@@ -4,7 +4,11 @@
  * See `docs/guide/document-extraction.md` for the user-facing walkthrough.
  */
 
-export { extractDocument, extractDocumentFromPages, buildExtractionPrompt } from './extract-document.js';
+export {
+  extractDocument,
+  extractDocumentFromPages,
+  buildExtractionPrompt,
+} from './extract-document.js';
 export type { DocumentExtractOptions } from './extract-document.js';
 
 export { irFromText, irFromPages, chunkDocument, chunkCoverage, pageAt } from './chunker.js';
@@ -78,7 +82,13 @@ export {
   canonicalize,
   createRng,
 } from './evaluate.js';
-export type { FieldGold, FieldPrediction, FieldScore, ScoreSummary, CalibrationPoint } from './evaluate.js';
+export type {
+  FieldGold,
+  FieldPrediction,
+  FieldScore,
+  ScoreSummary,
+  CalibrationPoint,
+} from './evaluate.js';
 
 export type {
   BBox,

@@ -116,9 +116,10 @@ export function buildHistogramData(result: PipelineResult, threshold?: number): 
     } else if (bin.maxWeight <= t) {
       below += bin.count;
     } else {
-      // Overlapping bin — split proportionally
+      // Overlapping bin — split proportionally. A bin can only straddle the
+      // threshold when minWeight < t < maxWeight, so its width is positive.
       const range = bin.maxWeight - bin.minWeight;
-      const aboveFrac = range > 0 ? (bin.maxWeight - t) / range : 0;
+      const aboveFrac = (bin.maxWeight - t) / range;
       above += Math.round(bin.count * aboveFrac);
       below += bin.count - Math.round(bin.count * aboveFrac);
     }

@@ -10,9 +10,7 @@ import { DuckDBWasmStore } from '../storage/duckdb-wasm-store.js';
 
 function createMockDuckDBModule() {
   return {
-    getJsDelivrBundles: () => [
-      { mainModule: '/cdn/duckdb.wasm', mainWorker: '/cdn/worker.js' },
-    ],
+    getJsDelivrBundles: () => [{ mainModule: '/cdn/duckdb.wasm', mainWorker: '/cdn/worker.js' }],
     selectBundle: async (_bundles: unknown[]) => ({
       mainModule: '/cdn/duckdb-eh.wasm',
       mainWorker: '/cdn/duckdb-browser-eh.worker.js',

@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { buildExtractionPrompt, extractDocument, extractDocumentFromPages } from '../extract-document.js';
+import {
+  buildExtractionPrompt,
+  extractDocument,
+  extractDocumentFromPages,
+} from '../extract-document.js';
 import { createLLMProvider, type LLMProvider } from '../providers.js';
 import type { FieldSpec } from '../types.js';
 
 const FIELDS: readonly FieldSpec[] = [
-  { name: 'contact_name', type: 'person_name', description: 'Full name of the contact.', required: true },
+  {
+    name: 'contact_name',
+    type: 'person_name',
+    description: 'Full name of the contact.',
+    required: true,
+  },
   { name: 'email', type: 'email', description: 'Primary email address.' },
   { name: 'phone', type: 'phone', description: 'Phone number.' },
   { name: 'company', type: 'organization', description: 'Employer name.' },
@@ -75,7 +84,12 @@ describe('buildExtractionPrompt', () => {
   it('lists fields with their constraints', () => {
     const prompt = buildExtractionPrompt(
       [
-        { name: 'tier', type: 'string', description: 'Customer tier.', enumValues: ['gold', 'silver'] },
+        {
+          name: 'tier',
+          type: 'string',
+          description: 'Customer tier.',
+          enumValues: ['gold', 'silver'],
+        },
         { name: 'phones', type: 'phone', description: 'Numbers.', multi: true },
       ],
       'Body text',
@@ -193,7 +207,11 @@ describe('extractDocument — model mode', () => {
     }
   }
 
-  const departmentField: FieldSpec = { name: 'department', type: 'string', description: 'Department name.' };
+  const departmentField: FieldSpec = {
+    name: 'department',
+    type: 'string',
+    description: 'Department name.',
+  };
 
   it('asks only about fields the deterministic layer could not resolve', async () => {
     const started = await startProvider([
@@ -201,10 +219,7 @@ describe('extractDocument — model mode', () => {
     ]);
     try {
       const result = await extractDocument('票据编号 2026-0001\n签署人 Zhang San', {
-        fields: [
-          ...FIELDS,
-          { name: 'invoice_no', type: 'string', description: 'Invoice number.' },
-        ],
+        fields: [...FIELDS, { name: 'invoice_no', type: 'string', description: 'Invoice number.' }],
         provider: started.provider,
       });
       expect(result.cost.calls).toBe(1);
