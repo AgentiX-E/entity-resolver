@@ -5,7 +5,11 @@
  */
 import { describe, it, expect } from 'vitest';
 import { extractElectronicsFields, scoreProductPair } from '../../domain/electronics.js';
-import { jsJaroWinkler, jsLevenshteinSimilarity, jsDice } from '../../matching/scorers/native-js.js';
+import {
+  jsJaroWinkler,
+  jsLevenshteinSimilarity,
+  jsDice,
+} from '../../matching/scorers/native-js.js';
 import { openAICompatibleAdapter, vertexAIAdapter } from '../../embedding/adapters.js';
 import {
   selectBlockingStrategies,
@@ -188,7 +192,12 @@ describe('SOP → pipeline config', () => {
   });
 
   it('chooses exact comparisons for identifiers and fuzzy ones for tolerant fields', () => {
-    const specs = selectComparisons(SOP, { email: 'email', name: 'text', city: 'text', age: 'numeric' });
+    const specs = selectComparisons(SOP, {
+      email: 'email',
+      name: 'text',
+      city: 'text',
+      age: 'numeric',
+    });
     const byField = new Map(specs.map((s) => [s.field, s]));
     expect(byField.get('email')!.scorerName).toBe('exact');
     expect(byField.get('name')!.levels).toHaveLength(3);
@@ -198,7 +207,11 @@ describe('SOP → pipeline config', () => {
 
   it('uses the two-level fuzzy ladder for a field without tolerance rules', () => {
     const specs = selectComparisons(
-      { ...SOP, fieldHierarchy: { critical: [], high: [], medium: ['nickname'], low: [] }, tolerances: {} },
+      {
+        ...SOP,
+        fieldHierarchy: { critical: [], high: [], medium: ['nickname'], low: [] },
+        tolerances: {},
+      },
       {},
     );
     expect(specs[0]!.levels).toHaveLength(2);
@@ -233,10 +246,7 @@ describe('parallel scorer', () => {
   it('scores every pair inside every block', async () => {
     const scored = await compareBlocks(
       records,
-      [
-        [{ leftId: 0, rightId: 1 }],
-        [{ leftId: 2, rightId: 3 }],
-      ],
+      [[{ leftId: 0, rightId: 1 }], [{ leftId: 2, rightId: 3 }]],
       [nameComparison],
       fieldMeta,
       { concurrency: 2 },
@@ -247,7 +257,9 @@ describe('parallel scorer', () => {
   });
 
   it('returns an empty list for no blocks', async () => {
-    await expect(compareBlocks(records, [], [nameComparison], fieldMeta)).resolves.toStrictEqual([]);
+    await expect(compareBlocks(records, [], [nameComparison], fieldMeta)).resolves.toStrictEqual(
+      [],
+    );
   });
 
   it('chunks candidates into at most eight groups', () => {

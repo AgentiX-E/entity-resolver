@@ -25,7 +25,8 @@ import type { ISqlBackend } from '../interfaces/ISqlBackend.js';
 import { NoopLogger } from '../interfaces/ILogger.js';
 import {
   buildComparisonQuery,
-  parseComparisonRows,
+  pairKey,
+  parseComparisonRowsWithIds,
   requiresUdf,
   patchUdfVectors,
 } from '../matching/sql-comparison.js';
@@ -35,6 +36,8 @@ import { buildTermFrequencies, TFAdjustmentLookup } from '../fellegi-sunter/tf-a
 import { connectedComponents } from '../clustering/algorithms.js';
 import { getScorer } from '../matching/scorers/registry.js';
 import type { CandidatePair } from '../blocking/types.js';
+import type { ComparisonVector } from '../matching/comparison.js';
+import { IOError } from '../errors/hierarchy.js';
 
 const RECORDS_TABLE = '__er_records';
 const CANDIDATES_TABLE = '__er_candidates';
@@ -174,7 +177,26 @@ export async function runPipelineFromSqlSource(
     candidatesTable: CANDIDATES_TABLE,
   });
   const sqlRows = await config.backend.query(compQuery);
-  const pairVectors = parseComparisonRows(sqlRows, config.pipeline.comparisons);
+  // The engine may return rows in any order, so align vectors to candidates by
+  // pair identity. Zipping positionally silently attached scores to the wrong
+  // pairs and made results depend on the query plan.
+  const parsedRows = parseComparisonRowsWithIds(sqlRows, config.pipeline.comparisons);
+  if (parsedRows.some((row) => !Number.isFinite(row.leftId) || !Number.isFinite(row.rightId))) {
+    // Rows without usable `left_id`/`right_id` cannot be aligned. Continuing
+    // would score those pairs with zero evidence and quietly report them as
+    // non-matches.
+    throw new IOError('SQL comparison rows are missing left_id/right_id columns', {
+      operation: 'runPipelineFromSqlSource.comparison',
+      details: { rowCount: sqlRows.length },
+    });
+  }
+  const vectorsByPair = new Map<string, ComparisonVector[]>();
+  for (const parsed of parsedRows) {
+    vectorsByPair.set(pairKey(parsed.leftId, parsed.rightId), parsed.vectors);
+  }
+  const pairVectors: ComparisonVector[][] = candidates.map(
+    (pair) => vectorsByPair.get(pairKey(pair.leftId, pair.rightId)) ?? [],
+  );
 
   // Patch UDF-requiring scorers with JS/WASM
   const scorers = new Map<string, (a: unknown, b: unknown) => number>();

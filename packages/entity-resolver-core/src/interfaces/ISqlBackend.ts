@@ -92,8 +92,5 @@ export interface ISqlBackend {
    * @param name — function name in SQL
    * @param fn — JavaScript implementation (args) => result
    */
-  createFunction?(
-    name: string,
-    fn: (...args: unknown[]) => unknown,
-  ): Promise<void>;
+  createFunction?(name: string, fn: (...args: unknown[]) => unknown): Promise<void>;
 }

@@ -161,16 +161,34 @@ export function buildComparisonQuery(config: SqlComparisonConfig): string {
   return `SELECT\n  ${selectClause}${joinClause}`;
 }
 
+/** Comparison vectors of one candidate pair, keeping the pair identity. */
+export interface PairComparisonVectors {
+  readonly leftId: number;
+  readonly rightId: number;
+  readonly vectors: ComparisonVector[];
+}
+
 /**
- * Parse SQL comparison query results into ComparisonVector arrays.
+ * Canonical key for a candidate pair, used to align SQL results with candidates.
  *
- * Each row produces one ComparisonVector per field (for EM estimation).
+ * SQL engines are free to return join results in any order (hash joins, parallel
+ * scans), so results must be matched by pair identity rather than row position.
  */
-export function parseComparisonRows(
+export function pairKey(leftId: number, rightId: number): string {
+  return `${String(leftId)}:${String(rightId)}`;
+}
+
+/**
+ * Parse SQL comparison query results into comparison vectors keyed by pair.
+ *
+ * Prefer this over {@link parseComparisonRows} whenever the parsed vectors are
+ * later zipped with a candidate list: the database does not guarantee row order.
+ */
+export function parseComparisonRowsWithIds(
   rows: SqlRow[],
   comparisons: readonly ComparisonSpec[],
-): ComparisonVector[][] {
-  const result: ComparisonVector[][] = [];
+): PairComparisonVectors[] {
+  const result: PairComparisonVectors[] = [];
 
   for (const row of rows) {
     const vectors: ComparisonVector[] = [];
@@ -186,10 +204,30 @@ export function parseComparisonRows(
         scorer: spec.scorerName,
       });
     }
-    result.push(vectors);
+    result.push({
+      leftId: Number(row.left_id),
+      rightId: Number(row.right_id),
+      vectors,
+    });
   }
 
   return result;
+}
+
+/**
+ * Parse SQL comparison query results into ComparisonVector arrays.
+ *
+ * Each row produces one ComparisonVector per field (for EM estimation).
+ *
+ * The returned array follows the database's row order, which is not guaranteed
+ * to match the candidate order. Use {@link parseComparisonRowsWithIds} when the
+ * vectors must be correlated with specific pairs.
+ */
+export function parseComparisonRows(
+  rows: SqlRow[],
+  comparisons: readonly ComparisonSpec[],
+): ComparisonVector[][] {
+  return parseComparisonRowsWithIds(rows, comparisons).map((parsed) => parsed.vectors);
 }
 
 // ══════════════════════════════════════════════════════════════

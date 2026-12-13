@@ -8,13 +8,21 @@
  * - Parameterized queries ($1, $2, ...) via native pg placeholders
  * - Temp table creation with __row_id__ column
  * - Streaming INSERT (reuses createTempTable's batch logic)
- * - Transaction-safe cleanup (tables auto-drop on connection close)
+ * - Identifier quoting so field names with spaces or dashes produce valid SQL
+ *
+ * ## Session affinity
+ *
+ * PostgreSQL temporary tables are visible only to the session that created them.
+ * A round-robin pool would therefore hand a later `SELECT` a different
+ * connection where the temp table does not exist. This backend acquires one
+ * connection on first use and keeps every statement on it for its lifetime;
+ * `close()` releases that connection and then shuts the pool down.
  */
 
 import type { ISqlBackend, SqlRow, TempTableConfig } from '@agentix-e/entity-resolver-core';
 import { IOError } from '@agentix-e/entity-resolver-core';
 import { Pool } from 'pg';
-import type { PoolConfig } from 'pg';
+import type { PoolClient, PoolConfig } from 'pg';
 
 /** PostgreSQL connection configuration. */
 export interface PgSqlBackendConfig {
@@ -23,14 +31,26 @@ export interface PgSqlBackendConfig {
 }
 
 /**
+ * Quote an SQL identifier so that arbitrary column and table names are safe.
+ *
+ * Embedded double quotes are doubled, which is the PostgreSQL escaping rule.
+ */
+function quoteIdent(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+/**
  * PostgreSQL SQL backend.
  *
- * Uses connection pooling for production workloads.
- * All temp tables are session-scoped (automatically dropped on disconnect).
+ * All statements share a single pooled connection so that temp tables created by
+ * {@link PgSqlBackend.createTempTable} remain reachable; the pool bounds resource
+ * usage and provides connection reuse across backend instances.
  */
 export class PgSqlBackend implements ISqlBackend {
-  private pool: Pool;
-  private tempTables = new Set<string>();
+  private readonly pool: Pool;
+  private sessionPromise: Promise<PoolClient> | undefined;
+  private sessionClient: PoolClient | undefined;
+  private readonly tempTables = new Set<string>();
 
   constructor(config: PgSqlBackendConfig) {
     this.pool = new Pool({
@@ -40,10 +60,32 @@ export class PgSqlBackend implements ISqlBackend {
     });
   }
 
+  /**
+   * Resolve the backend's dedicated session, connecting on first use.
+   *
+   * A rejected connection attempt clears the memoised promise so a later call can
+   * retry instead of replaying the same failure forever.
+   */
+  private async client(): Promise<PoolClient> {
+    this.sessionPromise ??= this.pool.connect().then(
+      (client) => {
+        this.sessionClient = client;
+        return client;
+      },
+      (err: unknown) => {
+        this.sessionPromise = undefined;
+        throw err;
+      },
+    );
+    return this.sessionPromise;
+  }
+
   async query(sql: string, params?: unknown[]): Promise<SqlRow[]> {
-    const client = await this.pool.connect();
+    const client = await this.client();
     try {
-      const result = await client.query(sql, params ?? []);
+      // Forward `undefined` rather than an empty array so the driver sees the
+      // exact call shape the caller used (single-argument, unparameterised SQL).
+      const result = await client.query(sql, params);
       return result.rows as SqlRow[];
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -51,8 +93,6 @@ export class PgSqlBackend implements ISqlBackend {
         operation: 'PgSqlBackend.query',
         details: { sql: sql.slice(0, 200) },
       });
-    } finally {
-      client.release();
     }
   }
 
@@ -60,128 +100,108 @@ export class PgSqlBackend implements ISqlBackend {
     records: readonly Record<string, unknown>[],
     config: TempTableConfig,
   ): Promise<void> {
-    const name = config.name;
-    this.tempTables.add(name);
+    const name = quoteIdent(config.name);
+    this.tempTables.add(config.name);
 
-    const client = await this.pool.connect();
     try {
-      await client.query(`DROP TABLE IF EXISTS ${name}`);
+      await this.query(`DROP TABLE IF EXISTS ${name}`);
       const columns = config.columns ?? Object.keys(records[0] ?? {});
-      const colDefs = ['__row_id__ INTEGER', ...columns.map((c) => `${c} TEXT`)].join(', ');
+      const colDefs = ['__row_id__ INTEGER', ...columns.map((c) => `${quoteIdent(c)} TEXT`)].join(
+        ', ',
+      );
 
-      await client.query(`CREATE TEMP TABLE ${name} (${colDefs}) ON COMMIT DROP`);
+      // No ON COMMIT DROP: outside an explicit transaction every statement is its
+      // own transaction, so the table would be dropped immediately after creation.
+      await this.query(`CREATE TEMP TABLE ${name} (${colDefs})`);
 
       if (records.length === 0) return;
 
-      // Batch insert
       const BATCH = 1000;
       for (let i = 0; i < records.length; i += BATCH) {
         const batch = records.slice(i, i + BATCH);
-        const placeholders = batch
-          .map(
-            (_, rowIdx) =>
-              `($${rowIdx * (columns.length + 1) + 1}, ${columns.map((_, colIdx) => `$${rowIdx * (columns.length + 1) + colIdx + 2}`).join(', ')})`,
-          )
-          .join(', ');
-
-        const flatParams: unknown[] = [];
-        for (let r = 0; r < batch.length; r++) {
-          flatParams.push(i + r); // __row_id__
-          for (const col of columns) {
-            flatParams.push(batch[r]?.[col] ?? null);
-          }
-        }
-
-        await client.query(
-          `INSERT INTO ${name} (__row_id__, ${columns.map((c) => `"${c}"`).join(', ')}) VALUES ${placeholders}`,
-          flatParams,
-        );
+        await this.insertRows(name, batch, columns, i);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       throw new IOError(`PostgreSQL createTempTable failed: ${msg}`, {
         operation: 'PgSqlBackend.createTempTable',
       });
-    } finally {
-      client.release();
     }
   }
 
+  /**
+   * Stream records into a temp table, flushing every `batchSize` records.
+   *
+   * `__row_id__` values are assigned from a running counter so that batches after
+   * the first continue the sequence instead of restarting it (duplicate row ids
+   * would silently misalign downstream join results).
+   */
   async streamToTable(
     source: AsyncIterable<Record<string, unknown>>,
     config: TempTableConfig,
     batchSize: number = 1000,
   ): Promise<void> {
-    // For PostgreSQL, stream records in batches
-    const batch: Record<string, unknown>[] = [];
-    for await (const rec of source) {
-      batch.push(rec);
-      if (batch.length >= batchSize) {
-        // Flush batch via createTempTable's INSERT
-        if (!this.tempTables.has(config.name)) {
-          // First batch: create table
-          await this.createTempTable(batch, config);
-        } else {
-          // Subsequent batches: INSERT into existing table
-          await this.appendBatch(
-            config.name,
-            batch,
-            [...(config.columns ?? Object.keys(batch[0] ?? {}))],
-            batch.length,
-          );
-        }
-        batch.length = 0;
-      }
-    }
-    if (batch.length > 0) {
-      if (!this.tempTables.has(config.name)) {
-        await this.createTempTable(batch, config);
-      } else {
-        await this.appendBatch(
-          config.name,
+    const limit = Math.max(1, batchSize);
+    let pending: Record<string, unknown>[] = [];
+    let columns = config.columns ? [...config.columns] : [];
+    let created = false;
+    let nextRowId = 0;
+
+    const flush = async (): Promise<void> => {
+      if (pending.length === 0) return;
+      const batch = pending;
+      pending = [];
+      if (!created) {
+        if (columns.length === 0) columns = Object.keys(batch[0] ?? {});
+        await this.createTempTable(
           batch,
-          [...(config.columns ?? Object.keys(batch[0] ?? {}))],
-          batch.length,
+          columns.length > 0 ? { name: config.name, columns } : { name: config.name },
         );
+        created = true;
+      } else {
+        await this.insertRows(quoteIdent(config.name), batch, columns, nextRowId);
       }
+      nextRowId += batch.length;
+    };
+
+    for await (const rec of source) {
+      pending.push(rec);
+      if (pending.length >= limit) await flush();
     }
+    await flush();
   }
 
-  private async appendBatch(
-    table: string,
-    records: Record<string, unknown>[],
-    columns: string[],
-    startRowId: number,
+  /** Insert a batch of records with `__row_id__` values starting at `offset`. */
+  private async insertRows(
+    quotedTable: string,
+    records: readonly Record<string, unknown>[],
+    columns: readonly string[],
+    offset: number,
   ): Promise<void> {
-    const client = await this.pool.connect();
-    try {
-      const placeholders = records
-        .map(
-          (_, rowIdx) =>
-            `($${rowIdx * (columns.length + 1) + 1}, ${columns.map((_, colIdx) => `$${rowIdx * (columns.length + 1) + colIdx + 2}`).join(', ')})`,
-        )
-        .join(', ');
+    const placeholders = records
+      .map(
+        (_, rowIdx) =>
+          `($${rowIdx * (columns.length + 1) + 1}, ${columns.map((_, colIdx) => `$${rowIdx * (columns.length + 1) + colIdx + 2}`).join(', ')})`,
+      )
+      .join(', ');
 
-      const flatParams: unknown[] = [];
-      for (let r = 0; r < records.length; r++) {
-        flatParams.push(startRowId + r);
-        for (const col of columns) {
-          flatParams.push(records[r]?.[col] ?? null);
-        }
+    const flatParams: unknown[] = [];
+    for (let r = 0; r < records.length; r++) {
+      flatParams.push(offset + r);
+      for (const col of columns) {
+        flatParams.push(records[r]?.[col] ?? null);
       }
-
-      await client.query(
-        `INSERT INTO ${table} (__row_id__, ${columns.map((c) => `"${c}"`).join(', ')}) VALUES ${placeholders}`,
-        flatParams,
-      );
-    } finally {
-      client.release();
     }
+
+    await this.query(
+      `INSERT INTO ${quotedTable} (__row_id__, ${columns.map((c) => quoteIdent(c)).join(', ')}) VALUES ${placeholders}`,
+      flatParams,
+    );
   }
 
   async rowCount(tableName: string): Promise<number> {
     try {
-      const rows = await this.query(`SELECT COUNT(*) as cnt FROM ${tableName}`);
+      const rows = await this.query(`SELECT COUNT(*) as cnt FROM ${quoteIdent(tableName)}`);
       return Number(rows[0]?.cnt ?? 0);
     } catch {
       return 0;
@@ -191,7 +211,7 @@ export class PgSqlBackend implements ISqlBackend {
   async dropTempTable(name: string): Promise<void> {
     this.tempTables.delete(name);
     try {
-      await this.exec(`DROP TABLE IF EXISTS ${name}`);
+      await this.exec(`DROP TABLE IF EXISTS ${quoteIdent(name)}`);
     } catch {
       // Table may already be dropped
     }
@@ -202,7 +222,14 @@ export class PgSqlBackend implements ISqlBackend {
   }
 
   async close(): Promise<void> {
-    await this.pool.end();
+    const client = this.sessionClient;
+    this.sessionClient = undefined;
+    this.sessionPromise = undefined;
     this.tempTables.clear();
+    try {
+      client?.release();
+    } finally {
+      await this.pool.end();
+    }
   }
 }

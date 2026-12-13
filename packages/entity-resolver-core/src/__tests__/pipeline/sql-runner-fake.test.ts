@@ -138,8 +138,8 @@ describe('runPipelineFromSqlSource', () => {
       {
         match: isComparison,
         rows: [
-          { name__score: 1, name__level: 'exact_match' },
-          { name__score: 1, name__level: 'exact_match' },
+          { left_id: 0, right_id: 1, name__score: 1, name__level: 'exact_match' },
+          { left_id: 2, right_id: 3, name__score: 1, name__level: 'exact_match' },
         ],
       },
     ]);
@@ -174,7 +174,10 @@ describe('runPipelineFromSqlSource', () => {
     const backend = new RoutedBackend(2, [
       { match: isBlocking, rows: [{ left_id: 0, right_id: 1 }] },
       // The SQL layer cannot score jaro_winkler, so it returns its sentinel.
-      { match: isComparison, rows: [{ name__score: -1, name__level: 'not_match' }] },
+      {
+        match: isComparison,
+        rows: [{ left_id: 0, right_id: 1, name__score: -1, name__level: 'not_match' }],
+      },
       {
         match: isCorpus,
         rows: [
@@ -198,7 +201,10 @@ describe('runPipelineFromSqlSource', () => {
     const tfConfig: PipelineConfig = { ...exactConfig, tfFields: ['name'] };
     const backend = new RoutedBackend(2, [
       { match: isBlocking, rows: [{ left_id: 0, right_id: 1 }] },
-      { match: isComparison, rows: [{ name__score: 1, name__level: 'exact_match' }] },
+      {
+        match: isComparison,
+        rows: [{ left_id: 0, right_id: 1, name__score: 1, name__level: 'exact_match' }],
+      },
       {
         match: isCorpus,
         rows: [
@@ -220,7 +226,9 @@ describe('runPipelineFromSqlSource', () => {
 
   it('batches candidates into 1000-row inserts', async () => {
     const pairs = Array.from({ length: 1001 }, (_, i) => ({ left_id: i, right_id: i + 1 }));
-    const vectors = Array.from({ length: 1001 }, () => ({
+    const vectors = pairs.map((pair) => ({
+      left_id: pair.left_id,
+      right_id: pair.right_id,
       name__score: 0,
       name__level: 'not_match',
     }));
@@ -235,5 +243,56 @@ describe('runPipelineFromSqlSource', () => {
     });
     const inserts = backend.execs.filter((sql) => sql.includes('INSERT INTO __er_candidates'));
     expect(inserts).toHaveLength(2);
+  });
+
+  it('aligns comparison scores by pair id, not by row position', async () => {
+    // The engine returns the pairs in reverse order of the candidate table.
+    const backend = new RoutedBackend(4, [
+      {
+        match: isBlocking,
+        rows: [
+          { left_id: 0, right_id: 1 },
+          { left_id: 2, right_id: 3 },
+        ],
+      },
+      {
+        match: isComparison,
+        rows: [
+          { left_id: 2, right_id: 3, name__score: 0, name__level: 'not_match' },
+          { left_id: 0, right_id: 1, name__score: 1, name__level: 'exact_match' },
+        ],
+      },
+    ]);
+    const result = await runPipelineFromSqlSource(corpus([]), {
+      backend,
+      pipeline: exactConfig,
+      sqlRules: ['l.name = r.name'],
+    });
+
+    const byPair = new Map(
+      result.scoredPairs.map((p) => [`${String(p.leftId)}:${String(p.rightId)}`, p.probability]),
+    );
+    // The exact-match evidence belongs to 0↔1 only. With a two-pair sample the
+    // absolute probabilities are not meaningful, but the ordering is: if the
+    // vectors were zipped positionally the ordering would be inverted.
+    expect(byPair.get('0:1')!).toBeGreaterThan(byPair.get('2:3')!);
+    const members = [...result.clusters.values()].map((c) =>
+      [...c.memberIds].sort((a, b) => a - b),
+    );
+    expect(members).toContainEqual([0, 1]);
+  });
+
+  it('rejects comparison rows without pair ids', async () => {
+    const backend = new RoutedBackend(2, [
+      { match: isBlocking, rows: [{ left_id: 0, right_id: 1 }] },
+      { match: isComparison, rows: [{ name__score: 1, name__level: 'exact_match' }] },
+    ]);
+    await expect(
+      runPipelineFromSqlSource(corpus([]), {
+        backend,
+        pipeline: exactConfig,
+        sqlRules: ['l.name = r.name'],
+      }),
+    ).rejects.toThrow(/left_id\/right_id/);
   });
 });

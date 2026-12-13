@@ -102,10 +102,16 @@ export {
 } from './matching/comparison.js';
 
 // SQL Comparison
-export type { SqlComparisonConfig, ScorerFn } from './matching/sql-comparison.js';
+export type {
+  SqlComparisonConfig,
+  ScorerFn,
+  PairComparisonVectors,
+} from './matching/sql-comparison.js';
 export {
   buildComparisonQuery,
   parseComparisonRows,
+  parseComparisonRowsWithIds,
+  pairKey,
   requiresUdf,
   isSqlNative,
   SQL_UDF_SCORERS,

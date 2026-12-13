@@ -26,8 +26,8 @@ describe('verifiedMergeClustering', () => {
   it('blocks merge when representative pair fails threshold', () => {
     const pairs: ScoredPair[] = [
       { leftId: 0, rightId: 1, score: 0.95 }, // strong match
-      { leftId: 1, rightId: 2, score: 0.6 },  // weak — bridge
-      { leftId: 2, rightId: 0, score: 0.3 },  // very weak
+      { leftId: 1, rightId: 2, score: 0.6 }, // weak — bridge
+      { leftId: 2, rightId: 0, score: 0.3 }, // very weak
     ];
     const result = verifiedMergeClustering(pairs, 3, { threshold: 0.5, precisionEstimate: 0.1 });
     expect(result.stats.blockedMerges).toBeGreaterThanOrEqual(0);

@@ -25,10 +25,7 @@ export interface LMPairVerdict {
 }
 
 /** Response parser: extracts verdicts from raw LLM output. */
-export type LMParseResponse = (
-  rawResponse: string,
-  pairs: readonly LMPair[],
-) => LMPairVerdict[];
+export type LMParseResponse = (rawResponse: string, pairs: readonly LMPair[]) => LMPairVerdict[];
 
 /** Prompt builder: constructs the prompt from a batch of pairs. */
 export type LMPromptBuilder = (pairs: readonly LMPair[]) => string;
@@ -141,7 +138,7 @@ export function deepSeekV4FlashConfig(apiKey: string): LLMModelConfig {
     model: 'deepseek-chat',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + apiKey,
+      Authorization: 'Bearer ' + apiKey,
     },
     maxTokens: 400,
     temperature: 0,
@@ -163,7 +160,7 @@ export function glm4Config(apiKey: string): LLMModelConfig {
     model: 'glm-4-0520',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + apiKey,
+      Authorization: 'Bearer ' + apiKey,
     },
     maxTokens: 200,
     temperature: 0,
@@ -184,7 +181,7 @@ export function glm4FlashConfig(apiKey: string): LLMModelConfig {
     model: 'glm-4-flash',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + apiKey,
+      Authorization: 'Bearer ' + apiKey,
     },
     maxTokens: 200,
     temperature: 0,

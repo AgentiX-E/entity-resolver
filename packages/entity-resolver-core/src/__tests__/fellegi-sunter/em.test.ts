@@ -579,8 +579,30 @@ describe('EM convergence edge cases', () => {
     ];
     const result = runEM(pairs, { maxIterations: 5, epsilon: 1e-15 });
     expect(result.converged).toBeDefined();
-    // I41: EM loop runs up to maxIterations + 1 (post-loop e-step)
-    expect(result.iterations).toBeLessThanOrEqual(6);
+    // `iterations` is the count of E/M rounds actually executed, so it can never
+    // exceed the caller-supplied budget (the trailing E-step is not a round).
+    expect(result.iterations).toBeLessThanOrEqual(5);
+  });
+
+  it('H2b: reports the exact budget when the loop is exhausted', () => {
+    const pairs: ComparisonVector[][] = [
+      ...Array.from({ length: 20 }, () => makePair(exactMatch('name'), notMatch('email'))),
+      ...Array.from({ length: 20 }, () => makePair(notMatch('name'), exactMatch('email'))),
+    ];
+    const result = runEM(pairs, { maxIterations: 1, epsilon: 0 });
+    expect(result.converged).toBe(false);
+    expect(result.iterations).toBe(1);
+    expect(result.logLikelihoodHistory).toHaveLength(1);
+  });
+
+  it('H2c: promotes a non-positive iteration budget to one round', () => {
+    const pairs: ComparisonVector[][] = [
+      ...Array.from({ length: 5 }, () => makePair(exactMatch('name'))),
+      ...Array.from({ length: 5 }, () => makePair(notMatch('name'))),
+    ];
+    const result = runEM(pairs, { maxIterations: 0 });
+    expect(result.iterations).toBe(1);
+    expect(Number.isFinite(result.logLikelihood)).toBe(true);
   });
 
   it('H3: handles single pair gracefully', () => {

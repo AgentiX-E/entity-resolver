@@ -71,7 +71,10 @@ export function estimateParameters(
   pairVectors: readonly (readonly ComparisonVector[])[],
   options: EMOptions = {},
 ): EMResult {
-  const { maxIterations = 30, epsilon = 1e-6 } = options;
+  // A single E/M round is the minimum needed to produce any log-likelihood,
+  // so an iteration budget of zero (or less) is promoted to one.
+  const maxIterations = Math.max(1, options.maxIterations ?? 30);
+  const { epsilon = 1e-6 } = options;
 
   if (pairVectors.length === 0) {
     throw new ConvergenceError('Cannot estimate parameters from empty pair set', {
@@ -154,9 +157,14 @@ export function estimateParameters(
       eStep(pairKeySets, state, localPosteriors);
     }
 
+    // `localIter` exits at the index of the converging round, so the number of
+    // E/M rounds actually performed is `localIter + 1`. When the budget is
+    // exhausted instead, the loop counter already equals `maxIterations` and the
+    // trailing E-step above is a posterior refresh, not a further EM round —
+    // reporting `maxIterations + 1` would claim the budget was overrun.
     return {
       converged: localConverged,
-      iterations: localIter + 1,
+      iterations: localConverged ? localIter + 1 : localIter,
       logLikelihood: localLLHistory[localLLHistory.length - 1]!,
       logLikelihoodHistory: localLLHistory,
       posteriors: localPosteriors,

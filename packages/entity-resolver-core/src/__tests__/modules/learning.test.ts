@@ -118,7 +118,14 @@ describe('teacherLabel', () => {
         evidence: 'same email',
         fieldScores: {},
       },
-      { leftId: 11, rightId: 21, verdict: 'non_match', confidence: 0.8, evidence: '', fieldScores: {} },
+      {
+        leftId: 11,
+        rightId: 21,
+        verdict: 'non_match',
+        confidence: 0.8,
+        evidence: '',
+        fieldScores: {},
+      },
     ]);
     expect(labels.labeledCount).toBe(2);
     expect(cost).toBeCloseTo(0.01, 8);

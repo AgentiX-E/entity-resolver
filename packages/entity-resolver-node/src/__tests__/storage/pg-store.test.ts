@@ -1,23 +1,29 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterAll } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 // Tests for PgEntityStore — mTLS config building, SQL operations, schema migration.
 
 import type { PgStoreConfig } from '../../index.js';
 
-// Mock fs.readFileSync to return predictable PEM content for TLS tests.
-// Paths containing "nonexistent" throw, PEM content strings (no path separators)
-// are passed through without file reading, file paths return mock content.
-vi.mock('node:fs', () => ({
-  readFileSync: (path: string): string => {
-    if (path.includes('/nonexistent/')) {
-      throw new Error('ENOENT: no such file');
-    }
-    // PEM content strings (no path separators) are not file paths
-    if (!path.includes('/') && !path.includes('\\')) {
-      throw new Error('ENOENT: not a file path');
-    }
-    return `MOCKED PEM CONTENT FOR: ${path}`;
-  },
-}));
+// Real PEM files on disk: `readPemFile` uses `createRequire('fs')`, which no
+// module mock can intercept, so the file-based path is exercised for real.
+const pemDir = mkdtempSync(join(tmpdir(), 'er-pg-tls-'));
+const pemFiles = new Map<string, string>();
+function pemPath(name: string): string {
+  const existing = pemFiles.get(name);
+  if (existing !== undefined) return existing;
+  const header = name.includes('key') ? 'PRIVATE KEY' : 'CERTIFICATE';
+  const body = name.includes('key') ? 'MIIBOgIBAAJBAK' : 'MIIDazCCAlOgAwIBAgIU';
+  const path = join(pemDir, name);
+  writeFileSync(path, `-----BEGIN ${header}-----\n${body}\n-----END ${header}-----\n`);
+  pemFiles.set(name, path);
+  return path;
+}
+
+afterAll(() => {
+  rmSync(pemDir, { recursive: true, force: true });
+});
 
 import { PgEntityStore, buildPoolConfig, ER_SCHEMA_SQL, resolveStorage } from '../../index.js';
 
@@ -45,27 +51,27 @@ describe('buildPoolConfig', () => {
 
   // Skipped: vi.mock cannot intercept createRequire('fs') used by pg-store.
   // File-path-based TLS tests require a real /etc/ssl/ca.pem to exist.
-  it.skip('builds config with TLS (verify-ca)', () => {
+  it('builds config with TLS (verify-ca)', () => {
     const config: PgStoreConfig = {
       database: 'secure_db',
       tls: {
-        ca: '/etc/ssl/ca.pem',
+        ca: pemPath('ca'),
         rejectUnauthorized: true,
       },
     };
     const poolConfig = buildPoolConfig(config);
     expect(poolConfig.ssl).toBeDefined();
     expect((poolConfig.ssl as any).rejectUnauthorized).toBe(true);
-    expect((poolConfig.ssl as any).ca).toBeDefined();
+    expect((poolConfig.ssl as any).ca).toContain('BEGIN CERTIFICATE');
   });
 
-  it.skip('builds config with full mTLS (client cert + key)', () => {
+  it('builds config with full mTLS (client cert + key)', () => {
     const config: PgStoreConfig = {
       database: 'mtls_db',
       tls: {
-        ca: '/etc/ssl/ca.pem',
-        cert: '/etc/ssl/client.crt',
-        key: '/etc/ssl/client.key',
+        ca: pemPath('ca'),
+        cert: pemPath('client.crt'),
+        key: pemPath('client.key'),
         servername: 'pg.example.com',
         rejectUnauthorized: true,
       },
@@ -73,9 +79,9 @@ describe('buildPoolConfig', () => {
     const poolConfig = buildPoolConfig(config);
     expect(poolConfig.ssl).toBeDefined();
     const ssl = poolConfig.ssl as Record<string, unknown>;
-    expect(ssl.ca).toBeDefined();
-    expect(ssl.cert).toBeDefined();
-    expect(ssl.key).toBeDefined();
+    expect(ssl.ca).toContain('BEGIN CERTIFICATE');
+    expect(ssl.cert).toContain('BEGIN CERTIFICATE');
+    expect(ssl.key).toContain('BEGIN PRIVATE KEY');
     expect(ssl.servername).toBe('pg.example.com');
     expect(ssl.rejectUnauthorized).toBe(true);
   });
@@ -104,20 +110,20 @@ describe('buildPoolConfig', () => {
     expect(poolConfig.port).toBe(5432);
   });
 
-  it.skip('mTLS with rejectUnauthorized=false (dev mode)', () => {
+  it('mTLS with rejectUnauthorized=false (dev mode)', () => {
     const config: PgStoreConfig = {
       database: 'dev',
       tls: {
-        cert: '/tmp/client.crt',
-        key: '/tmp/client.key',
+        cert: pemPath('dev.crt'),
+        key: pemPath('dev.key'),
         rejectUnauthorized: false,
         servername: 'localhost',
       },
     };
     const poolConfig = buildPoolConfig(config);
     const ssl = poolConfig.ssl as Record<string, unknown>;
-    expect(ssl.cert).toBeDefined();
-    expect(ssl.key).toBeDefined();
+    expect(ssl.cert).toContain('BEGIN CERTIFICATE');
+    expect(ssl.key).toContain('BEGIN PRIVATE KEY');
     expect(ssl.rejectUnauthorized).toBe(false);
     expect(ssl.servername).toBe('localhost');
   });
@@ -137,6 +143,39 @@ describe('buildPoolConfig', () => {
     };
     // Should throw IOError — no silent fallback to raw string
     expect(() => buildPoolConfig(config)).toThrow('Failed to read PEM CA certificate');
+  });
+
+  it('TLS client certificate read error throws IOError', () => {
+    const config: PgStoreConfig = {
+      database: 'er_db',
+      tls: {
+        ca: '-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----',
+        cert: '/nonexistent/path/client.crt',
+      },
+    };
+    expect(() => buildPoolConfig(config)).toThrow('Failed to read PEM client certificate');
+  });
+
+  it('TLS private key read error throws IOError', () => {
+    const config: PgStoreConfig = {
+      database: 'er_db',
+      tls: {
+        ca: '-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----',
+        cert: '-----BEGIN CERTIFICATE-----\ncert\n-----END CERTIFICATE-----',
+        key: '/nonexistent/path/client.key',
+      },
+    };
+    expect(() => buildPoolConfig(config)).toThrow('Failed to read PEM private key');
+  });
+
+  it('passes through inline PEM-like content without path separators', () => {
+    // Not a BEGIN-prefixed block and not a filesystem path: treat as content.
+    const config: PgStoreConfig = {
+      database: 'er_db',
+      tls: { ca: 'inlineCaValue' },
+    };
+    const ssl = buildPoolConfig(config).ssl as Record<string, unknown>;
+    expect(ssl.ca).toBe('inlineCaValue');
   });
 
   it('default poolSize is 10', () => {
@@ -266,15 +305,23 @@ describe('PgEntityStore CRUD operations', () => {
   });
 
   it('applyMerge rollback on error', async () => {
-    // Create a store with a pool that fails on COMMIT
+    // The failing statement is the UPDATE, while ROLLBACK itself succeeds — the
+    // original error must surface (a failing ROLLBACK would mask it).
+    const rolledBack: string[] = [];
     const failingPool = {
-      query: (sql: string, _params?: unknown[]) => {
-        if (sql === 'ROLLBACK') return Promise.resolve({ rows: [], rowCount: 1 });
-        return Promise.reject(new Error('DB error'));
-      },
+      query: () => Promise.resolve({ rows: [], rowCount: 0 }),
       connect: () =>
         Promise.resolve({
-          query: (_sql: string) => Promise.reject(new Error('DB error')),
+          query: (sql: string) => {
+            if (sql === 'ROLLBACK') {
+              rolledBack.push(sql);
+              return Promise.resolve({ rows: [], rowCount: 0 });
+            }
+            if (sql === 'BEGIN' || sql === 'COMMIT') {
+              return Promise.resolve({ rows: [], rowCount: 0 });
+            }
+            return Promise.reject(new Error('DB error'));
+          },
           // eslint-disable-next-line @typescript-eslint/no-empty-function
           release: () => {},
         }),
@@ -282,6 +329,33 @@ describe('PgEntityStore CRUD operations', () => {
     };
     const errorStore = new PgEntityStore(failingPool as any);
     await expect(errorStore.applyMerge('a', 'b')).rejects.toThrow('DB error');
+    expect(rolledBack).toStrictEqual(['ROLLBACK']);
+  });
+
+  it('applySplit rolls back when an insert fails', async () => {
+    const rolledBack: string[] = [];
+    const failingPool = {
+      query: () => Promise.resolve({ rows: [], rowCount: 0 }),
+      connect: () =>
+        Promise.resolve({
+          query: (sql: string) => {
+            if (sql === 'ROLLBACK') {
+              rolledBack.push(sql);
+              return Promise.resolve({ rows: [], rowCount: 0 });
+            }
+            if (sql === 'BEGIN' || sql.startsWith('DELETE')) {
+              return Promise.resolve({ rows: [], rowCount: 0 });
+            }
+            return Promise.reject(new Error('insert failed'));
+          },
+          // eslint-disable-next-line @typescript-eslint/no-empty-function
+          release: () => {},
+        }),
+      end: () => Promise.resolve(),
+    };
+    const errorStore = new PgEntityStore(failingPool as any);
+    await expect(errorStore.applySplit('entity', [['1'], ['2']])).rejects.toThrow('insert failed');
+    expect(rolledBack).toStrictEqual(['ROLLBACK']);
   });
 
   it('upsertEntity runs INSERT ON CONFLICT', async () => {

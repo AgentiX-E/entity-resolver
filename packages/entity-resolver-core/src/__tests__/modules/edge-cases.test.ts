@@ -150,7 +150,11 @@ describe('active learning without probabilities', () => {
     const [first, second] = selectDiverseUncertainPairs(pairs, 2);
     const a = pairs[first!]!;
     const b = pairs[second!]!;
-    const overlap = a.leftId === b.leftId || a.leftId === b.rightId || a.rightId === b.leftId || a.rightId === b.rightId;
+    const overlap =
+      a.leftId === b.leftId ||
+      a.leftId === b.rightId ||
+      a.rightId === b.leftId ||
+      a.rightId === b.rightId;
     expect(overlap).toBe(false);
   });
 
@@ -178,7 +182,11 @@ describe('active learning without probabilities', () => {
     expect(batch.length).toBeLessThanOrEqual(2);
     applyLabels(
       session,
-      batch.map((index) => ({ leftId: pairs[index]!.leftId, rightId: pairs[index]!.rightId, label: 1 })),
+      batch.map((index) => ({
+        leftId: pairs[index]!.leftId,
+        rightId: pairs[index]!.rightId,
+        label: 1,
+      })),
     );
     expect(session.iteration).toBe(1);
     expect(session.labeledPairs.length).toBe(batch.length);
@@ -206,7 +214,9 @@ describe('benchmark orchestration edge cases', () => {
 
   it('reports zero purity for an empty corpus', () => {
     return expect(
-      runBenchmark(dataset({ records: [], recordCount: 0, trueMatchCount: 0, groundTruth: new Map() })),
+      runBenchmark(
+        dataset({ records: [], recordCount: 0, trueMatchCount: 0, groundTruth: new Map() }),
+      ),
     ).resolves.toMatchObject({ purity: 0, completeness: 0 });
   });
 
@@ -219,7 +229,12 @@ describe('benchmark orchestration edge cases', () => {
   });
 
   it('never throws for a corpus with a single record', async () => {
-    const single = dataset({ records: [{ name: 'a' }], recordCount: 1, trueMatchCount: 0, groundTruth: new Map() });
+    const single = dataset({
+      records: [{ name: 'a' }],
+      recordCount: 1,
+      trueMatchCount: 0,
+      groundTruth: new Map(),
+    });
     const result = await runBenchmark(single);
     expect(result.recordCount).toBe(1);
   });

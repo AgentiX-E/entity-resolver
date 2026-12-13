@@ -212,7 +212,8 @@ export function computeROCCurve(
   for (let i = 1; i < points.length; i++) {
     const prev = points[i - 1]!;
     const curr = points[i]!;
-    aucROC += (prev.falsePositiveRate + curr.falsePositiveRate) / 2 *
+    aucROC +=
+      ((prev.falsePositiveRate + curr.falsePositiveRate) / 2) *
       (curr.truePositiveRate - prev.truePositiveRate);
   }
   aucROC = Math.abs(aucROC);
@@ -222,8 +223,7 @@ export function computeROCCurve(
   for (let i = 1; i < points.length; i++) {
     const prev = points[i - 1]!;
     const curr = points[i]!;
-    aucPR += (prev.precision + curr.precision) / 2 *
-      Math.abs(curr.recall - prev.recall);
+    aucPR += ((prev.precision + curr.precision) / 2) * Math.abs(curr.recall - prev.recall);
   }
 
   // Optimal threshold: max F1

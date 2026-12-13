@@ -21,13 +21,29 @@ interface TransformersModule {
   readonly pipeline: (task: string, model: string) => Promise<FeaturePipeline>;
 }
 
+/**
+ * Default pipeline loader: import Transformers.js on demand.
+ *
+ * The dependency stays optional — projects that never touch this provider do not
+ * pay the install or download cost.
+ */
+async function defaultLoadPipeline(modelId: string): Promise<FeaturePipeline> {
+  const mod = (await import('@xenova/transformers')) as unknown as TransformersModule;
+  return mod.pipeline('feature-extraction', modelId);
+}
+
 export interface TransformersEmbeddingsConfig {
   /** Hugging Face model ID (default: all-MiniLM-L6-v2). */
   readonly modelId?: string;
   /** Pooling strategy (default: mean). */
   readonly pooling?: 'mean' | 'cls';
-  /** Batch size for embedding (default: 1). */
-  readonly batchSize?: number;
+  /**
+   * Loader for the Transformers.js feature-extraction pipeline.
+   *
+   * Defaults to importing `@xenova/transformers` lazily. Injecting the loader
+   * keeps the provider testable without downloading model weights.
+   */
+  readonly loadPipeline?: (modelId: string) => Promise<FeaturePipeline>;
 }
 
 export class TransformersEmbeddingProvider implements IEmbeddingProvider {
@@ -37,10 +53,12 @@ export class TransformersEmbeddingProvider implements IEmbeddingProvider {
   private _dimensions: number | null = null;
   private _pipeline: FeaturePipeline | null = null;
   private _initialized = false;
+  private readonly _loadPipeline: (modelId: string) => Promise<FeaturePipeline>;
 
   constructor(config: TransformersEmbeddingsConfig = {}) {
     this._modelId = config.modelId ?? 'Xenova/all-MiniLM-L6-v2';
     this._pooling = config.pooling ?? 'mean';
+    this._loadPipeline = config.loadPipeline ?? defaultLoadPipeline;
     const dims: Record<string, number> = {
       'Xenova/all-MiniLM-L6-v2': 384,
       'Xenova/bge-small-en-v1.5': 384,
@@ -59,15 +77,16 @@ export class TransformersEmbeddingProvider implements IEmbeddingProvider {
 
   async initialize(): Promise<void> {
     if (this._initialized) return;
-    const mod = (await import('@xenova/transformers')) as unknown as TransformersModule;
-    this._pipeline = await mod.pipeline('feature-extraction', this._modelId);
+    this._pipeline = await this._loadPipeline(this._modelId);
     this._initialized = true;
   }
 
   async embed(texts: readonly string[]): Promise<Float32Array[]> {
     if (!this._initialized) await this.initialize();
     const pipe = this._pipeline;
-    if (pipe === null) {
+    // A loader that resolves to nothing leaves `_pipeline` non-callable; fail with
+    // a diagnosable message instead of "pipe is not a function" on the first use.
+    if (typeof pipe !== 'function') {
       throw new Error(`Transformers pipeline for ${this._modelId} failed to initialize`);
     }
     const results: Float32Array[] = [];

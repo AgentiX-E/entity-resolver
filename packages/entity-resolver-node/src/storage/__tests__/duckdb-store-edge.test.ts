@@ -89,11 +89,7 @@ describe('DuckDBStore — queryNeighbors', () => {
   let store: DuckDBStore;
 
   it('queryNeighbors single-hop — returns self and neighbors', async () => {
-    const rows = [
-      entityToRow(recordA),
-      entityToRow(recordB),
-      entityToRow(recordC),
-    ];
+    const rows = [entityToRow(recordA), entityToRow(recordB), entityToRow(recordC)];
     const mockDb = createMockDb({ rows });
 
     store = new DuckDBStore(mockDb);
@@ -118,11 +114,7 @@ describe('DuckDBStore — queryNeighbors', () => {
   });
 
   it('queryNeighbors multi-hop BFS — traverses 2 levels', async () => {
-    const rows = [
-      entityToRow(recordA),
-      entityToRow(recordB),
-      entityToRow(recordC),
-    ];
+    const rows = [entityToRow(recordA), entityToRow(recordB), entityToRow(recordC)];
     const mockDb = createMockDb({ rows });
 
     store = new DuckDBStore(mockDb);
@@ -284,7 +276,7 @@ describe('DuckDBStore — fallback behavior', () => {
       const merged = await store.getEntity('into');
       expect(merged).not.toBeNull();
       // Members should be union: [3,4,1,2] — compare sorted copies
-      const sortedMembers = [...(merged!.memberIds)].sort((a, b) => a - b);
+      const sortedMembers = [...merged!.memberIds].sort((a, b) => a - b);
       expect(sortedMembers).toEqual([1, 2, 3, 4]);
     });
 
@@ -325,7 +317,10 @@ describe('DuckDBStore — fallback behavior', () => {
 
       await store.upsertEntity({ clusterId: 'split-me', memberIds: [1, 2, 3, 4], cohesion: 0.9 });
 
-      await store.applySplit('split-me', [['1', '2'], ['3', '4']]);
+      await store.applySplit('split-me', [
+        ['1', '2'],
+        ['3', '4'],
+      ]);
 
       // Original should be deleted
       expect(await store.getEntity('split-me')).toBeNull();
@@ -345,7 +340,12 @@ describe('DuckDBStore — fallback behavior', () => {
       store = new DuckDBStore(mockDb);
       await (store as unknown as { init(): Promise<void> }).init();
 
-      await expect(store.applySplit('split-me', [['1', '2'], ['3', '4']])).resolves.toBeUndefined();
+      await expect(
+        store.applySplit('split-me', [
+          ['1', '2'],
+          ['3', '4'],
+        ]),
+      ).resolves.toBeUndefined();
     });
   });
 });

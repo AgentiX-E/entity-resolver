@@ -554,9 +554,7 @@ describe('fieldHintsFromDetectedFields', () => {
   });
 
   it('preserves field names and types', () => {
-    const hints = fieldHintsFromDetectedFields([
-      { name: 'phone_number', semanticType: 'phone' },
-    ]);
+    const hints = fieldHintsFromDetectedFields([{ name: 'phone_number', semanticType: 'phone' }]);
     expect(hints[0]!.name).toBe('phone_number');
     expect(hints[0]!.semanticType).toBe('phone');
   });
@@ -604,7 +602,10 @@ describe('buildSchemaPrompt', () => {
   });
 
   it('includes domain context when provided', () => {
-    const config: SchemaPromptConfig = { fieldHints: sampleHints, domainContext: 'customer records' };
+    const config: SchemaPromptConfig = {
+      fieldHints: sampleHints,
+      domainContext: 'customer records',
+    };
     const prompt = buildSchemaPrompt(recordA, recordB, config);
     expect(prompt).toContain('customer records');
   });

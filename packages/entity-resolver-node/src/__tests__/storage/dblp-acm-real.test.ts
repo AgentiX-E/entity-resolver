@@ -10,9 +10,21 @@ import {
   estimateParameters,
   computeAggregateMatchWeight,
 } from '@agentix-e/entity-resolver-core';
-import { buildComparisonQuery, parseComparisonRows } from '@agentix-e/entity-resolver-core';
+import {
+  buildComparisonQuery,
+  pairKey,
+  parseComparisonRowsWithIds,
+  patchUdfVectors,
+  requiresUdf,
+  getScorer,
+} from '@agentix-e/entity-resolver-core';
 import { loadDblpAcm } from '@agentix-e/entity-resolver-core';
-import type { EntityId, Cluster, ScoredPair } from '@agentix-e/entity-resolver-core';
+import type {
+  ComparisonVector,
+  EntityId,
+  Cluster,
+  ScoredPair,
+} from '@agentix-e/entity-resolver-core';
 
 async function* arrayIter<T>(items: T[]): AsyncIterable<T> {
   for (const item of items) yield item;
@@ -28,13 +40,21 @@ describe('Real DBLP-ACM — DuckDB SQL E2E', () => {
     await backend.streamToTable(arrayIter(ds.records), { name: '__er_records' }, 1000);
     const totalRecords = await backend.rowCount('__er_records');
 
-    // Step 2: Define comparison specs for bibliographic data
+    // Step 2: Define comparison specs for bibliographic data.
+    //
+    // Titles across DBLP and ACM differ by capitalisation, hyphenation and
+    // entity encoding ("Communication Efficient" vs "Communication-efficient"),
+    // so a binary exact comparison is blind to 1871 of the 3043 candidates where
+    // the only discriminator is how similar the titles are. `jaro_winkler`
+    // requires a UDF and is therefore patched in JS after the SQL pass.
     const comparisons = [
       {
         field: 'title',
-        scorerName: 'exact',
+        scorerName: 'jaro_winkler',
         levels: [
-          { label: 'exact_match', threshold: 0.99 },
+          { label: 'exact_match', threshold: 0.95 },
+          { label: 'strong_match', threshold: 0.85 },
+          { label: 'moderate_match', threshold: 0.7 },
           { label: 'not_match', threshold: 0.0 },
         ],
       },
@@ -49,14 +69,18 @@ describe('Real DBLP-ACM — DuckDB SQL E2E', () => {
       },
     ];
 
-    // Step 3: Multi-rule SQL blocking — UNION of several blocking strategies
-    // DBLP-ACM: cross-dataset problem, pair DBLP with ACM only
+    // Step 3: Multi-rule SQL blocking — UNION of several blocking strategies.
+    // DBLP-ACM is a cross-dataset problem, so only DBLP↔ACM pairs are considered.
+    // `venue + year` is deliberately absent: the two sources disagree on venue
+    // names ("SIGMOD Conference" vs "International Conference on Management of
+    // Data"), so that predicate selects zero pairs. A 20-character title prefix
+    // recovers the pairs whose titles diverge (typos, truncation, punctuation).
     const leftCount = ds.leftIndices!.length;
     const crossFilter = `l.__row_id__ < ${leftCount} AND r.__row_id__ >= ${leftCount} AND l.__row_id__ < r.__row_id__`;
     const blockingSql = `
       SELECT l.__row_id__ as left_id, r.__row_id__ as right_id FROM __er_records l INNER JOIN __er_records r ON (LOWER(l.title) = LOWER(r.title)) WHERE ${crossFilter}
       UNION
-      SELECT l.__row_id__ as left_id, r.__row_id__ as right_id FROM __er_records l INNER JOIN __er_records r ON (l.venue = r.venue AND l.year = r.year) WHERE ${crossFilter}
+      SELECT l.__row_id__ as left_id, r.__row_id__ as right_id FROM __er_records l INNER JOIN __er_records r ON (LOWER(SUBSTR(l.title, 1, 20)) = LOWER(SUBSTR(r.title, 1, 20))) WHERE ${crossFilter}
       UNION
       SELECT l.__row_id__ as left_id, r.__row_id__ as right_id FROM __er_records l INNER JOIN __er_records r ON (LOWER(l.authors) = LOWER(r.authors)) WHERE ${crossFilter}
     `;
@@ -87,7 +111,42 @@ describe('Real DBLP-ACM — DuckDB SQL E2E', () => {
         candidatesTable: '__er_candidates',
       });
       const compRows = await backend.query(compQuery);
-      const pairVectors = parseComparisonRows(compRows, comparisons);
+      // DuckDB does not guarantee join output order — align by pair identity.
+      const vectorsByPair = new Map<string, ComparisonVector[]>();
+      for (const parsed of parseComparisonRowsWithIds(compRows, comparisons)) {
+        vectorsByPair.set(pairKey(parsed.leftId, parsed.rightId), parsed.vectors);
+      }
+      const pairVectors = candidates.map(
+        (pair) => vectorsByPair.get(pairKey(pair.leftId, pair.rightId)) ?? [],
+      );
+      expect(pairVectors.filter((v) => v.length === 0)).toHaveLength(0);
+
+      // Step 4b: patch the UDF-requiring title scorer with the JS/WASM
+      // implementation, mirroring what the SQL pipeline runner does.
+      const scorerFns = new Map<string, (a: unknown, b: unknown) => number>();
+      for (const spec of comparisons) {
+        if (!requiresUdf(spec.scorerName)) continue;
+        const scorer = getScorer(spec.scorerName);
+        expect(scorer).toBeDefined();
+        scorerFns.set(spec.scorerName, (a: unknown, b: unknown) =>
+          scorer.score(a, b, {
+            name: spec.field,
+            semanticType: 'string',
+            cardinality: totalRecords,
+            isNumeric: false,
+          }),
+        );
+      }
+
+      const allRows = await backend.query('SELECT * FROM __er_records ORDER BY __row_id__');
+      const records = allRows.map((row) => {
+        const rec: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(row)) {
+          if (k !== '__row_id__') rec[k] = v;
+        }
+        return rec;
+      });
+      patchUdfVectors(pairVectors, candidates, comparisons, records, scorerFns);
 
       // Step 5: EM parameter estimation + match weights
       const emResult = estimateParameters(pairVectors);

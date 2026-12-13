@@ -3,9 +3,13 @@ import { createStudentMatcher } from '../../pipeline/learn.js';
 import type { MatchingSOP } from '../../pipeline/unified.js';
 
 const sop: MatchingSOP = {
-  version: '1.0', domain: 'test',
+  version: '1.0',
+  domain: 'test',
   fieldHierarchy: {
-    critical: ['email'], high: ['name'], medium: ['city'], low: ['zip'],
+    critical: ['email'],
+    high: ['name'],
+    medium: ['city'],
+    low: ['zip'],
   },
   tolerances: { email: [], name: ['typo'], city: [], zip: [] },
   decisionRules: {
@@ -27,7 +31,13 @@ describe('createStudentMatcher', () => {
   it('scores perfect match as 1.0', async () => {
     const s = createStudentMatcher(sop);
     const scores = await s.predictability([
-      { leftId: 0, rightId: 1, score: 1, probability: 1, fieldScores: { email: 1.0, name: 1.0, city: 1.0 } },
+      {
+        leftId: 0,
+        rightId: 1,
+        score: 1,
+        probability: 1,
+        fieldScores: { email: 1.0, name: 1.0, city: 1.0 },
+      },
     ]);
     expect(scores[0]).toBe(1);
   });
@@ -35,7 +45,13 @@ describe('createStudentMatcher', () => {
   it('scores complete non-match as 0', async () => {
     const s = createStudentMatcher(sop);
     const scores = await s.predictability([
-      { leftId: 0, rightId: 1, score: 0, probability: 0, fieldScores: { email: 0, name: 0, city: 0 } },
+      {
+        leftId: 0,
+        rightId: 1,
+        score: 0,
+        probability: 0,
+        fieldScores: { email: 0, name: 0, city: 0 },
+      },
     ]);
     expect(scores[0]).toBe(0);
   });
@@ -43,10 +59,22 @@ describe('createStudentMatcher', () => {
   it('weights critical field higher than high field', async () => {
     const s = createStudentMatcher(sop);
     const cr = await s.predictability([
-      { leftId: 0, rightId: 1, score: 0.5, probability: 0.5, fieldScores: { email: 1.0, name: 0, city: 0 } },
+      {
+        leftId: 0,
+        rightId: 1,
+        score: 0.5,
+        probability: 0.5,
+        fieldScores: { email: 1.0, name: 0, city: 0 },
+      },
     ]);
     const hi = await s.predictability([
-      { leftId: 0, rightId: 1, score: 0.5, probability: 0.5, fieldScores: { email: 0, name: 1.0, city: 0 } },
+      {
+        leftId: 0,
+        rightId: 1,
+        score: 0.5,
+        probability: 0.5,
+        fieldScores: { email: 0, name: 1.0, city: 0 },
+      },
     ]);
     expect(cr[0]).toBeGreaterThan(hi[0]!);
   });
@@ -54,7 +82,13 @@ describe('createStudentMatcher', () => {
   it('handles moderate field scores correctly', async () => {
     const s = createStudentMatcher(sop);
     const scores = await s.predictability([
-      { leftId: 0, rightId: 1, score: 0.5, probability: 0.5, fieldScores: { email: 0.6, name: 0.9 } },
+      {
+        leftId: 0,
+        rightId: 1,
+        score: 0.5,
+        probability: 0.5,
+        fieldScores: { email: 0.6, name: 0.9 },
+      },
     ]);
     expect(scores[0]).toBeGreaterThan(0);
     expect(scores[0]).toBeLessThan(1);

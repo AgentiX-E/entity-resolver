@@ -21,7 +21,8 @@
     "test": "vitest run --coverage",
     "lint": "eslint src/",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "clean": "rm -rf dist *.tsbuildinfo coverage"
+    "clean": "rm -rf dist *.tsbuildinfo coverage",
+    "test:soak": "vitest run --config vitest.soak.config.ts"
   },
   "dependencies": {
     "@agentix-e/entity-resolver-core": "workspace:*",

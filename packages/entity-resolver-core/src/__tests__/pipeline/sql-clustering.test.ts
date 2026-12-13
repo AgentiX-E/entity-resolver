@@ -74,11 +74,7 @@ describe('connectedComponents (SQL pipeline clustering)', () => {
 
   // ── Metadata correctness ──
   it('reports correct metadata', () => {
-    const pairs = [
-      makePair(1, 2),
-      makePair(1, 3),
-      makePair(4, 5),
-    ];
+    const pairs = [makePair(1, 2), makePair(1, 3), makePair(4, 5)];
     const result = connectedComponents(pairs, 7, 0.5);
     expect(result.metadata.numClusters).toBe(2); // {1,2,3}, {4,5}
     expect(result.metadata.numSingletons).toBe(2); // 0, 6

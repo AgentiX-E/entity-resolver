@@ -24,7 +24,11 @@ const FIELD: FieldMetadata = {
   isNumeric: false,
 };
 
-function score(scorer: { score: (a: unknown, b: unknown, f: FieldMetadata) => number }, a: unknown, b: unknown): number {
+function score(
+  scorer: { score: (a: unknown, b: unknown, f: FieldMetadata) => number },
+  a: unknown,
+  b: unknown,
+): number {
   return scorer.score(a, b, FIELD);
 }
 

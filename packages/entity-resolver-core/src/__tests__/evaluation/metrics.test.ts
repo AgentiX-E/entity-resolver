@@ -8,10 +8,7 @@ import type { Cluster } from '../../types/core.js';
 // Helper: compute ARI directly from raw label arrays for cross-validation.
 // This avoids dependency on evaluateClustering internals and allows
 // direct comparison with scikit-learn output.
-function computeARI(
-  predLabels: number[],
-  refLabels: number[],
-): number {
+function computeARI(predLabels: number[], refLabels: number[]): number {
   const n = predLabels.length;
   if (n <= 1) return 0;
 
@@ -226,9 +223,7 @@ describe('ARI correctness (verified against scikit-learn)', () => {
   // ── Case 6: Overlapping clusters ──
   // Verified: scikit-learn adjusted_rand_score([0,0,1,1,2,2,3,3], [0,0,0,1,1,1,2,2]) = 4/9 ≈ 0.444
   it('overlapping 4→3 clusters → ARI = 4/9 ≈ 0.444 (8 elements)', () => {
-    expect(
-      computeARI([0, 0, 1, 1, 2, 2, 3, 3], [0, 0, 0, 1, 1, 1, 2, 2]),
-    ).toBeCloseTo(4 / 9, 10);
+    expect(computeARI([0, 0, 1, 1, 2, 2, 3, 3], [0, 0, 0, 1, 1, 1, 2, 2])).toBeCloseTo(4 / 9, 10);
   });
 
   // ── Edge case: Single element ──

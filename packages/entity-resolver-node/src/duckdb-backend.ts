@@ -27,21 +27,13 @@ export class NodeDuckDBBackend implements ISqlBackend {
   }
 
   private _rows(result: DuckDBResultReader): SqlRow[] {
-    try {
-      const cols = result.columnNames();
-      const rows = result.getRows(); // 3-10x faster than getRowObjects for large sets
-      return rows.map((row: unknown[]) => {
-        const obj: SqlRow = {};
-        for (let i = 0; i < cols.length; i++) obj[cols[i]!] = row[i];
-        return obj;
-      });
-    } catch {
-      try {
-        return result.getRowObjects() || [];
-      } catch {
-        return [];
-      }
-    }
+    const cols = result.columnNames();
+    const rows = result.getRows(); // 3-10x faster than getRowObjects for large sets
+    return rows.map((row: unknown[]) => {
+      const obj: SqlRow = {};
+      for (let i = 0; i < cols.length; i++) obj[cols[i]!] = row[i];
+      return obj;
+    });
   }
 
   async query(sql: string): Promise<SqlRow[]> {
@@ -69,24 +61,35 @@ export class NodeDuckDBBackend implements ISqlBackend {
     if (records.length >= 10000) {
       const { writeFileSync, unlinkSync } = await import('fs');
       const { tmpdir } = await import('os');
-      const csvPath = `${tmpdir()}/er_${Date.now()}.csv`;
+      const csvPath = `${tmpdir()}/er_${String(Date.now())}_${String(process.pid)}.csv`;
       try {
-        let csv = cols.join(',') + '\n';
+        // RFC 4180 quoting: values are wrapped in double quotes with embedded
+        // quotes doubled, so commas, quotes and newlines in the data cannot
+        // shift columns (previously a title containing a comma split in two).
+        const escape = (value: unknown): string =>
+          // eslint-disable-next-line @typescript-eslint/no-base-to-string -- values are scalars from the source records
+          `"${String(value ?? '').replace(/"/g, '""')}"`;
+        let csv = `${cols.map(escape).join(',')}\n`;
         for (const r of records) {
-          // eslint-disable-next-line @typescript-eslint/no-base-to-string -- intentional; r[c] is unknown, stringified for CSV
-          csv += cols.map((c) => String(r[c] ?? '')).join(',') + '\n';
+          csv += `${cols.map((c) => escape(r[c])).join(',')}\n`;
         }
         writeFileSync(csvPath, csv);
         await conn.run(
           `CREATE TABLE ${config.name} AS SELECT * FROM read_csv_auto('${csvPath}', header=true)`,
         );
-        unlinkSync(csvPath);
+        return;
       } catch {
         // Fallback to batch INSERT if CSV loading fails
         await conn.run(
           `CREATE TABLE ${config.name} (${cols.map((c) => `"${c}" VARCHAR`).join(', ')})`,
         );
         await this._batchInsert(conn, config.name, records, cols);
+      } finally {
+        try {
+          unlinkSync(csvPath);
+        } catch {
+          // The file may never have been written.
+        }
       }
       return;
     }
@@ -107,7 +110,7 @@ export class NodeDuckDBBackend implements ISqlBackend {
       const batch = records.slice(i, i + batchSize);
       const values = batch
         .map(
-    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- r[c] is unknown; String() for CSV escaping is intentional
+          // eslint-disable-next-line @typescript-eslint/no-base-to-string -- r[c] is unknown; String() for CSV escaping is intentional
           (r) => `(${cols.map((c) => `'${String(r[c] ?? '').replace(/'/g, "''")}'`).join(', ')})`,
         )
         .join(', ');
@@ -121,19 +124,38 @@ export class NodeDuckDBBackend implements ISqlBackend {
     batchSize = 5000,
   ): Promise<void> {
     const conn = await this._conn();
-    const cols = config.columns ?? [];
-    await conn.run(`CREATE TABLE ${config.name} (${cols.map((c) => `"${c}" VARCHAR`).join(', ')})`);
+    // Columns may only be discoverable from the first record when the caller did
+    // not declare them; creating the table up-front with an empty column list
+    // produced invalid DDL.
+    let cols: readonly string[] | null = config.columns ? [...config.columns] : null;
+    let created = false;
 
     const batch: Record<string, unknown>[] = [];
+    const flush = async (): Promise<void> => {
+      if (batch.length === 0) return;
+      cols ??= Object.keys(batch[0] ?? {});
+      if (!created) {
+        await conn.run(
+          `CREATE TABLE ${config.name} (${cols.map((c) => `"${c}" VARCHAR`).join(', ')})`,
+        );
+        created = true;
+      }
+      await this._appendBatch(conn, config.name, batch, cols);
+      batch.length = 0;
+    };
+
     for await (const record of source) {
       batch.push(record);
-      if (batch.length >= batchSize) {
-        await this._appendBatch(conn, config.name, batch, cols);
-        batch.length = 0;
-      }
+      if (batch.length >= batchSize) await flush();
     }
-    if (batch.length > 0) {
-      await this._appendBatch(conn, config.name, batch, cols);
+    await flush();
+
+    // An empty stream with declared columns still yields an empty table, so
+    // downstream `rowCount` queries keep working the way they did before.
+    if (!created && cols !== null) {
+      await conn.run(
+        `CREATE TABLE ${config.name} (${cols.map((c) => `"${c}" VARCHAR`).join(', ')})`,
+      );
     }
   }
 
@@ -169,10 +191,7 @@ export class NodeDuckDBBackend implements ISqlBackend {
    *   2. dl_normalized_similarity — normalized damerau-levenshtein
    *   3. ensemble_similarity — max of all three signals
    */
-  async createFunction(
-    name: string,
-    _fn: (...args: unknown[]) => unknown,
-  ): Promise<void> {
+  async createFunction(name: string, _fn: (...args: unknown[]) => unknown): Promise<void> {
     const conn = await this._conn();
 
     if (name === 'ensemble_similarity') {

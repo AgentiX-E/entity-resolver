@@ -252,14 +252,16 @@ export class DuckDbSqlBackend implements ISqlBackend {
    * so we inline values with proper escaping.
    */
   private interpolateParams(sql: string, params: unknown[]): string {
-    let result = sql;
-    for (let i = 0; i < params.length; i++) {
-      const placeholder = `$${i + 1}`;
-      const value = params[i];
-      const escaped = this.escapeValue(value);
-      result = result.replace(placeholder, escaped);
-    }
-    return result;
+    // Single pass over `$N` tokens, resolved through a replacer function:
+    //  - `$10` is not mistaken for `$1` followed by "0",
+    //  - `$&`, `$'` or `` $` `` inside a value are inserted literally instead of
+    //    being interpreted as replacement patterns,
+    //  - out-of-range placeholders are left untouched so the engine reports them.
+    return sql.replace(/\$(\d+)/g, (match, digits: string) => {
+      const index = Number(digits) - 1;
+      if (index < 0 || index >= params.length) return match;
+      return this.escapeValue(params[index]);
+    });
   }
 
   private escapeValue(value: unknown): string {

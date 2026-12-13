@@ -122,7 +122,7 @@ describe('buildComparisonQuery', () => {
     expect(sql).toContain('as "name__level"');
     expect(sql).toContain('as "city__score"');
     expect(sql).toContain("WHEN (-1.0) >= 0.95 THEN 'exact_match'");
-    expect(sql).toContain("WHEN (");
+    expect(sql).toContain('WHEN (');
     expect(sql).toContain('INNER JOIN __er_records r');
   });
 

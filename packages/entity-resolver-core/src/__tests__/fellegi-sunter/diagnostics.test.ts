@@ -146,8 +146,7 @@ describe('computeROCCurve', () => {
     const curve = computeROCCurve(pairs, truth, leftIds, rightIds);
 
     for (let i = 1; i < curve.points.length; i++) {
-      expect(curve.points[i]!.threshold)
-        .toBeGreaterThanOrEqual(curve.points[i - 1]!.threshold);
+      expect(curve.points[i]!.threshold).toBeGreaterThanOrEqual(curve.points[i - 1]!.threshold);
     }
   });
 });
