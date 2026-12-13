@@ -52,6 +52,15 @@ export interface LLMUsage {
 
 export interface LLMResponse {
   readonly content: string;
+  /**
+   * Why the model stopped, as the provider reported it.
+   *
+   * `length` means the answer was cut at the token cap — the caller has to raise
+   * the cap and ask again, because the answer it received is incomplete. An
+   * empty `content` with `length` is a reasoning model that spent the whole
+   * budget thinking, not a model that had nothing to say.
+   */
+  readonly finishReason?: string;
   readonly usage: LLMUsage;
   readonly model: string;
 }
@@ -166,21 +175,34 @@ function sleep(ms: number): Promise<void> {
 }
 
 interface OpenAIChatResponse {
-  readonly choices?: readonly { readonly message?: { readonly content?: unknown } }[];
+  readonly choices?: readonly {
+    readonly message?: { readonly content?: unknown };
+    readonly finish_reason?: unknown;
+  }[];
   readonly usage?: { readonly prompt_tokens?: unknown; readonly completion_tokens?: unknown };
   readonly model?: unknown;
 }
 
-function readContent(payload: unknown): string {
+interface ReadReply {
+  readonly content: string;
+  readonly finishReason?: string;
+}
+
+function readReply(payload: unknown): ReadReply {
   if (typeof payload !== 'object' || payload === null) {
     throw new LLMProviderError('response payload is not an object', 0, false);
   }
   const response = payload as OpenAIChatResponse;
-  const content = response.choices?.[0]?.message?.content;
-  if (typeof content !== 'string' || content.length === 0) {
-    throw new LLMProviderError('response contains no content', 0, false);
+  const choice = response.choices?.[0];
+  const content = choice?.message?.content;
+  const finishReason = typeof choice?.finish_reason === 'string' ? choice.finish_reason : undefined;
+  if (typeof content === 'string' && content.length > 0) {
+    return finishReason === undefined ? { content } : { content, finishReason };
   }
-  return content;
+  // An answer cut at the cap returns nothing but the reason it was cut. That is
+  // recoverable — the caller raises the cap — so it is reported, not thrown.
+  if (finishReason === 'length') return { content: '', finishReason };
+  throw new LLMProviderError('response contains no content', 0, false);
 }
 
 function readUsage(payload: unknown, prompt: string, content: string): LLMUsage {
@@ -259,9 +281,14 @@ export function createLLMProvider(config: LLMProviderConfig): LLMProvider {
             );
           }
           const payload: unknown = await response.json();
-          const content = readContent(payload);
-          const usage = readUsage(payload, `${request.system}\n${request.user}`, content);
-          return { content, usage, model: config.model };
+          const reply = readReply(payload);
+          const usage = readUsage(payload, `${request.system}\n${request.user}`, reply.content);
+          return {
+            content: reply.content,
+            usage,
+            model: config.model,
+            ...(reply.finishReason === undefined ? {} : { finishReason: reply.finishReason }),
+          };
         } catch (error) {
           const wrapped =
             error instanceof LLMProviderError

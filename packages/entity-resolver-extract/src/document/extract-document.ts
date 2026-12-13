@@ -116,6 +116,9 @@ const DEFAULT_MAX_CHUNKS = 3;
 function defaultMaxTokens(fieldCount: number): number {
   return Math.min(4096, 200 + 250 * Math.max(1, fieldCount));
 }
+
+/** Absolute ceiling for one reply, including a retry that buys more room. */
+const MAX_COMPLETION_TOKENS = 8192;
 const DEFAULT_MAX_CHARS = 6000;
 const DEFAULT_MIN_CONFIDENCE = 0.5;
 
@@ -453,25 +456,43 @@ export async function extractDocument(
 
       const prompt = buildExtractionPrompt(remaining, chunk.text);
       try {
-        const response = await provider.complete({
-          system: prompt.system,
-          user: prompt.user,
-          jsonSchema,
-          maxTokens: maxTokensPerCall,
-        });
-        calls++;
-        promptTokens += response.usage.promptTokens;
-        completionTokens += response.usage.completionTokens;
-        if (options.pricing) {
-          estimatedUsd += estimateCostUsd(response.usage, options.pricing);
+        /**
+         * One paid call, fully accounted and observable.
+         *
+         * Every call goes through here so that cost, the reply observer and the
+         * retry budget cannot drift apart.
+         */
+        const invoke = async (userText: string, cap: number) => {
+          const reply = await provider.complete({
+            system: prompt.system,
+            user: userText,
+            jsonSchema,
+            maxTokens: cap,
+          });
+          calls++;
+          promptTokens += reply.usage.promptTokens;
+          completionTokens += reply.usage.completionTokens;
+          if (options.pricing) estimatedUsd += estimateCostUsd(reply.usage, options.pricing);
+          options.onModelResponse?.({
+            call: calls,
+            chunkIndex,
+            content: reply.content,
+            promptTokens: reply.usage.promptTokens,
+            completionTokens: reply.usage.completionTokens,
+          });
+          return reply;
+        };
+
+        const budget = { tokens: maxTokensPerCall };
+        let response = await invoke(prompt.user, budget.tokens);
+        // A reasoning model can spend the whole budget thinking and answer with
+        // nothing; the provider reports that as `length`, and the honest
+        // response is to buy more room once rather than lose the document. The
+        // benchmark measured four of twenty-four documents lost this way.
+        if (response.finishReason === 'length' && budget.tokens < MAX_COMPLETION_TOKENS) {
+          budget.tokens = Math.min(MAX_COMPLETION_TOKENS, budget.tokens * 2);
+          response = await invoke(prompt.user, budget.tokens);
         }
-        options.onModelResponse?.({
-          call: calls,
-          chunkIndex,
-          content: response.content,
-          promptTokens: response.usage.promptTokens,
-          completionTokens: response.usage.completionTokens,
-        });
         const parsedResponse = parseModelResponse(response.content, remaining, doc, chunk);
         mergeLlmCandidates(llmCandidates, parsedResponse.candidates);
 
@@ -486,25 +507,10 @@ export async function extractDocument(
           missingAfter.length > 0 &&
           (options.reaskOnInvalid ?? true)
         ) {
-          const repair = await provider.complete({
-            system: prompt.system,
-            user: `${prompt.user}\n\nYour previous answer was rejected. Missing or invalid fields: ${missingAfter
-              .map((field) => field.name)
-              .join(', ')}. Return the full JSON object again.`,
-            jsonSchema,
-            maxTokens: maxTokensPerCall,
-          });
-          calls++;
-          promptTokens += repair.usage.promptTokens;
-          completionTokens += repair.usage.completionTokens;
-          if (options.pricing) estimatedUsd += estimateCostUsd(repair.usage, options.pricing);
-          options.onModelResponse?.({
-            call: calls,
-            chunkIndex,
-            content: repair.content,
-            promptTokens: repair.usage.promptTokens,
-            completionTokens: repair.usage.completionTokens,
-          });
+          const repairPrompt = `${prompt.user}\n\nYour previous answer was rejected. Missing or invalid fields: ${missingAfter
+            .map((field) => field.name)
+            .join(', ')}. Return the full JSON object again.`;
+          const repair = await invoke(repairPrompt, budget.tokens);
           const repaired = parseModelResponse(repair.content, remaining, doc, chunk);
           mergeLlmCandidates(llmCandidates, repaired.candidates);
         }

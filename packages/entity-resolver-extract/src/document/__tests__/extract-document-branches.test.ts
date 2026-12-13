@@ -635,6 +635,76 @@ describe('extractDocument — completion budget', () => {
   });
 });
 
+describe('extractDocument — a reply cut at the token cap', () => {
+  /** Provider whose first reply is truncated, then answers in full. */
+  function truncatingProvider(): { provider: LLMProvider; caps: number[] } {
+    const caps: number[] = [];
+    let call = 0;
+    const provider: LLMProvider = {
+      id: 'truncating',
+      model: 'truncating',
+      complete(request: LLMRequest) {
+        caps.push(request.maxTokens ?? 0);
+        call++;
+        if (call === 1) {
+          return Promise.resolve({
+            content: '',
+            usage: { promptTokens: 40, completionTokens: 900 },
+            model: 'truncating',
+            finishReason: 'length',
+          });
+        }
+        return Promise.resolve({
+          content: payload({ tags: { value: ['kappa'], evidence: 'kappa', confidence: 0.9 } }),
+          usage: { promptTokens: 40, completionTokens: 20 },
+          model: 'truncating',
+          finishReason: 'stop',
+        });
+      },
+    };
+    return { provider, caps };
+  }
+
+  it('buys more room and asks again instead of losing the document', async () => {
+    const { provider, caps } = truncatingProvider();
+    const result = await extractDocument('tag kappa', {
+      fields: [{ name: 'tags', type: 'string', description: 'x', multi: true, threshold: 0.5 }],
+      provider,
+    });
+    expect(caps).toHaveLength(2);
+    expect(caps[1]).toBeGreaterThan(caps[0]!);
+    expect(result.fields.tags?.value).toStrictEqual(['kappa']);
+    // Both calls are paid for and reported.
+    expect(result.cost.calls).toBe(2);
+    expect(result.cost.completionTokens).toBe(920);
+  });
+
+  it('gives up after one larger attempt rather than looping', async () => {
+    const caps: number[] = [];
+    const provider: LLMProvider = {
+      id: 'always-truncated',
+      model: 'always-truncated',
+      complete(request: LLMRequest) {
+        caps.push(request.maxTokens ?? 0);
+        return Promise.resolve({
+          content: '',
+          usage: { promptTokens: 40, completionTokens: 900 },
+          model: 'always-truncated',
+          finishReason: 'length',
+        });
+      },
+    };
+    const result = await extractDocument('tag lambda', {
+      fields: [{ name: 'tags', type: 'string', description: 'x', multi: true, threshold: 0.5 }],
+      provider,
+    });
+    // Truncated, retried larger, and then one contract-repair call at that same
+    // cap — never a third attempt at buying room.
+    expect(caps).toEqual([450, 900, 900]);
+    expect(result.fields.tags?.status).toBe('invalid_schema');
+  });
+});
+
 describe('extractDocument — payload edge shapes', () => {
   const tags: readonly FieldSpec[] = [
     { name: 'tags', type: 'string', description: 'labels', multi: true, threshold: 0.5 },

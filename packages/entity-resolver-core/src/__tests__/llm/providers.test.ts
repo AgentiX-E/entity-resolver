@@ -191,6 +191,31 @@ describe('createLLMProvider', () => {
     await expect(provider.complete({ system: 's', user: 'u' })).rejects.toThrow(/no content/);
   });
 
+  it('reports a reply cut at the token cap instead of discarding it', async () => {
+    // A reasoning model that spends the whole budget thinking returns no
+    // content and says why. The caller can raise the cap; throwing here would
+    // turn a recoverable truncation into a lost document.
+    stubFetch(() =>
+      jsonResponse({
+        choices: [{ message: { content: '' }, finish_reason: 'length' }],
+        usage: { prompt_tokens: 100, completion_tokens: 1700 },
+      }),
+    );
+    const provider = createLLMProvider({ kind: 'custom', model: 'm', maxRetries: 0 });
+    const reply = await provider.complete({ system: 's', user: 'u' });
+    expect(reply.content).toBe('');
+    expect(reply.finishReason).toBe('length');
+    expect(reply.usage.completionTokens).toBe(1700);
+  });
+
+  it('still rejects an empty reply that was not truncated', async () => {
+    stubFetch(() =>
+      jsonResponse({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] }),
+    );
+    const provider = createLLMProvider({ kind: 'custom', model: 'm', maxRetries: 0 });
+    await expect(provider.complete({ system: 's', user: 'u' })).rejects.toThrow(/no content/);
+  });
+
   it('rejects a non-object payload', async () => {
     stubFetch(() => jsonResponse(null));
     const provider = createLLMProvider({ kind: 'custom', model: 'm', maxRetries: 0 });
