@@ -13,3 +13,4 @@ test-results/
 e2e/wasm-cache/
 .env
 core.*
+benchmarks/output/rerank-*.json
