@@ -1323,6 +1323,24 @@ describe('extractDocument — field scope', () => {
     expect(result.fields.company?.value).toBe('Lumen Analytics');
   });
 
+  it('keeps the addressee organization beside the sender', async () => {
+    const text = [
+      'To the team at Brightwater Foods,',
+      '',
+      'We have completed the audit of your cold-chain records.',
+      '',
+      'Veritas Audit Services',
+      '30 Deansgate, Manchester M3 2BW',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: { value: ['Veritas Audit Services'], evidence: 'Veritas Audit Services' },
+      }),
+    ]);
+    const result = await extractDocument(text, { fields: MULTI, provider });
+    expect(result.fields.company?.value).toEqual(['Brightwater Foods', 'Veritas Audit Services']);
+  });
+
   it('drops the recipient when the sender names themselves too', async () => {
     // A courier label names both parties, and the sender is the document's
     // subject. The label table could not see `寄件人：` — only `收件人：` — so

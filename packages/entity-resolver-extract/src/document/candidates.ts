@@ -862,6 +862,16 @@ const ORG_SUFFIX_EN =
   /\b([A-Z][A-Za-z&.'-]*(?:[ \t]+[A-Za-z&.'-]+){0,4}[ \t]+(?:Inc\.?|LLC|Ltd\.?|Limited|Corp\.?|Corporation|GmbH|Co\.|LLP|PLC|University|Bank))\b/g;
 
 /**
+ * The organization an opening salutation addresses: `To the team at
+ * Brightwater Foods,`. A letter's addressee is a party the document is about,
+ * and the model reads the field description's "clients ... excluded" clause
+ * and omits it (doc-024). The line carries no colon, so scope does not classify
+ * it as a recipient label; this pattern supplies the value instead.
+ */
+const ADDRESSEE_SALUTATION =
+  /^[ \t]*To the (?:team|people|staff|office) at ([^,\n]{2,60}?)[,.]?[ \t]*$/gm;
+
+/**
  * Words that are a section heading, a table header or a role — never part of a
  * legal name.
  *
@@ -955,6 +965,7 @@ export function findOrganizations(text: string): Candidate[] {
     // A verb phrase still in front of the suffix means the window caught a
     // sentence: `请联系物业客服中心` is not an organization.
     if (CJK_ORG_OPENER.test(cleaned) || CJK_ORG_PARTICLE.test(cleaned)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
     const start = match.index + match[0].lastIndexOf(cleaned);
     // A label is evidence that the string is a name; a pronoun in front of it
     // is only evidence that the sentence was written in the first person.
@@ -974,6 +985,7 @@ export function findOrganizations(text: string): Candidate[] {
     const captured = match[1]!.trim();
     const raw = trimOrganizationNoise(captured);
     if (raw === null) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
     const start = match.index + captured.lastIndexOf(raw);
     push(out, {
       value: raw,
@@ -981,6 +993,22 @@ export function findOrganizations(text: string): Candidate[] {
       charStart: start,
       charEnd: start + raw.length,
       confidence: 0.88,
+      extractor: 'pattern:organization',
+      evidence: raw,
+    });
+  }
+
+  for (const match of text.matchAll(ADDRESSEE_SALUTATION)) {
+    const raw = match[1]!.trim();
+    if (raw.length < 2) continue;
+    const start = match.index + match[0].indexOf(raw);
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    push(out, {
+      value: raw,
+      raw,
+      charStart: start,
+      charEnd: start + raw.length,
+      confidence: 0.85,
       extractor: 'pattern:organization',
       evidence: raw,
     });
