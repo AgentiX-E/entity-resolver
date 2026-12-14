@@ -18,9 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   came back with two answers, one of which belongs to the other party. The rule
   the corpus labels was already in the field descriptions the models receive,
   and the models returned both anyway; the decision is now made on the role
-  label that opens the line. Replayed against the recorded answers of three
-  corpora: three false positives removed on the tuned set, five on the
-  held-out set, none of 1,133 true positives removed.
+  label that opens the line. Replayed against the 104 recorded replies of three
+  corpora: three false positives removed on the tuned set, five on the held-out
+  set, no true positive removed. Measured against a `scope: false` control in
+  the same job: **+0.0112 / +0.0126 / +0.0088** micro F1 on the tuned, held-out
+  and cross-check corpora, with recall unchanged to four decimals on the first
+  two and precision up 2.2 and 2.5 points.
 - `DocumentExtractOptions.scope` turns the rule off (`false`) or extends it to
   the workflow roles of an invoice (`{ dropInternal: true }`).
 

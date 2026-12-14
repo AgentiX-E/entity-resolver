@@ -949,6 +949,155 @@ the noise: for this workload the only lever that reliably moves the bill is the
 number of calls, and the only lever that reliably moves the score is the
 contract's instructions.
 
+## Whose value is it
+
+Grounding answers one question — does the document contain this string — and it
+answers it well. It does not answer the next one: is this string the field's
+value. A letter names the sender and the recipient, a manifest names the shipper
+and the consignee, an invoice names the company, its bank and the two clerks who
+signed it. Every one of those strings occurs character for character, so every
+one of them passes the verifier, and a field comes back with two answers of which
+one belongs to the other party.
+
+The corpus has labelled this since the third iteration:
+
+> a person counts when the document gives a way to reach them or names them as
+> the signatory, and an organization counts when it is the entity the document
+> is about rather than a third party it mentions.
+
+That rule is in the field descriptions the models receive. It is returned anyway.
+On the held-out corpus, six of the sixteen false positives a shipped run produced
+were a value the document does assign — to someone else.
+
+### The cue a text layer still carries
+
+Nothing in a plain text file says who owns a line except the label it opens with,
+and those labels are stable across the corpora in eight languages:
+
+| Value the model returned              | The line it came from                            | Whose it is                     |
+| ------------------------------------- | ------------------------------------------------ | ------------------------------- |
+| `bookings@northkeytravel.example`     | `To: bookings@northkeytravel.example`            | the agency the mail was sent to |
+| `Kestrel Marine Ltd`                  | `Bill to: Kestrel Marine Ltd, Aberdeen`          | the invoice's customer          |
+| `Meridian Tooling GmbH`               | `Consignee: Meridian Tooling GmbH, Essen`        | the receiver, not the shipper   |
+| `Essen`                               | the same line                                    | the receiver's city             |
+| `广州市天河区`                        | `目的地：广州市天河区`                           | the destination                 |
+| `139 2287 6651`                       | `收件人：刘敏  139 2287 6651`                    | the recipient                   |
+| `开票人`, `复核`                      | `开票人：周敏  复核：李强`                       | the columns, not the entries    |
+
+### What the rule is
+
+Two label sets, not three. A line is classified as the other party's, as a
+workflow role, or as the subject's — and the third case is the default, so
+`From:`, `Attn:` and `寄件人：` need no entry and an unfamiliar label cannot
+delete a value by being missing from a table. A label is read only at the start
+of a line and only when a colon follows it: `To the team at Brightwater Foods,`
+and `To reserve a place` both open with the word `To`, and a salutation is not a
+recipient list.
+
+A value is then dropped when it sits on the other party's line **and** the same
+field has a value from somewhere else. Three things are deliberately not
+dropped:
+
+- **The only value.** A document whose one address sits after `To:` keeps it;
+  trading a false positive for a false negative is not a gain.
+- **A second address on the sender's own domain.** `To:
+  accounts@lindenandpark.co.uk` is the accounts desk of the company that signs
+  the mail, and cc-011 labels it. A consignee whose name contains the shipper's
+  is the same organization under a longer trading name.
+- **A string that is also a title.** `Chair` and `Contact` open lines in this
+  corpus and are job titles in others, so only the labels the rule deletes on
+  are listed as labels.
+
+The rule is applied once per field, to the pattern layer's hits and the model's
+answers together: an address a regex found after `To:` is the same wrong value as
+one the model named. And it is applied to the **strings the model read**, before
+normalisation — a verified phone is E.164 and no longer occurs in the document,
+so a value normalised first could not be placed on a line at all. That ordering
+is worth two values on the held-out corpus.
+
+### Measured on a run
+
+Two measurements, and they answer different questions.
+
+**The replay is the strict pair.** Every recorded run stores the model's reply,
+so the same 104 replies can be scored twice — once as they were, once through the
+rule — and the difference is the rule, with the model held fixed.
+
+| Corpus        | Mode    | False positives | Replay Δ F1 | Run Δ F1 |
+| ------------- | ------- | --------------: | ----------: | -------: |
+| tuned (24)    | `weak`  |          9 → 6  |     +0.0112 | +0.0112  |
+| tuned (24)    | `terse` |          9 → 6  |     +0.0112 |        — |
+| held-out (50) | `weak`  |        16 → 11  |     +0.0091 | +0.0126  |
+| held-out (50) | `terse` |        18 → 13  |     +0.0090 |        — |
+| cross-check   | both    |      unchanged  |     0.0000  | +0.0088  |
+
+No true positive and no gold value moved in any replay: the rule can only trade a
+false positive for nothing.
+
+**The run is the control.** A rule cannot be measured against a session that did
+not have it, so the ablation job now carries `unscoped` — the shipped path with
+`scope: false`, same model, same contract, same job, minutes apart.
+
+| Corpus           | Mode       | Micro F1   | Precision | Recall | Tokens/doc |   $/run |
+| ---------------- | ---------- | ---------: | --------: | -----: | ---------: | ------: |
+| tuned (24)       | `unscoped` |     0.9494 |    0.9313 | 0.9683 |        590 | 0.00274 |
+| tuned (24)       | `weak`     | **0.9606** |    0.9531 | 0.9683 |        591 | 0.00275 |
+| tuned (24)       | `terse`    |     0.9565 |    0.9528 | 0.9603 |        534 | 0.00228 |
+| held-out (50)    | `unscoped` |     0.9551 |    0.9375 | 0.9733 |        565 | 0.00549 |
+| held-out (50)    | `weak`     | **0.9677** |    0.9623 | 0.9733 |        565 | 0.00548 |
+| held-out (50)    | `terse`    |     0.9618 |    0.9618 | 0.9618 |        508 | 0.00439 |
+| cross-check (30) | `unscoped` |     0.9796 |    0.9825 | 0.9767 |        560 | 0.00345 |
+| cross-check (30) | `weak`     | **0.9884** |    0.9884 | 0.9884 |        561 | 0.00345 |
+| cross-check (30) | `terse`    |     0.9767 |    0.9767 | 0.9767 |        500 | 0.00276 |
+
+**On the tuned and held-out corpora recall is identical to four decimal places
+and precision rose by 2.2 and 2.5 points.** That is what a removal rule should
+look like: it takes away, it adds nothing, and the score it moves is the one that
+measures wrong answers.
+
+The two rows of a corpus are not two scorings of one reply. Each mode makes its
+own call, so `unscoped` and `weak` differ by the rule *and* by sampling — on the
+cross-check corpus the sampling is larger than the effect, which is why that row
+shows recall rising and why the replay above is the number to cite. On the tuned
+corpus the run and the replay agree to four decimals (+0.0112 both), which is the
+best evidence available that replaying recorded replies predicts the next run.
+
+The held-out row beats its own replay by 0.0035. The replay scores values the
+pipeline had already normalised, and a phone normalised to E.164 no longer occurs
+in the document, so the rule cannot place it on a line; the shipped path decides
+before normalisation and removes the recipient's number, which the replay could
+not. `hb-020` is the document: `+8613922876651` and `广州市天河区` are gone, and
+the gold sender's number and address remain.
+
+### The part that is not settled
+
+Nine documents on the held-out corpus still produce a wrong value that is not a
+scope error, and they name the next three problems clearly.
+
+1. **One entity, two scripts.** `Westgate International School` and
+   `上海西华国际学校`, `Riverside Gardens Management Office` and `江畔花园管理处`,
+   `前海衡远资本 HENGYUAN CAPITAL` — a bilingual letterhead is one organization
+   written twice, and no string rule can tell that from two organizations. The
+   corpus labels one of the two; which one is a convention, not a derivation.
+2. **Titles the pattern layer removes and the model keeps.** `Dipl.-Kfm. Jonas
+   Löffler` and `Dr Imani Adeyemi` are refused as titles by the name normaliser
+   when a pattern finds them, and kept when the model returns them, because a
+   verified model answer outranks a pattern. On the cross-check corpus the scope
+   control happened to surface it: the run without the rule reported the titled
+   form, the run with it reported `Jonas Löffler`.
+3. **Which party, when the label set itself disagrees.** `doc-015` is a manifest
+   whose gold organization is its consignee while its gold email and phone
+   belong to its carrier. Both lines are labelled as the other party, so the rule
+   keeps both values and the corpus keeps one. That is a labelling question, not
+   a rule question, and it is recorded here rather than patched in code.
+
+A fourth item is not a scope error at all but is the largest one left on the
+held-out corpus: `hb-020` answers `刘敏` for `full_name` when the document's
+subject is `周建国`. The rule keeps it, deliberately — it is the field's only
+value, so removing it would trade a false positive for a false negative — which
+puts it in the next problem: choosing the subject, not filtering the parties.
+
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents
