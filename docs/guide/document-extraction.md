@@ -154,6 +154,29 @@ Collapsing is narrower than locating on purpose: it ignores case, width and
 spacing, but not punctuation, because `1-3 Main St` and `13 Main St` are two
 addresses.
 
+**Whose value is it.** Grounding answers "does the document contain this
+string", not "is this string the field's value". A letter names the sender and
+the recipient, a manifest the shipper and the consignee, an invoice the company
+and its bank, and a model asked for *the* organization returns both. The
+pipeline therefore reads the one cue a text layer still carries about ownership
+— the role label that opens a line:
+
+```text
+From: Marcus Ilori            → the document's own side
+To: bookings@northkeytravel   → the other side
+Bill to: Kestrel Marine Ltd   → the other side
+开票人：周敏  复核：李强         → the document's own record keeping
+```
+
+A value on the other side's line is dropped **only when the same field has a
+value from somewhere else**, so a document whose only address sits after `To:`
+keeps it. Two escapes keep it honest: a recipient address on the sender's own
+mail domain is the same party's second address, and a trading name that contains
+the sender's name is the same organization. `Chair` and `Contact` stay values —
+only the labels the module deletes on are listed, and a string that is also a
+job title is not a column heading. Set `scope: false` to keep everything, or
+`scope: { dropInternal: true }` to also remove the workflow roles of an invoice.
+
 ## Providers, weak and strong models
 
 Any OpenAI-compatible endpoint works; three presets ship with pricing and JSON
@@ -261,6 +284,12 @@ Knobs, in the order that matters:
 | `maxTokensPerCall` | 200 + 250 per field (max 4096) | cap on the completion; a truncated reply is retried once at double the cap |
 | `promptStyle` | `compact` | `compact` puts rules and fields in the system turn, `explicit` repeats them in the user turn; measured at 564 vs 757 tokens per document for the same score |
 | `askEvidence` | `true` | whether every value carries a verbatim quote. `false` removes the quote from the prompt, the shape and the schema, and adds one instruction: copy the value character for character. The verifier then accepts a value it can locate in the text at 0.765 instead of 0.9 |
+| `askResolvedFields` | `true` | the pattern layer answers a confident, unambiguous field without asking the model; `false` also settles email when several were found, and measured slightly worse, so leave it on |
+| `scope` | `{}` (on) | drop values a document assigns to someone other than its subject; `false` disables, `{ dropInternal: true }` also removes the workflow roles of an invoice |
+| `minConfidence` | 0.5 | fields below this abstain instead of guessing |
+| `reaskOnInvalid` | `true` | one repair round when the payload breaks the schema |
+| `embeddingProvider` | none | semantic chunk ranking when lexical ranking is not enough |
+| `defaultCountry` | none | ISO 3166-1 alpha-2 region assumed for phone numbers written without a country code |
 
 **The quote is the most expensive thing in the answer after the keys.** In a
 measured 50-document run the reply was 26% JSON keys, 25% quotes, 25% values and
@@ -270,12 +299,6 @@ rather than paraphrase it, which is why removing the quote without asking for a
 copy measured worse — and why the no-quote contract now asks for one.
 `askEvidence: false` is the cheaper contract; check your own corpus before
 switching, because on ours the difference lands inside the run-to-run noise.
-| `askResolvedFields` | `true` | the pattern layer answers a confident, unambiguous field without asking the model; `false` also settles email when several were found, and measured slightly worse, so leave it on |
-| `askEvidence` | `true` | ask the model to quote the text each value came from; `false` returns values alone, accepts a value found in the text at 0.765 confidence and still rejects one the document never wrote |
-| `minConfidence` | 0.5 | fields below this abstain instead of guessing |
-| `reaskOnInvalid` | `true` | one repair round when the payload breaks the schema |
-| `embeddingProvider` | none | semantic chunk ranking when lexical ranking is not enough |
-| `defaultCountry` | none | ISO 3166-1 alpha-2 region assumed for phone numbers written without a country code |
 
 ### Many documents, one contract
 

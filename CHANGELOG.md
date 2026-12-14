@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Whose value is it — 2026-12-14
+
+#### Added
+
+- `packages/entity-resolver-extract/src/document/scope.ts`: field scope. A
+  letter names the sender and the recipient, a manifest the shipper and the
+  consignee, an invoice the company and its bank. Every one of those strings
+  occurs character for character, so grounding accepts all of them and a field
+  came back with two answers, one of which belongs to the other party. The rule
+  the corpus labels was already in the field descriptions the models receive,
+  and the models returned both anyway; the decision is now made on the role
+  label that opens the line. Replayed against the recorded answers of three
+  corpora: three false positives removed on the tuned set, five on the
+  held-out set, none of 1,133 true positives removed.
+- `DocumentExtractOptions.scope` turns the rule off (`false`) or extends it to
+  the workflow roles of an invoice (`{ dropInternal: true }`).
+
+#### Changed
+
+- The scope rule sees the pattern layer's hits and the model's answers in one
+  election. An address a regex found after `To:` is the same wrong value as one
+  the model named, and a name a pattern found in the letterhead is the same
+  subject anchor; filtering only the model's half left the other half in place.
+
+#### Notes
+
+- A value is dropped only when the same field has a value from somewhere else,
+  so a document whose only address sits after `To:` keeps it. A counterparty
+  value that shares a mail domain with the sender's — the accounts desk of the
+  company that signs the mail — is kept as the same party's second address, and
+  so is a trading name that contains the sender's.
+- `Chair` and `Contact` do not become labels: the table lists only the labels the
+  module deletes on, so a string that is also a job title survives.
+
 ### A separator is not a value — 2026-12-14
 
 #### Fixed
