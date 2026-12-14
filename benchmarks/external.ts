@@ -23,6 +23,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   documentExactMatch,
   scoreFields,
@@ -48,21 +49,25 @@ function flag(name: string): string | undefined {
   return found?.slice(prefix.length);
 }
 
-function main(): void {
-  const path = flag('predictions');
-  if (path === undefined) {
-    throw new Error('--predictions=<file.json> is required');
-  }
-  const absolute = resolve(path);
-  if (!existsSync(absolute)) {
-    throw new Error(`no predictions at ${absolute}`);
-  }
-  const external = JSON.parse(readFileSync(absolute, 'utf8')) as ExternalPredictions;
-  const corpus = loadCorpus();
+export interface ExternalScore {
+  readonly offered: readonly string[];
+  readonly notOffered: readonly string[];
+  readonly summary: ReturnType<typeof scoreFields>;
+  readonly exactMatchRate: number;
+}
 
-  // Only fields the tool claims are compared. A field missing from
-  // `supportedFields` is dropped from both sides, so a tool with four
-  // recognisers is not punished for the two it never claimed to have.
+/**
+ * Score an external tool's predictions against the corpus.
+ *
+ * The comparison's fairness is here, not in the printing: only fields the tool
+ * claims are compared, and a field it does not offer is dropped from the gold
+ * side too. A tool with four recognisers is not punished for the two it never
+ * claimed to have, and it cannot earn credit for a field it left empty.
+ */
+export function scoreExternal(
+  external: ExternalPredictions,
+  corpus: readonly { readonly id: string; readonly gold: FieldGold }[],
+): ExternalScore {
   const offered = new Set(
     external.supportedFields ?? [
       ...new Set(Object.values(external.predictions).flatMap(Object.keys)),
@@ -81,10 +86,29 @@ function main(): void {
   });
 
   const summary = scoreFields(predictions, gold);
-  const exact = documentExactMatch(predictions, gold);
   const notOffered = [...new Set(corpus.flatMap((doc) => Object.keys(doc.gold)))].filter(
     (field) => !offered.has(field),
   );
+  return {
+    offered: [...offered].sort(),
+    notOffered,
+    summary,
+    exactMatchRate: documentExactMatch(predictions, gold),
+  };
+}
+
+function main(): void {
+  const path = flag('predictions');
+  if (path === undefined) {
+    throw new Error('--predictions=<file.json> is required');
+  }
+  const absolute = resolve(path);
+  if (!existsSync(absolute)) {
+    throw new Error(`no predictions at ${absolute}`);
+  }
+  const external = JSON.parse(readFileSync(absolute, 'utf8')) as ExternalPredictions;
+  const corpus = loadCorpus();
+  const { offered, notOffered, summary, exactMatchRate: exact } = scoreExternal(external, corpus);
 
   const lines: string[] = [
     `${external.tool} — ${corpus.length} documents`,
@@ -144,4 +168,11 @@ function main(): void {
   );
 }
 
-main();
+// Guarded so the scoring logic above can be imported by a test. A benchmark
+// script that runs at import time can only be tested through the process, so the
+// entry point compares the module's own URL against the file node was given —
+// which holds whether this is run as TypeScript through tsx or as built
+// JavaScript, and does not depend on a file extension.
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}
