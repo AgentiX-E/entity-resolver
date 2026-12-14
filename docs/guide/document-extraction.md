@@ -187,6 +187,14 @@ rather than the title of the contact beside it. A title written as `职务：…
 parentheses after a labelled name (`联系人：李文博（客服主管）`) is a deterministic
 candidate too, so a model that omits it does not lose the field.
 
+Two more name positions are read from the page itself: a name followed by its
+role in brackets (`Sofia Marchetti (Quality Lead)` — the bracket must carry a
+role head noun, so an attendance note or a contact block is not a name), and the
+sender line of a Chinese message (`宋佳：…打你电话 159 2201 7743` — a phone-like
+run and a first-person address separate a sender from a field label). A bare
+`小/老/阿` nickname such as `小周` is refused by the verifier for the same reason
+as `客服小周`: it is not a full name.
+
 English and other Latin-script pages are read from the position a title occupies:
 a labelled line (`TITLE:Head of Data Platform`, `Role: Senior Lecturer`), a
 parenthetical after a name (`Duncan Achebe (Category Manager)`), a comma after a

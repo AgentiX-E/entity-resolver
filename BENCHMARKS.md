@@ -1378,6 +1378,45 @@ role-parenthesised name, `hb-019` narrative patient, `hb-046` SMS sender). The
 strong run also exposed a real verifier gap: bare `小周` passed
 `looksLikeRoleNickname`, which required a three-character role prefix.
 
+## A sender, a role bracket and a bare nickname
+
+Iteration 22 closed with three held-out name errors (`hb-011` role-bracketed
+name, `hb-046` SMS sender, `hb-019` narrative patient) and a strong-run gap:
+the verifier accepted the bare nickname `小周` because the nickname rule
+required a three-character desk prefix.
+
+| Fix | Pattern / rule | Deterministic effect |
+| --- | --- | --- |
+| Role-parenthesised name | `LATIN_NAME_WITH_ROLE_PAREN`: name then `(role)` where the bracket passes `looksLikeEnglishRole` | held-out `full_name` F1 0.375 → 0.493 |
+| Chinese message sender | `CJK_MESSAGE_SENDER`: line-start 2–3 CJK name, colon, phone-like run and first person; field labels refused | held-out `hb-046` `宋佳` |
+| Bare nickname | `looksLikeRoleNickname` refuses `^[小老阿][\u4e00-\u9fa5]$` | strong `doc-012` `小周` refused |
+
+Zero-token floor: tuned 0.7610 unchanged, held-out 0.6961 → **0.7119** (+0.0158),
+cross-check 0.6863 unchanged, adversarial 0.7895 → **0.8052** (+0.0157), with
+zero new false positives. Replay of the previous run's recorded replies:
+tuned 0.9801 unchanged, held-out 0.9943 → **0.9981** (+0.0038, exactly the two
+recovered names), adversarial 1.0000 unchanged.
+
+Fresh push run (`c99a411`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | 0.7610 | 0.9873 | 0.6190 | 0.6765 | 0.1250 | 0 | 0.000000 | 1 |
+| tuned (24) | **weak (shipped)** | **0.9801** | 0.9840 | 0.9762 | 0.9830 | 0.8333 | 600.7 | 0.002816 | 1,009 |
+| tuned (24) | strong (reasoner) | 0.9680 | 0.9758 | 0.9603 | 0.9690 | 0.7083 | 1,624.9 | 0.012188 | 4,627 |
+| held-out (50) | deterministic | 0.7119 | 0.9735 | 0.5611 | 0.6175 | 0.0600 | 0 | 0.000000 | 0 |
+| held-out (50) | **weak (shipped)** | **0.9981** | 0.9962 | 1.0000 | 0.9984 | 0.9800 | 565.2 | 0.005573 | 940 |
+| adversarial (8) | deterministic | 0.8052 | 1.0000 | 0.6739 | 0.6857 | 0.0000 | 0 | 0.000000 | 2 |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 515.5 | 0.000848 | 1,077 |
+| adversarial (8) | strong | 0.9892 | 0.9787 | 1.0000 | 0.9848 | 0.8750 | 1,209.9 | 0.002968 | 3,482 |
+
+The fresh run matches the replay to four decimals on both corpora. Held-out's
+single remaining error is `H. Duarte` (`hb-019`), the narrative false positive
+recorded in ADR-008; tuned's four are all organization values (`doc-015`
+carrier, `doc-017` legal suffix, `doc-021` domain-only name, `doc-024`
+addressee). The strong tier remains 1.2 points behind weak at 2.7× tokens and
+4.3× cost.
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents

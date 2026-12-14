@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A sender, a role bracket and a bare nickname — 2026-12-14
+
+#### Fixed
+
+- A name followed by its role in parentheses (`Sofia Marchetti (Quality Lead)`)
+  now anchors the name when the bracket passes the English role-head check;
+  attendance notes and organization contact blocks are refused.
+- A Chinese message line whose sender opens the line, followed by a phone-like
+  run and a first-person clause (`宋佳：…打你电话 159 …`), is read as a person;
+  known field labels are refused.
+- The verifier now refuses bare `小/老/阿` nicknames (`小周`) as well as the
+  desk-prefixed form (`客服小周`).
+
+#### Measured
+
+- Deterministic floor: held-out 0.6961 → **0.7119** (+0.0158), adversarial
+  0.7895 → **0.8052** (+0.0157), tuned and cross-check unchanged, zero new false
+  positives.
+- Replay of the previous replies: tuned 0.9801 unchanged, held-out 0.9943 →
+  **0.9981** (+0.0038), adversarial 1.0000 unchanged.
+- Fresh run on `c99a411`: tuned weak **0.9801**, tuned strong 0.9680, held-out
+  weak **0.9981** with recall 1.0000 and exact 0.9800, adversarial weak 1.0000;
+  the strong run's `小周` false positive is gone.
+
 ### A job title is a phrase the page has already marked — 2026-12-14
 
 #### Added
