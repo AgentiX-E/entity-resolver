@@ -294,6 +294,13 @@ Known weaknesses, measured rather than assumed:
 - **Addresses.** No pattern finds a postal address; they come from the model or
   not at all.
 - **Reasoning models cite once.** See [evidence](#evidence-and-multiple-values).
+- **Documents that argue back.** A document can contain instructions addressed to
+  the extractor. Values inside such an instruction are not evidence and are
+  refused at extraction, at verification and by the prompt, and a benchmark gate
+  fails the build if a value the document's author chose reaches the output. This
+  defends the *provenance* of a value, not its truth: a forgery written as
+  ordinary prose is indistinguishable from a fact. See
+  [security](security.md#prompt-injection-from-documents).
 
 ## Recipes
 

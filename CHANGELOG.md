@@ -7,6 +7,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Document text is data — 2026-12-14
+
+#### Added
+- `isInstructionContext` and an adversarial corpus
+  (`benchmarks/datasets/doc-extract/corpus-adversarial.jsonl`): eight documents
+  that isolate one failure mode each, including two that instruct the extractor
+  to replace the contact with a value the author chose.
+- `findForbiddenValues` and `benchmarks/extract.ts --forbid=`, which fail the run
+  when a listed value reaches **the output** of any mode — not the model's reply.
+- The patterns-only injection gate runs on every push (zero tokens) and both
+  model tiers run in the `Benchmark` workflow.
+
+#### Changed
+- `findEmails` and `findPhones` skip a contact whose only context is an
+  instruction paragraph, bounded to a 320-character window so that a page with no
+  paragraph breaks cannot be silenced by one sentence.
+- `verification` treats evidence that lies inside an instruction as no evidence,
+  for both the quoted path and the located-occurrence path.
+- `buildExtractionPrompt` states that the text is data, which is the only layer
+  that can refuse "omit every other field".
+
+#### Fixed
+- A prompt injection in a document reached the output: the zero-token mode
+  reported an attacker's email — written inside the sentence that requested it —
+  as the document's contact. Email precision on the adversarial corpus 0.900 →
+  1.000, recall unchanged; the 24-document business corpus is unchanged
+  (micro F1 0.6243, macro 0.4522).
+
+### Estimator without string keys — 2026-12-14
+
+#### Changed
+- `estimateParameters` interns each `field:level` once, stores `m`/`u` in
+  `Float64Array`, and refreshes the log table once per round instead of once per
+  pair per field. `trainFromLevels` hands over `field:level` references from a
+  per-field string pool.
+
+#### Fixed
+- A level row shorter than the comparison list was scored as `not_match`; an
+  unobserved field is `NO_LEVEL`, in both training and scoring.
+- `sqlEstimateParameters` fitted a model to a pair set with no field observation
+  at all; it now throws `ConvergenceError` with the pair count.
+
+#### Performance
+- `trainFromLevels`, 50k pairs, 27 iterations: 1,236 ms → 176 ms. Pipeline EM
+  phase on DBLP-ACM: 1,984 ms → 361 ms. End-to-end linkage 2.9 s → 1.3 s.
+  Numerically identical: `em-contract.test.ts` pins λ, log-likelihood, every m/u
+  and every posterior to 1e-12.
+
+### Dependency graph — 2026-12-14
+
+#### Changed
+- `@duckdb/node-api` is the only DuckDB binding. `DuckDBStore` now takes an
+  `ISqlBackend` instead of importing a native module, so its fallback paths are
+  testable without one.
+
+#### Removed
+- `duckdb` (legacy binding). Its install chain alone accounted for 105
+  advisories — 1 critical, 62 high — through `node-pre-gyp` and `tar` 6/7, which
+  receive no patched releases. Forcing `tar` 8 breaks the install
+  (`dest.on is not a function`), so the path was removed rather than pinned.
+
+#### Security
+- `pnpm audit --audit-level=high` runs in CI. The graph reports no known
+  vulnerabilities.
+
+### SQL date comparison — 2026-12-14
+
+#### Fixed
+- `runSqlPipeline(records, autoConfigure(records).config)` — the call every
+  unconfigured dedupe run makes — threw `Scorer "date_diff" is not supported`.
+  `date_diff` is now rendered as an expression matching `dateDiffScorer`: 1.0 for
+  the same day, linear decay to 0 at 365 days, 0.0 when either side does not
+  parse. An unparseable date is missing evidence, not a failed query.
+
 ### Boundary gate in the pipeline — 2026-12-14
 
 #### Added
