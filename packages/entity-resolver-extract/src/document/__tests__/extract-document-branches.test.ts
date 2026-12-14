@@ -1501,6 +1501,27 @@ describe('extractDocument — field scope', () => {
     expect(result.fields.person?.value).toEqual(['陈思远']);
   });
 
+  it('refuses a desk word or a department as a job title', async () => {
+    const text = [
+      '09:16 客服小周：收到。有问题可以打我手机 137 6442 9981。',
+      '09:20 张伟：新的渠道经理是陈思远，邮箱 chensiyuan@hongtu-logistics.com。',
+      '卡尔德集团（中国）采购部 王磊 先生',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        job_title: {
+          value: ['客服', '渠道经理', '采购部'],
+          evidence: '新的渠道经理是陈思远',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'job_title', type: 'string', description: 'role', multi: true }],
+      provider,
+    });
+    expect(result.fields.job_title?.value).toEqual(['渠道经理']);
+  });
+
   it('reports the head of a bilingual organization joined by a slash', async () => {
     const text = [
       'Riverside Gardens Management Office / 江畔花园管理处',

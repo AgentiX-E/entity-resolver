@@ -495,6 +495,33 @@ const ROLE_NICKNAME_PREFIXES: readonly string[] = [
   '产品',
 ];
 
+const DESK_WORDS: ReadonlySet<string> = new Set([
+  ...ROLE_NICKNAME_PREFIXES,
+  '采购',
+  '物流',
+  '法务',
+  '研发',
+  '品控',
+  '质量',
+  '生产',
+  '仓储',
+]);
+
+/**
+ * True when a string names a desk or a department rather than a job title.
+ *
+ * The job-title field excludes generic desk labels (`contact`, `sales desk`)
+ * and a department is not a person's role: a chat line's bare `客服` and a
+ * letterhead's `采购部` are shapes the verifier used to accept because they
+ * occur verbatim. A real title carries a rank or a function (`客服主管`,
+ * `渠道经理`, `采购专员`) and is left alone.
+ */
+export function looksLikeDeskLabel(value: string): boolean {
+  const trimmed = value.trim();
+  if (DESK_WORDS.has(trimmed)) return true;
+  return /^[\u4e00-\u9fa5]{2,4}(?:部|科|室|组|处)$/.test(trimmed);
+}
+
 /**
  * True when a CJK string is a workplace nickname (`客服小周`) rather than a
  * full name. The field asks for a full name; a desk word followed by 小 or 老

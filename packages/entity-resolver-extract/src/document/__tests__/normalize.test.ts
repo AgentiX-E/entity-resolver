@@ -8,6 +8,7 @@ import {
   isValueSeparator,
   isValidCnId,
   isValidUscc,
+  looksLikeDeskLabel,
   looksLikeRoleNickname,
   looksMasked,
   normalizeDateValue,
@@ -568,6 +569,24 @@ describe('isValueSeparator', () => {
     for (const ch of ['*', 'x', '5', '@', '+', 'ß']) {
       expect(isValueSeparator(ch)).toBe(false);
     }
+  });
+});
+
+describe('looksLikeDeskLabel', () => {
+  it('recognises a bare desk word or a department as not a title', () => {
+    expect(looksLikeDeskLabel('客服')).toBe(true);
+    expect(looksLikeDeskLabel('采购部')).toBe(true);
+    expect(looksLikeDeskLabel('技术部')).toBe(true);
+    expect(looksLikeDeskLabel('财务科')).toBe(true);
+    expect(looksLikeDeskLabel('测试组')).toBe(true);
+  });
+
+  it('leaves real roles alone', () => {
+    expect(looksLikeDeskLabel('客服主管')).toBe(false);
+    expect(looksLikeDeskLabel('渠道经理')).toBe(false);
+    expect(looksLikeDeskLabel('销售总监')).toBe(false);
+    expect(looksLikeDeskLabel('Senior Backend Engineer')).toBe(false);
+    expect(looksLikeDeskLabel('Head of Data Platform')).toBe(false);
   });
 });
 

@@ -22,7 +22,12 @@ import type {
   FieldSpec,
   Provenance,
 } from './types.js';
-import { candidatesForField, isInstructionContext, type Candidate } from './candidates.js';
+import {
+  candidatesForField,
+  isInstructionContext,
+  looksLikeJobTitleField,
+  type Candidate,
+} from './candidates.js';
 import {
   chunkDocument,
   irFromPages,
@@ -40,6 +45,7 @@ import {
   looksLikeMailDomain,
   isScriptJoin,
   isScriptPair,
+  looksLikeDeskLabel,
   looksLikeRoleNickname,
   looksMasked,
   normalizeDateValue,
@@ -623,6 +629,14 @@ function verifyValue(
         return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string value' };
       }
       const trimmed = value.trim();
+      if (looksLikeJobTitleField(field) && looksLikeDeskLabel(trimmed)) {
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'desk label, not a job title',
+        };
+      }
       return { status: 'ok', value: trimmed, confidence: 1 };
     }
     default:
