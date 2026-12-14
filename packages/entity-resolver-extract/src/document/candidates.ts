@@ -16,6 +16,7 @@
 
 import type { DocumentIR, FieldSpec } from './types.js';
 import { isValidCnId, isValidUscc, normalizeEmailValue, normalizePersonName } from './normalize.js';
+import { hasReachableContactForName } from './scope.js';
 
 export interface Candidate {
   readonly value: string;
@@ -462,13 +463,20 @@ const LATIN_NAME_WITH_EMAIL =
   /\b([A-Z][A-Za-z'’.-]+(?:[ \t]+[A-Z][A-Za-z'’.-]+)+)[ \t]*(?:\(\s*|<)([^@\s()<>]+@[^@\s()<>]+\.[A-Za-z]{2,})/g;
 
 /**
- * A name whose role is printed in parentheses: `Sofia Marchetti (Quality
+ * A name and its role after a short Chinese label on a line of its own:
+ * `提货协调：Michael Fenn（调度经理）`. The label is not a contact word, so the
+ * bracket is what proves the Latin phrase is a person and the role is a title.
+ */
+const CJK_LABELLED_LATIN_ROLE =
+  /(?:^|\n)[ \t]*[\u4e00-\u9fa5]{2,6}[ \t]*[:：][ \t]*([A-Z][A-Za-z'’.-]+(?: [A-Z][A-Za-z'’.-]+){1,2})[ \t]*[（(]([^（）()\n]{2,20})[）)]/g;
+
+/** A name whose role is printed in parentheses: `Sofia Marchetti (Quality
  * Lead)`. The bracket has to hold a role head noun and no address, so an
  * attendance note (`Hilary Nwosu (absent, no diary)`) and a company contact
  * block (`Acme Robotics Inc (sales@…)`) stay out.
  */
 const LATIN_NAME_WITH_ROLE_PAREN =
-  /(?:^|[\s(,;/])([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\s*\(([^()\n]{2,45})\)/g;
+  /(?:^|[\s(,;/：:（])([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\s*[（(]([^（）()\n]{2,45})[）)]/g;
 
 /**
  * The sender of a Chinese message line: `宋佳：…打你电话 159 …`.
@@ -752,6 +760,27 @@ export function findPersonNames(text: string): Candidate[] {
     });
   }
 
+  // `提货协调：Michael Fenn（调度经理）`: a labelled bilingual block names a
+  // Latin contact in the same shape as a Chinese one.
+  for (const match of text.matchAll(CJK_LABELLED_LATIN_ROLE)) {
+    const name = match[1]!;
+    const role = match[2]!.trim();
+    // The bracket proves the Latin phrase is a person: a role or a phone number
+    // beside the name both do that, while only a role fills `job_title`.
+    if (!looksLikeRole(role) && !looksLikeEnglishRole(role) && !/\d/.test(role)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const start = match.index + match[0].indexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.88,
+      extractor: 'pattern:person-name',
+      evidence: match[0].trim(),
+    });
+  }
+
   // `宋佳：…打你电话 159 2201 7743`: a message line opens with its sender.
   for (const match of text.matchAll(CJK_MESSAGE_SENDER)) {
     const name = match[1]!;
@@ -972,6 +1001,136 @@ const ORG_CONNECTORS: ReadonlySet<string> = new Set([
   'zur',
 ]);
 
+/**
+ * Letterhead head nouns that name an institution without a legal form.
+ *
+ * A letter's first line is often `THORNBURY HERITAGE TRUST` or `REGIONAL
+ * TRANSPORT FORUM — PROGRAMME` — an organization with no `Ltd`/`LLP` anchor
+ * for the suffix patterns. The line must be all caps and carry one of these
+ * heads, so a document title (`INVOICE 2026-0417`) and an event banner
+ * (`NORTHERN PACKAGING EXPO`) are not organizations.
+ */
+const LETTERHEAD_HEADS: ReadonlySet<string> = new Set([
+  'AUTHORITY',
+  'TRUST',
+  'CLUB',
+  'FORUM',
+  'COUNCIL',
+  'ASSOCIATION',
+  'SOCIETY',
+  'INSTITUTE',
+  'FOUNDATION',
+  'UNIVERSITY',
+  'COLLEGE',
+  'SCHOOL',
+  'HOSPITAL',
+  'CHARITY',
+  'PARTNERSHIP',
+  'ARCHITECTS',
+  'PRACTICE',
+  'CENTRE',
+  'CENTER',
+  'CLINIC',
+  'SURVEYORS',
+  'LOGISTICS',
+  'DIAGNOSTICS',
+  'PRESS',
+  'LETTINGS',
+]);
+
+const LETTERHEAD_NOISE: ReadonlySet<string> = new Set([
+  'AGENDA',
+  'CONFERENCE',
+  'CONTRACT',
+  'COVER',
+  'CURRICULUM',
+  'DIRECTORY',
+  'DOCUMENT',
+  'EXPO',
+  'FAX',
+  'FORM',
+  'INVOICE',
+  'LETTER',
+  'LIST',
+  'MANIFEST',
+  'MEMO',
+  'MEMORANDUM',
+  'MINUTE',
+  'MINUTES',
+  'NOTICE',
+  'ORDER',
+  'PAGE',
+  'PROGRAMME',
+  'PROGRAM',
+  'QUOTATION',
+  'RECEIPT',
+  'REGISTRATION',
+  'REPORT',
+  'SCHEDULE',
+  'SHEET',
+  'STATEMENT',
+  'SUMMIT',
+  'SYMPOSIUM',
+  'TABLE',
+  'TRANSCRIPT',
+  'VITAE',
+  'WORKSHOP',
+]);
+
+const LETTERHEAD_CONNECTORS: ReadonlySet<string> = new Set([
+  '&',
+  'AND',
+  'DE',
+  'DER',
+  'FUR',
+  'FÜR',
+  'OF',
+  'THE',
+  'VAN',
+  'ZUR',
+]);
+
+function findUppercaseLetterhead(text: string): { value: string; start: number } | null {
+  const lines = text.split('\n');
+  let offset = 0;
+  let line = '';
+  let lineStart = 0;
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (trimmed.length > 0) {
+      line = trimmed;
+      lineStart = offset + raw.indexOf(trimmed);
+      break;
+    }
+    offset += raw.length + 1;
+  }
+  if (line.length < 2) return null;
+  // A two-column letterhead prints the organization in its own column.
+  const column = line.split(/[ \t]{2,}/)[0]!.trim();
+  // A subtitle after a dash (`REGIONAL TRANSPORT FORUM — PROGRAMME`) is the
+  // document's heading, not part of the name.
+  const stem = column.split(/\s+[—–]\s+|\s+-\s+/)[0]!.trim();
+  if (stem.length < 2 || stem.length > 64) return null;
+  if (/\d/.test(stem)) return null;
+  const letters = stem.replace(/[^A-Za-z]/g, '');
+  if (letters.length < 4 || letters !== letters.toUpperCase()) return null;
+  if (!/^[A-Za-z&.'’ -]+$/.test(stem)) return null;
+  const tokens = stem.split(/\s+/).filter(Boolean);
+  const meaningful = tokens.filter((token) => !LETTERHEAD_CONNECTORS.has(token.toUpperCase()));
+  if (meaningful.length < 2) return null;
+  if (
+    meaningful.some((token) => LETTERHEAD_NOISE.has(token.toUpperCase().replace(/[.,'’]/g, '')))
+  ) {
+    return null;
+  }
+  if (
+    !meaningful.some((token) => LETTERHEAD_HEADS.has(token.toUpperCase().replace(/[.,'’]/g, '')))
+  ) {
+    return null;
+  }
+  return { value: stem, start: lineStart + column.indexOf(stem) };
+}
+
 /** Heuristic organization-name extraction. */
 export function findOrganizations(text: string): Candidate[] {
   const out: Candidate[] = [];
@@ -1026,6 +1185,22 @@ export function findOrganizations(text: string): Candidate[] {
       confidence: 0.88,
       extractor: 'pattern:organization',
       evidence: raw,
+    });
+  }
+
+  const letterhead = findUppercaseLetterhead(text);
+  if (
+    letterhead !== null &&
+    !isInstructionContext(text, letterhead.start, letterhead.start + letterhead.value.length)
+  ) {
+    push(out, {
+      value: letterhead.value,
+      raw: letterhead.value,
+      charStart: letterhead.start,
+      charEnd: letterhead.start + letterhead.value.length,
+      confidence: 0.86,
+      extractor: 'pattern:organization',
+      evidence: letterhead.value,
     });
   }
 
@@ -1482,13 +1657,45 @@ export function findJobTitles(text: string): Candidate[] {
   }
 
   // A role in parentheses after a named person: `Name (Title)`.
-  const parenthetical = new RegExp(`${EN_NAME}\\s*\\(([^()\\n]{2,45})\\)`, 'g');
+  const parenthetical = new RegExp(`${EN_NAME}\\s*[（(]([^（）()\\n]{2,45})[）)]`, 'g');
   for (const match of text.matchAll(parenthetical)) {
     const raw = match[1]!.trim();
     if (/^(?:absent|no\b)/i.test(raw)) continue;
     const role = raw.replace(/^(?:our|the|a|an)\s+/i, '');
     const rawStart = match.index + match[0].lastIndexOf(raw);
+    if (/[\u4e00-\u9fa5]/.test(role) && looksLikeRole(role)) {
+      if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+      const start = rawStart + (raw.length - role.length);
+      push(out, {
+        value: role,
+        raw: role,
+        charStart: start,
+        charEnd: start + role.length,
+        confidence: 0.88,
+        extractor: 'pattern:job-title',
+        evidence: match[0],
+      });
+      continue;
+    }
     addEnglishRole(role, rawStart + (raw.length - role.length), match, 0.88);
+  }
+
+  // A Chinese role in the parenthetical of a labelled bilingual line:
+  // `提货协调：Michael Fenn（调度经理）`.
+  for (const match of text.matchAll(CJK_LABELLED_LATIN_ROLE)) {
+    const role = match[2]!.trim();
+    if (!looksLikeRole(role)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const start = match.index + match[0].lastIndexOf(role);
+    push(out, {
+      value: role,
+      raw: role,
+      charStart: start,
+      charEnd: start + role.length,
+      confidence: 0.9,
+      extractor: 'pattern:job-title',
+      evidence: match[0].trim(),
+    });
   }
 
   // A role after a comma that follows the name: `Name, Title`.
@@ -1521,11 +1728,13 @@ export function findJobTitles(text: string): Candidate[] {
 
   // Prose that puts the role before the person: `the facilities manager, Mr. X`.
   const beforeName = new RegExp(
-    `\\b(?:[Tt]he|[Oo]ur|[Aa]|[Aa]n)\\s+((?:[a-z\u00e0-\u00ff-]+[ \\t]+){1,3}[a-z\u00e0-\u00ff-]+?)(?=,?\\s+(?:(?:Mr|Mrs|Ms|Dr)\\.\\s*)?(?:${EN_INITIAL}[ \\t]+)?${EN_WORD}\\s+${EN_WORD})`,
+    `\\b(?:[Tt]he|[Oo]ur|[Aa]|[Aa]n)\\s+((?:[a-z\u00e0-\u00ff-]+[ \\t]+){1,3}[a-z\u00e0-\u00ff-]+?)(?=,?\\s+((?:(?:Mr|Mrs|Ms|Dr)\\.\\s*)?(?:${EN_INITIAL}[ \\t]+)?${EN_WORD}\\s+${EN_WORD}))`,
     'g',
   );
   for (const match of text.matchAll(beforeName)) {
     const raw = match[1]!.trim();
+    const person = match[2]!.trim();
+    if (!hasReachableContactForName(text, person)) continue;
     addEnglishRole(raw, match.index + match[0].indexOf(raw), match, 0.88);
   }
 

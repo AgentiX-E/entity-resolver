@@ -442,3 +442,52 @@ describe('an instruction is not provenance', () => {
     expect(result.fields.email?.value).toBe('yuki.tanaka@northwind-trading.com');
   });
 });
+
+describe('organization and title boundaries on long documents', () => {
+  it('rejects a bare department abbreviation as an organization', async () => {
+    const result = await extractWith(
+      '相关工作由园区环保办牵头，财务部门配合落实资金。',
+      { name: 'company', type: 'organization', description: 'x' },
+      '园区环保办',
+      '相关工作由园区环保办牵头',
+    );
+    expect(result.fields.company?.status).toBe('invalid');
+    expect(result.fields.company?.value).toBeNull();
+  });
+
+  it('strips a department prefix from a Chinese role', async () => {
+    const result = await extractWith(
+      '请联系环保办数据负责人魏岚。',
+      { name: 'job_title', type: 'string', description: 'x' },
+      '环保办数据负责人',
+      '请联系环保办数据负责人魏岚',
+    );
+    expect(result.fields.job_title?.status).toBe('ok');
+    expect(result.fields.job_title?.value).toBe('数据负责人');
+  });
+
+  it('drops a shorter alias when the document also states the full name', async () => {
+    const text = ['THORNBURY HERITAGE TRUST', '', 'The Trust expects the roof to be kept.'].join(
+      '\n',
+    );
+    const app = await harness({
+      fields: {
+        organization: {
+          value: ['THORNBURY HERITAGE TRUST', 'Trust'],
+          evidence: ['THORNBURY HERITAGE TRUST', 'The Trust expects'],
+          confidence: 0.9,
+        },
+      },
+    });
+    try {
+      const result = await extractDocument(text, {
+        fields: [{ name: 'organization', type: 'organization', description: 'x', multi: true }],
+        provider: app.provider,
+        reaskOnInvalid: false,
+      });
+      expect(result.fields.organization?.value).toEqual(['THORNBURY HERITAGE TRUST']);
+    } finally {
+      app.close();
+    }
+  });
+});

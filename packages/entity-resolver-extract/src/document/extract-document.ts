@@ -38,6 +38,7 @@ import {
 } from './chunker.js';
 import { alignEvidence, evidenceSupportsValue } from './grounding.js';
 import {
+  canonicalForm,
   dedupeKey,
   isMailDomainInDocument,
   isValidCnId,
@@ -620,6 +621,16 @@ function verifyValue(
           missingReason: 'organization too short',
         };
       }
+      // A bare internal unit (`园区环保办`) is a department of the issuing
+      // body, not an organization the document is about.
+      if (/^[\u4e00-\u9fa5]{2,12}(?:办公室|办)$/.test(normalized)) {
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'department abbreviation, not an organization',
+        };
+      }
       return { status: 'ok', value: normalized, confidence: 1 };
     }
     case 'url':
@@ -630,13 +641,26 @@ function verifyValue(
         return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string value' };
       }
       const trimmed = value.trim();
-      if (looksLikeJobTitleField(field) && looksLikeDeskLabel(trimmed)) {
-        return {
-          status: 'invalid',
-          value: null,
-          confidence: 0,
-          missingReason: 'desk label, not a job title',
-        };
+      if (looksLikeJobTitleField(field)) {
+        if (looksLikeDeskLabel(trimmed)) {
+          return {
+            status: 'invalid',
+            value: null,
+            confidence: 0,
+            missingReason: 'desk label, not a job title',
+          };
+        }
+        // `环保办数据负责人` is a department followed by a role; the role is
+        // the title (`数据负责人`).
+        const deptRole = /^[\u4e00-\u9fa5]{1,4}办([\u4e00-\u9fa5]{3,12})$/.exec(trimmed);
+        if (
+          deptRole !== null &&
+          /(?:经理|主管|负责人|专员|总监|主任|助理|工程师|会计|律师|顾问|代表|老师|医生|护士)$/.test(
+            deptRole[1]!,
+          )
+        ) {
+          return { status: 'ok', value: deptRole[1]!, confidence: 1 };
+        }
       }
       return { status: 'ok', value: trimmed, confidence: 1 };
     }
@@ -1397,6 +1421,37 @@ function startsLine(text: string, offset: number): boolean {
   return /^[ \t\u3000]*$/.test(text.slice(lineStart, offset));
 }
 
+/**
+ * Drop a shorter organization name that repeats one already in the list.
+ *
+ * A long letterhead `THORNBURY HERITAGE TRUST` and a prose back-reference
+ * `the Trust`, or `Meridian Rail Services Ltd` and its short form `Meridian
+ * Rail`, name one party. The shorter value is kept only when the page prints
+ * it as a line of its own (the letterhead display name that outranks a legal
+ * form); otherwise it is an alias of the longer one, not a second organization.
+ */
+function dropOrganizationAliases(text: string, values: readonly string[]): readonly string[] {
+  if (values.length < 2) return values;
+  const folded = values.map((value) => canonicalForm(value));
+  const lineKeys = new Set(
+    text
+      .split(/\r?\n/)
+      .map((line) => canonicalForm(line.trim()))
+      .filter((line) => line.length > 0),
+  );
+  const keep = values.map((_, index) => {
+    const key = folded[index]!;
+    if (key.length < 4) return true;
+    const contained = folded.some(
+      (other, otherIndex) =>
+        otherIndex !== index && other.length > key.length && other.includes(key),
+    );
+    if (!contained) return true;
+    return lineKeys.has(key);
+  });
+  return keep.every(Boolean) ? values : values.filter((_, index) => keep[index]);
+}
+
 function finalizeMulti(
   doc: DocumentIR,
   field: FieldSpec,
@@ -1434,8 +1489,15 @@ function finalizeMulti(
    * and no longer occurs in the document, so a value normalized first could not
    * be placed on a line at all and would keep every recipient's number.
    */
-  const inScope =
+  const scopeOptions =
     scope === false
+      ? false
+      : {
+          ...scope,
+          secondaryParties: field.type === 'person_name' || looksLikeJobTitleField(field),
+        };
+  const inScope =
+    scopeOptions === false
       ? null
       : new Set(
           retainSubjectScope(
@@ -1452,7 +1514,7 @@ function finalizeMulti(
                 ),
               ),
             ],
-            scope,
+            scopeOptions,
           ),
         );
   for (const candidate of modelCandidates) {
@@ -1517,7 +1579,9 @@ function finalizeMulti(
   // One bilingual letterhead, one organization: a model reading
   // `Riverside Gardens Management Office / 江畔花园管理处` answers with two
   // values, because the line holds two. They are the same name written twice.
-  const retained = field.type === 'organization' ? dropEchoScript(doc.text, values) : values;
+  const echoed = field.type === 'organization' ? dropEchoScript(doc.text, values) : values;
+  const retained =
+    field.type === 'organization' ? dropOrganizationAliases(doc.text, echoed) : echoed;
 
   if (retained.length === 0) {
     // Surface a schema violation instead of flattening it into "missing";

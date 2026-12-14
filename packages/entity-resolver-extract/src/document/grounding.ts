@@ -61,6 +61,29 @@ function normalizeWithMap(source: string): NormalizedText {
 }
 
 /**
+ * True when a multi-word value was assembled out of one address-like token.
+ *
+ * Separator erasure makes `York Transport Forum` a substring of
+ * `yorktransportforum.org`. The first is a name the document never wrote; the
+ * second is an e-mail domain. A value with internal whitespace must therefore
+ * be anchored in a span that also has a separator, unless the span sits inside
+ * an e-mail address or URL token.
+ */
+function isTokenSynthesis(source: string, start: number, end: number, value: string): boolean {
+  if (!/\s/.test(value.trim())) return false;
+  if (/\s/.test(source.slice(start, end))) return false;
+  const lineStart = source.lastIndexOf('\n', start - 1) + 1;
+  let lineEnd = source.indexOf('\n', end);
+  if (lineEnd < 0) lineEnd = source.length;
+  let tokenStart = start;
+  while (tokenStart > lineStart && !/\s/.test(source[tokenStart - 1]!)) tokenStart--;
+  let tokenEnd = end;
+  while (tokenEnd < lineEnd && !/\s/.test(source[tokenEnd]!)) tokenEnd++;
+  const token = source.slice(tokenStart, tokenEnd).replace(/[),.;:]+$/, '');
+  return /[@/]/.test(token) || /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(token);
+}
+
+/**
  * Align an evidence string against the document text.
  *
  * Returns `ok` with global offsets when the evidence occurs in the source and
@@ -88,7 +111,9 @@ export function alignEvidence(source: string, evidence: string | null): Alignmen
   // the origin map; asserting it is honest, an extra guard would be dead code.
   const start = normalizedSource.origin[index]!;
   const lastOrigin = normalizedSource.origin[index + normalizedNeedle.length - 1]!;
-  return { status: 'ok', charStart: start, charEnd: lastOrigin + 1 };
+  const end = lastOrigin + 1;
+  if (isTokenSynthesis(source, start, end, needle)) return UNALIGNED;
+  return { status: 'ok', charStart: start, charEnd: end };
 }
 
 /**
@@ -102,6 +127,7 @@ export function alignEvidence(source: string, evidence: string | null): Alignmen
 export function evidenceSupportsValue(source: string, evidence: string, value: string): boolean {
   const alignment = alignEvidence(source, evidence);
   if (alignment.status !== 'ok') return false;
+  if (isTokenSynthesis(source, alignment.charStart, alignment.charEnd, value)) return false;
   const span = source.slice(alignment.charStart, alignment.charEnd);
   const foldedValue = canonicalForm(value);
   if (foldedValue.length === 0) return false;

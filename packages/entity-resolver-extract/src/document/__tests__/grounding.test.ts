@@ -153,4 +153,16 @@ describe('evidenceSupportsValue', () => {
       ),
     ).toBe(false);
   });
+
+  it('does not manufacture a multi-word name out of a mail domain', () => {
+    // hd-024: the page prints `REGIONAL TRANSPORT FORUM`; the address is
+    // `o.blake@yorktransportforum.org`. Erasing separators made the invented
+    // name `York Transport Forum` a substring of the domain.
+    const source = 'Forum secretariat — contact Owen Blake, o.blake@yorktransportforum.org.';
+    expect(alignEvidence(source, 'York Transport Forum').status).toBe('unaligned');
+    expect(
+      evidenceSupportsValue(source, 'o.blake@yorktransportforum.org', 'York Transport Forum'),
+    ).toBe(false);
+    expect(alignEvidence('Contact Northbridge Labs today', 'Northbridge Labs').status).toBe('ok');
+  });
 });

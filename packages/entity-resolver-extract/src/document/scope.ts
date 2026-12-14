@@ -84,6 +84,10 @@ const COUNTERPARTY: ReadonlySet<string> = new Set([
   // `联系人：罗嘉（人事专员）` beside it.
   '招聘',
   '抄送',
+  // German invoices put the recipient above the item table; its address is the
+  // buyer's, not the issuer's.
+  'rechnungsempfänger',
+  'rechnungsempfaenger',
 ]);
 
 /**
@@ -161,11 +165,20 @@ const SUBJECT: ReadonlySet<string> = new Set([
 const ALL_LABELS: ReadonlySet<string> = new Set([...COUNTERPARTY, ...INTERNAL]);
 
 /**
- * A label is one word or two (`bill to`), never a sentence: sixteen characters
- * admits `delivery to` and `目的地` and rejects the clause before the first
- * colon of a prose line.
+ * A label is one word or two (`bill to`), never a sentence: twenty-four
+ * characters admits `rechnungsempfänger` and `delivery to` and rejects the
+ * clause before the first colon of a prose line.
  */
-const LABEL_LINE = /^\s*[-*•]?\s*([^\s:：][^:：]{0,15})[:：]/;
+const LABEL_LINE = /^\s*[-*•]?\s*([^\s:：][^:：]{0,23})[:：]/;
+
+/**
+ * The start of a quoted earlier message inside a thread: `-----Original
+ * Message-----`, a forwarded-message banner or `On … wrote:`. Everything below
+ * it is the other party's text, including `From:` headers and signature
+ * blocks that carry no label of their own.
+ */
+const QUOTED_START =
+  /^[ \t]*(?:-{2,}[ \t]*(?:original message|forwarded message|原始邮件|转发邮件)[ \t]*-{2,}|on[ \t]+.{8,}[ \t]+wrote:|在.{2,40}写道[:：]?)[ \t]*$/im;
 
 /**
  * A heading that names the matter rather than a party: `Referral — Ms. H.
@@ -200,6 +213,9 @@ export function scopeAt(text: string, offset: number): LineScope | null {
   const start = text.lastIndexOf('\n', offset - 1) + 1;
   const end = text.indexOf('\n', offset);
   const line = text.slice(start, end < 0 ? text.length : end);
+  if (QUOTED_START.test(text.slice(0, start))) {
+    return { party: 'counterparty', label: 'quoted' };
+  }
   const own = lineScope(line);
   if (own !== null) return own;
   // A line that opens its own colon label (`电话：`, `Subject:`) is a separate
@@ -228,6 +244,94 @@ export function isRoleLabel(value: string): boolean {
   return ALL_LABELS.has(canonicalForm(value.trim()));
 }
 
+/**
+ * True when the document gives the named person a way to reach them.
+ *
+ * A prose role (`our conservation officer, Margaret Hollis`) is a title only
+ * when the person it belongs to is a contact: an email whose local part holds
+ * a name token, or a phone number on the same line. A narrative mention of a
+ * third party has neither and is not the document's job title.
+ */
+export function hasReachableContactForName(text: string, person: string): boolean {
+  const tokens = person
+    .replace(/\b(?:Mr|Mrs|Ms|Dr)\.?\s*/g, '')
+    .split(/\s+/)
+    .filter((token) => /^[A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff'’.-]*$/.test(token))
+    .map((token) => token.toLowerCase())
+    .filter((token) => token.length >= 3);
+  if (tokens.length === 0) return false;
+  for (const match of text.matchAll(/[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g)) {
+    const local = match[0].split('@')[0]!.toLowerCase();
+    const parts = local.split(/[._-]/);
+    if (tokens.some((token) => parts.includes(token))) return true;
+  }
+  const folder = person.split(/\s+/).at(-1)?.toLowerCase() ?? '';
+  const phone = /\+?\d[\d \t().-]{6,}\d/;
+  for (const line of text.split('\n')) {
+    if (line.toLowerCase().includes(folder) && phone.test(line)) return true;
+  }
+  return false;
+}
+
+/** A bare attendance heading (`Present:`) followed by one attendee per line. */
+const BARE_ROSTER_HEADING = /^\s*(?:present|attendees|participants)\s*[:：]\s*$/i;
+
+/** True when the line at `lineStart` is an attendee line under a bare heading. */
+function inBareRosterBlock(text: string, lineStart: number): boolean {
+  let cursor = lineStart - 1;
+  while (cursor >= 0) {
+    const prevStart = text.lastIndexOf('\n', cursor - 1) + 1;
+    const prevLine = text.slice(prevStart, cursor);
+    if (prevLine.trim() === '') return false;
+    if (BARE_ROSTER_HEADING.test(prevLine)) return true;
+    if (LABEL_LINE.test(prevLine)) return false;
+    if (prevStart === 0) break;
+    cursor = prevStart - 1;
+  }
+  return false;
+}
+
+/** A Latin-script value that can name a party, not a CJK phrase. */
+function latinPartyValue(value: string): boolean {
+  return /[A-Za-z]/.test(value) && !/[\u4e00-\u9fa5\u3040-\u30ff\uac00-\ud7af]/.test(value);
+}
+
+/**
+ * True when a person or role value sits in a secondary mention rather than the
+ * document's main contact block: a line of a bare attendance roster, or a later
+ * column of a two-column line (`Open …     Club lead: Nadia Rahman`). Such a
+ * line only names a party to the reader when the document also gives a way to
+ * reach that party.
+ */
+function isSecondaryMention(text: string, start: number, value: string): boolean {
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+  if (inBareRosterBlock(text, lineStart)) return true;
+  const lineEnd = text.indexOf('\n', start);
+  const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd);
+  const stop = start - lineStart + value.length;
+  return /\S[ \t]{2,}\S/.test(line.slice(0, stop));
+}
+
+/**
+ * True when a secondary mention names someone the document makes reachable.
+ *
+ * A contact table row carries the phone or email on the same line; a roster
+ * line relies on a channel printed elsewhere in the document.
+ */
+function secondaryMentionReachable(text: string, start: number, value: string): boolean {
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+  const lineEnd = text.indexOf('\n', start);
+  const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd);
+  if (carriesContact(line)) return true;
+  if (/^[A-Z][a-z]+(?: [A-Z][a-z]+){1,2}$/.test(value) && hasReachableContactForName(text, value)) {
+    return true;
+  }
+  for (const match of line.matchAll(/\b([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\b/g)) {
+    if (hasReachableContactForName(text, match[1]!)) return true;
+  }
+  return false;
+}
+
 export interface ScopeOptions {
   /**
    * Drop values on a workflow-role line even when nothing else supplies the
@@ -241,11 +345,18 @@ export interface ScopeOptions {
    * reachable, and that is decided below rather than here.
    */
   readonly dropInternal?: boolean;
+  /**
+   * Require a reachable channel for Latin person and role values in a
+   * secondary mention. Set for person-name and job-title fields, where a bare
+   * roster or a two-column footer lists names that are not contacts.
+   */
+  readonly secondaryParties?: boolean;
 }
 
 /** Where a value sits, as far as scope is concerned. */
 type Placement =
   | { readonly kind: 'label' }
+  | { readonly kind: 'dropped' }
   | { readonly kind: 'unlocated' }
   | {
       readonly kind: 'line';
@@ -275,10 +386,19 @@ export function retainSubjectScope(
   options: ScopeOptions = {},
 ): string[] {
   const dropInternal = options.dropInternal ?? true;
+  const dropSecondary = options.secondaryParties ?? false;
   const placements: Placement[] = values.map((value) => {
     if (isRoleLabel(value)) return { kind: 'label' };
     const alignment = alignEvidence(text, value);
     if (alignment.status !== 'ok') return { kind: 'unlocated' };
+    if (
+      dropSecondary &&
+      latinPartyValue(value) &&
+      isSecondaryMention(text, alignment.charStart, value) &&
+      !secondaryMentionReachable(text, alignment.charStart, value)
+    ) {
+      return { kind: 'dropped' };
+    }
     return {
       kind: 'line',
       scope: scopeAt(text, alignment.charStart),
@@ -311,7 +431,7 @@ export function retainSubjectScope(
 
   return values.filter((value, index) => {
     const placement = placements[index]!;
-    if (placement.kind === 'label') return false;
+    if (placement.kind === 'label' || placement.kind === 'dropped') return false;
     if (placement.kind === 'unlocated') return true;
     const party = placement.scope?.party ?? 'subject';
     if (party === 'internal') return !dropInternal || placement.reachable;

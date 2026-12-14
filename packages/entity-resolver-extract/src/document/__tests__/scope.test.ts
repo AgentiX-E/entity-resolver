@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isRoleLabel, lineScope, retainSubjectScope, scopeAt } from '../scope.js';
+import {
+  hasReachableContactForName,
+  isRoleLabel,
+  lineScope,
+  retainSubjectScope,
+  scopeAt,
+} from '../scope.js';
 
 const INVOICE = [
   'INVOICE 2026-0417',
@@ -429,6 +435,30 @@ describe('scopeAt — unlabelled lines inherit the block label above them', () =
     ]);
   });
 
+  it('reads a German recipient label that is longer than a short label', () => {
+    expect(lineScope('Rechnungsempfänger: Hartwig Verfahrenstechnik AG')).toEqual({
+      party: 'counterparty',
+      label: 'rechnungsempfänger',
+    });
+    const text = [
+      'Bockmann Messtechnik GmbH',
+      'Industriestraße 41, 44263 Dortmund',
+      'Rechnungsempfänger:',
+      'Hartwig Verfahrenstechnik AG',
+      'Werkstraße 9, 47059 Duisburg',
+    ].join('\n');
+    expect(scopeAt(text, text.indexOf('Werkstraße'))).toEqual({
+      party: 'counterparty',
+      label: 'rechnungsempfänger',
+    });
+    expect(
+      retainSubjectScope(text, [
+        'Industriestraße 41, 44263 Dortmund',
+        'Werkstraße 9, 47059 Duisburg',
+      ]),
+    ).toEqual(['Industriestraße 41, 44263 Dortmund']);
+  });
+
   it('stops inheriting at a blank line or a later explicit label', () => {
     const text = ['To: bookings@northkeytravel.example', '', 'Body line'].join('\n');
     expect(scopeAt(text, text.indexOf('Body'))).toBeNull();
@@ -437,5 +467,118 @@ describe('scopeAt — unlabelled lines inherit the block label above them', () =
       party: 'subject',
       label: 'from',
     });
+  });
+
+  it('reads a quoted message block as the other party', () => {
+    // hd-019: the top message is the document; the original message below the
+    // separator is Priya's signature block, not a second sender.
+    const text = [
+      'From: Daniel Okafor <d.okafor@meridian-rail.com>',
+      'To: Priya Raman <p.raman@northside-logistics.example>',
+      '',
+      'Daniel Okafor',
+      'Meridian Rail Services Ltd',
+      '',
+      '-----Original Message-----',
+      'From: Priya Raman <p.raman@northside-logistics.example>',
+      '',
+      'Priya Raman',
+      'Site Operations',
+      'Northside Logistics',
+    ].join('\n');
+    expect(scopeAt(text, text.lastIndexOf('Daniel Okafor'))).toBeNull();
+    expect(scopeAt(text, text.indexOf('Priya Raman', text.indexOf('Original')))).toEqual({
+      party: 'counterparty',
+      label: 'quoted',
+    });
+    expect(scopeAt(text, text.indexOf('Northside'))).toEqual({
+      party: 'counterparty',
+      label: 'quoted',
+    });
+    expect(
+      retainSubjectScope(text, [
+        'Meridian Rail Services Ltd',
+        'Northside Logistics',
+        'Site Operations',
+      ]),
+    ).toEqual(['Meridian Rail Services Ltd']);
+  });
+});
+
+describe('secondary party mentions', () => {
+  it('requires a reachable channel on a bare attendance roster', () => {
+    // hd-005: four attendees, but only the two the document gives a channel to
+    // are contacts. An inline `Present:` line is a labelled line, not a roster.
+    const roster = [
+      'Present:',
+      'Alan Petrov (Engineering Director)',
+      'Bethan Cole (Network Manager)',
+      'Idris Khan (Capital Planner)',
+      'Rosa Nkemelu (Finance Analyst)',
+      '',
+      '2. Bethan Cole can be reached at b.cole@ridgewaywater.co.uk or +44 113 496 0122.',
+      '3. contact Alan Petrov on +44 113 496 0157.',
+    ].join('\n');
+    expect(
+      retainSubjectScope(roster, ['Alan Petrov', 'Bethan Cole', 'Idris Khan', 'Rosa Nkemelu'], {
+        secondaryParties: true,
+      }),
+    ).toEqual(['Alan Petrov', 'Bethan Cole']);
+    expect(
+      retainSubjectScope(
+        roster,
+        ['Engineering Director', 'Network Manager', 'Capital Planner', 'Finance Analyst'],
+        { secondaryParties: true },
+      ),
+    ).toEqual(['Engineering Director', 'Network Manager']);
+
+    const inline =
+      'Present: Duncan Achebe (Category Manager), Sofia Marchetti (Quality Lead)\nApologies: Hilary Nwosu';
+    expect(
+      retainSubjectScope(inline, ['Duncan Achebe', 'Sofia Marchetti'], { secondaryParties: true }),
+    ).toEqual(['Duncan Achebe', 'Sofia Marchetti']);
+  });
+
+  it('requires a reachable channel in a second column of a two-column line', () => {
+    // hd-014: Bill is the contact with a phone and email; Nadia in the footer
+    // column has neither, so her role and name are not contacts.
+    const text = [
+      'OAKFIELD YOUTH CLUB          Registered charity 1189402',
+      'Caretaker: Bill Mercer       11 Oakfield Lane, Norwich NR3 2QT',
+      'Phone 01603 555 0149         bill.mercer@oakfieldyouth.org.uk',
+      'Open Mon-Thu 16:00-20:00     Club lead: Nadia Rahman',
+    ].join('\n');
+    expect(
+      retainSubjectScope(text, ['Caretaker', 'Club lead'], { secondaryParties: true }),
+    ).toEqual(['Caretaker']);
+    expect(
+      retainSubjectScope(text, ['Bill Mercer', 'Nadia Rahman'], { secondaryParties: true }),
+    ).toEqual(['Bill Mercer']);
+    // Without the option the values are untouched: other fields use the same
+    // scope filter.
+    expect(retainSubjectScope(text, ['Caretaker', 'Club lead'])).toEqual([
+      'Caretaker',
+      'Club lead',
+    ]);
+  });
+
+  it('keeps a priced contact row whose secondary columns carry a channel', () => {
+    const row =
+      'Harbour Labels        Mei Tanaka        Sales Director      +44 161 555 0114   mei.tanaka@harbourlabels.co.uk';
+    expect(
+      retainSubjectScope(row, ['Mei Tanaka', 'Sales Director'], { secondaryParties: true }),
+    ).toEqual(['Mei Tanaka', 'Sales Director']);
+  });
+
+  it('reads reachability from an email local part or a same-line phone', () => {
+    const text = [
+      'b.cole@ridgewaywater.co.uk',
+      'contact Alan Petrov on +44 113 496 0157',
+      'Idris Khan raised the capital forecast.',
+    ].join('\n');
+    expect(hasReachableContactForName(text, 'Bethan Cole')).toBe(true);
+    expect(hasReachableContactForName(text, 'Alan Petrov')).toBe(true);
+    expect(hasReachableContactForName(text, 'Idris Khan')).toBe(false);
+    expect(hasReachableContactForName(text, 'A')).toBe(false);
   });
 });

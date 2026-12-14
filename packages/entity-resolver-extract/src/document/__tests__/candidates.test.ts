@@ -671,12 +671,16 @@ describe('findJobTitles — English and other Latin-script documents', () => {
   });
 
   it('reads a role the prose puts before the person it belongs to', () => {
-    expect(values('The company secretary, Alison Reyes, will file the resolution.')).toEqual([
-      'company secretary',
-    ]);
-    expect(values('Our lead auditor, Miriam Okonjo, will walk you through the findings.')).toEqual([
-      'lead auditor',
-    ]);
+    expect(
+      values(
+        'The company secretary, Alison Reyes, will file the resolution. She can be reached at alison.reyes@calder-group.com.',
+      ),
+    ).toEqual(['company secretary']);
+    expect(
+      values(
+        'Our lead auditor, Miriam Okonjo, will walk you through the findings. She can be reached on miriam.okonjo@veritas-audit.com.',
+      ),
+    ).toEqual(['lead auditor']);
     expect(values('contact our communications lead Nadia Petrov on +1 617 555 0164.')).toEqual([
       'communications lead',
     ]);
@@ -1022,5 +1026,64 @@ describe('findOrganizations — OCR layout and prose boundaries', () => {
     expect(
       findOrganizations('联系地址：苏州市吴中区越溪街道兴吴路 66 号园区服务中心 3 楼'),
     ).toEqual([]);
+  });
+});
+
+describe('findPersonNames and findJobTitles — a labelled bilingual block', () => {
+  it('reads a Latin name and its Chinese role after a labelled line', () => {
+    const text = ['申报咨询：林嘉欣（合规主管）', '提货协调：Michael Fenn（调度经理）'].join('\n');
+    expect(findPersonNames(text).map((entry) => entry.value)).toContain('Michael Fenn');
+    expect(findJobTitles(text).map((entry) => entry.value)).toContain('调度经理');
+  });
+
+  it('ignores a parenthetical that holds no role', () => {
+    const text = '提货协调：Michael Fenn（0371-5555 0101）';
+    expect(findPersonNames(text).map((entry) => entry.value)).toContain('Michael Fenn');
+    expect(findJobTitles(text).map((entry) => entry.value)).not.toContain('0371-5555 0101');
+  });
+
+  it('keeps a Latin parenthetical to a role head noun', () => {
+    // doc-004: a department word or a company in parentheses is not a title.
+    const text = [
+      'Attendees: L. Fontaine (procurement), S. Bhatt (legal), and the Meridian account team.',
+      '- Grace Adeyemi (Meridian Ltd) to resend the revised SOW by Friday.',
+    ].join('\n');
+    expect(findJobTitles(text).map((entry) => entry.value)).toEqual([]);
+  });
+});
+
+describe('findOrganizations — a letterhead line', () => {
+  it('reads an all-caps letterhead before a dash subtitle', () => {
+    const text = ['REGIONAL TRANSPORT FORUM — PROGRAMME', '', '09:00 Registration'].join('\n');
+    const values = findOrganizations(text).map((entry) => entry.value);
+    expect(values).toContain('REGIONAL TRANSPORT FORUM');
+    expect(values).not.toContain('REGIONAL TRANSPORT FORUM — PROGRAMME');
+  });
+
+  it('reads the first column of a two-column letterhead', () => {
+    const text = 'OAKFIELD YOUTH CLUB          Registered charity 1189402';
+    expect(findOrganizations(text).map((entry) => entry.value)).toContain('OAKFIELD YOUTH CLUB');
+  });
+
+  it('does not treat a document title or an event banner as an organization', () => {
+    expect(findOrganizations('INVOICE 2026-0417')).toEqual([]);
+    expect(findOrganizations('NORTHERN PACKAGING EXPO — Exhibitor List')).toEqual([]);
+    expect(findOrganizations('FAX COVER SHEET                                PAGE 1 OF 1')).toEqual(
+      [],
+    );
+  });
+});
+
+describe('findJobTitles — a prose role needs a person the reader can reach', () => {
+  it('keeps a prose role when the named person has an address or phone', () => {
+    const text =
+      'Our lead auditor, Miriam Okonjo, will walk you through the findings. Reach her at miriam.okonjo@veritas-audit.com.';
+    expect(findJobTitles(text).map((entry) => entry.value)).toContain('lead auditor');
+  });
+
+  it('drops a prose role when the named person has no contact detail', () => {
+    const text =
+      'Our conservation officer, Margaret Hollis, has written separately to the planning department.';
+    expect(findJobTitles(text).map((entry) => entry.value)).not.toContain('conservation officer');
   });
 });
