@@ -8,7 +8,13 @@
  * grid would mis-score.
  */
 import { describe, it, expect } from 'vitest';
-import { bestOperatingPoint, bestKeyedPoint, computeMetrics, pairKey } from '../lib/metrics.js';
+import {
+  bestOperatingPoint,
+  bestKeyedPoint,
+  computeMetrics,
+  keyedAtThreshold,
+  pairKey,
+} from '../lib/metrics.js';
 import type { MatchPair } from '../lib/types.js';
 
 /** Build a pair list from `[left, right, score]` triples. */
@@ -177,5 +183,50 @@ describe('bestKeyedPoint', () => {
 
     expect(point.metrics.f1).toBe(1);
     expect(point.metrics.predictedPairs).toBe(1);
+  });
+});
+
+describe('keyedAtThreshold', () => {
+  const truth = new Set(['a|b', 'c|d']);
+
+  it('scores at the cut it was given, not at the best one available', () => {
+    // Both true pairs sit far above 0.9; a pair at 0.6 is a false positive at
+    // 0.5 and does not exist at 0.95. That difference is the whole point: a
+    // gate acting at 0.5 cannot be judged by a sweep that decides at 0.95.
+    const pairs = [
+      { key: 'a|b', score: 0.99 },
+      { key: 'c|d', score: 0.98 },
+      { key: 'e|f', score: 0.6 },
+    ];
+
+    const atHalf = keyedAtThreshold(pairs, truth, 0.5);
+    expect(atHalf.truePositives).toBe(2);
+    expect(atHalf.falsePositives).toBe(1);
+    expect(atHalf.predictedPairs).toBe(3);
+
+    const atNinety = keyedAtThreshold(pairs, truth, 0.95);
+    expect(atNinety.falsePositives).toBe(0);
+    expect(atNinety.f1).toBe(1);
+  });
+
+  it('counts a missing true pair as a false negative at any cut', () => {
+    const metrics = keyedAtThreshold([{ key: 'a|b', score: 0.9 }], truth, 0.5);
+    expect(metrics.truePositives).toBe(1);
+    expect(metrics.falseNegatives).toBe(1);
+    expect(metrics.recall).toBe(0.5);
+  });
+
+  it('keeps one row per pair when an orientation repeats', () => {
+    const metrics = keyedAtThreshold(
+      [
+        { key: 'a|b', score: 0.9 },
+        { key: 'b|a', score: 0.4 },
+      ],
+      truth,
+      0.5,
+    );
+    // The higher score wins, so the pair is predicted once.
+    expect(metrics.predictedPairs).toBe(1);
+    expect(metrics.truePositives).toBe(1);
   });
 });

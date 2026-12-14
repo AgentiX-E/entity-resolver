@@ -255,6 +255,53 @@ export function bestKeyedPoint(
   };
 }
 
+/**
+ * Metrics of a keyed ranking at one fixed cut.
+ *
+ * `bestKeyedPoint` answers "how good can this matcher be", which is the right
+ * question for a leaderboard that scores every tool at its best operating point.
+ * It is the wrong question for a gate, whose whole job is to act at the
+ * operator's *own* cut: a pair removed at 0.5 is invisible to a sweep that
+ * decides at 0.95. Reporting only the swept number made a gate that removed 455
+ * pairs look like it did nothing.
+ */
+export function keyedAtThreshold(
+  pairs: readonly { key: string; score: number }[],
+  groundTruth: Set<string>,
+  threshold: number,
+): ClassificationMetrics {
+  const expected = new Set<string>();
+  for (const entry of groundTruth) expected.add(normalizeKey(entry));
+
+  const best = new Map<string, number>();
+  for (const pair of pairs) {
+    const key = normalizeKey(pair.key);
+    const previous = best.get(key);
+    if (previous === undefined || pair.score > previous) best.set(key, pair.score);
+  }
+
+  let tp = 0;
+  let fp = 0;
+  for (const [key, score] of best) {
+    if (score < threshold) continue;
+    if (expected.has(key)) tp++;
+    else fp++;
+  }
+
+  const precision = tp + fp === 0 ? 0 : tp / (tp + fp);
+  const recall = expected.size === 0 ? 0 : tp / expected.size;
+  return {
+    precision,
+    recall,
+    f1: precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0,
+    truePositives: tp,
+    falsePositives: fp,
+    falseNegatives: expected.size - tp,
+    predictedPairs: tp + fp,
+    truePairs: expected.size,
+  };
+}
+
 /** Aggregate metrics from N repeated runs into mean ± stdDev. */
 export function aggregateMetrics(runs: ClassificationMetrics[]): AggregatedMetrics {
   const n = runs.length;

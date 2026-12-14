@@ -25,7 +25,7 @@ import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { STANDARD_DATASETS } from './configs/standard.js';
 import { loadCsvViaPython, ensureIds } from './lib/csv.js';
-import { loadGroundTruth, bestKeyedPoint } from './lib/metrics.js';
+import { loadGroundTruth, bestKeyedPoint, keyedAtThreshold } from './lib/metrics.js';
 import {
   applyRerank,
   summariseUsage,
@@ -466,6 +466,11 @@ async function measureThroughProduct(
     score: pair.probability ?? pair.score,
   }));
   const gated = bestKeyedPoint(gatedPairs, context.truth, zeroMetrics(), 0.5);
+  const cut = config.matchThreshold;
+  // The operator's own cut, which is where the gate acted. A sweep hides it: a
+  // pair removed at 0.5 does not exist at 0.95.
+  const baselineAtCut = keyedAtThreshold(context.ranked, context.truth, cut);
+  const gatedAtCut = keyedAtThreshold(gatedPairs, context.truth, cut);
 
   return {
     dataset: args.dataset,
@@ -482,6 +487,12 @@ async function measureThroughProduct(
     gated: gated.metrics,
     gatedThreshold: gated.threshold,
     deltaGated: gated.metrics.f1 - context.baseline.metrics.f1,
+    /** The same two rankings at the configured cut — the operating point. */
+    atConfiguredCut: {
+      baseline: baselineAtCut,
+      gated: gatedAtCut,
+      deltaF1: gatedAtCut.f1 - baselineAtCut.f1,
+    },
     gate: result.boundaryGate,
     productMs: elapsed,
     pipelineMs: context.pipelineMs,
