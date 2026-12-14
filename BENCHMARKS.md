@@ -516,7 +516,9 @@ block that is not reused, and the bill goes up.
 | held-out | `wide` | 0.9645 | 631 | 57% | 0.0001278 |
 
 `askAllFields` stays as an option and off by default, and the row stays as the
-third hypothesis this project has measured, shipped a default for, and lost.
+third hypothesis this project has measured, shipped a default for, and lost. (The
+same `weak` config reads 590 tokens here and 592 in the table above: two runs of
+one path, which is the size of the difference a rerun carries.)
 
 **What the bill is, per document.** With the split priced, a tuned-corpus
 document costs **$0.000115** (¥0.00082) at the `weak` tier, and a held-out one
