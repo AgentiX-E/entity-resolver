@@ -270,6 +270,21 @@ the next, the two halves are one organization and the value is the half written
 first. Two labelled parties and a paragraph break stay two organizations. The
 collapse compares positions in the document, never candidate order.
 
+**A letterhead name outranks its legal form.** When the first non-empty line of
+a page is the stem of a legal name printed later (`GREYSTONE ARCHITECTS` over
+`Greystone Architects LLP`), the organization is the letterhead form. A
+suffixed letterhead (`HARWOOD & FENN LLP`) keeps its suffix.
+
+**An organization can be read from its mail domain when the page names none.**
+A support page with `sales@lumen-analytics.com` or a board minute with
+`alison.reyes@calder-group.com` and a registered office is about Lumen Analytics
+or Calder Group. The fallback runs only when no organization is stated or
+returned; it accepts a sender-header domain, a role mailbox (`sales@`,
+`press@`, …) or an institutional cue beside a postal address, and refuses free
+mail providers, example domains, CJK documents, digit-bearing domains and
+unseparated labels over ten characters (`dunmorefreight`). A personal note with
+only a signature address is left without an organization.
+
 ## Providers, weak and strong models
 
 Any OpenAI-compatible endpoint works; three presets ship with pricing and JSON

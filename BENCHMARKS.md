@@ -1547,6 +1547,73 @@ at 2.7× tokens and 4.2× cost and 1.6 points behind; its `doc-020` `Facilities`
 false positive is a department label in an English organization field that the
 Chinese desk-label guard does not see.
 
+## A letterhead name and the domain behind an unstated name
+
+Iteration 25 closed with three tuned organization errors: `doc-017` returned
+`Greystone Architects LLP` against the letterhead `Greystone Architects`,
+`doc-021` had no organization at all (the only name is the domain
+`sales@lumen-analytics.com`), and `doc-024` missed the addressee. Two rules
+settle the first two, recorded in ADR-010.
+
+| Rule | What it does |
+| --- | --- |
+| `preferLetterheadName` | when the first non-empty line of the document equals a candidate's stem without its legal suffix (`GREYSTONE ARCHITECTS` vs `Greystone Architects LLP`), the letterhead form is returned; a suffixed letterhead (`HARWOOD & FENN LLP`) or a different first line is left alone |
+| `deriveOrganizationFromDomain` | when no organization pattern matched, a fallback candidate is derived from an email domain: the sender header's domain, a role mailbox (`sales@`), or an institutional cue plus a postal address. Free mail providers, example domains, CJK documents, digit-bearing domains and unseparated labels over ten characters are refused |
+
+The derived candidate is marked `fallback`; the finalizer uses it only when no
+other pattern or verified model answer names the organization. Its confidence
+stays at 0.78, below the deterministic short-circuit, so the model is still
+asked. Its title casing comes from hyphen-separated domain labels
+(`lumen-analytics` → `Lumen Analytics`, `calder-group` → `Calder Group`); an
+unseparated long label (`dunmorefreight`) is not segmented by guesswork, and a
+personal note with only a signature address (`hb-043`, `hb-045`) gets no
+candidate because it carries none of the organizational signals.
+
+Zero-token floor, all four corpora:
+
+| Corpus | Before | After | Δ | Precision | Organization F1 before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | 0.7610 | **0.7943** | **+0.0333** | 1.0000 | 0.471 → 0.684 |
+| held-out (50) | 0.7119 | **0.7150** | **+0.0031** | 0.9737 | 0.333 → 0.364 |
+| cross-check (30) | 0.6863 | 0.6863 | 0.0000 | 0.9394 | unchanged |
+| adversarial (8) | 0.8052 | 0.8052 | 0.0000 | 1.0000 | unchanged |
+
+No false positive was added on any corpus; tuned precision rose to 1.0000
+because `doc-017`'s suffixed form stopped being one.
+
+Replay of the `bcaaf2f` recorded replies on this tree:
+
+| Corpus | Mode | Recorded | Replayed | Δ | Fields changed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| tuned (24) | weak | 0.9840 | **0.9960** | **+0.0120** | 2 (`doc-017` letterhead, `doc-021` domain) |
+| tuned (24) | strong | 0.9680 | **0.9881** | **+0.0201** | 4 (`doc-007`, `doc-017`, `doc-019`, `doc-021`) |
+| held-out (50) | weak | 0.9981 | 0.9981 | 0.0000 | 0 |
+| adversarial (8) | weak / strong | 1.0000 | 1.0000 | 0.0000 | 0 |
+
+Fresh push run (`896d563`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | 0.7943 | 1.0000 | 0.6587 | 0.7121 | 0.1250 | 0 | 0.000000 | 1 |
+| tuned (24) | **weak (shipped)** | **0.9960** | 1.0000 | 0.9921 | 0.9966 | 0.9583 | 604.0 | 0.002849 | 998 |
+| tuned (24) | strong (reasoner) | **0.9920** | 1.0000 | 0.9841 | 0.9931 | 0.9167 | 1,781.1 | 0.013195 | 5,694 |
+| held-out (50) | deterministic | 0.7150 | 0.9737 | 0.5649 | 0.6225 | 0.0800 | 0 | 0.000000 | 0 |
+| held-out (50) | **weak (shipped)** | **0.9981** | 0.9962 | 1.0000 | 0.9984 | 0.9800 | 565.0 | 0.005570 | 863 |
+| adversarial (8) | deterministic | 0.8052 | 1.0000 | 0.6739 | 0.6857 | 0.0000 | 0 | 0.000000 | 2 |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 515.9 | 0.000850 | 778 |
+| adversarial (8) | strong | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 749.0 | 0.001540 | 1,616 |
+
+Tuned weak now scores **0.9960** with 23 of 24 documents exact: the single
+remaining error is `doc-024`'s missing addressee `Brightwater Foods`. Held-out
+weak stays **0.9981** with recall 1.0000 and one ADR-008 narrative false
+positive; adversarial weak and strong stay **1.0000**. The reasoner reached its
+best tuned score yet — **0.9920**, 22 of 24 exact — but still trails weak by
+0.4 points at 2.9× tokens and 4.6× cost: the seventeenth consecutive measurement
+not ahead. Its two errors are `doc-007` missing `Ingrid Solberg` and the same
+`doc-024` addressee.
+
+The measured run cost $0.024005 in total (≈¥0.17).
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents

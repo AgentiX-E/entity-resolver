@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A letterhead name and the domain behind an unstated name — 2026-12-14
+
+#### Fixed
+
+- `preferLetterheadName` returns the suffix-less letterhead form when the first
+  line of the page is the stem of a legal name (`GREYSTONE ARCHITECTS` over
+  `Greystone Architects LLP`); suffixed letterheads are unchanged.
+- `deriveOrganizationFromDomain` derives a fallback organization from a sender
+  header, a role mailbox or an institutional cue plus address; it refuses free
+  mail and example domains, CJK documents, digit-bearing domains and
+  unseparated long labels, and is used only when no other pattern or model
+  value names the organization.
+
+#### Measured
+
+- Deterministic floor: tuned 0.7610 → **0.7943** (+0.0333, precision 1.0000),
+  held-out 0.7119 → **0.7150** (+0.0031), cross-check and adversarial unchanged,
+  zero new false positives.
+- Replay of `bcaaf2f` replies: tuned weak 0.9840 → **0.9960** (+0.0120, two
+  fields), tuned strong 0.9680 → 0.9881; held-out weak 0.9981 and adversarial
+  1.0000 unchanged.
+- Fresh run on `896d563`: tuned weak **0.9960** (P 1.0000 / R 0.9921 / exact
+  0.9583, 604.0 tokens, $0.002849), held-out weak **0.9981** (565.0 tokens),
+  adversarial weak and strong **1.0000**, tuned strong **0.9920** at 1,781.1
+  tokens and $0.013195 (0.4 points behind at 2.9× tokens, 4.6× cost).
+
 ### The consignee of a manifest is the delivery party — 2026-12-14
 
 #### Fixed
