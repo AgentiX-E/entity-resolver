@@ -369,6 +369,13 @@ describe('sqlEstimateParameters', () => {
     await expect(sqlEstimateParameters(backend, [])).rejects.toBeInstanceOf(ConvergenceError);
   });
 
+  it('rejects a set of pairs that carries no field observation at all', async () => {
+    // The insert loop must survive an empty batch (every pair empty), and the
+    // estimator must not be asked to fit a model to no evidence.
+    const backend = new FakeSqlBackend();
+    await expect(sqlEstimateParameters(backend, [[], []])).rejects.toBeInstanceOf(ConvergenceError);
+  });
+
   it('bulk-loads vectors, runs EM and cleans up', async () => {
     const backend = new FakeSqlBackend();
     const result = await sqlEstimateParameters(backend, vectors, { maxIterations: 5 });

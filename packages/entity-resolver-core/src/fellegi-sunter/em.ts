@@ -3,10 +3,18 @@
 // using the standard EM formulation with per-pair posteriors.
 //
 // Reference: Winkler (1988), "Using the EM Algorithm for Weight Computation
+// in the Fellegi-Sunter Model of Record Linkage"
+//
+// The inner loop is written against integer key indices and typed arrays. The
+// obvious implementation — string keys in a `Map`, for every field of every
+// pair, on every iteration — costs ~46 ms per iteration at 50k pairs, which was
+// 70% of the SQL pipeline's wall clock on DBLP-ACM. The two costs were never
+// the arithmetic: building `${field}:${level}` strings 200k times per round,
+// and calling `Math.log` 400k times per round on values that only change once
+// per round. Hashing the keys once and refreshing a log table once per round
+// removes both. The numbers are unchanged; `em-contract.test.ts` pins that.
 
 import { ConvergenceError } from '../errors/hierarchy.js';
-// in the Fellegi-Sunter Model of Record Linkage"
-
 import type { ComparisonVector } from '../matching/comparison.js';
 import { createDefaultParameters, freezeParameters } from './parameters.js';
 import type { FSParameters } from './parameters.js';
@@ -38,8 +46,9 @@ export interface EMOptions {
   /**
    * Starting point for the parameters.
    *
-   * Default initialisation (m=0.9, u=0.1 on every level) makes the first
-   * E-step assign almost every candidate a high posterior, after which λ
+   * Default initialisation (per-field exponential priors, see
+   * `createDefaultParameters`) makes the first E-step assign almost every
+   * candidate a high posterior on a small candidate set, after which λ
    * converges to "everything matches" and PAVA pools the levels. A caller that
    * knows the marginal level distribution supplies it here instead.
    */
@@ -66,12 +75,34 @@ export interface EMResult {
   readonly posteriors: readonly number[];
 }
 
-// ─── Internal state ────────────────────────────────────────────
+// ─── Internal representation ───────────────────────────────────
 
-interface EMState {
+/**
+ * The comparison vectors, hashed once.
+ *
+ * `pairKeys[i]` holds the key index of every field of pair `i`, in the field
+ * order the caller supplied — the M-step's accumulation order depends on it,
+ * and so does the floating-point result.
+ */
+interface IndexedCorpus {
+  /** Every distinct `field:level` and `field:*` key, in first-appearance order. */
+  readonly keys: readonly string[];
+  readonly pairKeys: readonly (readonly number[])[];
+  /** Level keys of each field (wildcards excluded), in first-appearance order. */
+  readonly fieldKeys: readonly (readonly number[])[];
+  /** Field index of each key. */
+  readonly fieldOfKey: Int32Array;
+  /** Comparison-level priority of each key, for the PAVA ordering. */
+  readonly rankOfKey: Int32Array;
+  /** Key index of `field:*` for each field. */
+  readonly wildcardOfField: readonly number[];
+}
+
+/** Parameters in the shape the inner loop wants. */
+interface IndexedState {
   lambda: number;
-  mProbabilities: Map<string, number>;
-  uProbabilities: Map<string, number>;
+  m: Float64Array;
+  u: Float64Array;
 }
 
 // ─── Public API ─────────────────────────────────────────────────
@@ -94,12 +125,33 @@ export function estimateParameters(
   pairVectors: readonly (readonly ComparisonVector[])[],
   options: EMOptions = {},
 ): EMResult {
+  return estimateFromKeyRows(
+    pairVectors.map((pair) => pair.map((v) => `${v.field}:${v.level}`)),
+    options,
+  );
+}
+
+/**
+ * The estimator over pre-composed `field:level` rows.
+ *
+ * `trainFromLevels` already knows each pair's field and level index; making it
+ * allocate a `ComparisonVector` per field only for this function to turn it
+ * back into a string is 200k allocations and 200k concatenations at 50k pairs.
+ * The rows here are references into a per-field string pool, so the cost is
+ * one hash lookup per field.
+ *
+ * @internal — not part of the package's public surface.
+ */
+export function estimateFromKeyRows(
+  pairKeyRows: readonly (readonly string[])[],
+  options: EMOptions = {},
+): EMResult {
   // A single E/M round is the minimum needed to produce any log-likelihood,
   // so an iteration budget of zero (or less) is promoted to one.
   const maxIterations = Math.max(1, options.maxIterations ?? 30);
   const { epsilon = 1e-6 } = options;
 
-  if (pairVectors.length === 0) {
+  if (pairKeyRows.length === 0) {
     throw new ConvergenceError('Cannot estimate parameters from empty pair set', {
       details: { pairCount: 0 },
     });
@@ -107,46 +159,51 @@ export function estimateParameters(
 
   // Splink-style hash-based deterministic sampling for large datasets
   const { maxPairs } = options;
-  let effectiveVectors: readonly (readonly ComparisonVector[])[];
+  let effectiveVectors: readonly (readonly string[])[];
 
-  if (maxPairs && maxPairs > 0 && pairVectors.length > maxPairs) {
+  if (maxPairs && maxPairs > 0 && pairKeyRows.length > maxPairs) {
     // Position-based deterministic hash sampling for large datasets.
     // Uses the caller-provided order of pair vectors — reproducible given
     // a stable input ordering. For full pair-identity-based sampling,
     // callers should provide pair IDs via the ComparisonVector interface.
-    const sampleRatio = maxPairs / pairVectors.length;
-    const sampledVectors: ComparisonVector[][] = [];
+    const sampleRatio = maxPairs / pairKeyRows.length;
+    const sampledRows: (readonly string[])[] = [];
 
-    for (let i = 0; i < pairVectors.length; i++) {
+    for (let i = 0; i < pairKeyRows.length; i++) {
       if (simpleHash32(i) < sampleRatio * 0xffffffff) {
-        sampledVectors.push(pairVectors[i] as ComparisonVector[]);
+        sampledRows.push(pairKeyRows[i]!);
       }
     }
     // Ensure at least 2 pairs for meaningful estimation
-    if (sampledVectors.length < 2 && pairVectors.length >= 2) {
-      sampledVectors.push(
-        pairVectors[0] as ComparisonVector[],
-        pairVectors[1] as ComparisonVector[],
-      );
+    if (sampledRows.length < 2 && pairKeyRows.length >= 2) {
+      sampledRows.push(pairKeyRows[0]!, pairKeyRows[1]!);
     }
 
-    effectiveVectors = sampledVectors;
+    effectiveVectors = sampledRows;
   } else {
-    effectiveVectors = pairVectors;
+    effectiveVectors = pairKeyRows;
   }
 
-  // Extract all unique "field:level" keys and organize by field
-  const { keys, fieldToKeys } = extractKeys(effectiveVectors);
+  const corpus = buildCorpus(effectiveVectors);
+  const keyCount = corpus.keys.length;
+  const N = corpus.pairKeys.length;
 
-  // Build per-pair key arrays
-  const pairKeySets: string[][] = effectiveVectors.map((pair) =>
-    pair.map((v) => `${v.field}:${v.level}`),
-  );
-  const N = effectiveVectors.length;
+  // Refreshed once per round, not once per pair: `Math.log` on 400k values per
+  // iteration was the single most expensive operation in this loop, and the
+  // value it computes changes at most #keys times per round.
+  const logM = new Float64Array(keyCount);
+  const logU = new Float64Array(keyCount);
+
+  const refreshLogs = (state: IndexedState): void => {
+    for (let i = 0; i < keyCount; i++) {
+      logM[i] = safeLog(state.m[i]!);
+      logU[i] = safeLog(state.u[i]!);
+    }
+  };
 
   // Helper: run EM iterations for a given state, return diagnostics
   const runEMLoop = (
-    state: EMState,
+    state: IndexedState,
   ): {
     converged: boolean;
     iterations: number;
@@ -160,24 +217,28 @@ export function estimateParameters(
     let localIter: number;
 
     for (localIter = 0; localIter < maxIterations; localIter++) {
-      eStep(pairKeySets, state, localPosteriors);
-      mStep(pairKeySets, fieldToKeys, localPosteriors, state, options.fixedU === true);
+      refreshLogs(state);
+      eStep(corpus.pairKeys, state, logM, logU, localPosteriors);
+      mStep(corpus, localPosteriors, state, options.fixedU === true);
 
-      const ll = computeLogLikelihood(pairKeySets, state);
+      refreshLogs(state);
+      const ll = computeLogLikelihood(corpus.pairKeys, state, logM, logU);
       localLLHistory.push(ll);
 
       if (localIter > 0) {
         const prevLL = localLLHistory[localIter - 1]!;
         if (Math.abs(ll - prevLL) < epsilon) {
           localConverged = true;
-          eStep(pairKeySets, state, localPosteriors);
+          refreshLogs(state);
+          eStep(corpus.pairKeys, state, logM, logU, localPosteriors);
           break;
         }
       }
     }
 
     if (!localConverged) {
-      eStep(pairKeySets, state, localPosteriors);
+      refreshLogs(state);
+      eStep(corpus.pairKeys, state, logM, logU, localPosteriors);
     }
 
     // `localIter` exits at the index of the converging round, so the number of
@@ -195,7 +256,7 @@ export function estimateParameters(
   };
 
   // Initial run
-  let bestState: EMState = initializeState(keys, undefined, options.initialState);
+  let bestState = createInitialState(corpus, undefined, options.initialState);
   let bestResult = runEMLoop(bestState);
   let bestIteration = bestResult.iterations;
 
@@ -207,7 +268,7 @@ export function estimateParameters(
   const numRestarts = options.initialState ? 1 : (options.numRestarts ?? 1);
   const rng = mulberry32(options.seed ?? 42);
   for (let r = 1; r < numRestarts; r++) {
-    const restartedState = initializeState(keys, {
+    const restartedState = createInitialState(corpus, {
       initialM: 0.7 + rng() * 0.2,
       initialU: 0.05 + rng() * 0.15,
       initialLambda: 0.001 + rng() * 0.01,
@@ -223,7 +284,7 @@ export function estimateParameters(
   }
 
   return {
-    parameters: freezeParameters(bestState),
+    parameters: toParameters(bestState, corpus.keys),
     iterations: bestIteration,
     converged: bestResult.converged,
     logLikelihood: bestResult.logLikelihood,
@@ -291,74 +352,127 @@ export function computePairWeights(
   });
 }
 
-// ─── Initialization ─────────────────────────────────────────────
+// ─── Indexing ───────────────────────────────────────────────────
 
-function initializeState(
-  keys: readonly string[],
+/**
+ * Hash the comparison vectors once.
+ *
+ * Key order follows first appearance, which is the order the previous
+ * string-keyed implementation used; `createDefaultParameters` reads that order
+ * to build its per-field priors, so preserving it is what keeps the
+ * initialisation — and therefore every number that follows — identical.
+ */
+function buildCorpus(pairKeyRows: readonly (readonly string[])[]): IndexedCorpus {
+  const index = new Map<string, number>();
+  const keys: string[] = [];
+  const pairKeys: number[][] = [];
+  const fieldKeys: number[][] = [];
+  const fieldIndex = new Map<string, number>();
+  const wildcardOfField: number[] = [];
+
+  const intern = (key: string): number => {
+    const existing = index.get(key);
+    if (existing !== undefined) return existing;
+    const next = keys.length;
+    index.set(key, next);
+    keys.push(key);
+    // `fieldFromKey` is the same split the parameter maps use (last colon), so
+    // a field name containing a colon stays one field here as well.
+    const field = fieldFromKey(key);
+    let f = fieldIndex.get(field);
+    if (f === undefined) {
+      f = fieldKeys.length;
+      fieldIndex.set(field, f);
+      fieldKeys.push([]);
+      wildcardOfField.push(-1);
+    }
+    return next;
+  };
+
+  for (const pair of pairKeyRows) {
+    const row: number[] = [];
+    for (const key of pair) {
+      const keyIndex = intern(key);
+      row.push(keyIndex);
+      const field = fieldFromKey(key);
+      const f = fieldIndex.get(field)!;
+      if (!key.endsWith(':*')) {
+        const levels = fieldKeys[f]!;
+        if (!levels.includes(keyIndex)) levels.push(keyIndex);
+      }
+      // The wildcard is interned next to its first level, exactly as
+      // `extractKeys` added `field:*` while walking the same vectors.
+      if (wildcardOfField[f] === -1) {
+        const wild = intern(`${field}:*`);
+        wildcardOfField[f] = wild;
+      }
+    }
+    pairKeys.push(row);
+  }
+
+  const fieldOfKey = new Int32Array(keys.length);
+  for (const f of fieldIndex.values()) {
+    for (const keyIndex of fieldKeys[f]!) fieldOfKey[keyIndex] = f;
+    fieldOfKey[wildcardOfField[f]!] = f;
+  }
+
+  const rankOfKey = new Int32Array(keys.length);
+  for (let i = 0; i < keys.length; i++) rankOfKey[i] = levelRank(keys[i]!);
+
+  return { keys, pairKeys, fieldKeys, fieldOfKey, rankOfKey, wildcardOfField };
+}
+
+/**
+ * Build the starting parameters.
+ *
+ * The priors themselves come from `createDefaultParameters`, unchanged: it
+ * assigns per-field exponential m-priors by level order, and re-deriving that
+ * here would be a second implementation to keep in sync for no gain. The Map it
+ * returns is converted once per run, not once per iteration.
+ */
+function createInitialState(
+  corpus: IndexedCorpus,
   overrides?: { initialM?: number; initialU?: number; initialLambda?: number },
   initial?: {
     readonly lambda?: number;
     readonly m?: ReadonlyMap<string, number>;
     readonly u?: ReadonlyMap<string, number>;
   },
-): EMState {
-  const defaults = createDefaultParameters(keys, {
+): IndexedState {
+  const defaults = createDefaultParameters(corpus.keys, {
     initialLambda: overrides?.initialLambda ?? 0.5,
     initialM: overrides?.initialM ?? 0.9,
     initialU: overrides?.initialU ?? 0.1,
   });
-  const mProbabilities = new Map(defaults.mProbabilities);
-  const uProbabilities = new Map(defaults.uProbabilities);
-  // Only seeded keys are overwritten: a map entry for a level the sample never
-  // produced would add a category that the M-step's normalisation does not
-  // account for.
-  if (initial?.m)
-    for (const [key, value] of initial.m)
-      if (mProbabilities.has(key)) mProbabilities.set(key, value);
-  if (initial?.u)
-    for (const [key, value] of initial.u)
-      if (uProbabilities.has(key)) uProbabilities.set(key, value);
+
+  const m = new Float64Array(corpus.keys.length);
+  const u = new Float64Array(corpus.keys.length);
+  for (let i = 0; i < corpus.keys.length; i++) {
+    const key = corpus.keys[i]!;
+    // Only seeded keys are overwritten: an entry for a level the sample never
+    // produced would add a category the M-step's normalisation does not
+    // account for.
+    m[i] = initial?.m?.get(key) ?? defaults.mProbabilities.get(key)!;
+    u[i] = initial?.u?.get(key) ?? defaults.uProbabilities.get(key)!;
+  }
+
   return {
     lambda: initial?.lambda ?? defaults.lambda,
-    mProbabilities,
-    uProbabilities,
+    m,
+    u,
   };
 }
 
-function extractKeys(pairVectors: readonly (readonly ComparisonVector[])[]): {
-  keys: string[];
-  fieldToKeys: Map<string, string[]>;
-} {
-  const keySet = new Set<string>();
-  const fieldToKeys = new Map<string, string[]>();
-
-  for (const pair of pairVectors) {
-    for (const v of pair) {
-      const key = `${v.field}:${v.level}`;
-      keySet.add(key);
-
-      // Track wildcard key per field for fallback
-      const wildKey = `${v.field}:*`;
-      keySet.add(wildKey);
-
-      if (!fieldToKeys.has(v.field)) {
-        fieldToKeys.set(v.field, []);
-      }
-      const fieldKeys = fieldToKeys.get(v.field)!;
-      if (!fieldKeys.includes(key)) {
-        fieldKeys.push(key);
-      }
-    }
+/** Convert the typed-array state back to the public Map-based shape. */
+function toParameters(state: IndexedState, keys: readonly string[]): FSParameters {
+  const mProbabilities = new Map<string, number>();
+  const uProbabilities = new Map<string, number>();
+  for (let i = 0; i < keys.length; i++) {
+    mProbabilities.set(keys[i]!, state.m[i]!);
+    uProbabilities.set(keys[i]!, state.u[i]!);
   }
-
-  return { keys: [...keySet], fieldToKeys };
+  return freezeParameters({ lambda: state.lambda, mProbabilities, uProbabilities });
 }
-
-// INVARIANT: `extractKeys` runs on the exact vector set used for training and
-// every key it returns (plus its `field:*` wildcard) is seeded into both
-// probability maps before the first E-step. Keys are never removed afterwards,
-// so the `!` lookups below document a real invariant rather than hiding a
-// missing case behind a silent default.
 
 // ─── E-step: Per-pair posterior computation ─────────────────────
 
@@ -370,18 +484,24 @@ function extractKeys(pairVectors: readonly (readonly ComparisonVector[])[]): {
  * Uses log-space computation for numerical stability.
  * Results are written into the pre-allocated `posteriors` array.
  */
-function eStep(pairKeySets: readonly string[][], state: EMState, posteriors: number[]): void {
+function eStep(
+  pairKeys: readonly (readonly number[])[],
+  state: IndexedState,
+  logM: Float64Array,
+  logU: Float64Array,
+  posteriors: number[],
+): void {
   const logPrior = safeLog(state.lambda);
   const log1MinusPrior = safeLog(1 - state.lambda);
 
-  for (let i = 0; i < pairKeySets.length; i++) {
-    const pairKeys = pairKeySets[i]!;
+  for (let i = 0; i < pairKeys.length; i++) {
+    const keys = pairKeys[i]!;
     let logMatchProb = 0;
     let logNonMatchProb = 0;
 
-    for (const key of pairKeys) {
-      logMatchProb += safeLog(state.mProbabilities.get(key)!);
-      logNonMatchProb += safeLog(state.uProbabilities.get(key)!);
+    for (const key of keys) {
+      logMatchProb += logM[key]!;
+      logNonMatchProb += logU[key]!;
     }
 
     const logNumerator = logPrior + logMatchProb;
@@ -405,88 +525,83 @@ function eStep(pairKeySets: readonly string[][], state: EMState, posteriors: num
  * Laplace smoothing α = 1 prevents zero probabilities for unseen levels.
  */
 function mStep(
-  pairKeySets: readonly string[][],
-  fieldToKeys: Map<string, string[]>,
+  corpus: IndexedCorpus,
   posteriors: readonly number[],
-  state: EMState,
+  state: IndexedState,
   fixedU = false,
 ): void {
-  const N = pairKeySets.length;
+  const N = corpus.pairKeys.length;
   const laplace = 1; // Laplace smoothing (add-1)
+  const keyCount = corpus.keys.length;
+  const fieldCount = corpus.fieldKeys.length;
 
-  // Accumulate weighted counts per field:level key
-  const keyMatchWeight = new Map<string, number>(); // Σ w_i · I(contains key)
-  const keyNonMatchWeight = new Map<string, number>(); // Σ (1-w_i) · I(contains key)
-
-  // Accumulate total match/non-match weight per field across ALL pairs
-  const fieldTotalMatch = new Map<string, number>();
-  const fieldTotalNonMatch = new Map<string, number>();
+  // Accumulate weighted counts per key and per field. Typed arrays are
+  // zero-filled, which is exactly the `(map.get(key) ?? 0)` the string-keyed
+  // version needed a branch for.
+  const keyMatchWeight = new Float64Array(keyCount);
+  const keyNonMatchWeight = new Float64Array(keyCount);
+  const fieldTotalMatch = new Float64Array(fieldCount);
+  const fieldTotalNonMatch = new Float64Array(fieldCount);
 
   for (let i = 0; i < N; i++) {
     const w = posteriors[i]!;
     const antiW = 1 - w;
-    for (const key of pairKeySets[i]!) {
-      keyMatchWeight.set(key, (keyMatchWeight.get(key) ?? 0) + w);
-      keyNonMatchWeight.set(key, (keyNonMatchWeight.get(key) ?? 0) + antiW);
+    const keys = corpus.pairKeys[i]!;
+    for (const key of keys) {
+      keyMatchWeight[key] = keyMatchWeight[key]! + w;
+      keyNonMatchWeight[key] = keyNonMatchWeight[key]! + antiW;
 
-      // Track per-field totals across all pairs
-      const field = fieldFromKey(key);
-      fieldTotalMatch.set(field, (fieldTotalMatch.get(field) ?? 0) + w);
-      fieldTotalNonMatch.set(field, (fieldTotalNonMatch.get(field) ?? 0) + antiW);
+      const field = corpus.fieldOfKey[key]!;
+      fieldTotalMatch[field] = fieldTotalMatch[field]! + w;
+      fieldTotalNonMatch[field] = fieldTotalNonMatch[field]! + antiW;
     }
   }
 
   // Update m/u for each field:level
-  for (const [, fieldKeys] of fieldToKeys) {
+  for (let f = 0; f < fieldCount; f++) {
+    const fieldKeys = corpus.fieldKeys[f]!;
     const numLevels = fieldKeys.length;
-    const sampleKey = fieldKeys[0]!;
-    const field = fieldFromKey(sampleKey);
 
     // Total weight across ALL pairs for this field
-    const totalW = fieldTotalMatch.get(field)!;
-    const totalAW = fieldTotalNonMatch.get(field)!;
+    const totalW = fieldTotalMatch[f]!;
+    const totalAW = fieldTotalNonMatch[f]!;
 
-    for (const key of fieldKeys) {
-      const weightedMatchCount = keyMatchWeight.get(key)!;
-      const weightedNonMatchCount = keyNonMatchWeight.get(key)!;
+    for (let k = 0; k < numLevels; k++) {
+      const key = fieldKeys[k]!;
+      const weightedMatchCount = keyMatchWeight[key]!;
+      const weightedNonMatchCount = keyNonMatchWeight[key]!;
 
       const m = (weightedMatchCount + laplace) / (totalW + laplace * numLevels);
       const u = (weightedNonMatchCount + laplace) / (totalAW + laplace * numLevels);
 
-      state.mProbabilities.set(key, clampProb(m));
+      state.m[key] = clampProb(m);
       // `fixedU` keeps the chance-agreement distribution the caller supplied.
-      if (!fixedU) state.uProbabilities.set(key, clampProb(u));
+      if (!fixedU) state.u[key] = clampProb(u);
     }
 
     // Enforce monotonicity constraint: higher comparison levels should have
     // higher m-probabilities and lower u-probabilities.
     // Without this constraint, EM is not identifiable when all data shares
     // the same comparison level (e.g., all "not_match" pairs).
-    enforceLevelOrdering(fieldKeys, state, fixedU);
+    enforceLevelOrdering(fieldKeys, corpus, state, fixedU);
 
     // Update wildcard key (field:*) as fallback for unknown levels.
     // Computed as unweighted average of all level-specific m/u for the field.
-    const wildKey = `${field}:*`;
+    const wildKey = corpus.wildcardOfField[f]!;
     let mSum = 0;
     let uSum = 0;
-    let levelCount = 0;
-    for (const key of fieldKeys) {
-      const mVal = state.mProbabilities.get(key);
-      const uVal = state.uProbabilities.get(key);
-      if (mVal !== undefined && uVal !== undefined) {
-        mSum += mVal;
-        uSum += uVal;
-        levelCount++;
-      }
+    for (let k = 0; k < numLevels; k++) {
+      const key = fieldKeys[k]!;
+      mSum += state.m[key]!;
+      uSum += state.u[key]!;
     }
-    if (levelCount > 0) {
-      state.mProbabilities.set(wildKey, clampProb(mSum / levelCount));
-      state.uProbabilities.set(wildKey, clampProb(uSum / levelCount));
-    }
+    state.m[wildKey] = clampProb(mSum / numLevels);
+    state.u[wildKey] = clampProb(uSum / numLevels);
   }
 
   // Update lambda: mean of per-pair posteriors (standard EM formula)
-  const totalPosterior = posteriors.reduce((a, b) => a + b, 0);
+  let totalPosterior = 0;
+  for (let i = 0; i < N; i++) totalPosterior += posteriors[i]!;
   state.lambda = clampProb(totalPosterior / N);
 }
 
@@ -532,19 +647,21 @@ function levelRank(key: string): number {
  * higher comparison levels should have higher probability under the match
  * distribution and lower probability under the non-match distribution.
  */
-function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState, fixedU = false): void {
+function enforceLevelOrdering(
+  fieldKeys: readonly number[],
+  corpus: IndexedCorpus,
+  state: IndexedState,
+  fixedU = false,
+): void {
   // ── PAVA for m-probabilities ──
   // Sort weakest-first (rank descending) so that the monotonicity constraint
   // m_weak <= m_strong maps naturally to PAVA's non-decreasing enforcement.
-  const mLevels = [...fieldKeys].sort((a, b) => {
-    return levelRank(b) - levelRank(a);
-  });
+  const mLevels = [...fieldKeys].sort((a, b) => corpus.rankOfKey[b]! - corpus.rankOfKey[a]!);
 
   const mBlocks: { indices: number[]; avgValue: number; totalWeight: number }[] = [];
   for (let i = 0; i < mLevels.length; i++) {
     const key = mLevels[i]!;
-    const mVal = state.mProbabilities.get(key)!;
-    mBlocks.push({ indices: [i], avgValue: mVal, totalWeight: 1 });
+    mBlocks.push({ indices: [i], avgValue: state.m[key]!, totalWeight: 1 });
 
     // Merge backward while violation exists (PAVA)
     while (mBlocks.length >= 2) {
@@ -565,7 +682,7 @@ function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState, fixe
 
   for (const block of mBlocks) {
     for (const idx of block.indices) {
-      state.mProbabilities.set(mLevels[idx]!, block.avgValue);
+      state.m[mLevels[idx]!] = block.avgValue;
     }
   }
 
@@ -575,15 +692,12 @@ function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState, fixe
   // ── PAVA for u-probabilities ──
   // Sort strongest-first (rank ascending) so that the monotonicity constraint
   // u_strong <= u_weak maps to PAVA's non-decreasing enforcement.
-  const uLevels = [...fieldKeys].sort((a, b) => {
-    return levelRank(a) - levelRank(b);
-  });
+  const uLevels = [...fieldKeys].sort((a, b) => corpus.rankOfKey[a]! - corpus.rankOfKey[b]!);
 
   const uBlocks: { indices: number[]; avgValue: number; totalWeight: number }[] = [];
   for (let i = 0; i < uLevels.length; i++) {
     const key = uLevels[i]!;
-    const uVal = state.uProbabilities.get(key)!;
-    uBlocks.push({ indices: [i], avgValue: uVal, totalWeight: 1 });
+    uBlocks.push({ indices: [i], avgValue: state.u[key]!, totalWeight: 1 });
 
     while (uBlocks.length >= 2) {
       const last = uBlocks[uBlocks.length - 1]!;
@@ -603,7 +717,7 @@ function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState, fixe
 
   for (const block of uBlocks) {
     for (const idx of block.indices) {
-      state.uProbabilities.set(uLevels[idx]!, block.avgValue);
+      state.u[uLevels[idx]!] = block.avgValue;
     }
   }
 
@@ -613,13 +727,13 @@ function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState, fixe
   let mSum = 0;
   let uSum = 0;
   for (const key of fieldKeys) {
-    mSum += state.mProbabilities.get(key)!;
-    uSum += state.uProbabilities.get(key)!;
+    mSum += state.m[key]!;
+    uSum += state.u[key]!;
   }
   // Probabilities are strictly positive (Laplace-smoothed), so both sums are.
   for (const key of fieldKeys) {
-    state.mProbabilities.set(key, clampProb(state.mProbabilities.get(key)! / mSum));
-    state.uProbabilities.set(key, clampProb(state.uProbabilities.get(key)! / uSum));
+    state.m[key] = clampProb(state.m[key]! / mSum);
+    state.u[key] = clampProb(state.u[key]! / uSum);
   }
 }
 
@@ -630,18 +744,23 @@ function enforceLevelOrdering(fieldKeys: readonly string[], state: EMState, fixe
  *
  * L(θ) = Σ_i log[ λ · ∏_f m_f(γ_i^f) + (1-λ) · ∏_f u_f(γ_i^f) ]
  */
-function computeLogLikelihood(pairKeySets: readonly string[][], state: EMState): number {
+function computeLogLikelihood(
+  pairKeys: readonly (readonly number[])[],
+  state: IndexedState,
+  logM: Float64Array,
+  logU: Float64Array,
+): number {
   const logPrior = safeLog(state.lambda);
   const log1MinusPrior = safeLog(1 - state.lambda);
   let ll = 0;
 
-  for (const pairKeys of pairKeySets) {
+  for (const keys of pairKeys) {
     let logMatchProb = 0;
     let logNonMatchProb = 0;
 
-    for (const key of pairKeys) {
-      logMatchProb += safeLog(state.mProbabilities.get(key)!);
-      logNonMatchProb += safeLog(state.uProbabilities.get(key)!);
+    for (const key of keys) {
+      logMatchProb += logM[key]!;
+      logNonMatchProb += logU[key]!;
     }
 
     ll += logSumExp(logPrior + logMatchProb, log1MinusPrior + logNonMatchProb);

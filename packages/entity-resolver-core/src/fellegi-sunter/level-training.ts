@@ -12,7 +12,7 @@
 // almost meaningless the score cannot separate matches from the candidate
 // population. EM learns the split from the candidates themselves.
 
-import { estimateParameters } from './em.js';
+import { estimateFromKeyRows } from './em.js';
 import type { EMOptions } from './em.js';
 import type { FSParameters } from './parameters.js';
 import type { ComparisonSpec } from '../matching/comparison.js';
@@ -118,7 +118,9 @@ export function trainFromLevels(
 ): LevelTrainingResult | undefined {
   if (rows.length < 2) return undefined;
   const { randomRows, initialMatchRate, ...emOptions } = options;
-  const vectors = levelsToVectors(rows, specs);
+  // Keys are drawn from a per-field string pool: one reference per field per
+  // pair, instead of one object plus one concatenation per field per pair.
+  const keyRows = levelRowsToKeys(rows, specs);
   const m = levelFrequencies(rows, specs);
   const lambda0 =
     initialMatchRate !== undefined && Number.isFinite(initialMatchRate)
@@ -133,7 +135,7 @@ export function trainFromLevels(
     converged: boolean;
     logLikelihood: number;
   } => {
-    const result = estimateParameters(vectors, {
+    const result = estimateFromKeyRows(keyRows, {
       maxIterations: 40,
       epsilon: 1e-7,
       ...emOptions,
@@ -176,35 +178,61 @@ export function trainFromLevels(
 }
 
 /**
+ * Compose each pair's `field:level` keys from a per-field pool.
+ *
+ * The pool has one string per (field, level) plus `not_match`; a pair stores
+ * references, so the only work per pair is an index lookup. `levelsToVectors`
+ * remains the public conversion to the richer shape, but the estimator does not
+ * need the objects — and at 50k candidate pairs the allocation is the cost.
+ */
+function levelRowsToKeys(rows: readonly LevelRow[], specs: readonly ComparisonSpec[]): string[][] {
+  const pool = specs.map((spec) => [
+    ...spec.levels.map((level) => `${spec.field}:${level.label}`),
+    `${spec.field}:not_match`,
+  ]);
+  return rows.map((row) => specs.map((spec, i) => pool[i]![levelIndex(spec, row[i] ?? NO_LEVEL)]!));
+}
+
+/** Level index into `[0, levels.length]`, where the last slot is `not_match`. */
+function levelIndex(spec: ComparisonSpec, value: number): number {
+  return value >= 0 && value < spec.levels.length ? value : spec.levels.length;
+}
+
+/**
  * Empirical level distribution, one multinomial per comparison.
  *
  * Each pair contributes exactly one level per field, so the counts are a proper
  * distribution once smoothed — and smoothing is required: a level that no
  * random pair happened to hit would otherwise get u = 0 and an infinite weight.
+ *
+ * Counts are indexed by level position rather than by a composed string: the
+ * composed key exists only for the levels that are kept, not for every field of
+ * every pair.
  */
 function levelFrequencies(
   rows: readonly LevelRow[],
   specs: readonly ComparisonSpec[],
 ): Map<string, number> {
-  const counts = new Map<string, number>();
+  const counts = specs.map((spec) => new Float64Array(spec.levels.length + 1));
   for (const row of rows) {
-    for (const [i, spec] of specs.entries()) {
-      const key = `${spec.field}:${levelLabel(spec, row[i] ?? NO_LEVEL)}`;
-      counts.set(key, (counts.get(key) ?? 0) + 1);
+    for (let i = 0; i < specs.length; i++) {
+      const bucket = counts[i]!;
+      const position = levelIndex(specs[i]!, row[i] ?? NO_LEVEL);
+      bucket[position] = bucket[position]! + 1;
     }
   }
+
   const frequencies = new Map<string, number>();
-  for (const spec of specs) {
-    const labels = [...comparisonLabels(spec)];
-    const total = labels.reduce(
-      (sum, label) => sum + (counts.get(`${spec.field}:${label}`) ?? 0),
-      0,
-    );
-    for (const label of labels) {
-      const count = counts.get(`${spec.field}:${label}`) ?? 0;
+  for (let i = 0; i < specs.length; i++) {
+    const spec = specs[i]!;
+    const labels = comparisonLabels(spec);
+    const bucket = counts[i]!;
+    let total = 0;
+    for (let j = 0; j < labels.length; j++) total += bucket[j]!;
+    for (let j = 0; j < labels.length; j++) {
       frequencies.set(
-        `${spec.field}:${label}`,
-        (count + SMOOTHING) / (total + SMOOTHING * labels.length),
+        `${spec.field}:${labels[j]!}`,
+        (bucket[j]! + SMOOTHING) / (total + SMOOTHING * labels.length),
       );
     }
   }

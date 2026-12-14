@@ -108,6 +108,15 @@ export async function sqlEstimateParameters(
   // I21+ optimization, not a bug.
   await buildComparisonTable(backend, pairVectors, tableName);
 
+  // A pair with no field observations carries no evidence, and a set of them
+  // carries none either. The estimator would otherwise see an empty key set and
+  // report a model fitted on nothing.
+  if (!pairVectors.some((pair) => pair.length > 0)) {
+    throw new ConvergenceError('Cannot estimate parameters without any field observation', {
+      details: { pairCount: pairVectors.length },
+    });
+  }
+
   // Run standard JS EM (trusted implementation, mathematically verified)
   const result = estimateParameters(pairVectors, {
     maxIterations: options.maxIterations ?? 30,

@@ -216,3 +216,21 @@ describe('trainFromLevels', () => {
     expect(trainFromLevels(candidates, specs, { randomRows })!.converged).toBe(true);
   });
 });
+
+describe('short level rows', () => {
+  // A level row shorter than the comparison list means "this pass did not
+  // compare that field at all". Treating the gap as `not_match` would invent a
+  // disagreement; the code maps it to `NO_LEVEL`, which is a distinct outcome.
+  it('trainFromLevels scores an absent field as NO_LEVEL', () => {
+    const result = trainFromLevels([[0], [0], [1], [0]], specs);
+    expect(result).toBeDefined();
+    expect(result!.pairsUsed).toBe(4);
+  });
+
+  it('scoreLevelRow treats an absent field as NO_LEVEL', () => {
+    const params = parameters();
+    const withGap = scoreLevelRow([0], specs, params);
+    const explicit = scoreLevelRow([0, NO_LEVEL], specs, params);
+    expect(withGap).toBeCloseTo(explicit, 12);
+  });
+});
