@@ -145,3 +145,75 @@ describe('tuned corpus', () => {
     );
   });
 });
+
+/**
+ * The cross-check corpus.
+ *
+ * The two earlier corpora were written by one hand in one idiom, so a result
+ * that transferred between them proved only that the idiom was learned. This
+ * one is built from archetypes neither of them contains, and it takes the
+ * opposite labeling stance: every document has exactly one subject with exactly
+ * one way to reach them, so the gold needs no judgment and the score measures
+ * extraction rather than labeling policy.
+ */
+describe('cross-check corpus', () => {
+  const CROSSCHECK = new URL('../datasets/doc-extract/corpus-crosscheck.jsonl', import.meta.url);
+  const documents = loadCorpus(CROSSCHECK.pathname);
+
+  it('is large enough to move a number', () => {
+    expect(documents.length).toBeGreaterThanOrEqual(30);
+    expect(documents.length * BENCHMARK_FIELDS.length).toBeGreaterThanOrEqual(180);
+  });
+
+  it('does not reuse a document or an id from either earlier corpus', () => {
+    const earlier = [...loadCorpus(HELDOUT.pathname), ...loadCorpus(MAIN.pathname)];
+    const texts = new Set(earlier.map((doc) => canonicalize(doc.text)));
+    const ids = new Set(earlier.map((doc) => doc.id));
+    for (const doc of documents) {
+      expect(ids.has(doc.id)).toBe(false);
+      expect(texts.has(canonicalize(doc.text))).toBe(false);
+    }
+  });
+
+  it('keeps every gold value findable in its own document', () => {
+    const failures: string[] = [];
+    for (const doc of documents) {
+      const haystack = canonicalize(doc.text);
+      const numeric = digits(doc.text);
+      for (const field of BENCHMARK_FIELDS) {
+        for (const value of doc.gold[field.name] ?? []) {
+          const found =
+            field.name === 'phone'
+              ? numeric.includes(digits(value).slice(-8))
+              : haystack.includes(canonicalize(value));
+          if (!found) failures.push(`${doc.id}.${field.name}: ${value}`);
+        }
+      }
+    }
+    expect(failures, `gold values not present in their document:\n${failures.join('\n')}`).toEqual(
+      [],
+    );
+  });
+
+  it('names exactly one person per document', () => {
+    // This is the corpus's design property, not a coincidence: a document with
+    // two contacts asks which of them the label should hold, and that is a
+    // question about labeling rather than about extraction.
+    const offenders = documents.filter((doc) => (doc.gold.full_name ?? []).length !== 1);
+    expect(offenders.map((doc) => doc.id)).toEqual([]);
+  });
+
+  it('covers absence, and more languages than the other two sets', () => {
+    let empty = 0;
+    for (const doc of documents) {
+      for (const field of BENCHMARK_FIELDS) {
+        if ((doc.gold[field.name] ?? []).length === 0) empty++;
+      }
+    }
+    expect(empty).toBeGreaterThanOrEqual(8);
+    const languages = new Set(documents.map((doc) => doc.language));
+    expect(languages.size).toBeGreaterThanOrEqual(6);
+    const styles = new Set(documents.map((doc) => doc.style));
+    expect(styles.size).toBeGreaterThanOrEqual(20);
+  });
+});
