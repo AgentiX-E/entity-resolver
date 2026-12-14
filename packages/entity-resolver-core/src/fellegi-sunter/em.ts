@@ -504,10 +504,15 @@ function eStep(
       logNonMatchProb += logU[key]!;
     }
 
-    const logNumerator = logPrior + logMatchProb;
-    const logDenominator = logSumExp(logPrior + logMatchProb, log1MinusPrior + logNonMatchProb);
-
-    posteriors[i] = Math.exp(logNumerator - logDenominator);
+    // P(match | γ) = 1 / (1 + exp(logNonMatch − logMatch)), with both sides
+    // carrying the prior. The log-sum-exp denominator cancels algebraically, and
+    // computing it anyway — two exponentials and a logarithm per pair, per
+    // iteration — was the largest single cost in the estimator. One exponential
+    // with a branch for the sign is stable in both directions: exp overflows
+    // only when the result is already 0 or 1 to within double precision.
+    const logOdds = logPrior + logMatchProb - log1MinusPrior - logNonMatchProb;
+    posteriors[i] =
+      logOdds >= 0 ? 1 / (1 + Math.exp(-logOdds)) : Math.exp(logOdds) / (1 + Math.exp(logOdds));
   }
 }
 
