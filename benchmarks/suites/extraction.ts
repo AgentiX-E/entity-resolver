@@ -108,7 +108,8 @@ export const BENCHMARK_FIELDS = [
 
 /** A mode's model configuration. */
 export interface ExtractionMode {
-  readonly id: 'deterministic' | 'zeroshot' | 'weak' | 'lean' | 'terse' | 'wide' | 'strong';
+  readonly id:
+    'deterministic' | 'zeroshot' | 'weak' | 'lean' | 'terse' | 'wide' | 'batch' | 'strong';
   readonly label: string;
   /** Environment variable holding the key. Undefined for the deterministic mode. */
   readonly apiKeyEnv?: string;
@@ -127,6 +128,14 @@ export interface ExtractionMode {
   readonly askEvidence?: boolean;
   /** Whether every field is sent, so the system turn is constant for the run. */
   readonly askAllFields?: boolean;
+  /**
+   * Documents answered per call, and documents in flight.
+   *
+   * Above 1 the run wraps the provider in the batching decorator and lets that
+   * many documents run concurrently, so several requests are waiting when the
+   * first one reaches the model.
+   */
+  readonly batchSize?: number;
 }
 
 export const EXTRACTION_MODES: readonly ExtractionMode[] = [
@@ -174,6 +183,17 @@ export const EXTRACTION_MODES: readonly ExtractionMode[] = [
     apiKeyEnv: 'DEEPSEEK_API_KEY',
     model: 'deepseek-chat',
     askAllFields: true,
+  },
+  // The whole contract, answered for four documents at a time. The contract is
+  // the constant that keeps a document near 600 tokens; sending it once per
+  // batch is the only lever that divides it without deleting it.
+  {
+    id: 'batch',
+    label: 'deepseek-chat, four documents per call',
+    apiKeyEnv: 'DEEPSEEK_API_KEY',
+    model: 'deepseek-chat',
+    askAllFields: true,
+    batchSize: 4,
   },
   {
     id: 'strong',
@@ -277,6 +297,8 @@ export interface ExtractionModeResult {
   readonly exactMatchRate: number;
   readonly perField: Array<{ field: string; precision: number; recall: number; f1: number }>;
   readonly tokens: { prompt: number; completion: number; total: number };
+  /** Calls the model was actually asked, which batching divides. */
+  readonly providerCalls?: number;
   /**
    * The prompt's cache split, as the provider reported it.
    *
@@ -356,6 +378,51 @@ export async function runExtractionMode(
     return null;
   }
 
+  /**
+   * The provider this mode calls, after the batching decorator.
+   *
+   * `mergedCalls` counts what the model was actually asked, which stops being the
+   * same number the pipeline counted as soon as one call answers four documents.
+   */
+  let mergedCalls = 0;
+  let modeProvider: LLMProvider | null = null;
+  if (provider !== null) {
+    const metered: LLMProvider = {
+      id: provider.id,
+      model: provider.model,
+      complete(request) {
+        mergedCalls++;
+        return provider.complete(request);
+      },
+    };
+    const batchSize = mode.batchSize ?? 1;
+    if (batchSize > 1) {
+      // Imported by URL so this file does not depend on the extract package
+      // being built when the suite is type-checked, the same way the runner
+      // loads `extractDocument`.
+      const batchingUrl = new URL(
+        '../../packages/entity-resolver-extract/dist/document/batching.js',
+        import.meta.url,
+      );
+      const { createBatchingProvider } = (await import(batchingUrl.href)) as {
+        createBatchingProvider: (options: {
+          provider: LLMProvider;
+          maxBatch: number;
+          flushMs?: number;
+        }) => LLMProvider;
+      };
+      // 25ms is long enough to gather the documents a pool files together and
+      // short enough that nobody feels it.
+      modeProvider = createBatchingProvider({
+        provider: metered,
+        maxBatch: batchSize,
+        flushMs: 25,
+      });
+    } else {
+      modeProvider = metered;
+    }
+  }
+
   const pricing: Pricing = PROVIDER_PRESETS.deepseek.pricing;
   const goldList: FieldGold[] = [];
   const predictionList: FieldPrediction[] = [];
@@ -368,7 +435,14 @@ export async function runExtractionMode(
   let cacheMissTokens = 0;
   let fieldsPerDocument = 0;
 
-  for (const doc of documents) {
+  /**
+   * One document, end to end.
+   *
+   * Returned rather than accumulated, because the runner decides afterwards how
+   * many documents are in flight: a batch needs several requests waiting when the
+   * first reaches the model, and a sequential loop never has any.
+   */
+  const runOne = async (doc: CorpusDocument) => {
     const started = performance.now();
     const replies: string[] = [];
     // Count calls where they actually happen. The pipeline's own counter only
@@ -378,14 +452,14 @@ export async function runExtractionMode(
     const finishReasons: string[] = [];
     let providerCalls = 0;
     const counted: LLMProvider | null =
-      provider === null
+      modeProvider === null
         ? null
         : {
-            id: provider.id,
-            model: provider.model,
+            id: modeProvider.id,
+            model: modeProvider.model,
             complete(request) {
               providerCalls++;
-              return provider.complete(request).catch((error: unknown) => {
+              return modeProvider.complete(request).catch((error: unknown) => {
                 errors.push(error instanceof Error ? error.message : String(error));
                 throw error;
               });
@@ -436,7 +510,7 @@ export async function runExtractionMode(
         ...(fieldResult?.missingReason !== undefined ? { reason: fieldResult.missingReason } : {}),
       };
     }
-    rows.push({
+    const row: ExtractionRow = {
       id: doc.id,
       fields: rowFields,
       calls: result.cost?.calls ?? 0,
@@ -450,14 +524,28 @@ export async function runExtractionMode(
       ...(errors.length > 0 ? { errors } : {}),
       ...(replies.length > 0 ? { replies } : {}),
       ...(finishReasons.length > 0 ? { finishReasons } : {}),
-    });
+    };
 
-    goldList.push(doc.gold);
-    predictionList.push(prediction);
-    promptTokens += result.cost?.promptTokens ?? 0;
-    completionTokens += result.cost?.completionTokens ?? 0;
-    cacheHitTokens += result.cost?.cacheHitTokens ?? 0;
-    cacheMissTokens += result.cost?.cacheMissTokens ?? 0;
+    return {
+      row,
+      prediction,
+      gold: doc.gold,
+      prompt: result.cost?.promptTokens ?? 0,
+      completion: result.cost?.completionTokens ?? 0,
+      cacheHit: result.cost?.cacheHitTokens ?? 0,
+      cacheMiss: result.cost?.cacheMissTokens ?? 0,
+    };
+  };
+
+  const runs = await runAll(documents, mode.batchSize ?? 1, runOne);
+  for (const run of runs) {
+    rows.push(run.row);
+    goldList.push(run.gold);
+    predictionList.push(run.prediction);
+    promptTokens += run.prompt;
+    completionTokens += run.completion;
+    cacheHitTokens += run.cacheHit;
+    cacheMissTokens += run.cacheMiss;
   }
 
   const summary = scoreFields(predictionList, goldList);
@@ -506,8 +594,36 @@ export async function runExtractionMode(
     latencyMs: { mean: Math.round(mean), p95: Math.round(p95) },
     statusCounts,
     fieldsPerDocument: documents.length > 0 ? fieldsPerDocument / documents.length : 0,
+    providerCalls: mergedCalls,
     rows,
   };
+}
+
+/**
+ * Run `work` over `items`, at most `concurrency` at a time, in input order.
+ *
+ * Order is kept because the score is keyed by document id, and overlap is what
+ * gives a batched mode anything to batch.
+ */
+async function runAll<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = Array.from({ length: items.length });
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.min(Math.max(1, concurrency), Math.max(1, items.length)) },
+    async () => {
+      for (;;) {
+        const index = next++;
+        if (index >= items.length) return;
+        results[index] = await work(items[index]!);
+      }
+    },
+  );
+  await Promise.all(workers);
+  return results;
 }
 
 /** Score already-collected predictions. Exposed for the offline contract tests. */

@@ -192,9 +192,10 @@ describe('modes', () => {
       'lean',
       'terse',
       'wide',
+      'batch',
       'strong',
     ]);
-    const [deterministic, zeroshot, weak, lean, terse, wide, strong] = EXTRACTION_MODES;
+    const [deterministic, zeroshot, weak, lean, terse, wide, batch, strong] = EXTRACTION_MODES;
     expect(deterministic!.apiKeyEnv).toBeUndefined();
     expect(weak!.model).not.toBe(strong!.model);
     // The baseline and the pipeline's cheap tier are the same model on purpose:
@@ -220,6 +221,11 @@ describe('modes', () => {
     // fields the system turn names, which is a cache question, not a model one.
     expect(wide!.model).toBe(weak!.model);
     expect(wide!.askAllFields).toBe(true);
+    // The batching row sends the whole contract on purpose: a batch may only
+    // hold requests that share one, so widening is what makes a batch possible.
+    expect(batch!.model).toBe(weak!.model);
+    expect(batch!.askAllFields).toBe(true);
+    expect(batch!.batchSize).toBe(4);
   });
 
   it('renders a table with one row per mode', () => {

@@ -9,6 +9,8 @@ export {
   extractDocumentFromPages,
   buildExtractionPrompt,
 } from './extract-document.js';
+export { createBatchingProvider } from './batching.js';
+export type { BatchProviderOptions, BatchingProvider } from './batching.js';
 export type {
   DocumentExtractOptions,
   ModelResponseEvent,
