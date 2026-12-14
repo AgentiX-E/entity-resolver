@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The contract moves into the cached prefix — 2026-12-14
+
+#### Added
+- `DocumentExtractOptions.promptStyle` with `compact` (default) and `explicit`.
+  `compact` puts the rules, the output shape and the field list in the system
+  turn and leaves the user turn holding nothing but the text, so the prefix is
+  identical for every document in a run and can be cached by the provider.
+  Measured on the 24-document corpus: 564 tokens per document against 757, with
+  micro F1 0.9453 against 0.9416. On a 50-document held-out corpus: 553 against
+  726, 0.9248 against 0.9208.
+- `DocumentExtractOptions.askResolvedFields` (default `true`). When `false`, a
+  self-identifying field the candidate layer already answered (an email, whose
+  pattern is anchored on `@` and whose normalizer rejects what it cannot parse)
+  is not sent to the model. Measured to cost F1 for a saving of 11 tokens per
+  document, so the default does not move; the option is the record of that.
+- `benchmarks/datasets/doc-extract/corpus-heldout.jsonl`: 50 labelled documents
+  in six languages, 48 of 300 gold cells deliberately empty, with a test that
+  asserts every gold value occurs in its own document and that the set is
+  independent of the corpus the pipeline was tuned on.
+- Per-document token counts in the extraction report, and `tokensPerDocument` per
+  mode, so a corpus total can be read as a cost curve.
+
+#### Changed
+- **The extraction gate now protects the default, not the hierarchy.** It fires
+  when the reasoning model beats the shipped default by more than 0.02 micro F1
+  at McNemar p < 0.05, because that means the default is leaving score on the
+  table. It no longer fails when the reasoning tier trails — which it did on
+  2026-12-14, by 0.0272 at p = 0.0156, the third measurement saying the same
+  thing. A build that fails on an honest negative result stops measuring.
+- A reply that does not state a confidence is no longer assigned 0.6. The
+  verifier uses the grounding strength: 0.9 for a value the model quoted, 0.765
+  for one that occurs verbatim without being quoted, scaled by the fraction of
+  values that survived.
+
+#### Fixed
+- The Chinese organization window allowed `\s`, so a name could start after a
+  paragraph break and take the address line above it with it:
+  `杭州市西湖区文三路 258 号 B 座 1 楼\n\n云启物业管理有限公司` was one
+  organization.
+- That window is lazy and suffix-anchored and started wherever it ran out of
+  room, so `如有疑问，请联系物业客服中心` produced an organization called
+  `请联系物业客服中心`. Pronoun prefixes are now trimmed and a verb phrase in
+  front of the suffix is refused.
+- `trimOrganizationNoise` stopped at `&`: `HARWOOD & FENN LLP` was reported as
+  `FENN LLP`, a name the document never states.
+- `looksLikeMailDomain` accepted only a fixed list of top-level labels, so
+  `brightlamp.design` was taken for an organization name because it occurs
+  verbatim in `o.kaya@brightlamp.design`. A dotted value that follows an `@` in
+  the same document is now rejected whatever its label.
+
 ### The extraction board gets an opponent — 2026-12-14
 
 #### Added

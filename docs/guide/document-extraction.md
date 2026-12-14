@@ -201,21 +201,35 @@ completion arrived in one shot.
 The pipeline is pattern-first by design, and the benchmark shows what that
 buys. On the 24-document corpus in `benchmarks/datasets/doc-extract`:
 
-| Mode | Micro F1 | Macro F1 | Tokens | Cost per 24 documents | Latency |
+| Mode | Micro F1 | Macro F1 | Tokens per document | Cost per 24 documents | Latency |
 |---|---:|---:|---:|---:|---:|
-| patterns only | 0.6243 | 0.4522 | 0 | $0.0000 | < 1 ms |
-| `deepseek-chat` | 0.9297 – 0.9453 | 0.9304 – 0.9529 | ~17,600 | ~$0.0055 | 0.9 – 1.0 s/doc |
-| `deepseek-reasoner` | 0.9231 – 0.9297 | 0.9235 – 0.9310 | 60,000 – 63,000 | ~$0.024 | 6.8 – 7.0 s/doc |
+| patterns only | 0.5337 – 0.6701 | — | 0 | $0.0000 | < 1 ms |
+| `deepseek-chat` | 0.9412 – 0.9529 | — | 564 – 589 | ~$0.0043 | 0.7 – 0.8 s/doc |
+| `deepseek-reasoner` | 0.9189 – 0.9407 | — | 1,900 – 3,000 | ~$0.022 | 6.4 – 9.2 s/doc |
+
+The range spans the 24-document corpus the pipeline was tuned on and a
+50-document held-out corpus written afterwards (see `BENCHMARKS.md`); the model
+rows are two samples of a distribution, not a precision claim.
+
+A 343-character document costs about 560 tokens, and almost none of that is the
+document: the contract — rules, output shape and field list — is 58% of the
+request, and the model's answer is another 20%. That is why the request is built
+the way it is: the contract lives in the system turn, where it is identical for
+every document in a run and can be cached by the provider, and the user turn
+holds nothing but the text. On the same 24 documents the older layout cost 757
+tokens per document for the same score.
 
 Email extraction is essentially free: patterns reach F1 0.98 and the model is
 never asked. The tokens are spent on names, titles, organizations and
 addresses, which no pattern finds reliably.
 
-The reasoning model does **not** separate from the chat model here, at 3.4× the
-tokens and 7× the wall clock. Two runs of the same code: 0.9297 against 0.9297,
-then 0.9453 against 0.9231. Paired over the 144 field slots it won 2 and lost 4
-(p = 0.69) and then won none and lost 5 (p = 0.0625) — it has not been ahead in
-any run. Do not pay for it on this task.
+The reasoning model does **not** separate from the chat model here, at 3.5× the
+tokens and 7× the wall clock. Four measurements on the same task, and it has not
+been ahead in any of them; on 2026-12-14 it trailed by 0.0272 with an exact
+McNemar p = 0.0156 over the 144 field slots, which is a deficit rather than
+noise. Do not pay for it on this task: it is transcription with a verifier, and
+extra deliberation shows up as over-inclusion (`Staff Engineer` as a current
+title, `Facilities` as an organization).
 
 Use `deepseek-chat` for extraction; reach for a reasoning model when the task is
 diagnosis rather than field filling. If you do, the pipeline treats a reply cut
@@ -230,6 +244,8 @@ Knobs, in the order that matters:
 | `maxLlmChunks` | 3 | chunks sent per document |
 | `maxLlmChars` | 6000 | hard character budget per document |
 | `maxTokensPerCall` | 200 + 250 per field (max 4096) | cap on the completion; a truncated reply is retried once at double the cap |
+| `promptStyle` | `compact` | `compact` puts rules and fields in the system turn, `explicit` repeats them in the user turn; measured at 564 vs 757 tokens per document for the same score |
+| `askResolvedFields` | `true` | when `false`, a self-identifying field (email) the pattern layer already answered is not sent to the model; measured to cost F1, so leave it on |
 | `minConfidence` | 0.5 | fields below this abstain instead of guessing |
 | `reaskOnInvalid` | `true` | one repair round when the payload breaks the schema |
 | `embeddingProvider` | none | semantic chunk ranking when lexical ranking is not enough |
