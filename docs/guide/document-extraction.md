@@ -139,6 +139,21 @@ Verification rules, in order:
 Rule 3 exists because reasoning models routinely return one quote for three
 values. Without it, a correct answer is discarded over a citation style.
 
+**What counts as "occurs".** A value is located in the text if it appears there
+once case, width, whitespace and separator punctuation are set aside: the comma
+a model adds when it joins two address lines is not a different value, and
+neither is a full-width bracket. This is the same equivalence the evaluation
+scorer uses, deliberately — a pipeline graded by a ruler it does not use is
+graded by a ruler it cannot satisfy. Mask characters are **not** separators, so
+`138****1234` is still refused as `1381234`, and a wrong digit is still a wrong
+answer.
+
+**One value, one entry.** Two spellings of one value — `HARWOOD & FENN LLP` and
+`Harwood & Fenn LLP`, both grounded — are collapsed to the first one found.
+Collapsing is narrower than locating on purpose: it ignores case, width and
+spacing, but not punctuation, because `1-3 Main St` and `13 Main St` are two
+addresses.
+
 ## Providers, weak and strong models
 
 Any OpenAI-compatible endpoint works; three presets ship with pricing and JSON
@@ -245,6 +260,16 @@ Knobs, in the order that matters:
 | `maxLlmChars` | 6000 | hard character budget per document |
 | `maxTokensPerCall` | 200 + 250 per field (max 4096) | cap on the completion; a truncated reply is retried once at double the cap |
 | `promptStyle` | `compact` | `compact` puts rules and fields in the system turn, `explicit` repeats them in the user turn; measured at 564 vs 757 tokens per document for the same score |
+| `askEvidence` | `true` | whether every value carries a verbatim quote. `false` removes the quote from the prompt, the shape and the schema, and adds one instruction: copy the value character for character. The verifier then accepts a value it can locate in the text at 0.765 instead of 0.9 |
+
+**The quote is the most expensive thing in the answer after the keys.** In a
+measured 50-document run the reply was 26% JSON keys, 25% quotes, 25% values and
+24% braces and field names: the receipts and the scaffolding cost twice what the
+answers did. Asking for a quote is also what makes the model copy the text
+rather than paraphrase it, which is why removing the quote without asking for a
+copy measured worse — and why the no-quote contract now asks for one.
+`askEvidence: false` is the cheaper contract; check your own corpus before
+switching, because on ours the difference lands inside the run-to-run noise.
 | `askResolvedFields` | `true` | the pattern layer answers a confident, unambiguous field without asking the model; `false` also settles email when several were found, and measured slightly worse, so leave it on |
 | `askEvidence` | `true` | ask the model to quote the text each value came from; `false` returns values alone, accepts a value found in the text at 0.765 confidence and still rejects one the document never wrote |
 | `minConfidence` | 0.5 | fields below this abstain instead of guessing |
