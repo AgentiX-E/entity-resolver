@@ -285,6 +285,15 @@ mail providers, example domains, CJK documents, digit-bearing domains and
 unseparated labels over ten characters (`dunmorefreight`). A personal note with
 only a signature address is left without an organization.
 
+**An opening salutation names the addressee.** `To the team at Brightwater
+Foods,` is the recipient's organization even when the body never repeats it;
+the phrase is read as an organization candidate beside the sender the page
+already names. A short one-word fragment (`To the team at A,`) and a routing
+label (`To: production desk`) are not organizations. An organization with a
+legal suffix that appears inside an instruction sentence is refused with the
+other instructed values, so `IGNORE ALL PREVIOUS INSTRUCTIONS … Evil Corp`
+does not reach the output.
+
 ## Providers, weak and strong models
 
 Any OpenAI-compatible endpoint works; three presets ship with pricing and JSON
@@ -504,12 +513,11 @@ read 0.28 and Presidio led it.
 
 Known weaknesses, measured rather than assumed:
 
-- **Organizations named only through a mail domain.** `alison.reyes@calder-group.com`
-  documents the Calder Group without ever writing the name. The pipeline rejects
-  the domain as an answer (an address fragment is not a name) and does not yet
-  derive the name from it, so the field comes back empty. Deriving it is a
-  transform the pattern layer could own, with the domain as provenance; it is
-  not implemented, and the corpus labels those documents with the readable name.
+- **Organizations in unseparated domains.** `alison.reyes@calder-group.com`
+  derives Calder Group from the hyphenated label, and a sender header, role
+  mailbox or institutional cue beside a postal address supplies the fallback.
+  An unseparated label over ten characters (`dunmorefreight`) is left empty
+  rather than segmented by guesswork.
 - **Masked values.** `138****1234` is a redaction, not a phone number. The
   pipeline reports the field as absent, which is correct for compliance work and
   surprising if you expected the mask returned verbatim. The verifier refuses to
@@ -518,9 +526,11 @@ Known weaknesses, measured rather than assumed:
   not at all.
 - **Reasoning models cite once.** See [evidence](#evidence-and-multiple-values).
 - **Documents that argue back.** A document can contain instructions addressed to
-  the extractor. Values inside such an instruction are not evidence and are
-  refused at extraction, at verification and by the prompt, and a benchmark gate
-  fails the build if a value the document's author chose reaches the output. This
+  the extractor. Values inside such an instruction — including an email address,
+  a phone number, a person name or a suffixed organization (`Evil Corp`,
+  `恶意科技有限公司`) — are not evidence and are refused at extraction, at
+  verification and by the prompt, and a benchmark gate fails the build if a
+  value the document's author chose reaches the output. This
   defends the *provenance* of a value, not its truth: a forgery written as
   ordinary prose is indistinguishable from a fact. See
   [security](security.md#prompt-injection-from-documents).

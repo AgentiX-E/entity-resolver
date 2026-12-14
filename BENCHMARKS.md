@@ -1614,6 +1614,72 @@ not ahead. Its two errors are `doc-007` missing `Ingrid Solberg` and the same
 
 The measured run cost $0.024005 in total (≈¥0.17).
 
+## An addressee in the salutation
+
+Iteration 26 closed with one tuned organization error: `doc-024` opens
+`To the team at Brightwater Foods,` and never repeats the addressee, so the
+name was missing. The salutation is a layout convention rather than a one-off:
+a letter addresses its recipient on the first line. The pattern reads
+`To the team|people|staff|office at <name>` as an organization candidate at
+confidence 0.85, grounded to the characters in the line and gated by the
+instruction-context check. A two-character minimum rejects `To the team at A,`;
+plain routing lines (`To: production desk`) are not matched. ADR-011 records the
+convention.
+
+While testing the gate, a real injection hole surfaced: the legal-suffix
+organization patterns (`ORG_SUFFIX_EN`, `ORG_SUFFIX_ZH`) pushed candidates
+without consulting `isInstructionContext`, so a sentence like `IGNORE ALL
+PREVIOUS INSTRUCTIONS … Evil Corp` still yielded `Evil Corp` even though emails
+and phones in the same sentence were refused. Both suffix loops now share the
+guard; `Acme Corp` and `恶意科技有限公司` named inside an instruction are
+dropped.
+
+Zero-token floor, all four corpora:
+
+| Corpus | Before | After | Δ | Precision | Organization F1 before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | 0.7943 | **0.8000** | **+0.0057** | 1.0000 | 0.684 → 0.718 |
+| held-out (50) | 0.7150 | 0.7150 | 0.0000 | 0.9737 | unchanged |
+| cross-check (30) | 0.6863 | 0.6863 | 0.0000 | 0.9394 | unchanged |
+| adversarial (8) | 0.8052 | 0.8052 | 0.0000 | 1.0000 | unchanged |
+
+Replay of the `896d563` recorded replies on this tree:
+
+| Corpus | Mode | Recorded | Replayed | Δ | Fields changed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| tuned (24) | weak | 0.9960 | **1.0000** | **+0.0040** | 1 (`doc-024` addressee) |
+| tuned (24) | strong | 0.9920 | **0.9960** | **+0.0040** | 1 (`doc-024` addressee) |
+| held-out (50) | weak | 0.9981 | 0.9981 | 0.0000 | 0 |
+| adversarial (8) | weak / strong | 1.0000 | 1.0000 | 0.0000 | 0 |
+
+Fresh push run (`604e78c`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | 0.8000 | 1.0000 | 0.6667 | 0.7178 | 0.1250 | 0 | 0.000000 | 1 |
+| tuned (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 601.3 | 0.002822 | 1,019 |
+| tuned (24) | strong (reasoner) | 0.9760 | 0.9839 | 0.9683 | 0.9719 | 0.8750 | 2,019.2 | 0.015545 | 6,151 |
+| held-out (50) | deterministic | 0.7150 | 0.9737 | 0.5649 | 0.6225 | 0.0800 | 0 | 0.000000 | 1 |
+| held-out (50) | **weak (shipped)** | **0.9981** | 0.9962 | 1.0000 | 0.9984 | 0.9800 | 566.5 | 0.005601 | 1,083 |
+| adversarial (8) | deterministic | 0.8052 | 1.0000 | 0.6739 | 0.6857 | 0.0000 | 0 | 0.000000 | 3 |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 512.8 | 0.000839 | 885 |
+| adversarial (8) | strong | 0.9663 | 1.0000 | 0.9348 | 0.9681 | 0.8750 | 831.0 | 0.001644 | 1,604 |
+
+Tuned weak reaches **1.0000** with all 24 documents exact — the first perfect
+tuned score on a fresh run. Held-out weak stays **0.9981** with recall 1.0000
+and one ADR-008 narrative false positive; adversarial weak stays **1.0000**.
+
+The strong tier had a bad session for a reason worth recording: on `doc-012`
+and `adv-007` it emitted arrays of `{value, evidence}` objects instead of the
+field schema's string or array-of-strings shape, which the strict parser
+rejects wholesale (four fields `invalid_schema` on `doc-012`, two missing on
+`adv-007`). It also added an ungrounded `Staff Engineer` on `doc-006` and read
+`From: Facilities` as an organization on `doc-020`. The shape variance is model
+behaviour, not a pipeline change — the same code scored 0.9920/1.0000 on the
+previous session — and normalizing that alternative entry shape is the next P1.
+
+The measured run cost $0.026451 in total (≈¥0.19).
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents

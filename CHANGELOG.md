@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### An addressee in the salutation — 2026-12-14
+
+#### Fixed
+
+- `findOrganizations` reads `To the team at <name>` / `To the people|staff|office at <name>`
+  as an organization candidate (confidence 0.85, instruction-context gated), so
+  an addressee never repeated in the body is still found (`doc-024`
+  `Brightwater Foods`). One-character fragments and routing labels are not
+  matched.
+- The legal-suffix organization patterns (`ORG_SUFFIX_EN`, `ORG_SUFFIX_ZH`) now
+  consult `isInstructionContext`, closing a path that let an organization named
+  inside an instruction (`Evil Corp`, `恶意科技有限公司`) reach the output even
+  while emails and phones in the same sentence were refused.
+
+#### Measured
+
+- Deterministic floor: tuned 0.7943 → **0.8000** (+0.0057, organization F1
+  0.684 → 0.718, precision 1.0000); held-out, cross-check and adversarial
+  unchanged, zero new false positives.
+- Replay of `896d563` replies: tuned weak 0.9960 → **1.0000** (+0.0040),
+  tuned strong 0.9920 → 0.9960 (+0.0040); held-out and adversarial unchanged.
+- Fresh run on `604e78c`: tuned weak **1.0000** (all 24 documents exact, 601.3
+  tokens, $0.002822), held-out weak **0.9981** (566.5 tokens), adversarial weak
+  **1.0000**; tuned strong 0.9760 and adversarial strong 0.9663 in a session
+  where the model emitted an alternative `{value,evidence}[]` payload shape that
+  the strict parser rejected (next P1).
+
 ### A letterhead name and the domain behind an unstated name — 2026-12-14
 
 #### Fixed
