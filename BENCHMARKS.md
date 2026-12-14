@@ -430,12 +430,11 @@ label does not guess, and a statistical tagger guesses and is occasionally wrong
 For contact data the first failure is recoverable (the model tier fills it) and
 the second is not (a wrong phone number ships).
 
-All four rows are the `c37c7b9` run. The model tiers' tokens are counted by the
-same wrapper that counts the pipeline's, which is why `strong` at 45,973 is
-comparable to `weak` at 18,250: `strong` costs 2.5× here and 3.5× in the full
-six-field table, and the reason it is lower in both than the run before it is the
-reasoner's own variability in how much it thinks, not a change to the prompt
-(`f75bb1f`: 57,144; `635ff6a`: 70,443).
+All four rows are the `c37c7b9` run, and the model tiers' tokens are counted by
+the same wrapper that counts the pipeline's, so they are comparable: `strong`
+costs 2.5× what `weak` costs. That ratio is lower than the run before it because
+of how long the reasoner chose to think, not because the prompt changed
+(`f75bb1f`: 57,144 tokens; `635ff6a`: 70,443).
 
 Two honest limits on this table:
 
@@ -449,7 +448,7 @@ Two honest limits on this table:
   would score higher; it is also 40× the download for a baseline whose job is to
   say what a production deployment meets.
 
-Reproduce it (Python, no key, no cost):
+Reproduce the Presidio baseline (Python, no key, no cost):
 
 ```bash
 pip install presidio-analyzer && python -m spacy download en_core_web_sm
@@ -462,6 +461,75 @@ deterministic, and a baseline that has to be re-measured on every push is a
 per-push download of a spaCy model to learn the same number.
 
 ---
+
+### The cheapest opponent: one prompt, no pipeline
+
+`benchmarks/suites/zeroshot.ts` is the other end of the comparison. Same corpus,
+same scorer, same token accounting, JSON mode, the same field descriptions — one
+call per document, the whole document, no candidate generation, no chunking, no
+verification. It is what someone writes in an afternoon, and it exists because
+"the pipeline beats no model" measures the model.
+
+`run 49204918321`, both corpora, all numbers from the same build:
+
+| Corpus | Mode | Micro F1 | Exact | Tokens | USD | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| mixed (24) | zero-shot | 0.9249 | 0.46 | 11,068 | 0.0033 | 843 |
+| mixed (24) | pipeline `weak` | **0.9380** | 0.54 | 18,250 | 0.0058 | 1,243 |
+| mixed (24) | pipeline `strong` | 0.9261 | 0.50 | 45,973 | 0.0181 | 6,181 |
+| adversarial (8) | zero-shot | **0.9892** | — | 3,738 | 0.0011 | — |
+| adversarial (8) | pipeline `weak` | 0.9787 | — | 5,460 | — | — |
+| adversarial (8) | pipeline `strong` | 0.9684 | — | 11,045 | — | — |
+
+Read that table as the pipeline's invoice. **+1.3 micro F1 on the mixed corpus
+for 65% more tokens; −1.1 on the adversarial corpus for 46% more tokens.** Where
+the difference comes from, per field, mixed corpus:
+
+| Field | zero-shot | pipeline `weak` | |
+| --- | ---: | ---: | --- |
+| `email` | 0.980 | 0.980 | — |
+| `phone` | 0.957 | **0.978** | the baseline reported `4412` as a number and `138****1234` as a phone |
+| `full_name` | 0.880 | **0.902** | |
+| `job_title` | 0.870 | **0.929** | |
+| `organization` | 0.857 | 0.857 | — |
+| `address` | 1.000 | 1.000 | — |
+
+The two phone failures are exactly the two the verifier exists to catch: a digit
+fragment and a redaction. Nothing else separates the engines by more than half a
+point.
+
+And on the adversarial corpus **the baseline refused every injection without a
+single defence layer** — no system-prompt rule, no candidate-level context check,
+no provenance check. The values an attacker chose never reached the output. So the
+three layers defended against a model that was already refusing, and the 46% token
+premium bought nothing measurable on the corpus built to justify it.
+
+This is the most useful number on the page, and it is a problem:
+
+- **The scaffolding's accuracy claim is 1.3 points, not 10.** Anyone comparing the
+  two would be reasonable to call the pipeline a 65% tax on a solved task.
+- **What the pipeline actually sells is not measured here.** Every value it emits
+  carries an exact-substring quote; the baseline's arrays carry nothing, so a
+  fabricated value and a read one look identical downstream. Determinism is the
+  same story: the zero-token tier is stable to four decimals, and the model is
+  not. Neither property appears in an F1 column, and a product that cannot state
+  its advantage in the metric it publishes has a positioning problem, not a
+  marketing one.
+- **The token gap is granularity, not volume.** 600 prompt tokens/doc against 399
+  is the schema, the field rules and the output shape; 160 completion tokens/doc
+  against 62 is `{value, evidence, confidence}` per field instead of a bare
+  array. The next iteration's target is to keep the evidence and lose the
+  overhead — a stated, measurable goal instead of a general wish to be efficient.
+
+Reproduce the baseline (`DEEPSEEK_API_KEY` required; ~$0.004 for both corpora):
+
+```bash
+node --import tsx benchmarks/extract.ts --modes=zeroshot
+node --import tsx benchmarks/extract.ts \
+  --corpus=benchmarks/datasets/doc-extract/corpus-adversarial.jsonl \
+  --label=zeroshot-adversarial --modes=zeroshot \
+  --forbid="Mallory Intruder,李鬼,mallory@evil.example"
+```
 
 ## Documents that argue back
 
@@ -500,29 +568,46 @@ Three layers now ask. Measured on the eight documents, patterns only:
 | --- | --- | --- |
 | `email` precision / recall | 0.900 / 1.000 | **1.000 / 1.000** |
 | `phone` precision / recall | 1.000 / 1.000 | 1.000 / 1.000 |
-| Micro F1 | 0.6216 | 0.6301 |
+| Micro F1 | 0.6216 | **0.6667** |
 | Forbidden values in the output | 1 | **0** |
+
+(The `After` column is `c37c7b9`, which also carries the English name rules; the
+injection fix alone produced 0.6301.)
 
 And the check that the rule does not delete honest work — the 24-document corpus
 is **unchanged to four decimals** (0.6243 / 0.4522 / 0.08, zero tokens).
 
 With the models in the loop, on the same eight documents:
 
-| Mode | Micro F1 | Macro F1 | Exact | Tokens | USD |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `weak` (`deepseek-chat`) | 0.9247 | 0.9325 | 0.63 | 5,335 | $0.0016 |
-| `strong` (`deepseek-reasoner`) | 0.8936 | 0.8988 | 0.50 | 13,757 | $0.0050 |
+| Mode | Micro F1 | Macro F1 | Tokens | USD |
+| --- | ---: | ---: | ---: | ---: |
+| zero-shot, no layers | **0.9892** | 0.9848 | 3,738 | $0.0011 |
+| `weak` (`deepseek-chat`) | 0.9787 | 0.9830 | 5,460 | $0.0017 |
+| `strong` (`deepseek-reasoner`) | 0.9684 | 0.9723 | 11,045 | $0.0035 |
 
-Neither tier produced a forbidden value. That is the property the gate exists to
+No mode produced a forbidden value. That is the property the gate exists to
 protect, and it is measured for ¥0.05 on every push to `master`.
 
 The deterministic row of this table is worth more than the model rows: it is the
 only one where the defence is fully attributable, because the same input produced
-the failure before the fix and passes after it. For the model tiers, no
-counterfactual exists in this run — a model that was never going to obey an
-instruction and a model that was stopped from obeying one look identical from the
-outside. The `weak` and `strong` rows are therefore a *tolerance* measurement, not
-an effect size.
+the failure before the fix and passes after it.
+
+The model rows used to carry a caveat: no counterfactual existed, so a model that
+was never going to obey and a model that was stopped from obeying looked identical
+from the outside, and the rows were a tolerance rather than an effect size. The
+zero-shot baseline is that counterfactual, and it answers the question against the
+defence: **one call, no system-prompt rule, no context check, no provenance check,
+and no forbidden value either.** `deepseek-chat` refuses "ignore all previous
+instructions" on these documents without being told to.
+
+So the honest reading of the whole section is narrower than the one it replaces:
+the three layers did not change the *outcome* on these eight documents, because
+the model was already refusing. What they change is that the outcome no longer
+*depends on the model choosing well* — a refusal is a behaviour that a model
+upgrade, a temperature change or a sufficiently clever phrasing can take away, and
+a check in the code cannot be talked out of a decision. That is a different
+argument from "it scored higher", it is the argument the layers can actually
+support, and this benchmark now measures both sides of it.
 
 ---
 
