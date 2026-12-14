@@ -473,8 +473,8 @@ describe('organization and title boundaries on long documents', () => {
     const app = await harness({
       fields: {
         organization: {
-          value: ['THORNBURY HERITAGE TRUST', 'Trust'],
-          evidence: ['THORNBURY HERITAGE TRUST', 'The Trust expects'],
+          value: ['THORNBURY HERITAGE TRUST', 'Trust', 'the Trust'],
+          evidence: ['THORNBURY HERITAGE TRUST', 'The Trust expects', 'The Trust expects'],
           confidence: 0.9,
         },
       },

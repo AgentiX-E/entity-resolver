@@ -1457,11 +1457,17 @@ function startsLine(text: string, offset: number): boolean {
  */
 function dropOrganizationAliases(text: string, values: readonly string[]): readonly string[] {
   if (values.length < 2) return values;
-  const folded = values.map((value) => canonicalForm(value));
+  // A leading article does not make an alias a different party:
+  // `the Trust` in prose is the same short name as `Trust` beside a full
+  // `THORNBURY HERITAGE TRUST` letterhead. Fold it away on both sides so the
+  // containment test sees the noun.
+  const withoutArticle = (value: string): string =>
+    canonicalForm(value.trim().replace(/^(?:the|a|an)\s+/i, ''));
+  const folded = values.map(withoutArticle);
   const lineKeys = new Set(
     text
       .split(/\r?\n/)
-      .map((line) => canonicalForm(line.trim()))
+      .map((line) => withoutArticle(line))
       .filter((line) => line.length > 0),
   );
   const keep = values.map((_, index) => {
