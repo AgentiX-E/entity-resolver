@@ -38,6 +38,11 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      full:
+        description: 'Also run the standing jobs (linkage, extraction, held-out) on a dispatch'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
 
 permissions:
   contents: read
@@ -59,6 +64,12 @@ concurrency:
 
 jobs:
   benchmark:
+    # A dispatch asks one question. The standing jobs answer it on every push
+    # already, so re-running them here would bill the same answer twice: a
+    # dispatch for the prompt ablation used to pay for a full linkage run, a
+    # model extraction run and a held-out run it never read. `full` is the
+    # opt-in for the case where the whole board is what was asked for.
+    if: github.event_name == 'push' || github.event.inputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -134,6 +145,7 @@ jobs:
   # every measurement so far, and a build that fails on an honest negative result
   # is a build that stops measuring.
   extraction:
+    if: github.event_name == 'push' || github.event.inputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -203,6 +215,7 @@ jobs:
   # fails if a requested mode could not run. A held-out number that quietly stops
   # being produced is how a regression ships.
   extraction-heldout:
+    if: github.event_name == 'push' || github.event.inputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

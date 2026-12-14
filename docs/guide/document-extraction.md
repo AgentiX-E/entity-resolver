@@ -245,7 +245,8 @@ Knobs, in the order that matters:
 | `maxLlmChars` | 6000 | hard character budget per document |
 | `maxTokensPerCall` | 200 + 250 per field (max 4096) | cap on the completion; a truncated reply is retried once at double the cap |
 | `promptStyle` | `compact` | `compact` puts rules and fields in the system turn, `explicit` repeats them in the user turn; measured at 564 vs 757 tokens per document for the same score |
-| `askResolvedFields` | `true` | when `false`, a self-identifying field (email) the pattern layer already answered is not sent to the model; measured to cost F1, so leave it on |
+| `askResolvedFields` | `true` | the pattern layer answers a confident, unambiguous field without asking the model; `false` also settles email when several were found, and measured slightly worse, so leave it on |
+| `askEvidence` | `true` | ask the model to quote the text each value came from; `false` returns values alone, accepts a value found in the text at 0.765 confidence and still rejects one the document never wrote |
 | `minConfidence` | 0.5 | fields below this abstain instead of guessing |
 | `reaskOnInvalid` | `true` | one repair round when the payload breaks the schema |
 | `embeddingProvider` | none | semantic chunk ranking when lexical ranking is not enough |
@@ -254,6 +255,9 @@ Knobs, in the order that matters:
 `cost` on the result reports calls, prompt and completion tokens, and an
 estimated amount in USD from the provider's price table — measured from the
 response where the provider reports usage, estimated from characters otherwise.
+It also reports the prompt's cache split (`cacheHitTokens`, `cacheMissTokens`):
+the contract is the same for every document in a run, so most of a document's
+prompt is a cache read, and the two halves are billed at different rates.
 
 ### Phone numbers and the country they belong to
 

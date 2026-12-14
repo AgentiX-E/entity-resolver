@@ -483,8 +483,11 @@ export async function runExtractionMode(
       missTokens: cacheMissTokens,
       hitRate: promptTokens > 0 ? cacheHitTokens / promptTokens : 0,
     },
+    // Priced with the split the provider reported, not with the whole prompt at
+    // the input rate: the contract is a cached prefix, and billing it fresh is
+    // the difference between this run's figure and a figure nobody pays.
     estimatedUsd: estimateCostUsd(
-      { promptTokens, completionTokens },
+      { promptTokens, completionTokens, cacheHitTokens, cacheMissTokens },
       provider === null ? { inputPerMillionUsd: 0, outputPerMillionUsd: 0 } : pricing,
     ),
     latencyMs: { mean: Math.round(mean), p95: Math.round(p95) },
