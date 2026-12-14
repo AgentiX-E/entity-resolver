@@ -68,6 +68,24 @@ Wall-clock for the same run (fit + score):
 | Amazon-Google |           7.39s |  1.49s |       2.76s |
 | FEBRL-5000    |          23.89s |      — |           — |
 
+Those times are from `3912fca`. The estimator rewrite (`86eb454`) moved only the
+entity-resolver column, measured by CI on three runs per dataset
+(`49191611136`, commit `e80e712`):
+
+| Dataset | Before | After | |
+| --- | ---: | ---: | --- |
+| DBLP-ACM | 3.08s | **1.9s** | −38% |
+| FEBRL-5000 | 23.89s | **10.2s** | −57% |
+| Abt-Buy | 1.58s | 1.7s | unchanged |
+| Amazon-Google | 7.39s | 8.2s | unchanged, within the runner's spread |
+
+The two that moved are the two where the estimator dominates: 59,837 and 464,400
+candidate pairs respectively. Abt-Buy trains on 15,163 pairs and Amazon-Google on
+30,799, where the estimate is no longer the largest term; the shared runner varies
+by up to 1.5× between runs, so a 10% move in either direction there is not a
+result. The remaining gap to Splink on DBLP-ACM (1.9s against 0.46s) is now the
+blocked-table materialisation and the residual pass, not the fit.
+
 ### What the numbers mean
 
 - **DBLP-ACM** is the cleanest signal in the field: two bibliographic catalogues,
