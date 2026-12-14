@@ -397,18 +397,27 @@ describe('BrowserWorkerPool', () => {
 
   it('22. activeWorkers > 0 during large batch execution', async () => {
     const pool = new BrowserWorkerPool({ maxWorkers: 4 });
-    // Start a large batch and check activeWorkers mid-execution
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started = 0;
     const promise = pool.executeAll(
       Array.from({ length: 100 }, (_, i) => ({ id: i, payload: { val: i } })),
       async (p: unknown) => {
-        await new Promise((r) => setTimeout(r, 10));
+        started++;
+        await gate;
         return (p as { val: number }).val;
       },
     );
-    // Small delay to let execution start
-    await new Promise((r) => setTimeout(r, 5));
+    // The batch is in flight and blocked on the gate, so this is a measurement
+    // of mid-execution state rather than a race against a wall-clock delay.
+    expect(started).toBe(100);
     expect(pool.activeWorkers).toBeGreaterThanOrEqual(1);
-    await promise;
+    release();
+    const results = await promise;
+    expect(results.size).toBe(100);
+    expect(pool.activeWorkers).toBe(0);
   });
 
   it('23. terminate during active execution clears state', async () => {
