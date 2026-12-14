@@ -1119,6 +1119,150 @@ subject is `周建国`. The rule keeps it, deliberately — it is the field's on
 value, so removing it would trade a false positive for a false negative — which
 puts it in the next problem: choosing the subject, not filtering the parties.
 
+## Whose line is it
+
+The previous section ended with one P0: `hb-020` answers the recipient when the
+document's subject is the sender, and the scope rule keeps it because it is the
+field's only value. The plan was a salience selector.
+
+The plan was wrong about which half was missing. The rule was right. What was
+one-sided was the table that tells it who is on the page:
+
+```text
+寄件人：周建国          <- the sender, and the pattern layer did not know the label
+电话：138 6742 1180
+收件人：刘敏  139 2287 6651   <- the recipient, and the pattern layer knew this one
+```
+
+`收件人` was in the label table and `寄件人` was not, so the pattern layer saw one
+name on that page and it belonged to the other party. The scope rule's fall-back
+— keep the other party's value when the field has no subject-side value to fall
+back on — then did exactly what it says. It was reading a document that appeared
+to name nobody but the recipient.
+
+> The fall-back is a statement about the **document**. A rule that asks "does the
+> document name the subject anywhere" cannot be answered from one side of the
+> transaction.
+
+Seven defects came out of that, and six of them are the same shape: a rule
+written for one half of a document and applied to both.
+
+| Defect | Document | What it did | Fix |
+| --- | --- | --- | --- |
+| Sender labels absent | `hb-020` | recipient kept as the only name | `寄件人`, `发件人`, `寄件方`, `寄件单位` join the table |
+| Label separator was `\s` | `hb-004` | `尊敬的招聘负责人：` + blank line + `您好` produced a person called 您好 | horizontal whitespace only |
+| Four characters on its own line was a name | `hb-004` | `顺颂商祺` — a closing formula, printed where a signature goes | four characters only with a compound surname |
+| Title required its dot | `cc-013`, `cc-021` | `Dr Imani Adeyemi` kept a title the gold label does not have | optional dot, stacked titles, German forms |
+| Mask stripped, digits kept | `doc-023` | `138****1234` answered `1381234` | a masked number is absent, not truncated |
+| Workflow roles kept | `doc-016` | the invoice's issuer and checker answered as contacts | `dropInternal` defaults to on, with a reachability escape |
+| Bilingual name kept whole | `hb-010`, `hb-024` | `前海衡远资本  HENGYUAN CAPITAL` as one value | the half written first |
+
+The bilingual one is a convention the corpus has been applying without writing
+down: a letterhead writes the name in one script and then the other, and the
+label is the half written first. It is now a rule in the normaliser, applied to a
+name that arrives in one string, and a rule over the pairs when the model splits
+it into two — two values in two scripts on one line, separated by nothing but a
+slash or a space, are one name.
+
+### The replay
+
+Iteration 19 made a correction worth keeping: a control row is not a replay. A
+new run calls the model again, so the difference between two runs is the change
+*and* the session. `benchmarks/studies/replay.ts` feeds the recorded replies back
+through the current pipeline, so what moves is the pipeline and only the
+pipeline.
+
+| Corpus | Recorded | Replayed | Δ | Documents changed |
+| --- | ---: | ---: | ---: | --- |
+| tuned (24) | 0.9606 | **0.9760** | **+0.0154** | 3 |
+| held-out (50) | 0.9697 | **0.9848** | **+0.0151** | 4 |
+
+Every changed document is one of the seven defects, and nothing else moved:
+
+```text
+tuned      doc-016 full_name      -周敏 | 李强 +
+           doc-016 organization   -中国银行 (third)
+           doc-023 phone          -1381234 +
+held-out   hb-004  full_name      -您好 | 顺颂商祺 (two false positives)
+           hb-010  organization   -前海衡远资本 HENGYUAN CAPITAL +前海衡远资本
+           hb-020  full_name      -刘敏 +周建国
+           hb-024  organization   -Riverside … / 江畔花园管理处 +Riverside …
+```
+
+The tool is checked against itself: replaying the replies recorded *after* these
+fixes reproduces the run exactly, 0.9848 → 0.9848, zero documents changed. A
+replay that moved under a fixed tree would be measuring its own copy of the
+pipeline.
+
+What a replay cannot do is answer for a reply that was never recorded. A change
+that alters the prompt has none, because the model would have to answer the new
+question — which is why the benchmark still dispatches, and why the two numbers
+below are not the pair above.
+
+### The board after the fixes
+
+One job, four modes, three corpora:
+
+| Corpus | `weak` (shipped) | `unscoped` | `internal` | `terse` |
+| --- | ---: | ---: | ---: | ---: |
+| tuned (24) | **0.9719** | 0.9494 | 0.9683 | 0.9719 |
+| held-out (50) | **0.9829** | 0.9699 | 0.9790 | 0.9790 |
+| cross-check (30) | **0.9883** | 0.9913 | 0.9913 | 0.9854 |
+
+The control rows say the two new defaults are worth what the replay said they
+were: the scope rule +0.0225 on tuned and +0.0130 on held-out, `dropInternal`
++0.0036 and +0.0039, and the cross-check corpus −0.0030 against both — the third
+time that corpus has had no signal to give and the third time it is reported
+rather than averaged away.
+
+**The shipped row itself moved between two runs two hours apart**: 0.9801 then
+0.9719 on the tuned corpus, 0.9771 then 0.9829 on the held-out one. The prompts
+are byte-identical; `doc-012` lost a correct name because the model quoted a
+sentence the document does not contain, and `doc-014` lost a title the model
+answered `null` for. That is the ±0.008 session band this repository has been
+quoting since iteration 19, now visible in the shipped number rather than in a
+control row.
+
+| Tier | Micro F1 | Tokens/doc | $/run |
+| --- | ---: | ---: | ---: |
+| patterns only, tuned | 0.6771 | 0 | 0.00000 |
+| patterns only, held-out | 0.5450 | 0 | 0.00000 |
+| **shipped, tuned** | **0.9719** | 592 | 0.00276 |
+| **shipped, held-out** | **0.9829** | 565 | 0.00549 |
+| deepseek-reasoner, tuned | 0.9562 | 3,131 | 0.02637 |
+
+The reasoning tier had its best reading yet, 0.9562, and is still behind the chat
+model at 5.3× the tokens: ten measurements, never ahead.
+
+The deterministic floor — the one number that costs nothing — moved with the
+pattern-layer fixes: tuned 0.6736 → 0.6771, held-out 0.5366 → 0.5450, cross-check
+0.6016 → 0.6039. A verifier fix does not show up there, which is why both numbers
+are kept.
+
+One thing the run exposed and this iteration did not change: `doc-012` is now a
+test of the quote contract. The model answered `["陈思远","客服小周"]` with an
+evidence string joining two sentences the document prints on separate lines, so
+no span anchors and the field is discarded — including `陈思远`, which occurs
+verbatim and which the `askEvidence: false` contract would have accepted at 0.765.
+The asymmetry is deliberate (a quote that is not in the text is not provenance)
+and the existing tests assert it, so changing it is a contract change with its
+own measurement.
+
+### What is still not written down
+
+The `full_name` boundary is the largest remaining disagreement, and it is not a
+code defect. `doc-014` keeps `Dr. Amara Nwosu`, who is named in running prose
+with no way to reach her; `hb-025` excludes `Ruth Okonkwo`, who is named in
+running prose with no way to reach her. `doc-012` excludes a chat participant
+whose mobile number *is* the document's gold phone. Those three cannot all follow
+one rule, and the corpus does not say which rule it is following.
+
+Until that convention is written down, the remaining errors on the held-out
+corpus are: `hb-006` (a name boundary inside a sentence, `招生官陈静女士` →
+`官陈静`), `hb-006` and `hb-024` (a bilingual letterhead whose two halves are on
+two lines with a sentence between them), and the boundary cases above. None of
+them is a matcher problem, and two of them are one document each.
+
 
 ## Documents that argue back
 

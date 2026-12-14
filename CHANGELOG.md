@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### The other half of the label table — 2026-12-14
 
+#### Added
+
+- `benchmarks/studies/replay.ts` feeds a recorded run's replies back through the
+  current pipeline, so the model is held fixed and what moves is the pipeline.
+  Replaying the replies recorded before this iteration's fixes: tuned 0.9606 →
+  0.9760 (+0.0154), held-out 0.9697 → 0.9848 (+0.0151), and every changed
+  document is one of the defects below. Replaying the replies recorded after them
+  reproduces that run exactly, which is the check that the tool measures the
+  pipeline and not its own copy of it.
+
 #### Fixed
 
 - The Chinese name labels listed `收件人` and not `寄件人`. On a courier label
@@ -37,7 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A bilingual letterhead wrote one organization twice and both halves became the
   value: `前海衡远资本  HENGYUAN CAPITAL`, `Riverside Gardens Management Office /
   江畔花园管理处`. The value is the half written first; a parenthesised gloss is
-  not a second half (`hb-010`, `hb-024`).
+  not a second half (`hb-010`, `hb-024`). The same holds when the model splits
+  the two halves into two values: two values in two scripts separated by nothing
+  but a slash or a space are one name, and the collapse reads the positions from
+  the document so two names on two lines stay two names.
 
 #### Changed
 
@@ -51,9 +64,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Measured
 
 - The deterministic floor, which is free and needs no model: tuned corpus
-  0.6736 → 0.6771, held-out 0.5366 → 0.5450, cross-check 0.6016 → 0.6039. The
-  held-out gain is `hb-004` (two names that were a greeting and a closing
-  formula) and `hb-020` (the sender, at last).
+  0.6736 → 0.6771, held-out 0.5366 → 0.5450, cross-check 0.6016 → 0.6039.
+- The replay, which holds the model fixed: **+0.0154 tuned, +0.0151 held-out**,
+  with three and four documents changed and nothing else touched.
+- One job, four modes, three corpora: shipped tuned 0.9719 against `unscoped`
+  0.9494 and `internal` 0.9683; shipped held-out 0.9829 against 0.9699 and 0.9790;
+  cross-check 0.9883 against 0.9913 and 0.9913. The reasoning tier scored its best
+  reading yet, 0.9562, and is still behind the chat model at 5.3× the tokens.
 
 ### Whose value is it — 2026-12-14
 
