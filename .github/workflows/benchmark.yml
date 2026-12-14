@@ -38,6 +38,11 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      fullmatrix:
+        description: 'Re-measure every extraction mode on the tuned corpus (costs API tokens)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
       full:
         description: 'Also run the standing jobs (linkage, extraction, held-out) on a dispatch'
         type: choice
@@ -316,12 +321,27 @@ jobs:
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 
+      # Every mode on one corpus, so the board is one measurement rather than
+      # one measurement and four older ones. A rule that removes values changes
+      # the batch and reasoning rows too; leaving them at the previous
+      # iteration's numbers would put five points on one chart from two
+      # different rulers.
+      - name: Extraction matrix — tuned corpus
+        if: github.event.inputs.fullmatrix == 'true'
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --modes=deterministic,zeroshot,lean,wide,batch,strong --label=matrix
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
       - name: Upload ablation artifact
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: extraction-prompt-ablation
-          path: benchmarks/output/extraction-*prompt-ablation*.json
+          path: |
+            benchmarks/output/extraction-*prompt-ablation*.json
+            benchmarks/output/extraction-matrix*.json
           retention-days: 30
 
   # The opponent the pipeline has to beat to be worth its tokens.
