@@ -36,6 +36,7 @@ interface RecordedRow {
   readonly id: string;
   readonly fields: Readonly<Record<string, ExtractionFieldRow>>;
   readonly replies?: readonly string[];
+  readonly finishReasons?: readonly (string | undefined)[];
 }
 
 interface RecordedRun {
@@ -54,18 +55,23 @@ function flag(name: string): string | undefined {
  * A provider that does not call anyone: it returns the replies the run recorded,
  * in order, and reports zero usage because nothing was billed.
  */
-function replayedProvider(replies: readonly string[]): LLMProvider {
+function replayedProvider(
+  replies: readonly string[],
+  finishReasons: readonly (string | undefined)[] = [],
+): LLMProvider {
   let index = 0;
   return {
     id: 'replay',
     model: 'recorded',
     async complete() {
-      const content = replies[Math.min(index, replies.length - 1)] ?? '';
+      const at = Math.min(index, replies.length - 1);
+      const content = replies[at] ?? '';
+      const finishReason = finishReasons[at] ?? 'stop';
       index++;
       return {
         content,
         model: 'recorded',
-        finishReason: 'stop',
+        finishReason,
         usage: { promptTokens: 0, completionTokens: 0 },
       };
     },
@@ -116,7 +122,7 @@ async function main(): Promise<void> {
     if (doc === undefined) throw new Error(`corpus has no document ${row.id}`);
     const result = await extractDocument(doc.text, {
       fields: BENCHMARK_FIELDS,
-      provider: replayedProvider(row.replies ?? []),
+      provider: replayedProvider(row.replies ?? [], row.finishReasons ?? []),
     });
     const replayed: Record<string, readonly string[]> = {};
     for (const field of BENCHMARK_FIELDS) {
