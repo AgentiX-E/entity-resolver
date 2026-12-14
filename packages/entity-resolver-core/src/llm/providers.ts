@@ -19,6 +19,16 @@ export type ProviderKind = 'openai-compatible' | 'deepseek' | 'zhipu' | 'openai'
 export interface Pricing {
   readonly inputPerMillionUsd: number;
   readonly outputPerMillionUsd: number;
+  /**
+   * Rate for prompt tokens the provider served from its prefix cache.
+   *
+   * A cached prefix is the normal case here: the field contract is identical
+   * for every document in a run, so the provider bills it once at the input
+   * rate and afterwards at this one. Defaults to the input rate, which is the
+   * conservative reading — a report that cannot see a discount must not
+   * assume one.
+   */
+  readonly cacheInputPerMillionUsd?: number;
 }
 
 export interface LLMProviderConfig {
@@ -48,6 +58,16 @@ export interface LLMRequest {
 export interface LLMUsage {
   readonly promptTokens: number;
   readonly completionTokens: number;
+  /**
+   * Prompt tokens the provider served from its prefix cache, when it says so.
+   *
+   * Carried rather than inferred: the split is the provider's own bill, and a
+   * pipeline that cannot see it reports a cost nobody pays — up to ten times
+   * the real figure on a workload whose prompt is a repeated contract.
+   */
+  readonly cacheHitTokens?: number;
+  /** Prompt tokens billed at the full input rate, when the provider says so. */
+  readonly cacheMissTokens?: number;
 }
 
 export interface LLMResponse {
@@ -115,7 +135,13 @@ export const PROVIDER_PRESETS: Readonly<Record<Exclude<ProviderKind, 'custom'>, 
   deepseek: {
     baseUrl: 'https://api.deepseek.com/v1',
     jsonMode: true,
-    pricing: { inputPerMillionUsd: 0.28, outputPerMillionUsd: 0.42 },
+    // Cache reads are a tenth of the input rate on this provider, which is why
+    // the contract is put in a prefix rather than in every user turn.
+    pricing: {
+      inputPerMillionUsd: 0.28,
+      outputPerMillionUsd: 0.42,
+      cacheInputPerMillionUsd: 0.028,
+    },
   },
   zhipu: {
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
@@ -144,10 +170,38 @@ export function estimateTokens(text: string): number {
   return Math.ceil(latin / 4 + cjk / 1.5);
 }
 
-/** USD estimate for one call. */
+/**
+ * USD estimate for one call.
+ *
+ * The prompt is split the way the provider reported it. When it reported only
+ * one half, the other is the remainder; when it reported neither, the whole
+ * prompt is billed at the input rate. A provider that reports both is believed
+ * even if the two do not add up to `promptTokens`, because the split is what it
+ * invoices.
+ */
 export function estimateCostUsd(usage: LLMUsage, pricing: Pricing): number {
+  const prompt = Math.max(0, usage.promptTokens);
+  const hit = usage.cacheHitTokens;
+  const miss = usage.cacheMissTokens;
+  let cachedTokens: number;
+  let fullRateTokens: number;
+  if (hit !== undefined && miss !== undefined) {
+    cachedTokens = Math.max(0, hit);
+    fullRateTokens = Math.max(0, miss);
+  } else if (hit !== undefined) {
+    cachedTokens = Math.min(Math.max(0, hit), prompt);
+    fullRateTokens = prompt - cachedTokens;
+  } else if (miss !== undefined) {
+    fullRateTokens = Math.min(Math.max(0, miss), prompt);
+    cachedTokens = prompt - fullRateTokens;
+  } else {
+    cachedTokens = 0;
+    fullRateTokens = prompt;
+  }
+  const cacheRate = pricing.cacheInputPerMillionUsd ?? pricing.inputPerMillionUsd;
   const cost =
-    (usage.promptTokens / 1_000_000) * pricing.inputPerMillionUsd +
+    (fullRateTokens / 1_000_000) * pricing.inputPerMillionUsd +
+    (cachedTokens / 1_000_000) * cacheRate +
     (usage.completionTokens / 1_000_000) * pricing.outputPerMillionUsd;
   return Number(cost.toFixed(8));
 }
@@ -179,7 +233,14 @@ interface OpenAIChatResponse {
     readonly message?: { readonly content?: unknown };
     readonly finish_reason?: unknown;
   }[];
-  readonly usage?: { readonly prompt_tokens?: unknown; readonly completion_tokens?: unknown };
+  readonly usage?: {
+    readonly prompt_tokens?: unknown;
+    readonly completion_tokens?: unknown;
+    /** DeepSeek: prompt tokens served from the prefix cache. */
+    readonly prompt_cache_hit_tokens?: unknown;
+    /** DeepSeek: prompt tokens billed at the input rate. */
+    readonly prompt_cache_miss_tokens?: unknown;
+  };
   readonly model?: unknown;
 }
 
@@ -213,7 +274,23 @@ function readUsage(payload: unknown, prompt: string, content: string): LLMUsage 
     typeof usage?.completion_tokens === 'number'
       ? usage.completion_tokens
       : estimateTokens(content);
-  return { promptTokens, completionTokens };
+  const hit =
+    typeof usage?.prompt_cache_hit_tokens === 'number' ? usage.prompt_cache_hit_tokens : undefined;
+  const miss =
+    typeof usage?.prompt_cache_miss_tokens === 'number'
+      ? usage.prompt_cache_miss_tokens
+      : undefined;
+  // A provider that reports one half has reported the split: the remainder is
+  // the other half. Filling it here keeps every consumer from deriving it and
+  // disagreeing about rounding.
+  const cacheHitTokens = hit ?? (miss === undefined ? undefined : Math.max(0, promptTokens - miss));
+  const cacheMissTokens = miss ?? (hit === undefined ? undefined : Math.max(0, promptTokens - hit));
+  return {
+    promptTokens,
+    completionTokens,
+    ...(cacheHitTokens === undefined ? {} : { cacheHitTokens }),
+    ...(cacheMissTokens === undefined ? {} : { cacheMissTokens }),
+  };
 }
 
 /**

@@ -71,6 +71,54 @@ describe('token and cost estimation', () => {
     );
     expect(cost).toBe(0.00001);
   });
+
+  /**
+   * A cached prefix is billed at a different rate, and a report that prices
+   * every prompt token at the input rate overstates the bill by up to 10x on the
+   * workload this product actually runs: an identical contract in front of every
+   * document. The arithmetic is therefore part of the contract, not a display
+   * detail.
+   */
+  it('prices cached prompt tokens at the cache rate', () => {
+    const cost = estimateCostUsd(
+      { promptTokens: 1_000_000, completionTokens: 0, cacheHitTokens: 900_000 },
+      { inputPerMillionUsd: 0.28, outputPerMillionUsd: 0.42, cacheInputPerMillionUsd: 0.028 },
+    );
+    // 900K at 0.028 + 100K at 0.28 = 0.0252 + 0.028
+    expect(cost).toBeCloseTo(0.0532, 6);
+  });
+
+  it('charges the input rate for a cache hit when no cache rate is configured', () => {
+    const priced = estimateCostUsd(
+      { promptTokens: 1_000_000, completionTokens: 0, cacheHitTokens: 1_000_000 },
+      { inputPerMillionUsd: 0.28, outputPerMillionUsd: 0.42 },
+    );
+    const unpriced = estimateCostUsd(
+      { promptTokens: 1_000_000, completionTokens: 0 },
+      { inputPerMillionUsd: 0.28, outputPerMillionUsd: 0.42 },
+    );
+    expect(priced).toBe(unpriced);
+  });
+
+  it('never charges more input than the prompt contained', () => {
+    // A provider that reports more cached tokens than prompt tokens is
+    // reporting a bug; pricing it literally would pay the bug.
+    const cost = estimateCostUsd(
+      { promptTokens: 1_000, completionTokens: 0, cacheHitTokens: 5_000 },
+      { inputPerMillionUsd: 1, outputPerMillionUsd: 0, cacheInputPerMillionUsd: 1 },
+    );
+    expect(cost).toBeCloseTo(0.001, 8);
+  });
+
+  it('prices the miss count the provider reported, not the remainder', () => {
+    // DeepSeek reports both halves. When they disagree with the total, the
+    // provider's own split is the bill.
+    const cost = estimateCostUsd(
+      { promptTokens: 1_000_000, completionTokens: 0, cacheHitTokens: 0, cacheMissTokens: 400_000 },
+      { inputPerMillionUsd: 1, outputPerMillionUsd: 0, cacheInputPerMillionUsd: 0 },
+    );
+    expect(cost).toBeCloseTo(0.4, 6);
+  });
 });
 
 describe('createLLMProvider', () => {
@@ -107,6 +155,48 @@ describe('createLLMProvider', () => {
     expect(calls[0]!.body.stream).toBe(false);
     expect(response.content).toBe('{"a":1}');
     expect(response.usage).toStrictEqual({ promptTokens: 11, completionTokens: 4 });
+  });
+
+  /**
+   * DeepSeek splits prompt tokens into the part it served from its prefix
+   * cache and the part it billed at the input rate. Ignoring the split is not
+   * neutral: the product sends the same contract in front of every document, so
+   * the cache is where most of the prompt goes, and a report that cannot see it
+   * cannot state a bill.
+   */
+  it('reads the cache split the provider reported', async () => {
+    stubFetch(() =>
+      jsonResponse({
+        choices: [{ message: { content: '{"a":1}' } }],
+        usage: {
+          prompt_tokens: 1000,
+          completion_tokens: 40,
+          prompt_cache_hit_tokens: 960,
+          prompt_cache_miss_tokens: 40,
+        },
+      }),
+    );
+    const provider = createLLMProvider({ kind: 'deepseek', model: 'deepseek-chat', apiKey: 'k' });
+    const response = await provider.complete({ system: 's', user: 'u' });
+    expect(response.usage).toStrictEqual({
+      promptTokens: 1000,
+      completionTokens: 40,
+      cacheHitTokens: 960,
+      cacheMissTokens: 40,
+    });
+  });
+
+  it('derives the missing half of the split rather than dropping it', async () => {
+    stubFetch(() =>
+      jsonResponse({
+        choices: [{ message: { content: 'x' } }],
+        usage: { prompt_tokens: 500, completion_tokens: 5, prompt_cache_hit_tokens: 400 },
+      }),
+    );
+    const provider = createLLMProvider({ kind: 'deepseek', model: 'deepseek-chat', apiKey: 'k' });
+    const response = await provider.complete({ system: 's', user: 'u' });
+    expect(response.usage.cacheHitTokens).toBe(400);
+    expect(response.usage.cacheMissTokens).toBe(100);
   });
 
   it('omits the auth header when no key is configured', async () => {
