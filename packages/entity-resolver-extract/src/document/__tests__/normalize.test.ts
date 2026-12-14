@@ -579,12 +579,19 @@ describe('looksLikeDeskLabel', () => {
     expect(looksLikeDeskLabel('技术部')).toBe(true);
     expect(looksLikeDeskLabel('财务科')).toBe(true);
     expect(looksLikeDeskLabel('测试组')).toBe(true);
+    expect(looksLikeDeskLabel('Delivery contact')).toBe(true);
+    expect(looksLikeDeskLabel('Sales desk')).toBe(true);
+    expect(looksLikeDeskLabel('Primary contact')).toBe(true);
+    expect(looksLikeDeskLabel('Contact')).toBe(true);
   });
 
   it('leaves real roles alone', () => {
     expect(looksLikeDeskLabel('客服主管')).toBe(false);
     expect(looksLikeDeskLabel('渠道经理')).toBe(false);
     expect(looksLikeDeskLabel('销售总监')).toBe(false);
+    expect(looksLikeDeskLabel('Delivery manager')).toBe(false);
+    expect(looksLikeDeskLabel('Front desk supervisor')).toBe(false);
+    expect(looksLikeDeskLabel('Customer service representative')).toBe(false);
     expect(looksLikeDeskLabel('Senior Backend Engineer')).toBe(false);
     expect(looksLikeDeskLabel('Head of Data Platform')).toBe(false);
   });

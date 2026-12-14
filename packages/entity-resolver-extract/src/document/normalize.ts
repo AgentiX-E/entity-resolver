@@ -519,7 +519,8 @@ const DESK_WORDS: ReadonlySet<string> = new Set([
 export function looksLikeDeskLabel(value: string): boolean {
   const trimmed = value.trim();
   if (DESK_WORDS.has(trimmed)) return true;
-  return /^[\u4e00-\u9fa5]{2,4}(?:部|科|室|组|处)$/.test(trimmed);
+  if (/^[\u4e00-\u9fa5]{2,4}(?:部|科|室|组|处)$/.test(trimmed)) return true;
+  return /^(?:[A-Za-z][A-Za-z &/'-]*\s)?(?:contact|desk)$/i.test(trimmed);
 }
 
 /**

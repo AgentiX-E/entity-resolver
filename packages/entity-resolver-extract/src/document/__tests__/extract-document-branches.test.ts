@@ -1515,6 +1515,19 @@ describe('extractDocument — field scope', () => {
         },
       }),
     ]);
+    const english = [
+      'Carrier: Nordwind Freight',
+      'Consignee: Petrov Import LLC',
+      'Delivery contact: Ilya Petrov, +7 812 555 0177',
+    ].join('\n');
+    const englishRun = scriptedProvider([
+      payload({ job_title: { value: ['Delivery contact'], evidence: 'Delivery contact' } }),
+    ]);
+    const englishResult = await extractDocument(english, {
+      fields: [{ name: 'job_title', type: 'string', description: 'role', multi: true }],
+      provider: englishRun.provider,
+    });
+    expect(englishResult.fields.job_title?.value ?? []).toEqual([]);
     const result = await extractDocument(text, {
       fields: [{ name: 'job_title', type: 'string', description: 'role', multi: true }],
       provider,
