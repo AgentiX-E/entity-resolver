@@ -308,3 +308,18 @@ describe('DuckDbSqlBackend', () => {
     });
   });
 });
+
+describe('DuckDbSqlBackend — engine failures', () => {
+  it('reports an unopenable database as an IOError, not a raw binding error', async () => {
+    const b = new DuckDbSqlBackend({ path: '/dev/null/not-a-directory/db.duckdb' });
+    await expect(b.query('SELECT 1')).rejects.toThrow(/DuckDB connect failed/);
+    await expect(b.close()).resolves.toBeUndefined();
+  });
+
+  it('accepts an explicit empty extension list without touching the engine', async () => {
+    const b = new DuckDbSqlBackend({ extensions: [] });
+    const rows = await b.query('SELECT 41 + 1 AS answer');
+    expect(rows[0]!.answer).toBe(42);
+    await b.close();
+  });
+});

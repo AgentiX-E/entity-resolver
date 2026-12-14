@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rmSync } from 'node:fs';
 import { DuckDBStore } from '../../storage/duckdb-store.js';
+import { DuckDbSqlBackend } from '../../storage/duckdb-sql-backend.js';
 
 const dbPath = join(tmpdir(), `er-null-rows-${String(process.pid)}-${String(Date.now())}.duckdb`);
 
@@ -19,36 +20,20 @@ afterAll(() => {
 
 describe('DuckDBStore with NULL member payloads', () => {
   it('treats a NULL member list as empty and a NULL cohesion as zero', async () => {
-    const { Database } = await import('duckdb');
-    const raw = new Database(dbPath);
-    await new Promise<void>((resolve, reject) => {
-      raw.run(
-        `CREATE TABLE IF NOT EXISTS er_entities (
-           cluster_id VARCHAR PRIMARY KEY,
-           members_json VARCHAR DEFAULT '[]',
-           cohesion DOUBLE DEFAULT 0
-         )`,
-        (err: Error | null) => {
-          if (err) reject(err);
-          else resolve();
-        },
-      );
-    });
-    await new Promise<void>((resolve, reject) => {
-      raw.run(
-        "INSERT INTO er_entities (cluster_id, members_json, cohesion) VALUES ('nullrow', NULL, NULL), ('peer', '[7, 8]', 0.5)",
-        (err: Error | null) => {
-          if (err) reject(err);
-          else resolve();
-        },
-      );
-    });
-    await new Promise<void>((resolve, reject) => {
-      raw.close((err: Error | null) => {
-        if (err) reject(err);
-        else resolve();
-      });
-    });
+    // Seed the file through the same backend the store uses, so the row that
+    // carries NULL is written by the engine that will read it.
+    const seed = new DuckDbSqlBackend({ path: dbPath });
+    await seed.exec(
+      `CREATE TABLE IF NOT EXISTS er_entities (
+         cluster_id VARCHAR PRIMARY KEY,
+         members_json VARCHAR DEFAULT '[]',
+         cohesion DOUBLE DEFAULT 0
+       )`,
+    );
+    await seed.exec(
+      "INSERT INTO er_entities (cluster_id, members_json, cohesion) VALUES ('nullrow', NULL, NULL), ('peer', '[7, 8]', 0.5)",
+    );
+    await seed.close();
 
     const store = await DuckDBStore.create({ path: dbPath });
     try {

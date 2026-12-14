@@ -152,9 +152,12 @@ export class NodeDuckDBBackend implements ISqlBackend {
 
     // An empty stream with declared columns still yields an empty table, so
     // downstream `rowCount` queries keep working the way they did before.
-    if (!created && cols !== null) {
+    // The declared list is read from the config rather than from `cols`: when
+    // the stream is empty, `cols` was never assigned, and narrowing it here
+    // would only hide that the column list came from the caller.
+    if (!created && config.columns !== undefined) {
       await conn.run(
-        `CREATE TABLE ${config.name} (${cols.map((c) => `"${c}" VARCHAR`).join(', ')})`,
+        `CREATE TABLE ${config.name} (${config.columns.map((c) => `"${c}" VARCHAR`).join(', ')})`,
       );
     }
   }

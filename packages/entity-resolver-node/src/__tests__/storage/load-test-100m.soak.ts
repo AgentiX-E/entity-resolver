@@ -1,8 +1,12 @@
-// I20: 100M load test — optimized with DuckDB Appender API + small batches.
-// Appender bypasses SQL parsing — direct columnar writes.
+// I20: 100M load test — batched INSERT through the Neo API.
 // Fails gracefully with progress reporting.
+//
+// The legacy `duckdb` binding is gone (its install chain carried unpatchable
+// `tar`/`ip-address` advisories), so this soak test speaks `@duckdb/node-api`
+// like every other backend in the package.
 import { describe, it, expect } from 'vitest';
-import { Database } from 'duckdb';
+import { DuckDBInstance } from '@duckdb/node-api';
+import type { DuckDBConnection } from '@duckdb/node-api';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rmSync } from 'node:fs';
@@ -29,63 +33,52 @@ function createRng(seed: number) {
   };
 }
 
-/** Insert batch using raw exec — simplest/fastest path for DuckDB. */
-function insertBatch(
-  db: Database,
+/** Insert one batch with a single statement — the parser sees one INSERT. */
+async function insertBatch(
+  conn: DuckDBConnection,
   table: string,
   batch: Record<string, unknown>[],
   startRowId: number,
 ): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const values = batch
-      .map((rec, bIdx) => {
-        const rowId = startRowId + bIdx;
-        const id = String(rec.id ?? '').replace(/'/g, "''");
-        const grp = String(rec.grp ?? '').replace(/'/g, "''");
-        return `(${rowId}, '${id}', '${grp}')`;
-      })
-      .join(', ');
-    db.exec(`INSERT INTO ${table} VALUES ${values}`, (err: Error | null) => {
-      if (err) reject(err);
-      else resolve();
-    });
-  });
+  const values = batch
+    .map((rec, bIdx) => {
+      const rowId = startRowId + bIdx;
+      const id = String(rec.id ?? '').replace(/'/g, "''");
+      const grp = String(rec.grp ?? '').replace(/'/g, "''");
+      return `(${rowId}, '${id}', '${grp}')`;
+    })
+    .join(', ');
+  await conn.run(`INSERT INTO ${table} VALUES ${values}`);
 }
 
-/** Query with callback. */
-function query(db: Database, sql: string): Promise<Record<string, unknown>[]> {
-  return new Promise((resolve, reject) => {
-    db.all(sql, (err: Error | null, rows: Record<string, unknown>[]) => {
-      if (err) reject(err);
-      else resolve(rows);
-    });
-  });
+/** Read the first column of the first row as a number. */
+async function scalar(conn: DuckDBConnection, sql: string): Promise<number> {
+  const reader = await conn.runAndReadAll(sql);
+  const rows = reader.getRows();
+  return Number(rows[0]?.[0] ?? 0);
 }
 
-/** Exec without rows. */
-function exec(db: Database, sql: string): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    db.exec(sql, (err: Error | null) => {
-      if (err) reject(err);
-      else resolve();
-    });
-  });
+/** Row count of a result set. */
+async function rowCount(conn: DuckDBConnection, sql: string): Promise<number> {
+  const reader = await conn.runAndReadAll(sql);
+  return reader.getRows().length;
 }
 
 describe('100M Load Test (optimized)', () => {
   it('streams 100M records via raw DuckDB API with BATCH=1000', async () => {
-    const dbPath = join(tmpdir(), `er100m-${Date.now()}.duckdb`);
+    const dbPath = join(tmpdir(), `er100m-${String(Date.now())}.duckdb`);
     try {
       rmSync(dbPath);
     } catch {
       /* noop */
     }
 
-    const db = new Database(dbPath);
+    const instance = await DuckDBInstance.create(dbPath);
+    const conn = await instance.connect();
     const totalStart = Date.now();
 
     // Create table
-    await exec(db, 'CREATE TABLE __er_records (__row_id__ BIGINT, id VARCHAR, grp VARCHAR)');
+    await conn.run('CREATE TABLE __er_records (__row_id__ BIGINT, id VARCHAR, grp VARCHAR)');
 
     // Stream records with batch INSERT, progress every 1M
     const rng = createRng(42);
@@ -101,7 +94,7 @@ describe('100M Load Test (optimized)', () => {
 
       if (batch.length >= BATCH) {
         try {
-          await insertBatch(db, '__er_records', batch, globalRowId);
+          await insertBatch(conn, '__er_records', batch, globalRowId);
           globalRowId += batch.length;
           batch = [];
         } catch (err: unknown) {
@@ -124,7 +117,7 @@ describe('100M Load Test (optimized)', () => {
 
     // Flush remaining
     if (batch.length > 0) {
-      await insertBatch(db, '__er_records', batch, globalRowId);
+      await insertBatch(conn, '__er_records', batch, globalRowId);
       globalRowId += batch.length;
     }
 
@@ -133,15 +126,13 @@ describe('100M Load Test (optimized)', () => {
     console.log(`  Throughput: ${(((RECORDS / streamTime) * 1000) / 1e6).toFixed(1)}M records/sec`);
 
     // Verify count
-    const countRows = await query(db, 'SELECT COUNT(*) as cnt FROM __er_records');
-    const totalRecords = Number(countRows[0]?.cnt ?? 0);
-    expect(totalRecords).toBe(RECORDS);
+    expect(await scalar(conn, 'SELECT COUNT(*) FROM __er_records')).toBe(RECORDS);
 
     // Phase 2: SQL blocking (only if records were loaded)
     const phaseStart = Date.now();
     console.log(`  Running SQL blocking (LIMIT 1M)...`);
-    const blockingRows = await query(
-      db,
+    const candidates = await rowCount(
+      conn,
       `
       SELECT l.__row_id__ as left_id, r.__row_id__ as right_id
       FROM __er_records l
@@ -151,18 +142,13 @@ describe('100M Load Test (optimized)', () => {
     `,
     );
     const blockingTime = Date.now() - phaseStart;
-    console.log(
-      `  SQL blocking: ${blockingRows.length.toLocaleString()} candidates in ${blockingTime}ms`,
-    );
+    console.log(`  SQL blocking: ${candidates.toLocaleString()} candidates in ${blockingTime}ms`);
 
     const totalTime = Date.now() - totalStart;
     console.log(`  Total wall time: ${(totalTime / 1000).toFixed(1)}s`);
 
     // Close and cleanup
-    await new Promise<void>((resolve) => {
-      db.close();
-      setImmediate(resolve);
-    });
+    conn.closeSync();
     try {
       rmSync(dbPath);
     } catch {

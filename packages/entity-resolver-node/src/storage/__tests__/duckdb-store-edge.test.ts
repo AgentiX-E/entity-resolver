@@ -1,63 +1,84 @@
 /**
- * Tests for DuckDBStore edge cases — queryNeighbors variants, init failure, fallback behavior.
+ * Tests for DuckDBStore edge cases — queryNeighbors variants, init failure, fallback.
  *
- * Uses a mock DuckDB connection to test all code paths without real DuckDB.
+ * The store talks to `ISqlBackend`, so these tests substitute a backend that
+ * answers with fixed rows or fails on demand. No native module is involved,
+ * which is also what lets the failing paths be exercised deterministically.
  */
 import { describe, it, expect } from 'vitest';
 import { DuckDBStore } from '../duckdb-store.js';
 import type { EntityRecord } from '@agentix-e/entity-resolver-core';
+import type { ISqlBackend, SqlRow } from '@agentix-e/entity-resolver-core';
 
-// ── Mock DuckDB Connection Factory ──
+// ── Mock backend factory ──
 
-interface MockDbRow {
+interface MockRow {
   cluster_id: string;
   members_json: string;
   cohesion: number;
 }
 
-type RunCallback = (err: Error | null) => void;
-type AllCallback = (err: Error | null, rows: MockDbRow[]) => void;
-type CloseCallback = () => void;
-
-interface MockDuckDb {
-  run: (sql: string, cb: RunCallback) => void;
-  all: (sql: string, ...args: unknown[]) => void;
-  close: (cb: CloseCallback) => void;
+interface MockBackend extends ISqlBackend {
+  readonly execCalls: string[];
+  readonly queryCalls: string[];
 }
 
-function createMockDb(
+function createMockBackend(
   opts: {
     initFails?: boolean;
-    rows?: MockDbRow[];
+    rows?: MockRow[];
+    queryError?: Error | null;
     runError?: Error | null;
   } = {},
-): MockDuckDb {
-  const rows = opts.rows ?? [];
-
+): MockBackend {
+  const execCalls: string[] = [];
+  const queryCalls: string[] = [];
   return {
-    run(_sql: string, ...args: unknown[]): void {
-      const cb = args[args.length - 1] as RunCallback;
-      if (opts.runError) {
-        cb(opts.runError);
-        return;
+    execCalls,
+    queryCalls,
+    async exec(sql: string): Promise<void> {
+      execCalls.push(sql);
+      if (opts.initFails === true && sql.includes('CREATE TABLE')) {
+        throw new Error('init failed');
       }
-      if (opts.initFails && _sql.includes('CREATE TABLE')) {
-        cb(new Error('init failed'));
-        return;
+      // `runError` models a write failure *after* a successful init, so the
+      // table creation itself must still succeed; otherwise the store never
+      // becomes ready and the write path under test is not reached.
+      if (opts.runError !== null && opts.runError !== undefined && !sql.includes('CREATE TABLE')) {
+        throw opts.runError;
       }
-      cb(null);
     },
-    all(_sql: string, ...args: unknown[]): void {
-      const cb = args[args.length - 1] as AllCallback;
-      cb(null, rows);
+    async query(sql: string, params?: unknown[]): Promise<SqlRow[]> {
+      queryCalls.push(sql);
+      if (opts.queryError !== null && opts.queryError !== undefined) throw opts.queryError;
+      const rows = opts.rows ?? [];
+      // `getEntity` filters by `$1`; a mock that ignored the parameter would
+      // return the first row for every id and hide exactly the bug that
+      // `applyMerge` has to avoid (writing the source's members into the
+      // target's row).
+      const id = params?.[0];
+      const filtered = id === undefined ? rows : rows.filter((r) => r.cluster_id === String(id));
+      return filtered as unknown as SqlRow[];
     },
-    close(cb: CloseCallback): void {
-      cb();
+    async createTempTable(): Promise<void> {
+      // Unused by the store.
+    },
+    async streamToTable(): Promise<void> {
+      // Unused by the store.
+    },
+    async dropTempTable(): Promise<void> {
+      // Unused by the store.
+    },
+    async rowCount(): Promise<number> {
+      return 0;
+    },
+    async close(): Promise<void> {
+      // Nothing to release in a mock.
     },
   };
 }
 
-// ── Test Records ──
+// ── Test records ──
 
 const recordA: EntityRecord = {
   clusterId: 'A',
@@ -77,7 +98,7 @@ const recordC: EntityRecord = {
   cohesion: 0.7,
 };
 
-function entityToRow(e: EntityRecord): MockDbRow {
+function entityToRow(e: EntityRecord): MockRow {
   return {
     cluster_id: e.clusterId,
     members_json: JSON.stringify(e.memberIds),
@@ -85,15 +106,19 @@ function entityToRow(e: EntityRecord): MockDbRow {
   };
 }
 
+/**
+ * `init` is private because the factory always calls it; these tests drive the
+ * store the same way the factory does, including the failure path.
+ */
+async function initWith(store: DuckDBStore): Promise<void> {
+  await (store as unknown as { init(): Promise<void> }).init();
+}
+
 describe('DuckDBStore — queryNeighbors', () => {
-  let store: DuckDBStore;
-
-  it('queryNeighbors single-hop — returns self and neighbors', async () => {
+  it('single hop — returns self and neighbours', async () => {
     const rows = [entityToRow(recordA), entityToRow(recordB), entityToRow(recordC)];
-    const mockDb = createMockDb({ rows });
-
-    store = new DuckDBStore(mockDb);
-    await (store as unknown as { init(): Promise<void> }).init();
+    const store = new DuckDBStore(createMockBackend({ rows }));
+    await initWith(store);
 
     const result = await store.queryNeighbors('A', 1);
 
@@ -102,23 +127,19 @@ describe('DuckDBStore — queryNeighbors', () => {
     expect(result[0]!.clusterId).toBe('A');
   });
 
-  it('queryNeighbors single-hop — returns 1 result from small set', async () => {
-    const mockDb = createMockDb({ rows: [entityToRow(recordA)] });
-
-    store = new DuckDBStore(mockDb);
-    await (store as unknown as { init(): Promise<void> }).init();
+  it('single hop — returns 1 result from small set', async () => {
+    const store = new DuckDBStore(createMockBackend({ rows: [entityToRow(recordA)] }));
+    await initWith(store);
 
     const result = await store.queryNeighbors('A', 1);
     expect(result).toHaveLength(1);
     expect(result[0]!.clusterId).toBe('A');
   });
 
-  it('queryNeighbors multi-hop BFS — traverses 2 levels', async () => {
+  it('multi-hop BFS — traverses 2 levels', async () => {
     const rows = [entityToRow(recordA), entityToRow(recordB), entityToRow(recordC)];
-    const mockDb = createMockDb({ rows });
-
-    store = new DuckDBStore(mockDb);
-    await (store as unknown as { init(): Promise<void> }).init();
+    const store = new DuckDBStore(createMockBackend({ rows }));
+    await initWith(store);
 
     const result = await store.queryNeighbors('A', 2);
 
@@ -130,28 +151,23 @@ describe('DuckDBStore — queryNeighbors', () => {
     expect(result.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('queryNeighbors with cycle — does not loop (mutual references)', async () => {
-    // A shares member 2 with B, B shares member 1 with A (mutual overlap)
+  it('cycle — does not loop (mutual references)', async () => {
     const aRow = entityToRow({ clusterId: 'A', memberIds: [1, 2], cohesion: 0.9 });
     const bRow = entityToRow({ clusterId: 'B', memberIds: [2, 1], cohesion: 0.8 });
 
-    const mockDb = createMockDb({ rows: [aRow, bRow] });
-
-    store = new DuckDBStore(mockDb);
-    await (store as unknown as { init(): Promise<void> }).init();
+    const store = new DuckDBStore(createMockBackend({ rows: [aRow, bRow] }));
+    await initWith(store);
 
     const result = await store.queryNeighbors('A', 5);
 
-    // Should not loop infinitely — visited set prevents revisiting
+    // The visited set is what stops this from looping.
     expect(result.length).toBe(2); // A and B
   });
 
-  it('queryNeighbors with max depth 0 — returns only self', async () => {
+  it('max depth 0 — returns only self', async () => {
     const rows = [entityToRow(recordA), entityToRow(recordB)];
-    const mockDb = createMockDb({ rows });
-
-    store = new DuckDBStore(mockDb);
-    await (store as unknown as { init(): Promise<void> }).init();
+    const store = new DuckDBStore(createMockBackend({ rows }));
+    await initWith(store);
 
     const result = await store.queryNeighbors('A', 0);
 
@@ -159,51 +175,63 @@ describe('DuckDBStore — queryNeighbors', () => {
     expect(result[0]!.clusterId).toBe('A');
   });
 
-  it('queryNeighbors with no matching entity — returns empty array', async () => {
-    const mockDb = createMockDb({ rows: [entityToRow(recordA)] });
-
-    store = new DuckDBStore(mockDb);
-    await (store as unknown as { init(): Promise<void> }).init();
+  it('no matching entity — returns empty array', async () => {
+    const store = new DuckDBStore(createMockBackend({ rows: [entityToRow(recordA)] }));
+    await initWith(store);
 
     const result = await store.queryNeighbors('NONEXISTENT', 2);
 
     expect(result).toEqual([]);
   });
 
-  it('queryNeighbors with empty database — returns empty array', async () => {
-    const mockDb = createMockDb({ rows: [] });
-
-    store = new DuckDBStore(mockDb);
-    await (store as unknown as { init(): Promise<void> }).init();
+  it('empty database — returns empty array', async () => {
+    const store = new DuckDBStore(createMockBackend({ rows: [] }));
+    await initWith(store);
 
     const result = await store.queryNeighbors('ANY', 1);
     expect(result).toEqual([]);
   });
+
+  it('a failing read is an empty result, not a throw', async () => {
+    const store = new DuckDBStore(createMockBackend({ queryError: new Error('read failed') }));
+    await initWith(store);
+
+    await expect(store.queryNeighbors('A', 1)).resolves.toEqual([]);
+    await expect(store.getEntity('A')).resolves.toBeNull();
+  });
+
+  it('a candidate row with a NULL member list contributes nothing to the frontier', async () => {
+    // Rows written before the column had a default carry NULL, and the BFS
+    // parses every row it walks past — not only the rows it accepts.
+    const rows = [
+      { cluster_id: 'A', members_json: '[1]', cohesion: 0.5 },
+      { cluster_id: 'B', members_json: null as unknown as string, cohesion: 0.5 },
+    ];
+    const store = new DuckDBStore(createMockBackend({ rows }));
+    await initWith(store);
+
+    const result = await store.queryNeighbors('A', 2);
+    expect(result.map((r) => r.clusterId)).toEqual(['A']);
+  });
 });
 
 describe('DuckDBStore — init failure', () => {
-  it('init failure — ready stays false', async () => {
-    const mockDb = createMockDb({ initFails: true });
-    const store = new DuckDBStore(mockDb);
+  it('ready stays false', async () => {
+    const store = new DuckDBStore(createMockBackend({ initFails: true }));
+    await initWith(store);
 
-    await (store as unknown as { init(): Promise<void> }).init();
-
-    // After init failure, ready should be false
     const inner = store as unknown as { ready: boolean };
     expect(inner.ready).toBe(false);
   });
 
-  it('init failure — upsertEntity falls back to memory store', async () => {
-    const mockDb = createMockDb({ initFails: true });
-    const store = new DuckDBStore(mockDb);
-    await (store as unknown as { init(): Promise<void> }).init();
+  it('upsertEntity falls back to memory store', async () => {
+    const store = new DuckDBStore(createMockBackend({ initFails: true }));
+    await initWith(store);
 
-    // Should fall back to memory store (no error thrown)
     await expect(
       store.upsertEntity({ clusterId: 'test', memberIds: [1], cohesion: 1 }),
     ).resolves.toBeUndefined();
 
-    // Entity should be in memory store
     const entity = await store.getEntity('test');
     expect(entity).not.toBeNull();
     expect(entity!.clusterId).toBe('test');
@@ -211,150 +239,136 @@ describe('DuckDBStore — init failure', () => {
 });
 
 describe('DuckDBStore — fallback behavior', () => {
-  let store: DuckDBStore;
+  it('upsertEntity with ready=false — falls back to memory store', async () => {
+    const store = new DuckDBStore(createMockBackend());
+    // Deliberately never initialised: `ready` stays false.
 
-  describe('upsertEntity', () => {
-    it('upsertEntity with ready=false — falls back to memory store', async () => {
-      // Create store without init — ready defaults to false
-      const mockDb = createMockDb();
-      store = new DuckDBStore(mockDb);
-      // Do NOT call init — ready stays false
+    await store.upsertEntity({ clusterId: 'fallback-1', memberIds: [100], cohesion: 0.5 });
 
-      await store.upsertEntity({ clusterId: 'fallback-1', memberIds: [100], cohesion: 0.5 });
-
-      const entity = await store.getEntity('fallback-1');
-      expect(entity).not.toBeNull();
-      expect(entity!.clusterId).toBe('fallback-1');
-      expect(entity!.memberIds).toEqual([100]);
-      expect(entity!.cohesion).toBe(0.5);
-    });
-
-    it('upsertEntity with ready=true — uses DuckDB', async () => {
-      const mockDb = createMockDb();
-      store = new DuckDBStore(mockDb);
-      await (store as unknown as { init(): Promise<void> }).init();
-
-      // This should call duckdb.run() without error
-      await expect(
-        store.upsertEntity({ clusterId: 'db-1', memberIds: [1], cohesion: 0.9 }),
-      ).resolves.toBeUndefined();
-    });
+    const entity = await store.getEntity('fallback-1');
+    expect(entity).not.toBeNull();
+    expect(entity!.clusterId).toBe('fallback-1');
+    expect(entity!.memberIds).toEqual([100]);
+    expect(entity!.cohesion).toBe(0.5);
   });
 
-  describe('deleteEntity fallback', () => {
-    it('deleteEntity with ready=false — falls back to memory store', async () => {
-      const mockDb = createMockDb();
-      store = new DuckDBStore(mockDb);
-      // ready=false (no init)
+  it('upsertEntity with ready=true — writes through the backend', async () => {
+    const backend = createMockBackend();
+    const store = new DuckDBStore(backend);
+    await initWith(store);
 
-      // First upsert via fallback
-      await store.upsertEntity({ clusterId: 'to-delete', memberIds: [42], cohesion: 0 });
+    await expect(
+      store.upsertEntity({ clusterId: 'db-1', memberIds: [1], cohesion: 0.9 }),
+    ).resolves.toBeUndefined();
 
-      // Delete via fallback
-      await store.deleteEntity('to-delete');
-
-      // Should be gone
-      const entity = await store.getEntity('to-delete');
-      expect(entity).toBeNull();
-    });
+    // The JSON payload and cohesion are inlined into the statement.
+    const insert = backend.execCalls.find((sql) => sql.startsWith('INSERT OR REPLACE'));
+    expect(insert).toContain(`'db-1'`);
+    expect(insert).toContain(`'[1]'`);
+    expect(insert).toContain('0.9');
   });
 
-  describe('applyMerge', () => {
-    it('applyMerge with ready=false — falls back to memory store', async () => {
-      const mockDb = createMockDb();
-      store = new DuckDBStore(mockDb);
-      // ready=false
+  it('deleteEntity with ready=false — falls back to memory store', async () => {
+    const store = new DuckDBStore(createMockBackend());
 
-      await store.upsertEntity({ clusterId: 'from', memberIds: [1, 2], cohesion: 0.8 });
-      await store.upsertEntity({ clusterId: 'into', memberIds: [3, 4], cohesion: 0.7 });
+    await store.upsertEntity({ clusterId: 'to-delete', memberIds: [42], cohesion: 0 });
+    await store.deleteEntity('to-delete');
 
-      await store.applyMerge('from', 'into');
-
-      // from should be deleted
-      expect(await store.getEntity('from')).toBeNull();
-      // into should have merged members
-      const merged = await store.getEntity('into');
-      expect(merged).not.toBeNull();
-      // Members should be union: [3,4,1,2] — compare sorted copies
-      const sortedMembers = [...merged!.memberIds].sort((a, b) => a - b);
-      expect(sortedMembers).toEqual([1, 2, 3, 4]);
-    });
-
-    it('applyMerge with ready=true — uses DuckDB', async () => {
-      const mockDb = createMockDb({
-        rows: [
-          { cluster_id: 'from', members_json: '[1,2]', cohesion: 0.8 },
-          { cluster_id: 'into', members_json: '[3,4]', cohesion: 0.7 },
-        ],
-      });
-      store = new DuckDBStore(mockDb);
-      await (store as unknown as { init(): Promise<void> }).init();
-
-      // Should not throw
-      await expect(store.applyMerge('from', 'into')).resolves.toBeUndefined();
-    });
-
-    it('applyMerge with non-existent from entity — no-op', async () => {
-      const mockDb = createMockDb({
-        rows: [{ cluster_id: 'into', members_json: '[3,4]', cohesion: 0.7 }],
-      });
-      store = new DuckDBStore(mockDb);
-      await (store as unknown as { init(): Promise<void> }).init();
-
-      await store.applyMerge('nonexistent', 'into');
-
-      // Should not throw, nothing changed
-      const entity = await store.getEntity('into');
-      expect(entity).not.toBeNull();
-    });
+    expect(await store.getEntity('to-delete')).toBeNull();
   });
 
-  describe('applySplit', () => {
-    it('applySplit with ready=false — falls back to memory store', async () => {
-      const mockDb = createMockDb();
-      store = new DuckDBStore(mockDb);
-      // ready=false
+  it('applyMerge with ready=false — falls back to memory store', async () => {
+    const store = new DuckDBStore(createMockBackend());
 
-      await store.upsertEntity({ clusterId: 'split-me', memberIds: [1, 2, 3, 4], cohesion: 0.9 });
+    await store.upsertEntity({ clusterId: 'from', memberIds: [1, 2], cohesion: 0.8 });
+    await store.upsertEntity({ clusterId: 'into', memberIds: [3, 4], cohesion: 0.7 });
 
-      await store.applySplit('split-me', [
+    await store.applyMerge('from', 'into');
+
+    expect(await store.getEntity('from')).toBeNull();
+    const merged = await store.getEntity('into');
+    expect(merged).not.toBeNull();
+    const sortedMembers = [...merged!.memberIds].sort((a, b) => a - b);
+    expect(sortedMembers).toEqual([1, 2, 3, 4]);
+  });
+
+  it('applyMerge with ready=true — writes the union and removes the source', async () => {
+    const backend = createMockBackend({
+      rows: [
+        { cluster_id: 'from', members_json: '[1,2]', cohesion: 0.8 },
+        { cluster_id: 'into', members_json: '[3,4]', cohesion: 0.7 },
+      ],
+    });
+    const store = new DuckDBStore(backend);
+    await initWith(store);
+
+    await expect(store.applyMerge('from', 'into')).resolves.toBeUndefined();
+
+    const insert = backend.execCalls.find(
+      (sql) => sql.startsWith('INSERT OR REPLACE') && sql.includes(`'into'`),
+    );
+    expect(insert).toContain(`'[3,4,1,2]'`);
+    expect(
+      backend.execCalls.some((sql) => sql.startsWith(`DELETE FROM`) && sql.includes(`'from'`)),
+    ).toBe(true);
+  });
+
+  it('applyMerge with non-existent source — no-op', async () => {
+    const backend = createMockBackend({
+      rows: [{ cluster_id: 'into', members_json: '[3,4]', cohesion: 0.7 }],
+    });
+    const store = new DuckDBStore(backend);
+    await initWith(store);
+
+    await store.applyMerge('nonexistent', 'into');
+
+    expect(backend.execCalls.some((sql) => sql.startsWith('INSERT OR REPLACE'))).toBe(false);
+    expect(await store.getEntity('into')).not.toBeNull();
+  });
+
+  it('applySplit with ready=false — falls back to memory store', async () => {
+    const store = new DuckDBStore(createMockBackend());
+
+    await store.upsertEntity({ clusterId: 'split-me', memberIds: [1, 2, 3, 4], cohesion: 0.9 });
+
+    await store.applySplit('split-me', [
+      ['1', '2'],
+      ['3', '4'],
+    ]);
+
+    expect(await store.getEntity('split-me')).toBeNull();
+    const split1 = await store.getEntity('split-me_split_0');
+    expect(split1).not.toBeNull();
+    expect(split1!.memberIds).toEqual([1, 2]);
+    const split2 = await store.getEntity('split-me_split_1');
+    expect(split2).not.toBeNull();
+    expect(split2!.memberIds).toEqual([3, 4]);
+  });
+
+  it('applySplit with ready=true — deletes the source and writes each group', async () => {
+    const backend = createMockBackend({
+      rows: [{ cluster_id: 'split-me', members_json: '[1,2,3,4]', cohesion: 0.9 }],
+    });
+    const store = new DuckDBStore(backend);
+    await initWith(store);
+
+    await expect(
+      store.applySplit('split-me', [
         ['1', '2'],
         ['3', '4'],
-      ]);
+      ]),
+    ).resolves.toBeUndefined();
 
-      // Original should be deleted
-      expect(await store.getEntity('split-me')).toBeNull();
-      // New split entities should exist
-      const split1 = await store.getEntity('split-me_split_0');
-      expect(split1).not.toBeNull();
-      expect(split1!.memberIds).toEqual([1, 2]);
-      const split2 = await store.getEntity('split-me_split_1');
-      expect(split2).not.toBeNull();
-      expect(split2!.memberIds).toEqual([3, 4]);
-    });
-
-    it('applySplit with ready=true — uses DuckDB', async () => {
-      const mockDb = createMockDb({
-        rows: [{ cluster_id: 'split-me', members_json: '[1,2,3,4]', cohesion: 0.9 }],
-      });
-      store = new DuckDBStore(mockDb);
-      await (store as unknown as { init(): Promise<void> }).init();
-
-      await expect(
-        store.applySplit('split-me', [
-          ['1', '2'],
-          ['3', '4'],
-        ]),
-      ).resolves.toBeUndefined();
-    });
+    const inserts = backend.execCalls.filter((sql) => sql.startsWith('INSERT OR REPLACE'));
+    expect(inserts).toHaveLength(2);
+    expect(inserts[0]).toContain(`'split-me_split_0'`);
+    expect(inserts[1]).toContain(`'split-me_split_1'`);
   });
 });
 
 describe('DuckDBStore — getEntity', () => {
-  it('getEntity with ready=false — uses fallback', async () => {
-    const mockDb = createMockDb();
-    const store = new DuckDBStore(mockDb);
-    // ready=false
+  it('with ready=false — uses fallback', async () => {
+    const store = new DuckDBStore(createMockBackend());
 
     await store.upsertEntity({ clusterId: 'fb-get', memberIds: [99], cohesion: 0.3 });
 
@@ -363,21 +377,54 @@ describe('DuckDBStore — getEntity', () => {
     expect(entity!.clusterId).toBe('fb-get');
   });
 
-  it('getEntity returns null for missing entity (ready=true)', async () => {
-    const mockDb = createMockDb({ rows: [] });
-    const store = new DuckDBStore(mockDb);
-    await (store as unknown as { init(): Promise<void> }).init();
+  it('returns null for a missing entity (ready=true)', async () => {
+    const store = new DuckDBStore(createMockBackend({ rows: [] }));
+    await initWith(store);
 
     const result = await store.getEntity('nonexistent');
     expect(result).toBeNull();
   });
 });
 
+describe('DuckDBStore — write failure', () => {
+  it('a failed write leaves the store unchanged and does not throw', async () => {
+    const backend = createMockBackend({ runError: new Error('write failed') });
+    const store = new DuckDBStore(backend);
+    await initWith(store);
+
+    await expect(
+      store.upsertEntity({ clusterId: 'lost', memberIds: [1], cohesion: 0.5 }),
+    ).resolves.toBeUndefined();
+    expect(await store.getEntity('lost')).toBeNull();
+  });
+});
+
 describe('DuckDBStore — close', () => {
-  it('close terminates the connection', async () => {
-    const mockDb = createMockDb();
-    const store = new DuckDBStore(mockDb);
+  it('closes the backend it was given', async () => {
+    let closed = false;
+    const backend = createMockBackend();
+    const store = new DuckDBStore({
+      ...backend,
+      async close(): Promise<void> {
+        closed = true;
+      },
+    });
 
     await expect(store.close()).resolves.toBeUndefined();
+    expect(closed).toBe(true);
+  });
+});
+
+describe('DuckDBStore — parameter inlining', () => {
+  it('inlines numbers, quotes strings, maps nullish to NULL and leaves gaps alone', () => {
+    const store = new DuckDBStore(createMockBackend());
+    const interpolate = (
+      store as unknown as { interpolate(sql: string, params: readonly unknown[]): string }
+    ).interpolate.bind(store);
+
+    // `$2` before `$1` proves the replacement is positional, not sequential;
+    // `$9` has no parameter and must survive for the engine to reject.
+    expect(interpolate('SELECT $2, $1, $9', ["O'Brien", 42])).toBe(`SELECT 42, 'O''Brien', $9`);
+    expect(interpolate('SELECT $1, $2', [null, undefined])).toBe('SELECT NULL, NULL');
   });
 });

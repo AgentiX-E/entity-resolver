@@ -1,17 +1,23 @@
 /**
  * DuckDB SQL backend for entity-resolver.
  *
- * Implements ISqlBackend using DuckDB's Node.js native binding.
- * Provides full SQL execution (query, DDL, DML) with automatic
- * row-ID column injection for blocking queries.
+ * Implements `ISqlBackend` on `@duckdb/node-api`, the Neo binding the rest of
+ * the package already uses (see `../duckdb-backend.ts`). The legacy `duckdb`
+ * package it replaced carried a `node-pre-gyp` install chain (`node-gyp` →
+ * `tar` 6/7, `make-fetch-happen` → `socks` → `ip-address`) that no longer
+ * receives security patches, and pinning `tar` forward broke `node-pre-gyp`
+ * itself (`dest.on is not a function`), so the chain was removed rather than
+ * audited forever. This class keeps the contract its callers depend on:
+ * `__row_id__` injection, `$N` parameter interpolation, streaming loads.
  *
- * DuckDB is an embedded OLAP database — zero setup, zero external
- * processes. Same binary used in browser (WASM) and Node.js (native).
+ * DuckDB is an embedded OLAP database — zero setup, zero external processes.
+ * The browser runs the WASM build through the same interface.
  */
 
 import type { ISqlBackend, SqlRow, TempTableConfig } from '@agentix-e/entity-resolver-core';
 import { IOError } from '@agentix-e/entity-resolver-core';
-import { Database } from 'duckdb';
+import { DuckDBInstance } from '@duckdb/node-api';
+import type { DuckDBConnection, DuckDBResultReader } from '@duckdb/node-api';
 
 /** Default configuration for DuckDB backend. */
 export interface DuckDbSqlBackendConfig {
@@ -26,52 +32,82 @@ export interface DuckDbSqlBackendConfig {
  *
  * Features:
  * - In-memory or file-backed storage
- * - Automatic __row_id__ column injection on temp tables
+ * - Automatic `__row_id__` column injection on temp tables
  * - Columnar execution engine (fast for analytics workloads)
  * - Same binary as browser DuckDB WASM (cross-platform compatibility)
  */
 export class DuckDbSqlBackend implements ISqlBackend {
-  private db: Database;
+  private instance: DuckDBInstance | null = null;
+  private connection: DuckDBConnection | null = null;
+  private readonly databasePath: string;
+  private readonly extensions: readonly string[];
   private tempTables = new Set<string>();
 
   constructor(config: DuckDbSqlBackendConfig = {}) {
-    const path = config.path ?? ':memory:';
-    this.db = new Database(path);
-    // Load extensions if requested
-    if (config.extensions) {
-      for (const ext of config.extensions) {
-        void this.exec(`INSTALL ${ext}; LOAD ${ext};`);
-      }
-    }
+    this.databasePath = config.path ?? ':memory:';
+    this.extensions = config.extensions ?? [];
   }
 
   /**
-   * Execute a parameterized SQL query and return rows.
-   * Supports $1, $2, ... positional parameters.
+   * Open the connection on first use.
+   *
+   * The constructor stays synchronous so a backend can be built inside a config
+   * object without awaiting; the native instance is created here instead.
    */
-  async query(sql: string, params?: unknown[]): Promise<SqlRow[]> {
-    return new Promise((resolve, reject) => {
-      // Replace $N parameters with escaped values for DuckDB API
-      const finalSql = params ? this.interpolateParams(sql, params) : sql;
+  private async conn(): Promise<DuckDBConnection> {
+    if (this.connection !== null) return this.connection;
+    try {
+      this.instance ??= await DuckDBInstance.create(this.databasePath);
+      this.connection = await this.instance.connect();
+    } catch (error) {
+      throw this.wrap(error, 'connect', '');
+    }
+    for (const ext of this.extensions) {
+      await this.exec(`INSTALL ${ext}; LOAD ${ext};`);
+    }
+    return this.connection;
+  }
 
-      this.db.all(finalSql, (err: Error | null, rows: SqlRow[]) => {
-        if (err) {
-          reject(
-            new IOError(`DuckDB query failed: ${err.message}`, {
-              operation: 'DuckDbSqlBackend.query',
-              details: { sql: sql.slice(0, 200) },
-            }),
-          );
-          return;
-        }
-        resolve(rows);
-      });
+  private wrap(error: unknown, operation: string, sql: string): IOError {
+    const message = error instanceof Error ? error.message : String(error);
+    // The label names the failing phase, not the nearest method: a connect
+    // failure reported as "exec failed" sends the reader to the wrong layer.
+    const label = operation === 'connect' ? 'connect' : operation === 'query' ? 'query' : 'exec';
+    return new IOError(`DuckDB ${label} failed: ${message}`, {
+      operation: `DuckDbSqlBackend.${operation}`,
+      details: { sql: sql.slice(0, 200) },
+    });
+  }
+
+  private toRows(result: DuckDBResultReader): SqlRow[] {
+    const cols = result.columnNames();
+    // `getRows` returns value arrays; building the objects once here is cheaper
+    // than `getRowObjects`, which allocates a map per row inside the binding.
+    const rows = result.getRows();
+    return rows.map((row: unknown[]) => {
+      const obj: SqlRow = {};
+      for (let i = 0; i < cols.length; i++) obj[cols[i]!] = row[i];
+      return obj;
     });
   }
 
   /**
+   * Execute a query and return rows.
+   * Supports $1, $2, ... positional parameters.
+   */
+  async query(sql: string, params?: unknown[]): Promise<SqlRow[]> {
+    const conn = await this.conn();
+    const finalSql = params ? this.interpolateParams(sql, params) : sql;
+    try {
+      return this.toRows(await conn.runAndReadAll(finalSql));
+    } catch (error) {
+      throw this.wrap(error, 'query', sql);
+    }
+  }
+
+  /**
    * Create a temporary table from an array of records.
-   * Automatically adds a __row_id__ column for blocking queries.
+   * Automatically adds a `__row_id__` column for blocking queries.
    */
   async createTempTable(
     records: readonly Record<string, unknown>[],
@@ -82,16 +118,15 @@ export class DuckDbSqlBackend implements ISqlBackend {
     const name = config.name;
     this.tempTables.add(name);
 
-    // Drop if exists
     await this.exec(`DROP TABLE IF EXISTS ${name}`);
 
-    // Infer columns from first record if not specified
     const columns = config.columns ?? Object.keys(records[0]!);
     const colDefs = ['__row_id__ INTEGER', ...columns.map((c) => `${c} VARCHAR`)].join(', ');
 
     await this.exec(`CREATE TEMP TABLE ${name} (${colDefs})`);
 
-    // Batch insert in chunks of 1000 to avoid giant SQL strings
+    // One statement per thousand rows keeps the SQL string small enough for the
+    // parser while paying a single round trip per batch.
     const BATCH_SIZE = 1000;
     for (let i = 0; i < records.length; i += BATCH_SIZE) {
       const batch = records.slice(i, i + BATCH_SIZE);
@@ -101,7 +136,6 @@ export class DuckDbSqlBackend implements ISqlBackend {
           const vals = columns.map((col) => {
             const val = rec[col];
             if (val === null || val === undefined) return 'NULL';
-            // Escape single quotes
             // eslint-disable-next-line @typescript-eslint/no-base-to-string -- intentional stringification of unknown values for SQL escaping
             const str = String(val).replace(/'/g, "''");
             return `'${str}'`;
@@ -138,7 +172,6 @@ export class DuckDbSqlBackend implements ISqlBackend {
     let columns: string[] | null = null;
     let firstRecord: Record<string, unknown> | null = null;
 
-    // Collect first batch + infer schema
     const batch: Record<string, unknown>[] = [];
     let globalRowId = 0;
 
@@ -189,7 +222,7 @@ export class DuckDbSqlBackend implements ISqlBackend {
    * @param table — table name
    * @param records — batch of records
    * @param columns — column names
-   * @param startRowId — starting __row_id__ for this batch
+   * @param startRowId — starting `__row_id__` for this batch
    */
   private async insertBatch(
     table: string,
@@ -218,32 +251,26 @@ export class DuckDbSqlBackend implements ISqlBackend {
    * Execute a raw SQL statement.
    */
   async exec(sql: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      this.db.exec(sql, (err: Error | null) => {
-        if (err) {
-          reject(
-            new IOError(`DuckDB exec failed: ${err.message}`, {
-              operation: 'DuckDbSqlBackend.exec',
-              details: { sql: sql.slice(0, 200) },
-            }),
-          );
-          return;
-        }
-        resolve();
-      });
-    });
+    const conn = await this.conn();
+    try {
+      await conn.run(sql);
+    } catch (error) {
+      throw this.wrap(error, 'exec', sql);
+    }
   }
 
   /**
    * Close the backend and release all DuckDB resources.
    * All temporary tables are dropped automatically.
    */
-  async close(): Promise<void> {
-    return new Promise((resolve) => {
-      this.db.close();
-      this.tempTables.clear();
-      resolve();
-    });
+  close(): Promise<void> {
+    this.tempTables.clear();
+    if (this.connection !== null) {
+      this.connection.closeSync();
+      this.connection = null;
+    }
+    this.instance = null;
+    return Promise.resolve();
   }
 
   /**

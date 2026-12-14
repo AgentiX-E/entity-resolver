@@ -30,6 +30,15 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # The dependency tree is part of the product: a high or critical advisory
+      # in a transitive package is a release blocker, not a Dependabot badge to
+      # read later. The audit reads the lockfile that was just installed, so it
+      # fails on the graph CI actually builds with. Moderate and low advisories
+      # are printed in the log but do not block, because they routinely sit in
+      # build-only tooling with no patched release.
+      - name: Dependency audit (high and critical block)
+        run: pnpm audit --audit-level=high
+
       - name: Build
         run: pnpm build
 
