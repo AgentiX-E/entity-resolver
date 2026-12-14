@@ -34,7 +34,13 @@ import {
   type RankedPair,
 } from './lib/rerank.js';
 import { getDatasetPipelineConfig } from './suites/accuracy.js';
-import { runSqlLinkage, scoreWithLLM } from '../packages/entity-resolver-core/dist/index.js';
+import { FEBRL_CONFIGS, generateFebrlRecords } from './configs/standard.js';
+import {
+  autoConfigure,
+  runSqlLinkage,
+  runSqlPipeline,
+  scoreWithLLM,
+} from '../packages/entity-resolver-core/dist/index.js';
 import { NodeDuckDBBackend } from '../packages/entity-resolver-node/dist/duckdb-backend.js';
 import type { ClassificationMetrics } from './lib/types.js';
 
@@ -63,6 +69,12 @@ interface Args {
    * not a product number.
    */
   readonly viaProduct: boolean;
+  /**
+   * Ask the dedupe entry point (`runSqlPipeline`) instead of the linkage one.
+   * The gate ships on three entry points and only two of them had a
+   * product-path number; this flag is how the third one gets measured.
+   */
+  readonly dedupe: boolean;
 }
 
 function parseArgs(argv: readonly string[]): Args {
@@ -90,6 +102,7 @@ function parseArgs(argv: readonly string[]): Args {
     mode,
     dryRun: flags.get('dry-run') === 'true',
     viaProduct: flags.get('via-product') === 'true',
+    dedupe: flags.get('dedupe') === 'true',
   };
 }
 
@@ -124,9 +137,122 @@ function zeroMetrics(): ClassificationMetrics {
   };
 }
 
+/**
+ * The gate on the dedupe entry point.
+ *
+ * `runSqlPipeline` takes one pool, so the boundary is selected the same way but
+ * over a single list; the ids are the records' own positions, and the ground
+ * truth is the generator's `_er_id` pairing. Only the product path is measured
+ * here: the script's same-size re-cut control needs the verdicts separately,
+ * which `--via-product` deliberately does not expose, and the question this run
+ * answers is whether dedupe ships the same arithmetic as linkage.
+ */
+async function runDedupeStudy(args: Args, apiKey: string | undefined): Promise<void> {
+  const fb = FEBRL_CONFIGS.find((config) => config.name === args.dataset);
+  if (fb === undefined) {
+    throw new Error(
+      `Unknown dedupe dataset "${args.dataset}". Available: ${FEBRL_CONFIGS.map((c) => c.name).join(', ')}`,
+    );
+  }
+
+  const { records, groundTruth } = generateFebrlRecords(fb.scale, fb.seed);
+  const ids = records.map((record) => String(record._er_id));
+  const { config: autoCfg } = autoConfigure(records);
+  const config = { ...autoCfg, matchThreshold: autoCfg.matchThreshold ?? 0.5 };
+
+  // ── The shipped product's own scores, without a gate ──
+  const baselineBackend = new NodeDuckDBBackend(':memory:');
+  const baselineStarted = performance.now();
+  const baselineResult = await runSqlPipeline(records, config, baselineBackend);
+  const pipelineMs = Math.round(performance.now() - baselineStarted);
+  await baselineBackend.close();
+
+  const ranked: RankedPair[] = baselineResult.pairs.map((pair) => ({
+    key: normalizePair(ids[pair.leftId]!, ids[pair.rightId]!),
+    score: pair.probability ?? pair.score,
+  }));
+  const baseline = bestKeyedPoint(ranked, groundTruth, zeroMetrics(), 0.5);
+
+  if (args.dryRun) {
+    console.log(
+      `dry run: ${fb.name}, ${String(ranked.length)} pairs, ` +
+        `optimum at ${baseline.threshold.toFixed(4)}, configured ${config.matchThreshold.toFixed(2)}, ` +
+        `scores ${JSON.stringify(quartiles(ranked.map((pair) => pair.score)))}`,
+    );
+    return;
+  }
+
+  if (apiKey === undefined) {
+    throw new Error('DEEPSEEK_API_KEY is required: a gated run without a model measures nothing');
+  }
+
+  const backend = new NodeDuckDBBackend(':memory:');
+  const started = performance.now();
+  const result = await runSqlPipeline(
+    records,
+    {
+      ...config,
+      boundaryGate: {
+        apiKey,
+        pairsPerRun: args.top,
+        maxTokensPerPair: args.maxTokens,
+        maxRetries: 2,
+        ...(args.model === undefined ? {} : { model: args.model }),
+      },
+    },
+    backend,
+  );
+  const productMs = Math.round(performance.now() - started);
+  await backend.close();
+
+  const gatedPairs: RankedPair[] = result.pairs.map((pair) => ({
+    key: normalizePair(ids[pair.leftId]!, ids[pair.rightId]!),
+    score: pair.probability ?? pair.score,
+  }));
+  const gated = bestKeyedPoint(gatedPairs, groundTruth, zeroMetrics(), 0.5);
+  const cut = config.matchThreshold;
+  const baselineAtCut = keyedAtThreshold(ranked, groundTruth, cut);
+  const gatedAtCut = keyedAtThreshold(gatedPairs, groundTruth, cut);
+
+  const report = {
+    dataset: fb.name,
+    generatedAt: new Date().toISOString(),
+    path: 'runSqlPipeline + boundaryGate',
+    model: args.model ?? 'deepseek default',
+    pairsPerRun: args.top,
+    maxTokensPerPair: args.maxTokens,
+    configuredThreshold: cut,
+    pairsBeforeGate: ranked.length,
+    pairsAfterGate: gatedPairs.length,
+    baseline: baseline.metrics,
+    baselineThreshold: baseline.threshold,
+    gated: gated.metrics,
+    gatedThreshold: gated.threshold,
+    deltaGated: gated.metrics.f1 - baseline.metrics.f1,
+    atConfiguredCut: {
+      baseline: baselineAtCut,
+      gated: gatedAtCut,
+      deltaF1: gatedAtCut.f1 - baselineAtCut.f1,
+    },
+    gate: result.boundaryGate,
+    productMs,
+    pipelineMs,
+  };
+
+  console.log(JSON.stringify(report, null, 2));
+  if (args.out !== undefined) {
+    fs.writeFileSync(args.out, JSON.stringify(report, null, 2));
+  }
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const apiKey = process.env['DEEPSEEK_API_KEY'];
+
+  if (args.dedupe) {
+    await runDedupeStudy(args, apiKey);
+    return;
+  }
 
   const dataset = STANDARD_DATASETS.find((d) => d.name === args.dataset);
   if (dataset === undefined) {
@@ -402,7 +528,11 @@ function project(record: Record<string, string>, datasetName: string): Record<st
   const fields =
     datasetName === 'Amazon-Google'
       ? ['title', 'description', 'price']
-      : ['name', 'description', 'price'];
+      : datasetName === 'DBLP-ACM'
+        ? ['title', 'authors', 'venue', 'year']
+        : datasetName.startsWith('FEBRL')
+          ? ['first', 'last', 'city', 'email', 'dob']
+          : ['name', 'description', 'price'];
   const out: Record<string, unknown> = {};
   for (const field of fields) {
     const value = record[field];
