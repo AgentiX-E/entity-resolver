@@ -291,14 +291,15 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # One question per dispatch: does the quote on every value pay for itself?
-      # `weak` is the shipped contract; `terse` is the same pipeline with the
-      # receipt removed. `wide` and `batch` have their numbers recorded and are
-      # not re-bought here.
+      # Three questions per dispatch, and each one needs its own row in the same
+      # job: `weak` is the shipped contract, `unscoped` keeps every party the
+      # document names, `internal` keeps the workflow roles of an invoice, and
+      # `terse` is the same pipeline with the receipt removed. `wide` and
+      # `batch` have their numbers recorded and are not re-bought here.
       - name: Prompt ablation — tuned corpus
         run: >-
           node --import tsx benchmarks/extract.ts
-          --modes=weak,unscoped,terse --label=prompt-ablation
+          --modes=weak,unscoped,internal,terse --label=prompt-ablation
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 
@@ -306,7 +307,7 @@ jobs:
         run: >-
           node --import tsx benchmarks/extract.ts
           --corpus=benchmarks/datasets/doc-extract/corpus-heldout.jsonl
-          --modes=weak,unscoped,terse --label=heldout-prompt-ablation
+          --modes=weak,unscoped,internal,terse --label=heldout-prompt-ablation
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 
@@ -317,7 +318,7 @@ jobs:
         run: >-
           node --import tsx benchmarks/extract.ts
           --corpus=benchmarks/datasets/doc-extract/corpus-crosscheck.jsonl
-          --modes=weak,unscoped,terse --label=crosscheck-prompt-ablation
+          --modes=weak,unscoped,internal,terse --label=crosscheck-prompt-ablation
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 

@@ -190,13 +190,14 @@ describe('modes', () => {
       'zeroshot',
       'weak',
       'unscoped',
+      'internal',
       'lean',
       'terse',
       'wide',
       'batch',
       'strong',
     ]);
-    const [deterministic, zeroshot, weak, unscoped, lean, terse, wide, batch, strong] =
+    const [deterministic, zeroshot, weak, unscoped, internal, lean, terse, wide, batch, strong] =
       EXTRACTION_MODES;
     expect(deterministic!.apiKeyEnv).toBeUndefined();
     expect(weak!.model).not.toBe(strong!.model);
@@ -205,6 +206,11 @@ describe('modes', () => {
     // sessions, which is the difference the run-to-run spread covers.
     expect(unscoped!.scope).toBe(false);
     expect(unscoped!.model).toBe(weak!.model);
+    // The second control row, for the default that drops a workflow role: the
+    // same request with the roles kept. One document in the corpus carries
+    // them, so the row is cheap and the default is not measured in the dark.
+    expect(internal!.scope).toEqual({ dropInternal: false });
+    expect(internal!.model).toBe(weak!.model);
     // The baseline and the pipeline's cheap tier are the same model on purpose:
     // the difference between them must be the scaffolding, not the weights.
     expect(zeroshot!.model).toBe(weak!.model);

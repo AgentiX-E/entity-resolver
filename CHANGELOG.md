@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The other half of the label table — 2026-12-14
+
+#### Fixed
+
+- The Chinese name labels listed `收件人` and not `寄件人`. On a courier label
+  the pattern layer saw the recipient and was blind to the sender, and the scope
+  rule — which deletes the other party's value only when the field has a
+  subject-side value to fall back on — had nothing to fall back on and kept the
+  recipient. `hb-020` asked for the sender `周建国` and got `刘敏`. Sender,
+  receiver and shipper fragments are now all in the table.
+- The separator between a label and its value was `\s`, which matches a line
+  break: `尊敬的招聘负责人：` + blank line + `您好` produced a person called 您好.
+  Horizontal whitespace only; a salutation and its answer are two sentences.
+- A four-character line in the last third of a Chinese letter was read as a
+  signature, so `顺颂商祺` (a closing formula, printed exactly where a signature
+  goes) became a name. Four characters is a name only when the surname takes two
+  of them.
+- `normalizePersonName` required the dot after a title, so `Dr Imani Adeyemi`
+  kept a title the corpus does not label, and the same person scored as a false
+  positive and a false negative at once (`cc-013`, `cc-021`). Titles now match
+  with or without the dot, stack (`Prof. Dr.`, `Herr Dr.`), and include the
+  German academic forms. `Drake` and `Missy` remain names: what separates a
+  title from a name is the space, not the punctuation.
+- A masked number was normalised into the digits that survived it:
+  `138****1234` answered `1381234`, seven digits, past the length guard. A mask
+  is the document stating that part of the value is unknown, so the field is
+  reported absent (`doc-023`).
+- A bilingual letterhead wrote one organization twice and both halves became the
+  value: `前海衡远资本  HENGYUAN CAPITAL`, `Riverside Gardens Management Office /
+  江畔花园管理处`. The value is the half written first; a parenthesised gloss is
+  not a second half (`hb-010`, `hb-024`).
+
+#### Changed
+
+- `scope.dropInternal` now defaults to `true`: a workflow role (`开票人`, `复核`)
+  is a name on an invoice that never carries a way to reach anyone, which is the
+  field contract's own rule. A role whose line carries an email or a number is
+  reachable and stays. `dropInternal: false` restores the old behaviour.
+- A bank quoted on an invoice (`开户行`, `开户行及账号`, `bank`) is classified as a
+  third party rather than as the document's own side.
+
+#### Measured
+
+- The deterministic floor, which is free and needs no model: tuned corpus
+  0.6736 → 0.6771, held-out 0.5366 → 0.5450, cross-check 0.6016 → 0.6039. The
+  held-out gain is `hb-004` (two names that were a greeting and a closing
+  formula) and `hb-020` (the sender, at last).
+
 ### Whose value is it — 2026-12-14
 
 #### Added

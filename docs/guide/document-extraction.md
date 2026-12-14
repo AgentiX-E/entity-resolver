@@ -174,8 +174,44 @@ keeps it. Two escapes keep it honest: a recipient address on the sender's own
 mail domain is the same party's second address, and a trading name that contains
 the sender's name is the same organization. `Chair` and `Contact` stay values —
 only the labels the module deletes on are listed, and a string that is also a
-job title is not a column heading. Set `scope: false` to keep everything, or
-`scope: { dropInternal: true }` to also remove the workflow roles of an invoice.
+job title is not a column heading. Set `scope: false` to keep everything.
+
+The fall-back is a statement about the **document**, so both sides of a
+transaction have to be readable. A label table that knows `收件人` and not
+`寄件人` leaves a courier label with a recipient and no sender, and the fall-back
+then keeps the recipient — correctly, because it is the only name the pipeline
+can see. Sender, receiver and shipper labels are all in the table for that
+reason.
+
+Workflow roles (`开票人`, `复核`, `收款人`) are dropped by default: they are names
+on an invoice and they never carry a way to reach anyone, which is what the
+field contract asks for. One escape: a role whose own line carries an email or a
+number is reachable, and stays. `scope: { dropInternal: false }` keeps them all.
+A bank quoted on an invoice (`开户行`) is a third party rather than a workflow
+role, and is classified as one.
+
+## The shape of a value
+
+Three normalisers decide what a value looks like once it is accepted. Each one
+removes a difference the document itself resolved, and none of them adds a fact
+the document did not state.
+
+**A title is not part of a name.** `Dr Imani Adeyemi`, `Dr. Imani Adeyemi` and
+`Ms. H. Duarte` are normalised to `Imani Adeyemi` and `H. Duarte`. The dot is
+optional and titles stack (`Prof. Dr.`, `Herr Dr.`), because a German letterhead
+prints them joined and an English referral note prints them bare. What separates
+a title from a name is the space, not the punctuation: `Drake Bell` and `Missy
+Elliott` are names.
+
+**A bilingual name is one name, and its head is the name.** `前海衡远资本
+HENGYUAN CAPITAL` and `Riverside Gardens Management Office / 江畔花园管理处` are one
+organization each; the value is the half the document wrote first. A
+parenthesised gloss is not a second half — `Acme Robotics (中国)` keeps its
+parentheses, because the bracket already says which part is the name.
+
+**A masked number is not a number.** `138****1234` is the document saying that
+four digits are unknown. The field is reported absent rather than as `1381234`,
+which is the digits that survived and not a number anyone can dial.
 
 ## Providers, weak and strong models
 
@@ -285,7 +321,7 @@ Knobs, in the order that matters:
 | `promptStyle` | `compact` | `compact` puts rules and fields in the system turn, `explicit` repeats them in the user turn; measured at 564 vs 757 tokens per document for the same score |
 | `askEvidence` | `true` | whether every value carries a verbatim quote. `false` removes the quote from the prompt, the shape and the schema, and adds one instruction: copy the value character for character. The verifier then accepts a value it can locate in the text at 0.765 instead of 0.9 |
 | `askResolvedFields` | `true` | the pattern layer answers a confident, unambiguous field without asking the model; `false` also settles email when several were found, and measured slightly worse, so leave it on |
-| `scope` | `{}` (on) | drop values a document assigns to someone other than its subject; `false` disables, `{ dropInternal: true }` also removes the workflow roles of an invoice |
+| `scope` | `{}` (on) | drop values a document assigns to someone other than its subject; `false` disables, `{ dropInternal: false }` also keeps the workflow roles of an invoice |
 | `minConfidence` | 0.5 | fields below this abstain instead of guessing |
 | `reaskOnInvalid` | `true` | one repair round when the payload breaks the schema |
 | `embeddingProvider` | none | semantic chunk ranking when lexical ranking is not enough |

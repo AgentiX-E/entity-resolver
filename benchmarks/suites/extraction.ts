@@ -113,6 +113,7 @@ export interface ExtractionMode {
     | 'zeroshot'
     | 'weak'
     | 'unscoped'
+    | 'internal'
     | 'lean'
     | 'terse'
     | 'wide'
@@ -140,7 +141,7 @@ export interface ExtractionMode {
    * rule: a new rule and the run that turns it off have to sit in the same job,
    * or the difference between them is the difference between two sessions.
    */
-  readonly scope?: boolean;
+  readonly scope?: boolean | { readonly dropInternal: boolean };
   /** Whether every field is sent, so the system turn is constant for the run. */
   readonly askAllFields?: boolean;
   /**
@@ -174,6 +175,17 @@ export const EXTRACTION_MODES: readonly ExtractionMode[] = [
     apiKeyEnv: 'DEEPSEEK_API_KEY',
     model: 'deepseek-chat',
     scope: false,
+  },
+  // The shipped path with one thing changed: the workflow roles an invoice
+  // carries stay in. `开票人` and `复核` are names with no way to reach them, so
+  // the default drops them -- and a default that changes a field is measured in
+  // the same job as the run that keeps them.
+  {
+    id: 'internal',
+    label: 'deepseek-chat, workflow roles kept',
+    apiKeyEnv: 'DEEPSEEK_API_KEY',
+    model: 'deepseek-chat',
+    scope: { dropInternal: false },
   },
   // The row below is the shipped path with one thing changed: it stops asking
   // about a field the candidate layer has already answered. It is kept because
@@ -496,7 +508,7 @@ export async function runExtractionMode(
         : { askResolvedFields: mode.askResolvedFields }),
       ...(mode.askEvidence === undefined ? {} : { askEvidence: mode.askEvidence }),
       ...(mode.askAllFields === undefined ? {} : { askAllFields: mode.askAllFields }),
-      ...(mode.scope === undefined ? {} : { scope: mode.scope ? {} : false }),
+      ...(mode.scope === undefined ? {} : { scope: mode.scope === true ? {} : mode.scope }),
       onModelResponse: (event: { content: string; finishReason?: string }) => {
         replies.push(event.content.slice(0, 2000));
         finishReasons.push(event.finishReason ?? 'unreported');
