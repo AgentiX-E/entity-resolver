@@ -29,7 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fresh run on `ec2bd07`: tuned weak **0.9801** (602.4 tokens, $0.002833),
   held-out weak **0.9981** with recall 1.0000, adversarial weak and strong both
   **1.0000**; tuned strong 0.9474 at 1,774 tokens and $0.013377 (0.71× the weak
-  F1 at 2.9× tokens and 4.7× cost).
+  F1 at 2.9× tokens and 4.7× cost). A replicate push on identical product code
+  (`5cf92e2`) repeated tuned weak **0.9801**, held-out weak **0.9981** and
+  adversarial 1.0000; the reasoner scored 0.9760 on that session, a 2.9-point
+  spread across two sessions of the same code.
+- The browser worker-pool test that raced a 5 ms wall-clock delay now gates the
+  in-flight batch explicitly, so mid-execution `activeWorkers` is measured, not
+  raced.
 
 ### A sender, a role bracket and a bare nickname — 2026-12-14
 

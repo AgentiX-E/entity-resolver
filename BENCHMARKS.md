@@ -1477,9 +1477,19 @@ consecutive measurement in which the reasoning model is not ahead and the
 clearest evidence that its variance, not just its mean, argues for shipping the
 weak contract.
 
+A third push run (`5cf92e2`, the deterministic worker-pool test fix, identical
+product code to `ec2bd07`) replicated the shipped result to four decimals:
+tuned weak **0.9801** at 600.5 tokens and $0.002814, held-out weak **0.9981**
+at 564.3 tokens and $0.005555, adversarial weak and strong **1.0000**. The
+reasoner scored 0.9760 on that session at 1,940 tokens, $0.014845 and 0.7917
+exact — so its two sessions on identical product code span 0.9474–0.9760 while
+weak repeats 0.9801. That is a 2.9-point session spread for a tier that costs
+3.2× the tokens.
+
 The first commit of this iteration (`5be20a3`, Chinese desk labels only) ran
-before the English `Delivery contact` extension (`ec2bd07`); both benchmark runs
-were paid: `5be20a3` $0.026492 and `ec2bd07` $0.024263, ≈¥0.37 together.
+before the English `Delivery contact` extension (`ec2bd07`); all three benchmark
+runs were paid: `5be20a3` $0.026492, `ec2bd07` $0.024263, `5cf92e2` $0.026268,
+≈¥0.55 together.
 
 ## Documents that argue back
 
