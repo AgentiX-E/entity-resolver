@@ -51,6 +51,7 @@ import {
   readPayloadFields,
   validateExtractionPayload,
 } from './schema.js';
+import { retainSubjectScope, type ScopeOptions } from './scope.js';
 import {
   cosineSimilarity,
   estimateCostUsd,
@@ -158,6 +159,30 @@ export interface DocumentExtractOptions {
    * corpus can supply the region and receive E.164 for national numbers too.
    */
   readonly defaultCountry?: string;
+  /**
+   * Drop values a document assigns to someone other than its subject.
+   *
+   * Default `{}` — on. A letter names the sender and the recipient, a manifest
+   * names the shipper and the consignee, an invoice names the company and its
+   * bank; all of those strings occur verbatim, so grounding accepts them and a
+   * field comes back with two answers, one of which is the other party. The
+   * rule the corpus labels is in the field descriptions already, and the model
+   * still returns both, so the decision is made where it can be made
+   * deterministically: on the role label that opens the line — see
+   * `scope.ts`.
+   *
+   * It is a removal rule only. A value on a counterparty line is dropped when
+   * the same field has a value from elsewhere, so a document whose only
+   * address sits after `To:` keeps it, and a value that shares a mail domain
+   * with the sender's is kept as the same party's second address. Measured by
+   * replaying recorded answers: three false positives removed on the tuned
+   * corpus and five on the held-out one, with no true positive removed — see
+   * BENCHMARKS.md.
+   *
+   * Pass `false` to disable, or `{ dropInternal: true }` to also remove the
+   * workflow roles of an invoice (`开票人`, `复核`).
+   */
+  readonly scope?: ScopeOptions | false;
   /**
    * Observer for every model reply, verbatim.
    *
@@ -806,6 +831,7 @@ export async function extractDocument(
           chunks.length,
           message,
           options.defaultCountry,
+          options.scope ?? {},
         );
       }
     }
@@ -832,6 +858,7 @@ export async function extractDocument(
     chunks.length,
     emptyReply,
     options.defaultCountry,
+    options.scope ?? {},
   );
 }
 
@@ -1076,6 +1103,7 @@ function finalize(
   chunkCount: number,
   transportError?: string,
   country?: string,
+  scope: ScopeOptions | false = {},
 ): DocumentExtractionResult {
   const results: Record<string, FieldResult> = {};
   const phone: PhoneNormalizeOptions = country === undefined ? {} : { defaultCountry: country };
@@ -1111,6 +1139,7 @@ function finalize(
         unalignedSeen,
         phone,
         transportError,
+        scope,
       );
       continue;
     }
@@ -1267,6 +1296,7 @@ function finalizeMulti(
   unalignedSeen: boolean,
   phoneOptions: PhoneNormalizeOptions,
   failureReason?: string,
+  scope: ScopeOptions | false = {},
 ): FieldResult {
   const values: string[] = [];
   const provenance: Provenance[] = [];
@@ -1285,9 +1315,38 @@ function finalizeMulti(
    * for a value the document does not contain twice.
    */
   const modelKeys = new Set<string>();
+  /**
+   * Values the document hands to its own side, decided per field.
+   *
+   * Filtered as strings, before any normalisation: a verified phone is E.164
+   * and no longer occurs in the document, so a value normalized first could not
+   * be placed on a line at all and would keep every recipient's number.
+   */
+  const inScope =
+    scope === false
+      ? null
+      : new Set(
+          retainSubjectScope(
+            doc.text,
+            [
+              // Pattern hits vote in the same election as model answers: an
+              // address a regex found after `To:` is the same wrong value as
+              // one the model named, and a name a pattern found in the
+              // letterhead is the same subject anchor.
+              ...patternCandidates.map((candidate) => candidate.value),
+              ...modelCandidates.flatMap((candidate) =>
+                (Array.isArray(candidate.value) ? candidate.value : []).filter(
+                  (item): item is string => typeof item === 'string',
+                ),
+              ),
+            ],
+            scope,
+          ),
+        );
   for (const candidate of modelCandidates) {
     const items = Array.isArray(candidate.value) ? candidate.value : [];
     for (const item of items) {
+      if (inScope !== null && typeof item === 'string' && !inScope.has(item)) continue;
       const verified = verifyValue(field, item, phoneOptions, doc.text);
       if (verified.status !== 'ok') continue;
       const normalized = String(verified.value);
@@ -1315,6 +1374,7 @@ function finalizeMulti(
   // duplicate; the set holds what has already been written to `values`.
   const keys = new Set<string>();
   for (const candidate of patternCandidates) {
+    if (inScope !== null && !inScope.has(candidate.value)) continue;
     const verified = verifyValue(field, candidate.value, phoneOptions, doc.text);
     if (verified.status !== 'ok') continue;
     const normalized = String(verified.value);

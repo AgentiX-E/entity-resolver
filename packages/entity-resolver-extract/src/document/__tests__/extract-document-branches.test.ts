@@ -497,7 +497,11 @@ describe('extractDocument — verified model answers outrank pattern matches', (
     const orgs: readonly FieldSpec[] = [
       { name: 'orgs', type: 'organization', description: 'names', multi: true, threshold: 0.5 },
     ];
-    const text = 'Shipper: Petrov Import LLC\nCarrier: Nordwind Freight';
+    // The second name sits on a line of its own. Labelling it `Carrier:` would
+    // hand it to the other party and the scope rule would remove it — the
+    // manifest case below tests that on purpose, and what this test measures is
+    // the pattern layer's recall, not the label.
+    const text = 'Shipper: Petrov Import LLC\nNordwind Freight';
     const { provider } = scriptedProvider([
       payload({
         orgs: { value: ['Nordwind Freight'], evidence: 'Nordwind Freight', confidence: 0.9 },
@@ -1070,5 +1074,121 @@ describe('extractDocument — recovery and reporting', () => {
     });
     expect(result.fields.phone?.value).toBeNull();
     expect(result.fields.phone?.status).not.toBe('ok');
+  });
+});
+
+describe('extractDocument — field scope', () => {
+  const MULTI: readonly FieldSpec[] = [
+    { name: 'email', type: 'email', description: 'email', multi: true },
+    { name: 'phone', type: 'phone', description: 'phone', multi: true },
+    { name: 'company', type: 'organization', description: 'org', multi: true },
+  ];
+
+  const LETTER = [
+    'From: Marcus Ilori',
+    'marcus.illori@dunmorefreight.com',
+    'Dunmore Freight Systems',
+    'To: bookings@northkeytravel.example',
+    '收件人：刘敏  139 2287 6651',
+    '电话：138 6742 1180',
+  ].join('\n');
+
+  it('keeps the sender and drops the address the letter was sent to', async () => {
+    const { provider } = scriptedProvider([
+      payload({
+        email: {
+          value: ['marcus.illori@dunmorefreight.com', 'bookings@northkeytravel.example'],
+          evidence: 'marcus.illori@dunmorefreight.com',
+        },
+      }),
+    ]);
+    const result = await extractDocument(LETTER, { fields: MULTI, provider });
+    expect(result.fields.email?.value).toEqual(['marcus.illori@dunmorefreight.com']);
+  });
+
+  it('scopes a phone number before it is normalised to E.164', async () => {
+    // The recipient's number is on a `收件人：` line and the sender's is on
+    // `电话：`. Both are grounded; only one belongs to the document's subject.
+    // The decision has to be made on the string the model read, because the
+    // E.164 form of either number no longer occurs in the text.
+    const { provider } = scriptedProvider([
+      payload({
+        phone: { value: ['138 6742 1180', '139 2287 6651'], evidence: '138 6742 1180' },
+      }),
+    ]);
+    const result = await extractDocument(LETTER, { fields: MULTI, provider });
+    // The pipeline reports E.164; the recipient's number is the one that is
+    // gone, which is what this test is about.
+    expect(result.fields.phone?.value).toEqual(['+8613867421180']);
+  });
+
+  it('keeps both when scope is turned off', async () => {
+    const { provider } = scriptedProvider([
+      payload({
+        email: {
+          value: ['marcus.illori@dunmorefreight.com', 'bookings@northkeytravel.example'],
+          evidence: 'marcus.illori@dunmorefreight.com',
+        },
+      }),
+    ]);
+    const result = await extractDocument(LETTER, { fields: MULTI, provider, scope: false });
+    expect(result.fields.email?.value).toEqual([
+      'marcus.illori@dunmorefreight.com',
+      'bookings@northkeytravel.example',
+    ]);
+  });
+
+  it('keeps a recipient value that the document offers nowhere else', async () => {
+    const { provider } = scriptedProvider([
+      payload({
+        email: {
+          value: 'bookings@northkeytravel.example',
+          evidence: 'bookings@northkeytravel.example',
+        },
+      }),
+    ]);
+    const result = await extractDocument('To: bookings@northkeytravel.example', {
+      fields: MULTI,
+      provider,
+    });
+    expect(result.fields.email?.value).toEqual(['bookings@northkeytravel.example']);
+  });
+
+  it('keeps a second address on the sender\u2019s own domain', async () => {
+    const text = [
+      'From: Ruth Okonkwo',
+      'To: accounts@lindenandpark.co.uk',
+      'ruth@lindenandpark.co.uk',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        email: {
+          value: ['accounts@lindenandpark.co.uk', 'ruth@lindenandpark.co.uk'],
+          evidence: 'ruth@lindenandpark.co.uk',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, { fields: MULTI, provider });
+    expect(result.fields.email?.value).toEqual([
+      'accounts@lindenandpark.co.uk',
+      'ruth@lindenandpark.co.uk',
+    ]);
+  });
+
+  it('drops the consignee of a manifest', async () => {
+    const text = [
+      'Shipper: Transandes Cargo SA, Av. Libertador 1445, Santiago',
+      'Consignee: Meridian Tooling GmbH, Essen',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: {
+          value: ['Meridian Tooling GmbH', 'Transandes Cargo SA'],
+          evidence: 'Transandes Cargo SA',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, { fields: MULTI, provider });
+    expect(result.fields.company?.value).toEqual(['Transandes Cargo SA']);
   });
 });

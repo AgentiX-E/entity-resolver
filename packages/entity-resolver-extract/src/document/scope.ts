@@ -1,0 +1,271 @@
+/**
+ * Field scope: whose value is this?
+ *
+ * A document extraction is not only a transcription problem. The same page
+ * names the sender and the recipient, the company and its bank, the person who
+ * signed and the patient the letter is about. Every one of those strings is
+ * grounded — it occurs, character for character — so grounding cannot tell the
+ * two apart, and the model, asked for "the" organization, returns both.
+ *
+ * The rule the corpus labels is scope, not transcription: a party counts when
+ * the document gives a way to reach it or makes it the signatory; a third party
+ * it mentions does not count. This module reads the one cue a plain text layer
+ * still carries about that distinction — the role label that opens a line —
+ * and drops the values a document assigns to the wrong party.
+ *
+ * Two design notes:
+ *
+ * - Only *removal* labels are enumerated. A line without a label is treated as
+ *   the subject's, so `From:`, `Attn:` and `寄件人：` need no entry, and an
+ *   unfamiliar label cannot delete a value by being missing from a table.
+ * - Labels are matched at the start of a line and only when a colon follows.
+ *   `To the team at Brightwater Foods,` and `To reserve a place` both open with
+ *   the word `To`; requiring the colon is what keeps a salutation from being
+ *   read as a recipient list.
+ */
+
+import { alignEvidence } from './grounding.js';
+import { canonicalForm } from './normalize.js';
+
+/** Who a line's values belong to. */
+export type Party = 'subject' | 'counterparty' | 'internal';
+
+export interface LineScope {
+  /** The party the line assigns its values to. */
+  readonly party: Party;
+  /** The label that assigned it, lowercased and unfolded (`Bill to` becomes `bill to`). */
+  readonly label: string;
+}
+
+/**
+ * Labels that name the party a document is written *to*, or one it merely
+ * mentions. Values on these lines are dropped when the same field already has a
+ * value from somewhere else.
+ */
+const COUNTERPARTY: ReadonlySet<string> = new Set([
+  'to',
+  'cc',
+  'billto',
+  'soldto',
+  'shipto',
+  'deliverto',
+  'deliveryto',
+  'notify',
+  'recipient',
+  'consignee',
+  'carrier',
+  'buyer',
+  'customer',
+  'client',
+  'destination',
+  'apologies',
+  '收件人',
+  '收货人',
+  '承运人',
+  '买方',
+  '需方',
+  '客户',
+  '目的地',
+  '请假',
+  '抄送',
+]);
+
+/**
+ * Labels for workflow roles inside a document's own record keeping — who
+ * issued an invoice, who checked it. They are not the document's subject and
+ * they never carry a way to reach anyone.
+ */
+const INTERNAL: ReadonlySet<string> = new Set([
+  '开票人',
+  '复核',
+  '审核人',
+  '制表人',
+  '收款人',
+  '经办人',
+  '证明人',
+  '记账人',
+  '批准人',
+]);
+
+/**
+ * Labels that name the party a document is *about*. They are listed for
+ * diagnostics and for the `label` on a returned scope; a line without a label
+ * is already treated as the subject's.
+ */
+const SUBJECT: ReadonlySet<string> = new Set([
+  'from',
+  'sender',
+  'sentby',
+  'shipper',
+  'consignor',
+  'seller',
+  'vendor',
+  'supplier',
+  'issuer',
+  'attn',
+  'attention',
+  'contact',
+  'queries',
+  'enquiries',
+  'inquiries',
+  'present',
+  'attendees',
+  'participants',
+  'chair',
+  'signature',
+  'signed',
+  '寄件人',
+  '发件人',
+  '联系人',
+  '联系',
+  '参会',
+  '出席',
+  '主持',
+  '签名',
+  '签署',
+]);
+
+/**
+ * Every label this module treats as a *name*, for the "a value that is a label"
+ * check.
+ *
+ * Only the labels this module is willing to delete on are listed. Adding the
+ * subject labels here would delete `Chair` — a job title that happens to open
+ * one line of a residents' association letter — and `Contact`, which is a role
+ * at least as often as it is a column heading.
+ */
+const ALL_LABELS: ReadonlySet<string> = new Set([...COUNTERPARTY, ...INTERNAL]);
+
+/**
+ * A label is one word or two (`bill to`), never a sentence: sixteen characters
+ * admits `delivery to` and `目的地` and rejects the clause before the first
+ * colon of a prose line.
+ */
+const LABEL_LINE = /^\s*[-*•]?\s*([^\s:：][^:：]{0,15})[:：]/;
+
+/** Classify a single line by the role label it opens with. */
+export function lineScope(line: string): LineScope | null {
+  const match = LABEL_LINE.exec(line);
+  if (match === null) return null;
+  const raw = match[1]!.trim().normalize('NFKC').toLowerCase();
+  const key = canonicalForm(raw);
+  if (COUNTERPARTY.has(key)) return { party: 'counterparty', label: raw };
+  if (INTERNAL.has(key)) return { party: 'internal', label: raw };
+  if (SUBJECT.has(key)) return { party: 'subject', label: raw };
+  return null;
+}
+
+/** Classify the line that carries the character at `offset`. */
+export function scopeAt(text: string, offset: number): LineScope | null {
+  if (!Number.isInteger(offset) || offset < 0 || offset >= text.length) return null;
+  const start = text.lastIndexOf('\n', offset - 1) + 1;
+  const end = text.indexOf('\n', offset);
+  return lineScope(text.slice(start, end < 0 ? text.length : end));
+}
+
+/** True when `value` is one of the role labels rather than an entry beside one. */
+export function isRoleLabel(value: string): boolean {
+  return ALL_LABELS.has(canonicalForm(value.trim()));
+}
+
+export interface ScopeOptions {
+  /**
+   * Drop values on a workflow-role line even when nothing else supplies the
+   * field. An invoice's `开票人` is a name, but not one the document offers a
+   * way to reach; the corpus leaves both the name and the role out.
+   */
+  readonly dropInternal?: boolean;
+}
+
+/** Where a value sits, as far as scope is concerned. */
+type Placement =
+  | { readonly kind: 'label' }
+  | { readonly kind: 'unlocated' }
+  | { readonly kind: 'line'; readonly scope: LineScope | null };
+
+/**
+ * Keep the values a document assigns to its own subject.
+ *
+ * A value is dropped when it sits on a counterparty line and at least one other
+ * value for the same field sits anywhere else — a lone `To:` address is the
+ * document's only email, and deleting it would trade a false positive for a
+ * false negative. Values the grounder cannot place are kept and do not vote:
+ * they were verified, and a position that does not exist must not decide a
+ * field.
+ */
+export function retainSubjectScope(
+  text: string,
+  values: readonly string[],
+  options: ScopeOptions = {},
+): string[] {
+  const dropInternal = options.dropInternal ?? false;
+  const placements: Placement[] = values.map((value) => {
+    if (isRoleLabel(value)) return { kind: 'label' };
+    const alignment = alignEvidence(text, value);
+    if (alignment.status !== 'ok') return { kind: 'unlocated' };
+    return { kind: 'line', scope: scopeAt(text, alignment.charStart) };
+  });
+
+  const anchored = placements.some(
+    (placement) =>
+      placement.kind === 'line' &&
+      (placement.scope === null ||
+        placement.scope.party === 'subject' ||
+        (placement.scope.party === 'internal' && !dropInternal)),
+  );
+
+  // The values that belong to the document's own side. A counterparty value
+  // that names the same party as one of these is a second address for it, not
+  // a different party: `To: accounts@lindenandpark.co.uk` is the accounts desk
+  // of the company that signs the mail, and the corpus keeps it.
+  const subjectValues = values.filter((_, index) => {
+    const placement = placements[index]!;
+    if (placement.kind === 'unlocated') return true;
+    if (placement.kind !== 'line') return false;
+    return (placement.scope?.party ?? 'subject') === 'subject';
+  });
+
+  return values.filter((value, index) => {
+    const placement = placements[index]!;
+    if (placement.kind === 'label') return false;
+    if (placement.kind === 'unlocated') return true;
+    const party = placement.scope?.party ?? 'subject';
+    if (party === 'internal') return !dropInternal;
+    if (party === 'subject') return true;
+    // A counterparty value is dropped only when the field has something to fall
+    // back on; a document whose only address sits after `To:` keeps it.
+    if (!anchored) return true;
+    return subjectValues.some((other) => sameParty(value, other));
+  });
+}
+
+/** The domain of a mail address, or null when the string is not one. */
+function mailDomain(value: string): string | null {
+  const match = /@([^@\s>]+)/.exec(value);
+  return match === null ? null : match[1]!.toLowerCase();
+}
+
+/**
+ * True when two values name the same party.
+ *
+ * Two addresses on one domain are one organization writing to itself; an
+ * organization whose name contains the other's is the same organization under
+ * a longer trading name. Anything else is a different party, and a different
+ * party is what this module exists to remove — so the test is deliberately
+ * narrow, and a miss costs one false positive instead of one deleted answer.
+ */
+function sameParty(a: string, b: string): boolean {
+  const domainA = mailDomain(a);
+  const domainB = mailDomain(b);
+  if (domainA !== null && domainB !== null) return domainA === domainB;
+  const foldedA = canonicalForm(a);
+  const foldedB = canonicalForm(b);
+  // Two separators are not a name. `===` already answers the empty case, and
+  // asking it as a length test would have left a branch no input can reach:
+  // a value that folds to nothing is refused by the grounder long before it is
+  // compared to anything.
+  if (foldedA === foldedB) return foldedA.length > 0;
+  const [shorter, longer] =
+    foldedA.length <= foldedB.length ? [foldedA, foldedB] : [foldedB, foldedA];
+  return shorter.length >= 4 && longer.includes(shorter);
+}

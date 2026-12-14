@@ -1,0 +1,297 @@
+import { describe, expect, it } from 'vitest';
+import { isRoleLabel, lineScope, retainSubjectScope, scopeAt } from '../scope.js';
+
+const INVOICE = [
+  'INVOICE 2026-0417',
+  '',
+  'Nordhavn Supply AB',
+  'Skeppsbron 12, 111 30 Stockholm',
+  '+46 8 410 245 90',
+  '',
+  'Bill to: Kestrel Marine Ltd, Aberdeen',
+].join('\n');
+
+const ENVELOPE = [
+  'From: Marcus Ilori <marcus.illori@dunmorefreight.com>',
+  'To: bookings@northkeytravel.example',
+].join('\n');
+
+describe('lineScope', () => {
+  it('reads a counterparty label that opens the line', () => {
+    expect(lineScope('To: bookings@northkeytravel.example')).toEqual({
+      party: 'counterparty',
+      label: 'to',
+    });
+  });
+
+  it('reads a two-word counterparty label', () => {
+    expect(lineScope('Bill to: Kestrel Marine Ltd, Aberdeen')).toEqual({
+      party: 'counterparty',
+      label: 'bill to',
+    });
+  });
+
+  it('reads a full-width colon and a Chinese label', () => {
+    expect(lineScope('  收件人：刘敏  139 2287 6651')).toEqual({
+      party: 'counterparty',
+      label: '收件人',
+    });
+  });
+
+  it('reads a subject label', () => {
+    expect(lineScope('From: Marcus Ilori')).toEqual({ party: 'subject', label: 'from' });
+    expect(lineScope('寄件人：周建国')).toEqual({ party: 'subject', label: '寄件人' });
+    expect(lineScope('Present: Duncan Achebe (Category Manager)')).toEqual({
+      party: 'subject',
+      label: 'present',
+    });
+  });
+
+  it('reads the workflow roles of a Chinese invoice as internal', () => {
+    expect(lineScope('开票人：周敏  复核：李强')).toEqual({ party: 'internal', label: '开票人' });
+  });
+
+  it('requires the label to be a label, not a word that starts a sentence', () => {
+    // The two lines below are why the colon is mandatory. `To reserve a place`
+    // and `To the team at Brightwater Foods` both open with `To`, and treating
+    // them as a recipient list would delete the party the letter is addressed
+    // to — a value the labels of this corpus keep.
+    expect(lineScope('To reserve a place, write to the Admissions Officer.')).toBeNull();
+    expect(lineScope('To the team at Brightwater Foods,')).toBeNull();
+  });
+
+  it('does not read `Subject:` as the subject of the document', () => {
+    // An email header names its topic, not its party. A table that matched the
+    // word would mark every header line as the party that owns the values.
+    expect(lineScope('Subject: Re: container release')).toBeNull();
+    expect(lineScope('Sent: Tuesday, 09:12')).toBeNull();
+    expect(lineScope('Date: 6 June 2026')).toBeNull();
+  });
+
+  it('accepts a bullet in front of the label', () => {
+    expect(lineScope('- Attn: Ilya Petrov, +7 812 555 0177')).toEqual({
+      party: 'subject',
+      label: 'attn',
+    });
+  });
+
+  it('returns null for a line without a label', () => {
+    expect(lineScope('Skeppsbron 12, 111 30 Stockholm')).toBeNull();
+    expect(lineScope('')).toBeNull();
+    expect(lineScope('   ')).toBeNull();
+  });
+});
+
+describe('scopeAt', () => {
+  it('finds the label of the line a value sits on', () => {
+    const offset = INVOICE.indexOf('Kestrel');
+    expect(scopeAt(INVOICE, offset)).toEqual({ party: 'counterparty', label: 'bill to' });
+  });
+
+  it('returns null for a value on an unlabelled line', () => {
+    expect(scopeAt(INVOICE, INVOICE.indexOf('Nordhavn'))).toBeNull();
+    expect(scopeAt(INVOICE, INVOICE.indexOf('+46 8'))).toBeNull();
+  });
+
+  it('treats the first line as a line if the value starts at offset zero', () => {
+    expect(scopeAt('From: a@x.example', 0)).toEqual({ party: 'subject', label: 'from' });
+  });
+
+  it('ignores an out-of-range offset instead of throwing', () => {
+    expect(scopeAt(ENVELOPE, -5)).toBeNull();
+    expect(scopeAt(ENVELOPE, ENVELOPE.length + 10)).toBeNull();
+  });
+});
+
+describe('retainSubjectScope', () => {
+  it('drops the recipient when the same field already has a sender value', () => {
+    // hb-002: the model read the To: address as a second email. The document
+    // gives one address for the person it is about and one for the travel
+    // agency it is writing to.
+    expect(
+      retainSubjectScope(ENVELOPE, [
+        'marcus.illori@dunmorefreight.com',
+        'bookings@northkeytravel.example',
+      ]),
+    ).toEqual(['marcus.illori@dunmorefreight.com']);
+  });
+
+  it('keeps a recipient value when it is the only one the document has', () => {
+    const text = 'To: bookings@northkeytravel.example\n\nTwo trucks, Thursday.';
+    expect(retainSubjectScope(text, ['bookings@northkeytravel.example'])).toEqual([
+      'bookings@northkeytravel.example',
+    ]);
+  });
+
+  it('drops the consignee organization of a manifest', () => {
+    // hb-012: `Shipper:` and `Consignee:` name two companies; the document is
+    // about the shipper.
+    const text = [
+      'Shipper: Transandes Cargo SA, Av. Libertador 1445, Santiago',
+      'Consignee: Meridian Tooling GmbH, Essen',
+    ].join('\n');
+    expect(retainSubjectScope(text, ['Transandes Cargo SA', 'Meridian Tooling GmbH'])).toEqual([
+      'Transandes Cargo SA',
+    ]);
+  });
+
+  it('does not use an unlocatable value as the anchor that deletes the others', () => {
+    // A value the model assembled from two spellings has no single offset. It
+    // was verified by the grounder already; guessing a line for it would decide
+    // the whole field on a position that does not exist, so it counts as
+    // neither party and the field is left as it was.
+    expect(
+      retainSubjectScope(ENVELOPE, ['bookings@northkeytravel.example', 'northkey travel']),
+    ).toEqual(['bookings@northkeytravel.example', 'northkey travel']);
+  });
+
+  it('does not touch a document whose values are all unlabelled', () => {
+    expect(retainSubjectScope(INVOICE, ['Nordhavn Supply AB'])).toEqual(['Nordhavn Supply AB']);
+  });
+
+  it('keeps internal roles by default and drops them on request', () => {
+    const text = '开票人：周敏  复核：李强\n苏州恒昌精密制造有限公司';
+    expect(retainSubjectScope(text, ['周敏', '李强'])).toEqual(['周敏', '李强']);
+    expect(retainSubjectScope(text, ['周敏', '李强'], { dropInternal: true })).toEqual([]);
+  });
+
+  it('drops a value that is a role label rather than an entry beside it', () => {
+    // doc-016: the model answered `开票人` and `复核` as job titles. Both
+    // strings are on the page, but they name the columns, not the people
+    // filling them.
+    const text = '开票人：周敏  复核：李强';
+    expect(retainSubjectScope(text, ['开票人', '复核', '周敏'])).toEqual(['周敏']);
+    expect(retainSubjectScope(text, ['开票人', '复核', '周敏'], { dropInternal: true })).toEqual(
+      [],
+    );
+  });
+
+  it('drops the destination line of a waybill', () => {
+    const text = [
+      '寄件人：周建国',
+      '地址：杭州市余杭区文一西路 1500 号',
+      '收件人：刘敏',
+      '目的地：广州市天河区',
+    ].join('\n');
+    expect(retainSubjectScope(text, ['杭州市余杭区文一西路 1500 号', '广州市天河区'])).toEqual([
+      '杭州市余杭区文一西路 1500 号',
+    ]);
+  });
+
+  it("keeps a recipient address on the sender's own mail domain", () => {
+    // cc-011: the accounts desk of the company that signs the mail is written
+    // after `To:`. It is the same party, and the corpus labels it. Deleting it
+    // would cost a true positive to remove a value that was never wrong.
+    const text = [
+      'From: Ruth Okonkwo',
+      'To: accounts@lindenandpark.co.uk',
+      'Ruth.Okonkwo@lindenandpark.co.uk',
+    ].join('\n');
+    expect(
+      retainSubjectScope(text, [
+        'accounts@lindenandpark.co.uk',
+        'Ruth.Okonkwo@lindenandpark.co.uk',
+      ]),
+    ).toEqual(['accounts@lindenandpark.co.uk', 'Ruth.Okonkwo@lindenandpark.co.uk']);
+  });
+
+  it('still drops a recipient address on a different domain', () => {
+    const text = [
+      'From: Marcus Ilori <marcus@dunmorefreight.com>',
+      'To: bookings@northkeytravel.example',
+    ].join('\n');
+    expect(
+      retainSubjectScope(text, ['marcus@dunmorefreight.com', 'bookings@northkeytravel.example']),
+    ).toEqual(['marcus@dunmorefreight.com']);
+  });
+
+  it('treats a title that is also a subject label as a value, not a label', () => {
+    // hb-030: `Chair, Ashcombe Court Residents Association` is a job title line
+    // and `Chair` is the value. A label table that deleted every string it
+    // recognized would delete the title.
+    expect(isRoleLabel('Chair')).toBe(false);
+    expect(isRoleLabel('Contact')).toBe(false);
+    expect(isRoleLabel('开票人')).toBe(true);
+    expect(isRoleLabel('Bill to')).toBe(true);
+    const text = ['Geraldine Mott', 'Chair', 'Ashcombe Court Residents Association'].join('\n');
+    expect(retainSubjectScope(text, ['Chair'])).toEqual(['Chair']);
+  });
+
+  it('keeps an internal role when the document also names its subject', () => {
+    // The mix is what makes the internal line worth keeping: a name beside a
+    // workflow label is still a name, and only an explicit request removes it.
+    const text = ['From: Greta Lindqvist', '开票人：周敏  复核：李强'].join('\n');
+    expect(retainSubjectScope(text, ['周敏'])).toEqual(['周敏']);
+    expect(retainSubjectScope(text, ['周敏'], { dropInternal: true })).toEqual([]);
+  });
+
+  it('treats a trading name that contains another as the same party', () => {
+    // `Greystone Architects LLP` and `Greystone Architects` sign the same
+    // letter under a longer name. The longer one is not a second organization,
+    // so a subject-side value that contains a counterparty value keeps it.
+    const text = [
+      'Shipper: Greystone Architects',
+      'Consignee: Greystone Architects LLP, Leeds',
+    ].join('\n');
+    expect(retainSubjectScope(text, ['Greystone Architects', 'Greystone Architects LLP'])).toEqual([
+      'Greystone Architects',
+      'Greystone Architects LLP',
+    ]);
+  });
+
+  it('treats a short form of the sender as the same party', () => {
+    // The containment test runs in both directions: a consignee written as the
+    // short form of the shipper's registered name is the shipper.
+    const text = ['Shipper: Acme Holdings Group', 'Consignee: Acme'].join('\n');
+    expect(retainSubjectScope(text, ['Acme Holdings Group', 'Acme'])).toEqual([
+      'Acme Holdings Group',
+      'Acme',
+    ]);
+  });
+
+  it('drops a short name that is not contained in the sender', () => {
+    const text = ['Shipper: Acme Holdings Group', 'Consignee: Zenith'].join('\n');
+    expect(retainSubjectScope(text, ['Acme Holdings Group', 'Zenith'])).toEqual([
+      'Acme Holdings Group',
+    ]);
+  });
+
+  it('treats two spellings of one name as the same party', () => {
+    // Case and width are the same rule the grounder and the scorer use, so a
+    // consignee written `Acme Corp` and a shipper written `ACME CORP` are one
+    // organization.
+    const text = ['Shipper: ACME CORP', 'Consignee: Acme Corp'].join('\n');
+    expect(retainSubjectScope(text, ['ACME CORP', 'Acme Corp'])).toEqual([
+      'ACME CORP',
+      'Acme Corp',
+    ]);
+  });
+
+  it('does not read a two-letter fragment as a short form', () => {
+    // Containment alone would call any short string a trading name: `AB` is
+    // contained in half the alphabet. Four characters is the floor.
+    const text = ['Shipper: Acme Holdings Group', 'Consignee: AB'].join('\n');
+    expect(retainSubjectScope(text, ['Acme Holdings Group', 'AB'])).toEqual([
+      'Acme Holdings Group',
+    ]);
+  });
+
+  it('ignores a pair of values that fold to nothing', () => {
+    // Two separator-only strings cannot be said to name the same party; the
+    // empty case is answered before the containment test runs.
+    const text = ['Shipper: Acme', 'Consignee: Acme Holdings'].join('\n');
+    expect(retainSubjectScope(text, ['Acme', '---'])).toEqual(['Acme', '---']);
+  });
+
+  it('leaves both parties of a manifest alone when neither line can win', () => {
+    // doc-015 labels `Carrier:` and `Consignee:` as its two parties and gives
+    // the contact details to the carrier. With no subject-side value to fall
+    // back on, the rule keeps what it was given rather than guess which of two
+    // labelled parties the corpus meant.
+    const text = ['Carrier: Nordwind Freight', 'Consignee: Petrov Import LLC'].join('\n');
+    expect(retainSubjectScope(text, ['Nordwind Freight', 'Petrov Import LLC'])).toEqual([
+      'Nordwind Freight',
+      'Petrov Import LLC',
+    ]);
+  });
+});
