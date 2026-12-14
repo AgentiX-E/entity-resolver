@@ -191,9 +191,10 @@ describe('modes', () => {
       'weak',
       'lean',
       'terse',
+      'wide',
       'strong',
     ]);
-    const [deterministic, zeroshot, weak, lean, terse, strong] = EXTRACTION_MODES;
+    const [deterministic, zeroshot, weak, lean, terse, wide, strong] = EXTRACTION_MODES;
     expect(deterministic!.apiKeyEnv).toBeUndefined();
     expect(weak!.model).not.toBe(strong!.model);
     // The baseline and the pipeline's cheap tier are the same model on purpose:
@@ -215,6 +216,10 @@ describe('modes', () => {
     expect(terse!.model).toBe(weak!.model);
     expect(terse!.askEvidence).toBe(false);
     expect(weak!.askEvidence).toBeUndefined();
+    // The widening ablation also spends the same weights: it changes which
+    // fields the system turn names, which is a cache question, not a model one.
+    expect(wide!.model).toBe(weak!.model);
+    expect(wide!.askAllFields).toBe(true);
   });
 
   it('renders a table with one row per mode', () => {

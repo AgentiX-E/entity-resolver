@@ -99,6 +99,18 @@ export interface DocumentExtractOptions {
    */
   readonly askEvidence?: boolean;
   /**
+   * Ask the model about every field, not only the ones the candidate layer
+   * could not answer. Default false.
+   *
+   * The default is cheaper in raw tokens and more expensive in billing: the
+   * field block is the first thing that differs between documents, and a prefix
+   * that differs is a prefix that stops being cached. Sending the whole contract
+   * every time costs a few hundred more tokens per document on a labelled
+   * document and makes the system turn byte-identical for the whole run, which
+   * is the only shape a provider can cache from the first document onward.
+   */
+  readonly askAllFields?: boolean;
+  /**
    * Ask the model about fields the candidate layer already resolved.
    *
    * Default true. The shipped rule is narrower than the flag's name suggests,
@@ -613,7 +625,18 @@ export async function extractDocument(
     resolvedDeterministically.add(field.name);
   }
 
-  const unresolved = options.fields.filter((field) => !resolvedDeterministically.has(field.name));
+  /**
+   * The fields the model is asked about.
+   *
+   * `askAllFields` widens this to the whole contract so the system turn is the
+   * same for every document in a run — the difference between a prefix that can
+   * be cached and one that cannot. It is a price decision, not an accuracy one:
+   * the answer to a field the candidate layer already holds is merged rather
+   * than trusted.
+   */
+  const unresolved = options.askAllFields
+    ? [...options.fields]
+    : options.fields.filter((field) => !resolvedDeterministically.has(field.name));
   const llmCandidates = new Map<string, LlmCandidate[]>();
   /**
    * Set when a call returned no content at all, so the fields it was asked

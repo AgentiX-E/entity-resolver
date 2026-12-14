@@ -108,7 +108,7 @@ export const BENCHMARK_FIELDS = [
 
 /** A mode's model configuration. */
 export interface ExtractionMode {
-  readonly id: 'deterministic' | 'zeroshot' | 'weak' | 'lean' | 'terse' | 'strong';
+  readonly id: 'deterministic' | 'zeroshot' | 'weak' | 'lean' | 'terse' | 'wide' | 'strong';
   readonly label: string;
   /** Environment variable holding the key. Undefined for the deterministic mode. */
   readonly apiKeyEnv?: string;
@@ -125,6 +125,8 @@ export interface ExtractionMode {
   readonly askResolvedFields?: boolean;
   /** Whether the contract asks the model to quote the text each value came from. */
   readonly askEvidence?: boolean;
+  /** Whether every field is sent, so the system turn is constant for the run. */
+  readonly askAllFields?: boolean;
 }
 
 export const EXTRACTION_MODES: readonly ExtractionMode[] = [
@@ -162,6 +164,16 @@ export const EXTRACTION_MODES: readonly ExtractionMode[] = [
     apiKeyEnv: 'DEEPSEEK_API_KEY',
     model: 'deepseek-chat',
     askEvidence: false,
+  },
+  // The same contract, sent whole to every document. Raw tokens go up and the
+  // system turn becomes byte-identical for the run, which is the only shape a
+  // prefix cache can serve from the first document onward.
+  {
+    id: 'wide',
+    label: 'deepseek-chat, the whole contract every call',
+    apiKeyEnv: 'DEEPSEEK_API_KEY',
+    model: 'deepseek-chat',
+    askAllFields: true,
   },
   {
     id: 'strong',
@@ -387,6 +399,7 @@ export async function runExtractionMode(
         ? {}
         : { askResolvedFields: mode.askResolvedFields }),
       ...(mode.askEvidence === undefined ? {} : { askEvidence: mode.askEvidence }),
+      ...(mode.askAllFields === undefined ? {} : { askAllFields: mode.askAllFields }),
       onModelResponse: (event: { content: string; finishReason?: string }) => {
         replies.push(event.content.slice(0, 2000));
         finishReasons.push(event.finishReason ?? 'unreported');

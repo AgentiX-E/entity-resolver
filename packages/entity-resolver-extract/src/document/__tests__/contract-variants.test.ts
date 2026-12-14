@@ -284,8 +284,7 @@ describe('the contract without quotes', () => {
   });
 });
 
-describe('who answers a field', () => {
-  /**
+describe('who answers a field', () => {  /**
    * The cheap path, pinned.
    *
    * A labelled document is answered entirely by the candidate layer: no model
@@ -407,6 +406,46 @@ describe('what the provider billed', () => {
       const result = await extractDocument(DOC, { fields: FIELDS, provider, askEvidence: false });
       expect(result.cost.cacheHitTokens).toBe(0);
       expect(result.cost.cacheMissTokens).toBe(result.cost.promptTokens);
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe('a contract that does not change between documents', () => {
+  const LABELLED = [
+    'INTAKE NOTE',
+    '联系人：张三',
+    '邮箱：zhang.san@example.com',
+    '电话：138 0013 8000',
+  ].join('\n');
+
+  /**
+   * The prefix is only cacheable up to the first difference. The field list is
+   * the first difference: it holds the fields the candidate layer could not
+   * answer, which changes from document to document, so the cache stops there
+   * and every document pays the input rate for its own field block.
+   */
+  it('lists every field, including the ones the patterns already answered', async () => {
+    const { server, provider, requests } = await startProvider([
+      { content: JSON.stringify({ fields: { contact_name: { value: '张三' } } }) },
+    ]);
+    try {
+      await extractDocument(LABELLED, { fields: LABELLED_FIELDS, provider, askAllFields: true });
+      expect(requests.length).toBeGreaterThan(0);
+      for (const request of requests) expect(request.system).toContain('- phone');
+    } finally {
+      server.close();
+    }
+  });
+
+  it('asks only about the unresolved fields by default', async () => {
+    const { server, provider, requests } = await startProvider([
+      { content: JSON.stringify({ fields: { contact_name: { value: '张三' } } }) },
+    ]);
+    try {
+      await extractDocument(LABELLED, { fields: LABELLED_FIELDS, provider });
+      expect(requests).toHaveLength(0);
     } finally {
       server.close();
     }

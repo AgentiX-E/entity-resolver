@@ -289,7 +289,7 @@ jobs:
       - name: Prompt ablation — tuned corpus
         run: >-
           node --import tsx benchmarks/extract.ts
-          --modes=weak,lean,terse --label=prompt-ablation
+          --modes=weak,lean,terse,wide --label=prompt-ablation
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 
@@ -297,7 +297,7 @@ jobs:
         run: >-
           node --import tsx benchmarks/extract.ts
           --corpus=benchmarks/datasets/doc-extract/corpus-heldout.jsonl
-          --modes=weak,lean,terse --label=heldout-prompt-ablation
+          --modes=weak,lean,terse,wide --label=heldout-prompt-ablation
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 
