@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Toolchain majors — 2026-12-14
+
+#### Changed
+- `eslint` 9 → 10, `typescript-eslint` 8.66 → 8.75, `@playwright/test` 1.62 →
+  1.66, `@changesets/cli` 2 → 3, `typedoc` group, `tsx`, `csv-parse`, `pg` and
+  `@types/pg`. Applied as the eight Dependabot pull requests, each on a green
+  build; the two that conflicted were resolved by regenerating the lockfile
+  rather than by hand-editing it.
+
+#### Fixed
+- `typescript-eslint` 8.75 adds `no-meaningless-void-operator` and
+  `no-unsafe-class-instance-assignment`, and between them they found three real
+  problems: a `void` statement claiming a parameter was unused when the code four
+  lines below iterated it, a test provider discarding a parameter rather than a
+  call's return value, and seventeen casts that asserted an element was a custom
+  element without checking that it was one. The visual test file now mounts
+  through a helper that asserts `instanceof`, so a tag that stopped being
+  registered fails the test instead of passing it against a plain `HTMLElement`.
+
 ### Document text is data — 2026-12-14
 
 #### Added
