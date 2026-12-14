@@ -108,7 +108,7 @@ export const BENCHMARK_FIELDS = [
 
 /** A mode's model configuration. */
 export interface ExtractionMode {
-  readonly id: 'deterministic' | 'zeroshot' | 'weak' | 'strong';
+  readonly id: 'deterministic' | 'zeroshot' | 'weak' | 'compact' | 'lean' | 'strong';
   readonly label: string;
   /** Environment variable holding the key. Undefined for the deterministic mode. */
   readonly apiKeyEnv?: string;
@@ -119,6 +119,10 @@ export interface ExtractionMode {
    * pipeline has to beat to be worth its tokens.
    */
   readonly engine?: 'pipeline' | 'prompt';
+  /** How the field contract is rendered. See `DocumentExtractOptions.promptStyle`. */
+  readonly promptStyle?: 'explicit' | 'compact';
+  /** Whether fields the candidate layer already resolved are sent to the model. */
+  readonly askResolvedFields?: boolean;
 }
 
 export const EXTRACTION_MODES: readonly ExtractionMode[] = [
@@ -135,6 +139,26 @@ export const EXTRACTION_MODES: readonly ExtractionMode[] = [
     label: 'deepseek-chat (non-reasoning)',
     apiKeyEnv: 'DEEPSEEK_API_KEY',
     model: 'deepseek-chat',
+  },
+  // The two rows below are the same model twice with one thing changed each
+  // time, which is what makes them an ablation rather than a second opinion.
+  // `compact` moves the contract into the system turn and stops asking for a
+  // self-reported confidence; `lean` additionally stops asking about a field the
+  // candidate layer has already answered.
+  {
+    id: 'compact',
+    label: 'deepseek-chat, contract in the cached prefix',
+    apiKeyEnv: 'DEEPSEEK_API_KEY',
+    model: 'deepseek-chat',
+    promptStyle: 'compact',
+  },
+  {
+    id: 'lean',
+    label: 'deepseek-chat, cached prefix + no resolved fields',
+    apiKeyEnv: 'DEEPSEEK_API_KEY',
+    model: 'deepseek-chat',
+    promptStyle: 'compact',
+    askResolvedFields: false,
   },
   {
     id: 'strong',
@@ -200,6 +224,15 @@ export interface ExtractionRow {
   /** Chunks the pipeline built for this document. */
   readonly chunks?: number;
   /**
+   * Tokens this document cost, as the pipeline counted them.
+   *
+   * A mode-level total says what a corpus costs; this says which documents paid
+   * for it. The two are not interchangeable when the contract is a fixed prefix:
+   * one long document and twenty short ones can carry the same total and need
+   * different fixes.
+   */
+  readonly tokens?: { readonly prompt: number; readonly completion: number };
+  /**
    * Every model reply for this document, verbatim and truncated.
    *
    * Without them a "missing" status is indistinguishable between "the model
@@ -224,6 +257,14 @@ export interface ExtractionModeResult {
   readonly exactMatchRate: number;
   readonly perField: Array<{ field: string; precision: number; recall: number; f1: number }>;
   readonly tokens: { prompt: number; completion: number; total: number };
+  /**
+   * Total tokens divided by documents.
+   *
+   * The number every cost claim in BENCHMARKS.md is stated in, so a reader can
+   * compare a short-document corpus against a long-document one without
+   * re-deriving it.
+   */
+  readonly tokensPerDocument: number;
   readonly estimatedUsd: number;
   readonly latencyMs: { mean: number; p95: number };
   readonly statusCounts: Record<string, number>;
@@ -323,6 +364,10 @@ export async function runExtractionMode(
     const result = (await extract(doc.text, {
       fields: BENCHMARK_FIELDS,
       ...(counted === null ? {} : { provider: counted }),
+      ...(mode.promptStyle === undefined ? {} : { promptStyle: mode.promptStyle }),
+      ...(mode.askResolvedFields === undefined
+        ? {}
+        : { askResolvedFields: mode.askResolvedFields }),
       onModelResponse: (event: { content: string; finishReason?: string }) => {
         replies.push(event.content.slice(0, 2000));
         finishReasons.push(event.finishReason ?? 'unreported');
@@ -359,6 +404,10 @@ export async function runExtractionMode(
       calls: result.cost?.calls ?? 0,
       providerCalls,
       chunks: result.chunks ?? 0,
+      tokens: {
+        prompt: result.cost?.promptTokens ?? 0,
+        completion: result.cost?.completionTokens ?? 0,
+      },
       ...(errors.length > 0 ? { errors } : {}),
       ...(replies.length > 0 ? { replies } : {}),
       ...(finishReasons.length > 0 ? { finishReasons } : {}),
@@ -397,6 +446,10 @@ export async function runExtractionMode(
       completion: completionTokens,
       total: promptTokens + completionTokens,
     },
+    tokensPerDocument:
+      documents.length > 0
+        ? Math.round(((promptTokens + completionTokens) / documents.length) * 100) / 100
+        : 0,
     estimatedUsd: estimateCostUsd(
       { promptTokens, completionTokens },
       provider === null ? { inputPerMillionUsd: 0, outputPerMillionUsd: 0 } : pricing,
@@ -458,14 +511,15 @@ export function findForbiddenValues(
 /** Render a fixed-width comparison table across modes. */
 export function renderExtractionTable(results: readonly ExtractionModeResult[]): string {
   const header =
-    '| Mode          | Model               | Micro F1 | Macro F1 | Exact | Tokens  | USD     | ms/doc |\n' +
-    '|---------------|---------------------|----------|----------|-------|---------|---------|--------|';
+    '| Mode          | Model               | Micro F1 | Macro F1 | Exact | Tok/doc | Tokens  | USD     | ms/doc |\n' +
+    '|---------------|---------------------|----------|----------|-------|---------|---------|---------|--------|';
   const rows = results.map((r) => {
     const model = r.model ?? '(patterns)';
     return (
       `| ${r.mode.padEnd(13)} | ${model.padEnd(19)} | ${r.microF1.toFixed(4)}   | ` +
       `${r.macroF1.toFixed(4)}   | ${r.exactMatchRate.toFixed(2)}  | ` +
-      `${String(r.tokens.total).padEnd(7)} | ${r.estimatedUsd.toFixed(4)}  | ${String(r.latencyMs.mean).padEnd(6)} |`
+      `${r.tokensPerDocument.toFixed(0).padEnd(7)} | ${String(r.tokens.total).padEnd(7)} | ` +
+      `${r.estimatedUsd.toFixed(4)}  | ${String(r.latencyMs.mean).padEnd(6)} |`
     );
   });
   return [header, ...rows].join('\n');

@@ -462,3 +462,226 @@ describe('extractDocumentFromPages', () => {
     expect(result.chunks).toBe(1);
   });
 });
+
+describe('extractDocument — prompt style', () => {
+  /** A provider that records the request verbatim and answers with one payload. */
+  function recorder(payload: string): {
+    provider: LLMProvider;
+    requests: { system: string; user: string }[];
+  } {
+    const requests: { system: string; user: string }[] = [];
+    return {
+      requests,
+      provider: {
+        id: 'recorder:test',
+        model: 'test',
+        async complete(request: { system: string; user: string }) {
+          requests.push({ system: request.system, user: request.user });
+          return {
+            content: payload,
+            usage: { promptTokens: 1, completionTokens: 1 },
+          };
+        },
+      } as unknown as LLMProvider,
+    };
+  }
+
+  const TEXT = [
+    '联系人：张三',
+    '邮箱：zhang.san@example.com',
+    '备用邮箱：alternate@example.com',
+  ].join('\n');
+
+  it('puts the contract in the system turn and the text alone in the user turn', () => {
+    const compact = buildExtractionPrompt(FIELDS, 'Body text', 'compact');
+    // The prefix has to be identical for every document or it cannot be cached:
+    // the document itself is the only thing that may differ between calls.
+    expect(compact.system).toContain('contact_name');
+    expect(compact.system).toContain('Full name of the contact.');
+    expect(compact.system).toContain('exact substring');
+    expect(compact.user).toBe('TEXT:\n"""\nBody text\n"""');
+    expect(compact.user).not.toContain('contact_name');
+  });
+
+  it('states the array flag in one word and keeps required and enum', () => {
+    const compact = buildExtractionPrompt(
+      [
+        { name: 'tier', type: 'string', description: 'Tier.', enumValues: ['gold', 'silver'] },
+        { name: 'names', type: 'person_name', description: 'People.', multi: true },
+        { name: 'code', type: 'string', description: 'Code.', required: true },
+      ],
+      'x',
+      'compact',
+    );
+    expect(compact.system).toContain('- tier (one of: gold|silver): Tier.');
+    expect(compact.system).toContain('- names (many): People.');
+    expect(compact.system).toContain('- code (required): Code.');
+    // The verbose flag was 54 characters per field, which on a six-field
+    // contract is a third of the field block spent repeating one instruction.
+    expect(compact.system).not.toContain('list every distinct value in the text');
+    expect(compact.system.length).toBeLessThan(
+      buildExtractionPrompt(
+        [
+          { name: 'tier', type: 'string', description: 'Tier.', enumValues: ['gold', 'silver'] },
+          { name: 'names', type: 'person_name', description: 'People.', multi: true },
+          { name: 'code', type: 'string', description: 'Code.', required: true },
+        ],
+        'x',
+      ).system.length,
+    );
+  });
+
+  it('does not ask for a confidence it does not use', () => {
+    // The compact contract asks for value and evidence only. A self-reported
+    // confidence is replaced by the grounding strength, which the verifier can
+    // measure rather than take on trust.
+    const compact = buildExtractionPrompt(FIELDS, 'x', 'compact');
+    expect(compact.system).not.toContain('confidence');
+    const explicit = buildExtractionPrompt(FIELDS, 'x');
+    expect(explicit.user).toContain('confidence');
+  });
+
+  it('sends the compact request through the provider', async () => {
+    const { provider, requests } = recorder(JSON.stringify({ fields: {} }));
+    await extractDocument(TEXT, { fields: FIELDS, provider, promptStyle: 'compact' });
+    expect(requests).toHaveLength(1);
+    const [request] = requests;
+    // The address resolved deterministically, so the request carries the two
+    // fields the candidate layer could not answer — and the document.
+    expect(request!.system).toContain('- phone: Phone number.');
+    expect(request!.system).toContain('- company: Employer name.');
+    expect(request!.user).toContain('zhang.san@example.com');
+    expect(request!.user).not.toContain('Task: fill every listed field');
+    expect(request!.user).not.toContain('Phone number.');
+  });
+
+  it('keeps the fields in the user turn when asked for the explicit style', async () => {
+    const { provider, requests } = recorder(JSON.stringify({ fields: {} }));
+    await extractDocument(TEXT, {
+      fields: [{ name: 'department', type: 'string', description: 'Department name.' }],
+      provider,
+    });
+    expect(requests[0]!.user).toContain('Department name.');
+    expect(requests[0]!.system).not.toContain('Department name.');
+  });
+
+  it('derives confidence from grounding when the reply does not assert one', async () => {
+    const { provider } = recorder(
+      JSON.stringify({
+        fields: {
+          department: { value: 'Finance', evidence: '部门：Finance' },
+        },
+      }),
+    );
+    const result = await extractDocument('部门：Finance\n联系人：张三', {
+      fields: [{ name: 'department', type: 'string', description: 'Department name.' }],
+      provider,
+      promptStyle: 'compact',
+    });
+    expect(result.fields.department?.status).toBe('ok');
+    expect(result.fields.department?.confidence).toBeCloseTo(0.9, 5);
+  });
+
+  it('discounts a value the model did not quote', async () => {
+    // One anchored quote and one value it does not cover: the value is still
+    // found verbatim in the document, so it is real, but the answer is not the
+    // one the model was asked for and its confidence says so.
+    const { provider } = recorder(
+      JSON.stringify({
+        fields: {
+          department: { value: ['Finance', 'Operations'], evidence: '部门：Finance' },
+        },
+      }),
+    );
+    const result = await extractDocument('部门：Finance；协作：Operations\n联系人：张三', {
+      fields: [
+        { name: 'department', type: 'string', description: 'Department name.', multi: true },
+      ],
+      provider,
+      promptStyle: 'compact',
+    });
+    expect(result.fields.department?.value).toEqual(['Finance', 'Operations']);
+    expect(result.fields.department?.confidence).toBeLessThan(0.9);
+    expect(result.fields.department?.confidence).toBeGreaterThan(0.5);
+  });
+});
+
+describe('extractDocument — resolved fields', () => {
+  function recorder(payload: string): { provider: LLMProvider; users: string[] } {
+    const users: string[] = [];
+    return {
+      users,
+      provider: {
+        id: 'recorder:test',
+        model: 'test',
+        async complete(request: { user: string }) {
+          users.push(request.user);
+          return { content: payload, usage: { promptTokens: 1, completionTokens: 1 } };
+        },
+      } as unknown as LLMProvider,
+    };
+  }
+
+  const TWO_MAILS = '联系人：张三\nzhang.san@example.com\nalternate@example.com';
+
+  it('asks about a multi-hit email by default', async () => {
+    // The old rule, kept as a guard: a second pattern hit goes to the model
+    // unless the caller says otherwise, because that is what a caller who has
+    // not thought about the difference will get.
+    const { provider, users } = recorder(JSON.stringify({ fields: {} }));
+    await extractDocument(TWO_MAILS, {
+      fields: [
+        { name: 'email', type: 'email', description: 'Every address.', multi: true },
+        { name: 'department', type: 'string', description: 'Department name.' },
+      ],
+      provider,
+    });
+    expect(users[0]).toContain('Every address.');
+  });
+
+  it('skips an email the candidate layer already holds when asked to', async () => {
+    const { provider, users } = recorder(JSON.stringify({ fields: {} }));
+    await extractDocument(TWO_MAILS, {
+      fields: [
+        { name: 'email', type: 'email', description: 'Every address.', multi: true },
+        { name: 'department', type: 'string', description: 'Department name.' },
+      ],
+      provider,
+      askResolvedFields: false,
+    });
+    expect(users).toHaveLength(1);
+    expect(users[0]).not.toContain('Every address.');
+    expect(users[0]).toContain('Department name.');
+  });
+
+  it('still asks about a phone with two hits, because a pattern cannot veto itself', async () => {
+    const { provider, users } = recorder(JSON.stringify({ fields: {} }));
+    const result = await extractDocument('电话：010-12345678\n订单 20260315 金额 13800138000', {
+      fields: [
+        { name: 'phone', type: 'phone', description: 'Every number.', multi: true },
+        { name: 'department', type: 'string', description: 'Department name.' },
+      ],
+      provider,
+      askResolvedFields: false,
+    });
+    expect(users[0]).toContain('Every number.');
+    // Both numbers are still in the field: without a model veto the pattern
+    // layer's whole candidate list survives, which is exactly why this field is
+    // not on the self-identifying list.
+    expect(result.fields.phone?.value).toEqual(
+      expect.arrayContaining(['01012345678', '+8613800138000']),
+    );
+  });
+
+  it('resolves an email without a model call when nothing else is unresolved', async () => {
+    const { provider, users } = recorder(JSON.stringify({ fields: {} }));
+    const result = await extractDocument('zhang.san@example.com', {
+      fields: [{ name: 'email', type: 'email', description: 'Every address.', multi: true }],
+      provider,
+      askResolvedFields: false,
+    });
+    expect(result.cost.calls).toBe(0);
+    expect(users).toHaveLength(0);
+    expect(result.fields.email?.value).toEqual(['zhang.san@example.com']);
+  });
+});

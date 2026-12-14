@@ -792,8 +792,11 @@ describe('extractDocument — payload edge shapes', () => {
     });
     expect(result.fields.tags?.status).toBe('ok');
     expect(result.fields.tags?.value).toStrictEqual(['theta']);
-    // No confidence in the payload: the verifier falls back to its own prior.
-    expect(result.fields.tags?.confidence).toBeCloseTo(0.6, 6);
+    // No confidence in the payload: the verifier falls back to the grounding
+    // strength rather than to a prior. A model that quoted the value is at 0.9;
+    // one that did not is discounted by the quote weight. The number is now
+    // something the pipeline measured instead of something the model asserted.
+    expect(result.fields.tags?.confidence).toBeCloseTo(0.9, 6);
   });
 
   it('treats an answer with no evidence at all as unaligned', async () => {

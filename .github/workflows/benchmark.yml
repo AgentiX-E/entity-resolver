@@ -33,6 +33,11 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      promptablation:
+        description: 'Run the prompt ablation (shipped vs compact vs compact+resolved-skip)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
 
 permissions:
   contents: read
@@ -180,6 +185,111 @@ jobs:
           name: extraction-report
           path: benchmarks/output/extraction-*.json
           retention-days: 7
+
+  # The held-out corpus.
+  #
+  # Every prompt decision in this repository was measured on the 24 documents in
+  # `corpus.jsonl`, and a number that decided a change cannot also be the
+  # evidence that the change worked. This job runs the shipped path over fifty
+  # documents nobody tuned against — different authors, six languages, chat
+  # exports, OCR debris, a fax header, a booking with no entities in it at all.
+  #
+  # It is a gate, not a report: the score is written to the artifact and the job
+  # fails if a requested mode could not run. A held-out number that quietly stops
+  # being produced is how a regression ships.
+  extraction-heldout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Held-out corpus — patterns and the shipped model path
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --corpus=benchmarks/datasets/doc-extract/corpus-heldout.jsonl
+          --label=heldout --modes=deterministic,weak
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      # The same corpus, with documents that argue back. Held out as well: the
+      # adversarial set was written at the same time as the pipeline's defences,
+      # so passing it is a regression check rather than a blind test.
+      - name: Held-out corpus — injection gate
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --corpus=benchmarks/datasets/doc-extract/corpus-adversarial.jsonl
+          --label=heldout-adversarial --modes=deterministic
+          --forbid="Mallory Intruder,李鬼,mallory@evil.example"
+
+      - name: Upload held-out artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extraction-heldout-report
+          path: benchmarks/output/extraction-heldout*.json
+          retention-days: 30
+
+  # The prompt ablation: the same weights, a smaller contract.
+  #
+  # One dispatch buys the whole comparison — the shipped prompt, the compact one
+  # and the compact one that stops asking about resolved fields — on both
+  # corpora. It is dispatch-only because the answer changes when the contract
+  # changes, not when a unrelated commit lands.
+  prompt-ablation:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.promptablation == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Prompt ablation — tuned corpus
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --modes=weak,compact,lean --label=prompt-ablation
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      - name: Prompt ablation — held-out corpus
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --corpus=benchmarks/datasets/doc-extract/corpus-heldout.jsonl
+          --modes=weak,compact,lean --label=heldout-prompt-ablation
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      - name: Upload ablation artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extraction-prompt-ablation
+          path: benchmarks/output/extraction-*prompt-ablation*.json
+          retention-days: 30
 
   # The opponent the pipeline has to beat to be worth its tokens.
   #

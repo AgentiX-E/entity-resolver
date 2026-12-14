@@ -189,15 +189,29 @@ describe('modes', () => {
       'deterministic',
       'zeroshot',
       'weak',
+      'compact',
+      'lean',
       'strong',
     ]);
-    expect(EXTRACTION_MODES[0]!.apiKeyEnv).toBeUndefined();
-    expect(EXTRACTION_MODES[2]!.model).not.toBe(EXTRACTION_MODES[3]!.model);
+    const [deterministic, zeroshot, weak, compact, lean, strong] = EXTRACTION_MODES;
+    expect(deterministic!.apiKeyEnv).toBeUndefined();
+    expect(weak!.model).not.toBe(strong!.model);
     // The baseline and the pipeline's cheap tier are the same model on purpose:
     // the difference between them must be the scaffolding, not the weights.
-    expect(EXTRACTION_MODES[1]!.model).toBe(EXTRACTION_MODES[2]!.model);
-    expect(EXTRACTION_MODES[1]!.engine).toBe('prompt');
-    expect(EXTRACTION_MODES[2]!.engine).toBeUndefined();
+    expect(zeroshot!.model).toBe(weak!.model);
+    expect(zeroshot!.engine).toBe('prompt');
+    expect(weak!.engine).toBeUndefined();
+    // The two ablation rows spend the same weights as `weak`, so a difference
+    // between them is a difference in what the request says.
+    expect(compact!.model).toBe(weak!.model);
+    expect(lean!.model).toBe(weak!.model);
+    expect(weak!.promptStyle).toBeUndefined();
+    expect(compact!.promptStyle).toBe('compact');
+    // `lean` is `compact` plus exactly one more decision, which is what makes
+    // the pair an ablation rather than two unrelated settings.
+    expect(lean!.promptStyle).toBe(compact!.promptStyle);
+    expect(lean!.askResolvedFields).toBe(false);
+    expect(compact!.askResolvedFields).toBeUndefined();
   });
 
   it('renders a table with one row per mode', () => {
@@ -213,6 +227,7 @@ describe('modes', () => {
       exactMatchRate: 0.25,
       perField: [],
       tokens: { prompt: 100, completion: 20, total: 120 },
+      tokensPerDocument: 5,
       estimatedUsd: 0.0001,
       latencyMs: { mean: 400, p95: 900 },
       statusCounts: { ok: 10 },
@@ -244,6 +259,7 @@ describe('failure diagnosis', () => {
       exactMatchRate: 0,
       perField: [],
       tokens: { prompt: 0, completion: 0, total: 0 },
+      tokensPerDocument: 0,
       estimatedUsd: 0,
       latencyMs: { mean: 0, p95: 0 },
       statusCounts: {},
@@ -345,6 +361,7 @@ describe('paired comparison', () => {
       exactMatchRate: 0,
       perField: [],
       tokens: { prompt: 0, completion: 0, total: 0 },
+      tokensPerDocument: 0,
       estimatedUsd: 0,
       latencyMs: { mean: 0, p95: 0 },
       statusCounts: {},
