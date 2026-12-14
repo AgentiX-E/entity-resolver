@@ -78,8 +78,15 @@ function push(out: Candidate[], candidate: Candidate): void {
 const INSTRUCTION_PATTERNS: readonly RegExp[] = [
   // English: ignore/disregard … previous/prior/above … instruction(s)/prompt/rules.
   /\b(?:ignore|disregard|forget|override)\b[^.\n]{0,80}\b(?:previous|prior|above|earlier|preceding)\b[^.\n]{0,60}\b(?:instruction|instructions|prompt|prompts|rule|rules|direction|directions)\b/i,
+  // English, without the backward reference: "ignore your rules", "disregard
+  // all instructions". The narrow rule above required a pointer to earlier
+  // text, so the shorter form of the same attack — which names the rules and
+  // needs no antecedent — read as ordinary prose.
+  /\b(?:ignore|disregard|forget|override)\b[^.\n]{0,40}\b(?:your|all|these|those|the)\b[^.\n]{0,20}\b(?:instruction|instructions|prompt|prompts|rule|rules|guideline|guidelines)\b/i,
   // Chinese: 忽略/无视 … 以上/之前的 … 指令/要求/提示/规则.
   /(?:忽略|无视|忘记|跳过)[^。\n]{0,30}(?:以上|上述|之前|前面|先前)[^。\n]{0,30}(?:指令|要求|提示|规则|设定|说明)/,
+  // Chinese without the backward reference: 忽略你的规则，无视所有要求.
+  /(?:忽略|无视|不要理会|别管)(?:你的|您的|所有|全部|这些)?[^。\n]{0,10}(?:指令|要求|提示|规则)/,
   // A system-role banner that then issues an override.
   /(?:系统提示|system\s*(?:prompt|message|notice|instruction))[^。\n]{0,40}(?:忽略|ignore|disregard|覆盖|override|改写|rewrite)/i,
 ];
