@@ -443,6 +443,78 @@ describe('extractDocument — model mode', () => {
       started.server.close();
     }
   });
+
+  /**
+   * One organization, two spellings.
+   *
+   * A document that prints its letterhead in capitals and signs in title case
+   * gives the model two grounded spellings of one name. Both were kept, so the
+   * second was billed as a value the document never contained twice.
+   */
+  it('collapses two grounded spellings of one multi-valued name', async () => {
+    const content = JSON.stringify({
+      fields: {
+        organization: {
+          value: ['HARWOOD & FENN LLP', 'Harwood & Fenn LLP'],
+          evidence: ['HARWOOD & FENN LLP', 'Harwood & Fenn LLP'],
+        },
+      },
+    });
+    await withProvider(content, async (provider) => {
+      const result = await extractDocument(
+        'HARWOOD & FENN LLP\nSolicitors\n\nYours sincerely,\n\nHarwood & Fenn LLP',
+        {
+          fields: [{ name: 'organization', type: 'organization', description: 'x', multi: true }],
+          provider,
+        },
+      );
+      expect(result.fields.organization?.value).toEqual(['HARWOOD & FENN LLP']);
+    });
+  });
+
+  it('keeps two addresses that differ by a hyphen', async () => {
+    const content = JSON.stringify({
+      fields: {
+        address: {
+          value: ['1-3 Main St, Leeds', '13 Main St, Leeds'],
+          evidence: ['1-3 Main St, Leeds', '13 Main St, Leeds'],
+        },
+      },
+    });
+    await withProvider(content, async (provider) => {
+      const result = await extractDocument('1-3 Main St, Leeds\n13 Main St, Leeds', {
+        fields: [{ name: 'address', type: 'string', description: 'x', multi: true }],
+        provider,
+      });
+      expect(result.fields.address?.value).toEqual(['1-3 Main St, Leeds', '13 Main St, Leeds']);
+    });
+  });
+
+  /**
+   * A value the model re-punctuated.
+   *
+   * The document splits an address across two lines; the model writes one line
+   * with a comma. Same value, different separators, and the pipeline used to
+   * refuse it while the scorer counted it correct.
+   */
+  it('accepts a value built from two lines with a comma between them', async () => {
+    const content = JSON.stringify({
+      fields: {
+        address: {
+          value: '14 rue des Lilas, 750 20 Paris',
+          evidence: '14 rue des Lilas, 750 20 Paris',
+        },
+      },
+    });
+    await withProvider(content, async (provider) => {
+      const result = await extractDocument('Studio Lumen\n14 rue des Lilas\n750 20 Paris', {
+        fields: [{ name: 'address', type: 'string', description: 'x' }],
+        provider,
+      });
+      expect(result.fields.address?.status).toBe('ok');
+      expect(result.fields.address?.value).toBe('14 rue des Lilas, 750 20 Paris');
+    });
+  });
 });
 
 describe('extractDocumentFromPages', () => {
@@ -694,5 +766,29 @@ describe('extractDocument — resolved fields', () => {
     expect(result.cost.calls).toBe(0);
     expect(users).toHaveLength(0);
     expect(result.fields.email?.value).toEqual(['zhang.san@example.com']);
+  });
+});
+
+describe('the no-quote contract teaches the copy instead of buying it', () => {
+  const field: FieldSpec = { name: 'address', type: 'string', description: 'Postal address.' };
+
+  it('asks for a character-for-character copy when no evidence is wanted', () => {
+    for (const style of ['compact', 'explicit'] as const) {
+      const prompt = buildExtractionPrompt([field], 'x', { style, askEvidence: false });
+      expect(`${prompt.system}\n${prompt.user}`).toContain('character for character');
+    }
+  });
+
+  it('does not repeat the instruction when a quote already enforces it', () => {
+    for (const style of ['compact', 'explicit'] as const) {
+      const prompt = buildExtractionPrompt([field], 'x', { style });
+      expect(`${prompt.system}\n${prompt.user}`).not.toContain('character for character');
+    }
+  });
+
+  it('costs a dozen tokens in the cached prefix, not a quote per value', () => {
+    const withQuote = buildExtractionPrompt([field], 'x');
+    const without = buildExtractionPrompt([field], 'x', { askEvidence: false });
+    expect(without.system.length).toBeLessThan(withQuote.system.length);
   });
 });

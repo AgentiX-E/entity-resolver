@@ -33,6 +33,7 @@ import {
 } from './chunker.js';
 import { alignEvidence, evidenceSupportsValue } from './grounding.js';
 import {
+  dedupeKey,
   isMailDomainInDocument,
   isValidCnId,
   isValidUscc,
@@ -264,6 +265,15 @@ function compactRules(askEvidence: boolean): string[] {
       ? '- A field marked many takes every distinct value with one quote per value; a single value may be a bare string.'
       : '- A field marked many takes every distinct value; a single value may be a bare string.',
     '- A value is the field itself: never the label, line or sentence around it.',
+    // The quote was doing two jobs: proving where a value came from, and
+    // making the model copy it. Without a quote the second job disappears, and
+    // the model rewrites what it reads — `14 rue des Lilas` / `750 20 Paris`
+    // came back as one line with a comma, which the verifier then refused. The
+    // instruction is 12 tokens in a cached prefix; the quote was 20–40 tokens of
+    // completion per field, billed on every document.
+    ...(askEvidence
+      ? []
+      : ['- Copy each value character for character, with the same punctuation and line breaks.']),
     askEvidence ? '- Absent field: "value":null, "evidence":"".' : '- Absent field: "value":null.',
     '- Never invent. Never translate. Keep the original writing system.',
   ];
@@ -335,6 +345,9 @@ export function buildExtractionPrompt(
     // the value occurs verbatim, so the verifier accepted it. The instruction is
     // about the value's extent, which is the one thing grounding cannot check.
     'A value is the field itself: never the label, line or sentence around it.',
+    ...(askEvidence
+      ? []
+      : ['Copy each value character for character, with the same punctuation and line breaks.']),
     ...(askEvidence
       ? [
           'When a field has several values, give one verbatim quote per value: evidence may be a list.',
@@ -1262,13 +1275,26 @@ function finalizeMulti(
 
   // Values the model reported and the pipeline verified.
   const modelValues: string[] = [];
+  /**
+   * One entry per spelling family, not per string.
+   *
+   * A model that answers without being asked to quote the text reports the same
+   * organization twice, once as the letterhead wrote it and once as it appears
+   * in the signature block — `HARWOOD & FENN LLP` and `Harwood & Fenn LLP`. Both
+   * are grounded, so both were kept, and the second counted as a false positive
+   * for a value the document does not contain twice.
+   */
+  const modelKeys = new Set<string>();
   for (const candidate of modelCandidates) {
     const items = Array.isArray(candidate.value) ? candidate.value : [];
     for (const item of items) {
       const verified = verifyValue(field, item, phoneOptions, doc.text);
       if (verified.status !== 'ok') continue;
       const normalized = String(verified.value);
-      if (!modelValues.includes(normalized)) modelValues.push(normalized);
+      const key = dedupeKey(normalized);
+      if (modelKeys.has(key)) continue;
+      modelKeys.add(key);
+      modelValues.push(normalized);
     }
   }
 
@@ -1285,19 +1311,26 @@ function finalizeMulti(
   // that way.
   const vetoesPatterns = field.type === 'phone' && modelValues.length > 0;
   const confirmed = new Set(modelValues);
+  // Patterns are offered first, so their offsets and extractor name survive a
+  // duplicate; the set holds what has already been written to `values`.
+  const keys = new Set<string>();
   for (const candidate of patternCandidates) {
     const verified = verifyValue(field, candidate.value, phoneOptions, doc.text);
     if (verified.status !== 'ok') continue;
     const normalized = String(verified.value);
-    if (values.includes(normalized)) continue;
+    const key = dedupeKey(normalized);
+    if (keys.has(key)) continue;
     if (vetoesPatterns && !confirmed.has(normalized)) continue;
+    keys.add(key);
     values.push(normalized);
     provenance.push(provenanceFor(doc, candidate.charStart, candidate.charEnd));
     confidence = Math.max(confidence, Math.min(candidate.confidence, verified.confidence));
     extractor = candidate.extractor;
   }
   for (const normalized of modelValues) {
-    if (values.includes(normalized)) continue;
+    const key = dedupeKey(normalized);
+    if (keys.has(key)) continue;
+    keys.add(key);
     values.push(normalized);
     confidence = Math.max(
       confidence,
