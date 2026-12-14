@@ -520,6 +520,24 @@ third hypothesis this project has measured, shipped a default for, and lost. (Th
 same `weak` config reads 590 tokens here and 592 in the table above: two runs of
 one path, which is the size of the difference a rerun carries.)
 
+The question was re-asked on the current tree (`58bcd38`, dispatch `49409667350`,
+both boards, priced with the prefix-cache split):
+
+| Corpus | Mode | Micro F1 | Exact | Tokens/doc | Cache | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | `weak` | 1.0000 | 1.0000 | 568.0 | 57.5% | 0.002558 | 628 |
+| tuned (24) | `wide` | 1.0000 | 1.0000 | 653.1 | 60.1% | 0.003108 | 737 |
+| held-out (50) | `weak` | 1.0000 | 1.0000 | 494.8 | 57.8% | 0.004637 | 568 |
+| held-out (50) | `wide` | 0.9981 | 0.9800 | 640.2 | 57.4% | 0.006592 | 718 |
+
+The shape of the answer is unchanged and the margin is larger: on tuned `wide`
+spends **15.0% more tokens** and **21.5% more money** for the same score and a
+2.6-point higher hit rate; on held-out it spends **29.4% more tokens** and
+**42.2% more money** and scores 0.0019 worse (one extra value, P 0.9962, recall
+1.0000, exact 0.9800). The per-document field list stays the default; the
+option stays for callers whose provider caches a longer static prefix than this
+one does. The dispatch's paid spend was $0.016895.
+
 **Four documents, one contract.** Batching is the lever the block arithmetic
 actually supports: one call answers four documents, so the contract is written
 once per batch instead of once per document. `createBatchingProvider` wraps any
@@ -629,9 +647,9 @@ Two honest limits on this table:
   (signatory after a closing phrase, honorific, name next to an address) were
   added because of this measurement, not before it. Before them the field read
   0.276 and Presidio was ahead.
-- **`en_core_web_sm` is the small model.** `en_core_web_lg` is 40× the size and
-  would score higher; it is also 40× the download for a baseline whose job is to
-  say what a production deployment meets.
+- **`en_core_web_sm` is the small model.** `en_core_web_lg` is larger and scores
+  higher; it is measured separately below, because a baseline whose job is to
+  say what a production deployment meets should name the model it ran.
 
 Reproduce the Presidio baseline (Python, no key, no cost):
 
@@ -641,9 +659,58 @@ python benchmarks/presidio_extract.py
 node --import tsx benchmarks/external.ts --predictions=benchmarks/output/presidio-predictions.json
 ```
 
-It runs on a workstation rather than in CI: the corpus is fixed, the engine is
-deterministic, and a baseline that has to be re-measured on every push is a
-per-push download of a spaCy model to learn the same number.
+It runs on a workstation rather than in CI on every push: the corpus is fixed,
+the engine is deterministic, and re-measuring a competitor on every commit would
+download a spaCy model to learn the same number. A dispatch-only workflow job
+(`opponents=true` on the `Benchmark` workflow, no API tokens) runs the full
+opponent matrix on a runner when a fresh record is wanted.
+
+### The larger open-source opponents: spaCy lg and GLiNER
+
+Presidio on the small model was the first opponent because it is what a
+deployment meets, not because it is the strongest training-free baseline. Three
+larger open-source extractors were run on the tuned, hard and frontier boards
+through the same protocol and scored by the same `benchmarks/external.ts`
+function; only fields each tool claims enter the comparison, on both sides:
+
+- **Presidio `en_core_web_lg`** — the same four field recognisers over the
+  large spaCy NER weights (`--model en_core_web_lg`);
+- **spaCy NER `en_core_web_lg`** — the tagger alone, claiming only the two
+  fields it offers (`PERSON` and `ORG`), without Presidio's email/phone regexes;
+- **GLiNER multi-v2.1** (arXiv:2311.08526, Apache-2.0) — a training-free
+  zero-shot span decoder labelled with all six field descriptions, run locally
+  over 900-character windows with 150-character overlap because its encoder
+  window is 384 words; no prompt, candidates or verification.
+
+| Engine | Offers | Tuned (24) | Hard (24) | Frontier (24) | ms/doc (t/h/f) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Presidio `en_core_web_sm` | 4 fields | 0.6404 | 0.5438 | 0.4986 | 12.9 / 23.3 / 19.7 |
+| Presidio `en_core_web_lg` | 4 fields | 0.7150 | 0.6214 | 0.5140 | 12.9 / 24.2 / 21.3 |
+| spaCy NER `en_core_web_lg` | 2 fields | 0.4956 | 0.3558 | 0.2703 | 11.0 / 21.5 / 18.7 |
+| GLiNER multi-v2.1 (threshold 0.5) | 6 fields | 0.4940 | 0.4674 | 0.5285 | 249.0 / 634.3 / 426.6 |
+| entity-resolver patterns, same fields | 4 / 6 fields | **1.0000** | **1.0000** | **1.0000** | 1–3 |
+| entity-resolver `weak` (shipped) | 6 fields | **1.0000** | **1.0000** | **1.0000** | 696 / 1,027 / 862 |
+
+The large spaCy weights buy 7.5 F1 points on tuned (0.6404 → 0.7150) and 7.8 on
+hard (0.5438 → 0.6214), mostly in `full_name` and `organization`; they are
+still 28.5 points behind the zero-token pattern layer on tuned and 37.9 behind
+on hard, with 37 false positives on tuned and 75 on hard. The tagger alone is
+worse than Presidio on the four-field board because it has no email or phone
+recogniser, scoring 0.4956 on the two fields it offers. GLiNER is the most
+interesting row: it is the best of the open-source opponents on the frontier
+board (0.5285, organization F1 0.781, full_name 0.642, phone 0.712) but its
+span granularity misses composite addresses (F1 0.000 on all three boards) and
+email addresses (0.067 tuned, 0.000 hard/frontier), and it is never
+document-exact (0.0000 on all three). It costs no tokens and no API, 0.25–0.63
+seconds per document on CPU, and cannot beat a deterministic shape layer that
+is exact on the same six fields at 1–3 ms and zero tokens.
+
+Run locally (`python3 benchmarks/presidio_extract.py`,
+`benchmarks/spacy_extract.py`, `benchmarks/gliner_extract.py` then
+`node --import tsx benchmarks/external.ts`), or on a runner through the
+dispatch-only `opponents=true` job (artifact `extraction-opponents-report`,
+run `49410705485`; F1 reproduces the local run to four decimals, latencies are
+the runner's).
 
 ---
 

@@ -613,14 +613,20 @@ specs and the chunk budget. Numbers live in the `Benchmark` workflow artifact
 as `extraction-summary.json`; the corpus and the protocol are described in
 [BENCHMARKS.md](https://github.com/AgentiX-E/entity-resolver/blob/master/BENCHMARKS.md).
 
-The zero-token mode is measured against an engine that is not this one:
-[Presidio](https://microsoft.github.io/presidio/) (MIT, no training) is scored by
-the same function, from a predictions file it writes
-(`benchmarks/presidio_extract.py` + `benchmarks/external.ts`). On the four fields
-both engines claim, the pattern layer reaches **1.0000** micro F1 on all six
-labelled corpora against Presidio's 0.6404 on tuned and 0.5438 on the hard
-board — 42 / 95 wrong values against the pattern layer's 0. Presidio itself was
-scored on tuned and hard only. The sixth corpus (`corpus-frontier.jsonl`, 24
+The zero-token mode is measured against engines that are not this one, all
+scored by the same function from a predictions file (`benchmarks/external.ts`):
+
+- [Presidio](https://microsoft.github.io/presidio/) (MIT, no training) on four
+  fields, with the small and large spaCy models: 0.6404 / 0.7150 on tuned,
+  0.5438 / 0.6214 on hard, and 0.4986 / 0.5140 on frontier — 37 / 75 / 140 wrong
+  values on the large model against the pattern layer's 0;
+- spaCy NER `en_core_web_lg` alone on its two NER fields: 0.4956 / 0.3558 /
+  0.2703 on tuned / hard / frontier;
+- GLiNER multi-v2.1 (Apache-2.0, training-free zero-shot span decoder) on all
+  six fields: 0.4940 / 0.4674 / 0.5285.
+
+On the same fields, the pattern layer reaches **1.0000** micro F1 on all six
+labelled corpora. The sixth corpus (`corpus-frontier.jsonl`, 24
 documents in twelve languages including seven not present in the earlier
 boards, column grids, pipe tables with empty cells, invoices carrying identifier
 numbers, cross-chunk long documents, contact-free prose and multilingual
