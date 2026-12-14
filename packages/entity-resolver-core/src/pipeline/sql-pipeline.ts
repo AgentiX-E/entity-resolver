@@ -791,9 +791,35 @@ function renderSimilarity(scorerName: string, left: string, right: string): stri
     case 'numeric_diff':
     case 'numericDiff':
       return numericDifferenceSimilarity(a, b);
+    case 'date_diff':
+    case 'dateDiff':
+      // Mirrors `dateDiffScorer`: full score for the same day, linear decay to
+      // zero at a year, zero when either side is not a date. DuckDB's own
+      // `date_diff(part, a, b)` takes three arguments and returns a distance, so
+      // the default function-call path would have failed at parse time — which
+      // is what a configured `dateComparisonSpec` did before this case existed.
+      return dateDifferenceSimilarity(a, b);
     default:
       return `${dbFn(scorerName)}(${a},${b})`;
   }
+}
+
+/**
+ * Date agreement as a SQL expression, in [0, 1]: `1 - days / 365`, clamped.
+ *
+ * `TRY_CAST` rather than `CAST`: an unparseable date is missing evidence, not a
+ * query failure, and the JavaScript scorer returns 0 for it.
+ */
+function dateDifferenceSimilarity(a: string, b: string): string {
+  return `
+        CASE
+          WHEN TRY_CAST(${a} AS DATE) IS NULL OR TRY_CAST(${b} AS DATE) IS NULL THEN 0.0
+          WHEN CAST(${a} AS DATE) = CAST(${b} AS DATE) THEN 1.0
+          ELSE GREATEST(
+            0.0,
+            1.0 - ABS(date_diff('day', CAST(${a} AS DATE), CAST(${b} AS DATE))) / 365.0
+          )
+        END`;
 }
 
 /**
