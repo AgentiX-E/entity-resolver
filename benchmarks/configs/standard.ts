@@ -83,6 +83,30 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
       ],
     },
   },
+  {
+    // Chinese-variants linkage corpus: one identity written in Simplified and
+    // Traditional characters, pinyin in both name orders, homophones, company
+    // abbreviations, and formatted contact fields (fullwidth digits, country
+    // codes, uppercase and reversed email local parts). Built to exercise the
+    // CJK tokenizer, `cjk_fold` blocking and the `cjk_pinyin` scorer.
+    name: 'Chinese-Variants',
+    mode: 'linkage',
+    recordCount: 240,
+    trueMatchCount: 90,
+    source: 'Generated fixture (deterministic, seed 20261215)',
+    leftPath: repoPath('benchmarks/datasets/chinese-variants/left.csv'),
+    rightPath: repoPath('benchmarks/datasets/chinese-variants/right.csv'),
+    mappingPath: repoPath('benchmarks/datasets/chinese-variants/perfect_mapping.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'name',
+      compare: [
+        { field: 'name', kind: 'jaroWinkler' },
+        { field: 'organization', kind: 'jaroWinkler' },
+        { field: 'city', kind: 'jaroWinkler' },
+      ],
+    },
+  },
 ];
 
 /**

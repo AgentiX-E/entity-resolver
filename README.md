@@ -50,8 +50,14 @@ await be.close();
 - Inline prefix filter prevents O(N²) pair explosion on diverse datasets
 - Automatic configuration detection from dataset field types
 
-**Comparators (19 types):**
-`exact` · `levenshtein` · `damerau_levenshtein` · `jaro` · `jaro_winkler` · `dice` · `jaccard` · `overlap` · `lcs` · `soundex` · `double_metaphone` · `token_sort` · `tfidf_cosine` · `qgram_tfidf` · `ensemble` · `numeric_diff` · `date_diff` · `boolean_match` · `radial`
+**Comparators (22 entries, 21 measures):**
+`exact` · `levenshtein` · `damerau_levenshtein` · `jaro` · `jaro_winkler` · `dice` · `jaccard` · `overlap` · `lcs` · `soundex` · `double_metaphone` · `token_sort` · `token_set` · `cjk_pinyin` · `tfidf_cosine` · `qgram_tfidf` · `qgram_jaccard` · `ensemble` · `numeric_diff` · `date_diff` · `boolean_match` · `radial`
+
+**CJK & cross-script linkage:**
+- Embedded OpenCC Traditional→Simplified and pypinyin dictionaries (no runtime I/O)
+- Shared CJK-aware tokenizer (overlapping bigrams) across the JS and DuckDB SQL paths
+- `cjk_pinyin` scorer linking Hanzi, pinyin and name-order variants; `cjk_fold` blocking transform
+- Chinese-variants benchmark: 0.9730 F1 vs Splink 0.4918 and GoldenMatch 0.3333
 
 **Scoring:**
 - WASM Rust scorers (~5x speedup verified per scorer) via `strsimkit`

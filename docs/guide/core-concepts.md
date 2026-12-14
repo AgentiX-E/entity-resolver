@@ -118,6 +118,40 @@ per-record:
 | `maxTokenFrequency` | 1% of the corpus, floor 32 | Stop-word ceiling: a word carried by more records than this creates a quadratic block |
 
 Raising `maxTokenFrequency` widens the candidate set and therefore the recall
+
+#### Chinese, Japanese and Korean text
+
+`token_set`, `idf_cosine` and blocking token passes share one tokenizer on both
+the JavaScript and SQL paths: compatibility forms fold to ASCII, diacritics are
+stripped, lowercase is applied, Traditional Chinese folds to Simplified
+(OpenCC's 3,563-character table is embedded, with no runtime I/O), Latin/digit
+runs stay whole words, and CJK runs produce overlapping bigrams (`星辰科技` →
+`星辰`, `辰科`, `科技`) so `星辰科技` shares tokens with `北京星辰科技有限公司`.
+
+For a composite (non-token) blocking pass on Chinese data use the `cjk_fold`
+transform, which applies the same compatibility/lowercase/Traditional→Simplified
+fold before the key is built:
+
+```typescript
+blocking: {
+  passes: [
+    { fields: ['name'], transforms: ['cjk_fold'], strategy: 'token' },
+    // composite key on the folded full value
+    { fields: ['organization'], transforms: ['cjk_fold'] },
+  ],
+}
+```
+
+Names written in different scripts or romanisations need the `cjk_pinyin`
+scorer: it transliterates Hanzi with the embedded pypinyin table (including
+polyphonic characters) and compares both the concatenated pinyin key and the
+order-insensitive unit set, so `张伟`, `張偉`, `Zhang Wei` and `Wei Zhang` all
+score 1.0 and homophones such as `张玮` score 1.0 as well. On the SQL pipeline
+the Node/DuckDB backend registers it as a scalar UDF through
+`ISqlBackend.createFunction`; a backend without that capability fails loudly
+instead of scoring zero. See
+[`scenario-linkage.md`](./scenario-linkage.md#chinese-and-cross-script-records)
+for a complete configuration.
 ceiling; the ceiling is what you are trading against runtime, so measure recall
 on a sample before assuming the default is too tight.
 
@@ -174,7 +208,7 @@ const probability = weightToProbability(weight.aggregateWeight);
 | 0 – 5        | Weak evidence                  |
 | < 0          | Evidence against match         |
 
-### ④ Scoring: 19 Built-in Scorers
+### ④ Scoring: 22 Built-in Scorers
 
 | #   | Scorer                | Type      | Algorithm                                  |
 | --- | --------------------- | --------- | ------------------------------------------ |
@@ -190,13 +224,19 @@ const probability = weightToProbability(weight.aggregateWeight);
 | 10  | `soundex`             | String    | Phonetic encoding                          |
 | 11  | `double_metaphone`    | String    | Improved phonetic encoding                 |
 | 12  | `token_sort`          | String    | Token sort ratio                           |
-| 13  | `tfidf_cosine`        | Text      | TF-IDF cosine similarity                   |
-| 14  | `qgram_tfidf`         | Text      | Q-gram TF-IDF                              |
-| 15  | `ensemble`            | Composite | Weighted ensemble of multiple scorers      |
-| 16  | `numeric_diff`        | Numeric   | Normalized numeric difference              |
-| 17  | `date_diff`           | Date      | Date difference in days                    |
-| 18  | `boolean_match`       | Boolean   | Boolean equality                           |
-| 19  | `radial`              | Numeric   | Radial distance for geospatial coordinates |
+| 13  | `token_set`           | Text      | Token-set Jaccard (CJK-aware tokenizer)    |
+| 14  | `cjk_pinyin`          | Text      | Hanzi/pinyin phonetic bridge               |
+| 15  | `tfidf_cosine`        | Text      | TF-IDF cosine similarity                   |
+| 16  | `qgram_tfidf`         | Text      | Q-gram TF-IDF (legacy alias)               |
+| 17  | `qgram_jaccard`       | Text      | Q-gram Jaccard                             |
+| 18  | `ensemble`            | Composite | Weighted ensemble of multiple scorers      |
+| 19  | `numeric_diff`        | Numeric   | Normalized numeric difference              |
+| 20  | `date_diff`           | Date      | Date difference in days                    |
+| 21  | `boolean_match`       | Boolean   | Boolean equality                           |
+| 22  | `radial`              | Numeric   | Radial distance for geospatial coordinates |
+
+22 entries, 21 distinct measures (`qgram_tfidf` is a legacy alias for
+`qgram_jaccard`).
 
 ### ⑤ Clustering
 

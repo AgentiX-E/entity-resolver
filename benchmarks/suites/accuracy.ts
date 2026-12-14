@@ -421,6 +421,76 @@ export function getDatasetPipelineConfig(name: string): any {
         },
         matchThreshold: 0.5,
       };
+    case 'Chinese-Variants':
+      return {
+        comparisons: [
+          {
+            // Names arrive as Hanzi, Traditional characters, pinyin in either
+            // name order, homophones, and pinyin with a transliteration typo.
+            // Pinyin comparison is the only signal that links all of those
+            // spellings; `token_set` misses the 24 pinyin-scripted pairs.
+            field: 'name',
+            scorerName: 'cjk_pinyin',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.85 },
+              { label: 'weak_match', threshold: 0.6 },
+            ],
+          },
+          {
+            // Organisations abbreviate (`联信信息` vs `广州联信信息有限责任公司`)
+            // and switch scripts; CJK bigrams plus IDF weighting keep the
+            // shared rare tokens worth more than the legal-form suffixes.
+            field: 'organization',
+            scorerName: 'idf_cosine',
+            levels: [
+              { label: 'strong_match', threshold: 0.9 },
+              { label: 'moderate_match', threshold: 0.65 },
+              { label: 'weak_match', threshold: 0.4 },
+            ],
+          },
+          {
+            field: 'email',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.75 },
+            ],
+          },
+          {
+            field: 'phone',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.75 },
+              { label: 'weak_match', threshold: 0.6 },
+            ],
+          },
+          {
+            field: 'city',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'weak_match', threshold: 0.5 },
+            ],
+          },
+        ],
+        blocking: {
+          // Token passes on every identifying field cover the variant classes:
+          // Traditional/Simplified names share bigrams through `cjk_fold`,
+          // abbreviations share company bigrams, reformatted phones block on
+          // digits, and the city pass catches pinyin-only rows whose name and
+          // organisation share no Hanzi with the canonical record.
+          passes: [
+            { fields: ['name'], transforms: ['cjk_fold'], strategy: 'token' },
+            { fields: ['organization'], transforms: ['cjk_fold'], strategy: 'token' },
+            { fields: ['email'], transforms: ['lowercase'], strategy: 'token' },
+            { fields: ['phone'], transforms: ['digits_only'], strategy: 'token' },
+            { fields: ['city'], transforms: ['cjk_fold'], strategy: 'token' },
+          ],
+        },
+        matchThreshold: 0.5,
+      };
     default:
       return {
         comparisons: [{ field: 'name', scorerName: 'jaro_winkler', levels: [{ label: 'match' }] }],

@@ -265,7 +265,7 @@ for frame in (left_df, right_df):
         frame["${primary}"]
         .fillna("")
         .str.lower()
-        .str.replace(r"[^a-z0-9 ]", " ", regex=True)
+        .str.replace(r"[^a-z0-9\\u4e00-\\u9fff ]", " ", regex=True)
     )
     frame["bk_prefix"] = value.str[:4]
     frame["bk_first"] = value.str.split().str[0].fillna("").str[:6]

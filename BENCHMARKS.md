@@ -49,15 +49,42 @@ node --import tsx benchmarks/extract.ts    # document extraction (needs DEEPSEEK
 ## Linkage and deduplication results
 
 Latest run: 2026-12-13, GitHub Actions, Node 22, 3 runs per dataset
-(mean ± std dev). Splink 4.0.17, GoldenMatch 3.23.2.
+(mean ± std dev). Splink 4.0.17, GoldenMatch 3.23.2. The Chinese-Variants corpus
+was added on 2026-12-15 and measured with the same harness
+(`node --import tsx benchmarks/run.ts`), same pinned versions.
 
-| Dataset       | Records | True pairs | entity-resolver F1 |      P |      R | Splink F1 | GoldenMatch F1 | Winner          |
-| ------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
-| DBLP-ACM      |   4,910 |      2,224 | **0.9560** ±0.0000 | 0.9647 | 0.9474 |    0.8804 |         0.9332 | entity-resolver |
-| Abt-Buy       |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 |    0.3259 |         0.3865 | entity-resolver |
-| Amazon-Google |   4,589 |      1,300 | **0.5343** ±0.0000 | 0.4239 | 0.7223 |    0.2582 |         0.3168 | entity-resolver |
-| FEBRL-1000    |   1,200 |        200 | **0.9975** ±0.0000 | 0.9950 | 1.0000 |         — |              — | entity-resolver |
-| FEBRL-5000    |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
+| Dataset          | Records | True pairs | entity-resolver F1 |      P |      R | Splink F1 | GoldenMatch F1 | Winner          |
+| ---------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
+| DBLP-ACM         |   4,910 |      2,224 | **0.9560** ±0.0000 | 0.9647 | 0.9474 |    0.8804 |         0.9332 | entity-resolver |
+| Abt-Buy          |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 |    0.3259 |         0.3865 | entity-resolver |
+| Amazon-Google    |   4,589 |      1,300 | **0.5343** ±0.0000 | 0.4239 | 0.7223 |    0.2582 |         0.3168 | entity-resolver |
+| Chinese-Variants |     240 |         90 | **0.9730** ±0.0000 | 0.9474 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
+| FEBRL-1000       |   1,200 |        200 | **0.9975** ±0.0000 | 0.9950 | 1.0000 |         — |              — | entity-resolver |
+| FEBRL-5000       |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
+
+The Chinese-Variants linkage corpus (`benchmarks/datasets/chinese-variants`)
+contains 120 left and 120 right records with 90 true pairs and 30 distractors
+per side, including six same-organisation different-person hard negatives. Each
+true pair exercises one of eight variant classes: Traditional/Simplified
+characters, pinyin names in either order, homophone spellings, abbreviated
+organisations, fullwidth/country-code/space-formatted phones, uppercase and
+reversed email local parts, and missing contact fields. Ablation with the
+shipped configuration (single change per row, exact PR-curve scoring):
+
+| Variant | F1 | Δ F1 | Recall | FN |
+| --- | ---: | ---: | ---: | ---: |
+| Full configuration | **0.9730** | — | 1.0000 | 0 |
+| Name scorer `token_set` (no `cjk_pinyin`) | 0.7929 | −0.1801 | 0.7444 | 23 |
+| Organisation scorer `jaro_winkler` (no CJK bigram/IDF) | 0.9278 | −0.0452 | 1.0000 | 0 |
+| Email scorer `jaro_winkler` | 0.8481 | −0.1249 | 0.7444 | 23 |
+| Phone scorer `jaro_winkler` | 0.9231 | −0.0499 | 1.0000 | 0 |
+| City scorer `jaro_winkler` | 0.8481 | −0.1249 | 0.7444 | 23 |
+
+Splink 4.0.17 and GoldenMatch 3.23.2 receive the same raw fields and the same
+exact PR-curve operating-point search. Both lack pinyin/S↔T normalization, so
+they recover roughly the same-script pairs and miss the pinyin, homophone and
+Traditional Chinese ones; GoldenMatch's zero-config script compares the primary
+name field only.
 
 Wall-clock for the same run (fit + score):
 

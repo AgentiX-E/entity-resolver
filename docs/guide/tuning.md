@@ -160,7 +160,8 @@ Choose the right scorer for each field type. The scorer determines how similarit
 | Free Text Description | `token_set` | Token overlap, order-independent |
 | Boolean Flags | `boolean_match` | Simple equality |
 | Geospatial (lat/lng) | `radial` | Great-circle distance |
-| CJK Text | `levenshtein` or `jaro` | Character-level (not word-level) |
+| Chinese Names (script / romanisation variants) | `cjk_pinyin` | Bridges Hanzi, pinyin, homophones and Traditional/Simplified spellings |
+| CJK Text (organisations, addresses, titles) | `token_set` or `idf_cosine` | CJK bigrams plus Traditional → Simplified folding; `jaro_winkler`/`levenshtein` remain character-level fallbacks |
 
 ### Configuration Examples
 
@@ -180,8 +181,11 @@ const config = {
 Two warnings about that table. First, a scorer has to exist on the backend you
 are using: `dice`, `jaccard`, `tfidf_cosine`, `soundex` and `double_metaphone`
 have no faithful SQL translation and are rejected by the SQL pipeline rather
-than silently replaced by something else — `token_set` and `idf_cosine` are the
-measures that work on both. Second, `idf_cosine` needs the corpus (see below);
+than silently replaced by something else — `token_set`, `idf_cosine` and
+`cjk_pinyin` are the measures that work on both. `cjk_pinyin` on the SQL path is
+registered as a scalar UDF by the backend (`ISqlBackend.createFunction`; the
+Node DuckDB backend implements it), and a backend without UDF support raises an
+explicit error. Second, `idf_cosine` needs the corpus (see below);
 a configuration that names it inside a hand-built comparison without corpus
 statistics fails loudly instead of scoring every pair zero.
 
@@ -230,6 +234,50 @@ Three properties are worth knowing before you reach for it:
   comparison wants and what a free-text comparison often does not.
 - **Empty values score 0, not 1.** Absence of evidence is not agreement, which
   is also the rule the pipeline applies to a missing field.
+
+### Chinese variants: pinyin, Traditional characters and abbreviations
+
+Three capabilities handle records written in different Chinese scripts or
+romanisation styles: the shared tokenizer folds Traditional to Simplified and
+emits overlapping CJK bigrams for `token_set`/`idf_cosine`; the `cjk_fold`
+blocking transform folds composite keys; and `cjk_pinyin` scores Hanzi against
+pinyin in either name order, homophones and transliteration typos. A production
+configuration from the Chinese-variants benchmark:
+
+```typescript
+const config = {
+  comparisons: [
+    {
+      field: 'name',
+      scorerName: 'cjk_pinyin',
+      levels: [
+        { label: 'strong_match', threshold: 0.99 },
+        { label: 'moderate_match', threshold: 0.85 },
+        { label: 'weak_match', threshold: 0.6 },
+      ],
+    },
+    { field: 'organization', scorerName: 'idf_cosine', levels: [{ label: 'match', threshold: 0.65 }] },
+    { field: 'email', scorerName: 'token_set', levels: [{ label: 'match', threshold: 0.99 }] },
+    { field: 'phone', scorerName: 'token_set', levels: [{ label: 'moderate_match', threshold: 0.75 }] },
+    { field: 'city', scorerName: 'token_set', levels: [{ label: 'match', threshold: 0.5 }] },
+  ],
+  blocking: {
+    passes: [
+      { fields: ['name'], transforms: ['cjk_fold'], strategy: 'token' },
+      { fields: ['organization'], transforms: ['cjk_fold'], strategy: 'token' },
+      { fields: ['email'], transforms: ['lowercase'], strategy: 'token' },
+      { fields: ['phone'], transforms: ['digits_only'], strategy: 'token' },
+      { fields: ['city'], transforms: ['cjk_fold'], strategy: 'token' },
+    ],
+  },
+  matchThreshold: 0.5,
+};
+```
+
+On the Chinese-variants linkage corpus this configuration scores 0.9730 F1
+(recall 1.0000); replacing `cjk_pinyin` with `token_set` drops it to 0.7929,
+and replacing `idf_cosine` on the organisation with `jaro_winkler` drops it to
+0.9278. Full measurements and the corpus definition are in `BENCHMARKS.md`.
 
 ### Ensemble Scorer
 
