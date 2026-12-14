@@ -75,6 +75,10 @@ const COUNTERPARTY: ReadonlySet<string> = new Set([
   '客户',
   '目的地',
   '请假',
+  // A recruitment line names the vacancy the page advertises, not the role of
+  // the person who can be reached: an advert's `招聘：课程顾问` is not the
+  // `联系人：罗嘉（人事专员）` beside it.
+  '招聘',
   '抄送',
 ]);
 

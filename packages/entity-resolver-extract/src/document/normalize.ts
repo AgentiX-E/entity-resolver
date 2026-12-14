@@ -479,6 +479,36 @@ function scriptOf(value: string): 'cjk' | 'latin' | 'mixed' | 'none' {
   return latin ? 'latin' : 'none';
 }
 
+const ROLE_NICKNAME_PREFIXES: readonly string[] = [
+  '客服',
+  '前台',
+  '销售',
+  '行政',
+  '人事',
+  '财务',
+  '技术',
+  '运营',
+  '市场',
+  '售后',
+  '设计',
+  '项目',
+  '产品',
+];
+
+/**
+ * True when a CJK string is a workplace nickname (`客服小周`) rather than a
+ * full name. The field asks for a full name; a desk word followed by 小 or 老
+ * and one character is how a colleague is addressed, not how a person is
+ * named on a record.
+ */
+export function looksLikeRoleNickname(value: string): boolean {
+  if (!/^[\u4e00-\u9fa5]{3,4}$/.test(value)) return false;
+  const prefix = ROLE_NICKNAME_PREFIXES.find((word) => value.startsWith(word));
+  if (prefix === undefined) return false;
+  const rest = value.slice(prefix.length);
+  return rest.length === 2 && /^[小老阿][\u4e00-\u9fa5]$/.test(rest);
+}
+
 /**
  * True when the document wrote only part of a number.
  *

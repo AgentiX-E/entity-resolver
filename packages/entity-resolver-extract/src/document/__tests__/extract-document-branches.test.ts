@@ -575,14 +575,59 @@ describe('extractDocument — evidence spans', () => {
     expect(result.fields.roles?.confidence).toBeLessThan(0.9);
   });
 
-  it('reports unaligned when no quote occurs in the document', async () => {
+  it('accepts a located value when the quote does not occur in the document', async () => {
+    // A paraphrased quote is a bad quotation, not necessarily a bad value.
+    // `Head of Ops` occurs verbatim in the document, so the value is located on
+    // its own occurrence at the unquoted weight: 0.9 * 0.85.
     const { provider } = scriptedProvider([
       payload({
         roles: { value: ['Head of Ops'], evidence: ['not in the text'], confidence: 0.9 },
       }),
     ]);
     const result = await extractDocument(twoRoles, { fields: roles, provider });
+    expect(result.fields.roles?.status).toBe('ok');
+    expect(result.fields.roles?.value).toStrictEqual(['Head of Ops']);
+    expect(result.fields.roles?.confidence).toBeCloseTo(0.765, 3);
+  });
+
+  it('keeps a single located string when the quote is paraphrased', async () => {
+    const { provider } = scriptedProvider([
+      payload({
+        roles: { value: 'Head of Ops', evidence: 'a different sentence' },
+      }),
+    ]);
+    const result = await extractDocument(twoRoles, { fields: roles, provider });
+    expect(result.fields.roles?.status).toBe('ok');
+    expect(result.fields.roles?.value).toStrictEqual(['Head of Ops']);
+    // No confidence supplied: the grounding default (0.9) is discounted by the
+    // unquoted weight (0.85).
+    expect(result.fields.roles?.confidence).toBeCloseTo(0.765, 3);
+  });
+
+  it('scales a partly located multi-value answer when every quote is paraphrased', async () => {
+    const { provider } = scriptedProvider([
+      payload({
+        roles: {
+          value: ['Head of Ops', 'Chief of Staff', 'Chief Executive'],
+          evidence: ['paraphrased'],
+        },
+      }),
+    ]);
+    const result = await extractDocument(twoRoles, { fields: roles, provider });
+    expect(result.fields.roles?.status).toBe('ok');
+    expect(result.fields.roles?.value).toStrictEqual(['Head of Ops', 'Chief of Staff']);
+    expect(result.fields.roles?.confidence).toBeCloseTo(0.9 * 0.85 * (2 / 3), 3);
+  });
+
+  it('still reports unaligned when neither the quote nor the value is in the document', async () => {
+    const { provider } = scriptedProvider([
+      payload({
+        roles: { value: ['Chief Executive'], evidence: ['not in the text'], confidence: 0.9 },
+      }),
+    ]);
+    const result = await extractDocument(twoRoles, { fields: roles, provider });
     expect(result.fields.roles?.status).toBe('unaligned');
+    expect(result.fields.roles?.confidence).toBe(0);
   });
 });
 
@@ -1327,6 +1372,26 @@ describe('extractDocument — field scope', () => {
     expect(result.fields.company?.value).toEqual(['江畔花园管理处']);
   });
 
+  it('keeps the value the document wrote first regardless of candidate order', async () => {
+    // Pattern candidates arrive before model candidates, so the array can hold
+    // the second half first. The collapse reads the positions, not the array:
+    // the value written earlier in the document is the one kept.
+    const text = ['江畔花园管理处 / Riverside Gardens Management Office', 'Notice'].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: {
+          value: ['Riverside Gardens Management Office', '江畔花园管理处'],
+          evidence: '江畔花园管理处 / Riverside Gardens Management Office',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'company', type: 'organization', description: 'org', multi: true }],
+      provider,
+    });
+    expect(result.fields.company?.value).toEqual(['江畔花园管理处']);
+  });
+
   it('keeps two organizations that are not separated by a slash', async () => {
     // Two names on two lines are two organizations until something says
     // otherwise. The collapse is about one line, not about two scripts.
@@ -1342,6 +1407,98 @@ describe('extractDocument — field scope', () => {
     });
     const values = (result.fields.company?.value ?? []) as readonly string[];
     expect([...values].sort()).toEqual(['Acme Robotics', 'Northwind Ltd']);
+  });
+
+  it('keeps the first half of a bilingual letterhead printed on two lines', async () => {
+    // hb-006 prints the English name at the start of one line and the Chinese
+    // name at the start of the next, each followed by its own sentence. The
+    // slash rule cannot see a pair across a sentence, but the shape is still
+    // one letterhead written twice, and the corpus labels the half written
+    // first.
+    const text = [
+      'Admissions Open Day / 招生开放日',
+      'Westgate International School invites families to visit our campus.',
+      '上海西华国际学校诚邀家庭于 5 月 9 日到校参观。',
+      'admissions@westgate-intl.org',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: {
+          value: ['Westgate International School', '上海西华国际学校'],
+          evidence: 'Westgate International School',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'company', type: 'organization', description: 'org', multi: true }],
+      provider,
+    });
+    expect(result.fields.company?.value).toEqual(['Westgate International School']);
+  });
+
+  it('does not collapse a bilingual pair separated by a paragraph break', async () => {
+    const text = [
+      'Westgate International School invites families.',
+      '',
+      '上海西华国际学校诚邀家庭。',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: {
+          value: ['Westgate International School', '上海西华国际学校'],
+          evidence: 'Westgate International School',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'company', type: 'organization', description: 'org', multi: true }],
+      provider,
+    });
+    const values = (result.fields.company?.value ?? []) as readonly string[];
+    expect([...values].sort()).toEqual(['Westgate International School', '上海西华国际学校']);
+  });
+
+  it('keeps two labelled parties even when their names are in two scripts', async () => {
+    // A contract names two organizations in two languages; each sits after its
+    // own label and neither begins a line, so nothing says they are one name.
+    const text = ['甲方：Acme Robotics Ltd', '乙方：北京星火科技有限公司'].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: {
+          value: ['Acme Robotics Ltd', '北京星火科技有限公司'],
+          evidence: '甲方：Acme Robotics Ltd',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'company', type: 'organization', description: 'org', multi: true }],
+      provider,
+    });
+    const values = (result.fields.company?.value ?? []) as readonly string[];
+    expect([...values].sort()).toEqual(['Acme Robotics Ltd', '北京星火科技有限公司']);
+  });
+
+  it('rejects a workplace nickname as a full name', async () => {
+    // `客服小周` is a desk nickname, not the full name the field asks for; the
+    // model answers with it because the chat log prints it beside a phone.
+    const text = [
+      '09:16 客服小周：收到。有问题可以打我手机 137 6442 9981。',
+      '09:20 张伟：新的渠道经理是陈思远，邮箱 chensiyuan@hongtu-logistics.com。',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        person: {
+          value: ['陈思远', '客服小周'],
+          evidence: '新的渠道经理是陈思远，邮箱 chensiyuan@hongtu-logistics.com',
+          confidence: 0.9,
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'person', type: 'person_name', description: 'name', multi: true }],
+      provider,
+    });
+    expect(result.fields.person?.value).toEqual(['陈思远']);
   });
 
   it('reports the head of a bilingual organization joined by a slash', async () => {

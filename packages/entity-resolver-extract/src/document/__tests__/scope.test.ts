@@ -307,3 +307,13 @@ describe('retainSubjectScope', () => {
     ]);
   });
 });
+
+describe('retainSubjectScope — a vacancy is not a job title', () => {
+  it('drops the advertised vacancy when the contact has a title', () => {
+    // `招聘：课程顾问` is the position the page advertises; `联系人：罗嘉（人事
+    // 专员）` is the role of the person who can be reached. The corpus labels
+    // the second and not the first.
+    const text = ['招聘：课程顾问（全职）', '联系人：罗嘉（人事专员）'].join('\n');
+    expect(retainSubjectScope(text, ['课程顾问', '人事专员'])).toEqual(['人事专员']);
+  });
+});

@@ -268,7 +268,7 @@ export function findIdentifiers(text: string): Candidate[] {
  * sentences, not a label and its value.
  */
 const CJK_NAME_LABEL =
-  /(?:姓名|联系人|寄件人|发件人|寄件方|发件方|寄件单位|发件单位|法定代表人|法人代表|负责人|经办人|委托人|收件人|客户姓名|签约人|甲方代表|乙方代表|签字|签名)(?:[ \t\u3000]*[:：][ \t\u3000]*|[ \t\u3000]+)([\u4e00-\u9fa5]{2,4})/g;
+  /(?:姓名|联系人|寄件人|发件人|寄件方|发件方|寄件单位|发件单位|法定代表人|法人代表|负责人|经办人|委托人|收件人|客户姓名|签约人|甲方代表|乙方代表|签字|签名|签署人|签字人|主持|参会|出席|请假|咨询)(?:[ \t\u3000]*[:：][ \t\u3000]*|[ \t\u3000]+)([\u4e00-\u9fa5]{2,4})/g;
 
 /**
  * Surnames written with two characters.
@@ -325,16 +325,112 @@ const CJK_FIELD_LABELS: ReadonlySet<string> = new Set([
   '金额',
   '数量',
 ]);
-const CJK_HONORIFIC = new RegExp(
-  `((?:${COMPOUND_SURNAMES.join('|')})[\\u4e00-\\u9fa5]{1,2}|[\\u4e00-\\u9fa5]{2,3}?)(?=\\s*(?:先生|女士|小姐))`,
-  'g',
+const CJK_HONORIFIC = /(?:先生|女士|小姐)/g;
+
+/**
+ * The surnames common enough that a name boundary can prefer them.
+ *
+ * `招生官陈静女士` has two readings that both start with a character that
+ * occurs as a surname: `官陈静` and `陈静`. A membership test cannot separate
+ * them because both surnames exist; frequency can, and this is the common half
+ * of the Chinese surname distribution. A character outside it is not rejected —
+ * a rare surname is still a surname — it only loses a tie to a common one.
+ */
+const COMMON_SURNAMES: ReadonlySet<string> = new Set(
+  '王李张刘陈杨黄赵吴周徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤常温康施文牛樊葛邢安齐易乔伍庞颜倪庄聂章鲁岳翟殷詹申欧耿关兰焦俞左柳甘祝包宁尚符舒阮柯纪梅童凌毕单季裴霍涂成苗谷盛曲翁冉骆蓝路游辛靳管柴蒙鲍华喻祁蒲房滕屈饶解牟艾尤时穆农司卓古吉缪简车项连芦麦褚娄窦戚岑景党宫费卜冷晏席卫米柏宗瞿桂全佟应臧闵苟邬边卞姬师和仇栾隋商刁沙荣巫寇桑郎甄丛仲虞敖巩明佘池查麻苑迟邝'.split(
+    '',
+  ),
 );
+
+function isCjkString(value: string): boolean {
+  return /^[\u4e00-\u9fa5]+$/.test(value);
+}
+
+const LEADING_PARTICLES: ReadonlySet<string> = new Set([
+  '由',
+  '是',
+  '为',
+  '和',
+  '与',
+  '跟',
+  '同',
+  '让',
+  '请',
+  '找',
+  '给',
+  '将',
+  '把',
+  '被',
+  '对',
+  '向',
+  '在',
+  '从',
+  '到',
+  '的',
+  '了',
+]);
+
+/**
+ * Split the characters before an honorific into surname and given name.
+ *
+ * A Chinese name is one or two characters after a surname, and a compound
+ * surname takes one character of its own. The reading is chosen by surname
+ * frequency: a compound surname wins when the text writes one, then a common
+ * surname beats a rare one, and an ambiguity between two common surnames goes
+ * to the longer reading. When neither starts with a common surname the longer
+ * reading is kept — `仝小兰女士` is one name, not `小兰`.
+ */
+function cjkNameBeforeHonorific(text: string, end: number): { start: number; name: string } | null {
+  let boundary = end;
+  while (boundary > 0 && /[ \t\u3000]/.test(text[boundary - 1]!)) boundary--;
+  if (boundary < 2) return null;
+
+  // Compound surname: 2 surname characters + 1 or 2 given characters.
+  for (const length of [4, 3]) {
+    if (boundary < length) continue;
+    const candidate = text.slice(boundary - length, boundary);
+    if (!isCjkString(candidate)) continue;
+    if (COMPOUND_SURNAMES.includes(candidate.slice(0, 2))) {
+      return { start: boundary - length, name: candidate };
+    }
+  }
+
+  const three = boundary >= 3 ? text.slice(boundary - 3, boundary) : '';
+  const two = text.slice(boundary - 2, boundary);
+  const threeValid = three.length === 3 && isCjkString(three);
+  const twoValid = isCjkString(two);
+  if (!twoValid && !threeValid) return null;
+
+  // A particle in front of a name is part of the sentence when it is attached
+  // to one (`本次由李四先生`) and part of the name when punctuation before it
+  // says it is not (`。由张三先生` — 由 is also a surname).
+  if (threeValid && LEADING_PARTICLES.has(three[0]!)) {
+    const before = boundary > 3 ? text[boundary - 4] : undefined;
+    const bound = before !== undefined && !/[\s\u3000。！？；，、,.!?;]/.test(before);
+    if (bound) return { start: boundary - 2, name: two };
+    return { start: boundary - 3, name: three };
+  }
+
+  const threeCommon = threeValid && COMMON_SURNAMES.has(three[0]!);
+  const twoCommon = twoValid && COMMON_SURNAMES.has(two[0]!);
+  if (twoCommon && !threeCommon) return { start: boundary - 2, name: two };
+  if (threeValid && (threeCommon || !twoCommon)) return { start: boundary - 3, name: three };
+  return { start: boundary - 2, name: two };
+}
 const LATIN_NAME_LABEL =
   /(?:full\s*name|name|contact(?:\s*person)?|customer|client|attn|attention|prepared\s*by|signed)\s*[:：]\s*([A-Z][A-Za-z'’.-]+(?:[ \t]+[A-Z][A-Za-z'’.-]+){1,2})/gi;
 
 /** A name written after an honorific: "Mr. Tomasz Wisniewski explained". */
 const LATIN_HONORIFIC_NAME =
   /\b(?:Mr|Mrs|Ms|Dr|Prof|Sir|Madam|Miss)\.?[ \t]+([A-Z][A-Za-z'’.-]+(?:[ \t]+[A-Z][A-Za-z'’.-]+)+)/g;
+
+/**
+ * A CJK name written immediately after a role word and before an email.
+ * The separator is optional — `原联系人王海涛（…@…）` has none — so the address
+ * is what marks the boundary.
+ */
+const CJK_NAME_WITH_EMAIL =
+  /(?:联系人|负责人|经办人|委托人|法定代表人|经理|主管|先生|女士)[ \t]*([\u4e00-\u9fa5]{2,3})[ \t]*[（(][^）)\n]*[A-Za-z0-9._%+-]+@/g;
 
 /** A name attached to an address: "Daniel Okafor (daniel@x.com)" or "A B <a@x.com>". */
 const LATIN_NAME_WITH_EMAIL =
@@ -477,45 +573,6 @@ function trimTrailingLabels(name: string): string {
   return tokens.join(' ');
 }
 
-const LEADING_PARTICLES = new Set([
-  '由',
-  '是',
-  '为',
-  '和',
-  '与',
-  '跟',
-  '同',
-  '让',
-  '请',
-  '找',
-  '给',
-  '将',
-  '把',
-  '被',
-  '对',
-  '向',
-  '在',
-  '从',
-  '到',
-  '的',
-  '了',
-]);
-
-/**
- * Strip a grammatically bound leading character from a 3-character name.
- *
- * "本次由李四先生负责" must yield "李四", not "由李四". A 3-character name that
- * follows punctuation or whitespace ("。王小明先生") is left intact.
- */
-function stripLeadingParticle(text: string, name: string, start: number): string {
-  if (name.length !== 3) return name;
-  const first = name[0] ?? '';
-  if (!LEADING_PARTICLES.has(first)) return name;
-  const before = start > 0 ? text[start - 1] : undefined;
-  if (before === undefined || /[\s\u3000。！？；，、,.!?;]/.test(before)) return name;
-  return name.slice(1);
-}
-
 /** Heuristic person-name extraction for non-templated documents. */
 export function findPersonNames(text: string): Candidate[] {
   const out: Candidate[] = [];
@@ -536,16 +593,35 @@ export function findPersonNames(text: string): Candidate[] {
   }
 
   for (const match of text.matchAll(CJK_HONORIFIC)) {
-    const captured = match[1]!;
-    const matchStart = match.index;
-    const name = stripLeadingParticle(text, captured, matchStart);
-    const start = matchStart + (captured.length - name.length);
+    const split = cjkNameBeforeHonorific(text, match.index);
+    if (split === null) continue;
+    const { start, name } = split;
+    if (CJK_FIELD_LABELS.has(name)) continue;
     push(out, {
       value: normalizePersonName(name),
       raw: name,
       charStart: start,
       charEnd: start + name.length,
       confidence: 0.9,
+      extractor: 'pattern:person-name',
+      evidence: text.slice(start, match.index + match[0].length),
+    });
+  }
+
+  // `原联系人王海涛（wanghaitao@…）`: the label and the name touch, and the
+  // address in parentheses is the evidence that the three characters between
+  // them are a person rather than a word.
+  for (const match of text.matchAll(CJK_NAME_WITH_EMAIL)) {
+    const name = match[1]!;
+    if (CJK_FIELD_LABELS.has(name)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const start = match.index + match[0].lastIndexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.88,
       extractor: 'pattern:person-name',
       evidence: match[0],
     });
@@ -853,6 +929,71 @@ export function looksLikeOrganizationField(field: FieldSpec): boolean {
 }
 
 /**
+ * Roles printed as a parenthetical after a named person: `联系人：李文博（客服主管）`,
+ * `主持：郑晓东（产品经理）`. The person is the anchor; the bracket says what they do.
+ */
+const CJK_ROLE_AFTER_NAME =
+  /(?:姓名|联系人|签署人|签字人|法定代表人|法人代表|负责人|经办人|委托人|主持|参会|出席|咨询|甲方代表|乙方代表)[ \t]*[:：][ \t\u3000]*[\u4e00-\u9fa5]{2,4}[ \t]*[（(]([^）)\n]{2,20})[）)]/g;
+
+/** A role written under its own label: `职务：供应链经理`. */
+const CJK_ROLE_LABELLED = /(?:职务|职位|头衔)[ \t]*[:：][ \t\u3000]*([^\n，。；;,]{2,30})/g;
+
+/** Words that sit in a parenthetical but are not a role. */
+const NOT_A_ROLE: ReadonlySet<string> = new Set(['全职', '兼职', '实习', '临时']);
+
+function looksLikeRole(raw: string): boolean {
+  const role = raw.trim();
+  if (role.length > 20) return false;
+  if (/[0-9@\n]/.test(role)) return false;
+  if (!/^[A-Za-z\u4e00-\u9fa5 ·&.-]+$/.test(role)) return false;
+  return !NOT_A_ROLE.has(role);
+}
+
+/** Deterministic job-title candidates: a parenthetical role or a labelled one. */
+export function findJobTitles(text: string): Candidate[] {
+  const out: Candidate[] = [];
+  for (const match of text.matchAll(CJK_ROLE_AFTER_NAME)) {
+    const raw = match[1]!;
+    if (!looksLikeRole(raw)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const role = raw.trim();
+    const start = match.index + match[0].lastIndexOf(role);
+    push(out, {
+      value: role,
+      raw: role,
+      charStart: start,
+      charEnd: start + role.length,
+      confidence: 0.9,
+      extractor: 'pattern:job-title',
+      evidence: match[0],
+    });
+  }
+  for (const match of text.matchAll(CJK_ROLE_LABELLED)) {
+    const raw = match[1]!;
+    if (!looksLikeRole(raw)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const role = raw.trim();
+    const start = match.index + match[0].lastIndexOf(role);
+    push(out, {
+      value: role,
+      raw: role,
+      charStart: start,
+      charEnd: start + role.length,
+      confidence: 0.92,
+      extractor: 'pattern:job-title',
+      evidence: match[0],
+    });
+  }
+  return out;
+}
+
+/** True when a field asks for a job title or role. */
+export function looksLikeJobTitleField(field: FieldSpec): boolean {
+  if (field.type !== 'string') return false;
+  return /(?:job[\s_-]?title|title|role|position|职务|职位|头衔)/i.test(field.name);
+}
+
+/**
  * Generate deterministic candidates for a field.
  *
  * Candidates are returned in descending confidence; the verifier merges them
@@ -892,6 +1033,9 @@ export function candidatesForField(field: FieldSpec, doc: DocumentIR): Candidate
   }
   if (looksLikeOrganizationField(field) && field.type === 'string') {
     candidates = [...candidates, ...findOrganizations(text)];
+  }
+  if (looksLikeJobTitleField(field)) {
+    candidates = [...candidates, ...findJobTitles(text)];
   }
 
   // Deduplicate by normalized value, keeping the highest-confidence candidate.

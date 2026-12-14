@@ -8,6 +8,7 @@ import {
   isValueSeparator,
   isValidCnId,
   isValidUscc,
+  looksLikeRoleNickname,
   looksMasked,
   normalizeDateValue,
   normalizeEmailValue,
@@ -567,5 +568,21 @@ describe('isValueSeparator', () => {
     for (const ch of ['*', 'x', '5', '@', '+', 'ß']) {
       expect(isValueSeparator(ch)).toBe(false);
     }
+  });
+});
+
+describe('looksLikeRoleNickname', () => {
+  it('recognises a desk word followed by 小 or 老 and a surname', () => {
+    expect(looksLikeRoleNickname('客服小周')).toBe(true);
+    expect(looksLikeRoleNickname('前台小李')).toBe(true);
+    expect(looksLikeRoleNickname('财务老陈')).toBe(true);
+  });
+
+  it('leaves ordinary names and other shapes alone', () => {
+    expect(looksLikeRoleNickname('王小明')).toBe(false);
+    expect(looksLikeRoleNickname('周')).toBe(false);
+    expect(looksLikeRoleNickname('客服部')).toBe(false);
+    expect(looksLikeRoleNickname('客服周')).toBe(false);
+    expect(looksLikeRoleNickname('Zhang San')).toBe(false);
   });
 });

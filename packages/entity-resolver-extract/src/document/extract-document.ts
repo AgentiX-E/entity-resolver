@@ -40,6 +40,7 @@ import {
   looksLikeMailDomain,
   isScriptJoin,
   isScriptPair,
+  looksLikeRoleNickname,
   looksMasked,
   normalizeDateValue,
   normalizeEmailValue,
@@ -574,6 +575,14 @@ function verifyValue(
       if (normalized.length < 2) {
         return { status: 'invalid', value: null, confidence: 0, missingReason: 'name too short' };
       }
+      if (looksLikeRoleNickname(normalized)) {
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'workplace nickname, not a full name',
+        };
+      }
       return { status: 'ok', value: normalized, confidence: 1 };
     }
     case 'organization': {
@@ -1011,6 +1020,23 @@ function parseModelResponse(
       );
     });
     if (anchored.length === 0) {
+      // The model quoted something the document does not contain. A bad
+      // quotation is not necessarily a bad value: a value that occurs verbatim,
+      // outside an instruction, is still grounded on its own occurrence at the
+      // unquoted weight. A value the document never wrote stays unaligned — the
+      // quote was the model's chance to show provenance, and it did not.
+      const located = items.filter(isLocated);
+      if (located.length > 0) {
+        out.push({
+          field: entry.name,
+          value: located.length === 1 && !Array.isArray(entry.value) ? entry.value : located,
+          evidence: null,
+          evidenceSpans: [],
+          confidence: groundedConfidence(entry.confidence ?? 0.9, located.length, items.length, 0),
+          status: 'ok',
+        });
+        continue;
+      }
       out.push({
         field: entry.name,
         value: entry.value,
@@ -1326,12 +1352,33 @@ function dropEchoScript(text: string, values: readonly string[]): readonly strin
       const right = located[j];
       if (!left || !right) continue;
       if (!isScriptPair(values[i]!, values[j]!)) continue;
-      const between = text.slice(left.charEnd, right.charStart);
-      if (!isScriptJoin(between)) continue;
-      dropped.add(j);
+      // Values arrive in candidate order — pattern hits first, model answers
+      // after — which is not document order. The half to keep is the one the
+      // document wrote first, so the positions decide, never the array index.
+      const [secondIndex, first, second] =
+        left.charStart <= right.charStart ? [j, left, right] : [i, right, left];
+      const between = text.slice(first.charEnd, second.charStart);
+      // A bilingual letterhead printed on two lines puts one script at the
+      // start of a line and the other at the start of the next, each followed
+      // by its own sentence. Only a pair is collapsed, and only when both
+      // halves begin their lines: two named parties in a contract sit after
+      // their labels, not at the line start, and stay two organizations.
+      const twoLine =
+        values.length === 2 &&
+        between.split('\n').length - 1 <= 1 &&
+        startsLine(text, first.charStart) &&
+        startsLine(text, second.charStart);
+      if (!isScriptJoin(between) && !twoLine) continue;
+      dropped.add(secondIndex);
     }
   }
   return dropped.size === 0 ? values : values.filter((_, index) => !dropped.has(index));
+}
+
+/** True when only horizontal whitespace precedes `offset` on its line. */
+function startsLine(text: string, offset: number): boolean {
+  const lineStart = text.lastIndexOf('\n', offset - 1) + 1;
+  return /^[ \t\u3000]*$/.test(text.slice(lineStart, offset));
 }
 
 function finalizeMulti(
