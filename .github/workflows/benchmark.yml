@@ -423,7 +423,7 @@ jobs:
 
       - name: Install opponent models
         run: |
-          pip install presidio-analyzer gliner
+          pip install presidio-analyzer gliner tiktoken protobuf
           python -m spacy download en_core_web_sm
           python -m spacy download en_core_web_lg
 
