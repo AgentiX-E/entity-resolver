@@ -168,7 +168,15 @@ describe('NodeDuckDBBackend', () => {
 
   it('carries control characters and non-Latin text through unchanged', async () => {
     const backend = create();
-    const values = ['tab\there', 'line\nbreak', 'quo"te', "apos'trophe", 'back\\slash', '李雷', '🙂'];
+    const values = [
+      'tab\there',
+      'line\nbreak',
+      'quo"te',
+      "apos'trophe",
+      'back\\slash',
+      '李雷',
+      '🙂',
+    ];
     await backend.createTempTable(
       values.map((v) => ({ v })),
       { name: 'oddities' },

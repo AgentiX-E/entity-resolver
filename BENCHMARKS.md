@@ -139,6 +139,26 @@ loader is no longer on the list.
 Accuracy is identical to four decimals on all five datasets — 0.9560 / 0.5603 /
 0.5343 / 1.0000 / 1.0000 — which is the point: this is a loader, not a model.
 
+CI measured the same change on three runs per dataset (`49198352254`, commit
+`a20311d`), against the estimator run above:
+
+| Dataset | Before (`e80e712`) | After (`a20311d`) | |
+| --- | ---: | ---: | --- |
+| DBLP-ACM | 1.9 s | **1.20 s** | −37% |
+| Abt-Buy | 1.7 s | **1.43 s** | −16% |
+| Amazon-Google | 8.2 s | **7.38 s** | −10% |
+| FEBRL-5000 | 10.2 s | **9.45 s** | −7% |
+
+FEBRL-5000 is the row that explains the rest: it loads 6,000 records and emits
+464,400 candidate pairs, so its wall clock is spent in the pair stages — levels,
+term frequency, estimation — and barely in the load. The loader's share of a run
+is a function of how many records it has relative to how many pairs they produce,
+which is why a 24× larger input (the staged 100K run) gained 74% while this one
+gained 7%.
+
+The gap to Splink on DBLP-ACM is now 2.6× (1.20 s against 0.46 s) and it is no
+longer loading.
+
 ### What the numbers mean
 
 - **DBLP-ACM** is the cleanest signal in the field: two bibliographic catalogues,
