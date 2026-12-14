@@ -396,6 +396,33 @@ export function normalizeOrganization(raw: string): string {
   );
 }
 
+/** A legal-form suffix at the end of an organization name, as a whole token. */
+const LEGAL_SUFFIX_EN =
+  /\s+(?:LLC|LLP|Inc\.?|Corp\.?|Corporation|Ltd\.?|Limited|GmbH|PLC|plc|SARL|SAS|PartG|S\.A\.|SA|AB|AS|Co\.)$/;
+
+/**
+ * Prefer a letterhead name over its legal form when the page prints both.
+ *
+ * `GREYSTONE ARCHITECTS` at the top and `Greystone Architects LLP` under the
+ * signature are one organization: the letterhead carries the display name and
+ * the suffix is the legal form. When the first non-empty line of the document
+ * is the candidate's stem, return that stem; otherwise leave the value alone.
+ */
+export function preferLetterheadName(value: string, text: string | undefined): string {
+  if (text === undefined) return value;
+  const match = LEGAL_SUFFIX_EN.exec(value);
+  if (match === null) return value;
+  const stem = value.slice(0, match.index).trim();
+  if (stem.length < 2) return value;
+  const firstLine =
+    text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? '';
+  const fold = (s: string) => s.normalize('NFKC').replace(/\s+/g, ' ').toLowerCase();
+  return fold(firstLine) === fold(stem) ? stem : value;
+}
+
 const CJK_CHAR = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
 const LATIN_CHAR = /[A-Za-z]/;
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   candidatesForField,
+  deriveOrganizationFromDomain,
   findEmails,
   findIdentifiers,
   findJobTitles,
@@ -847,5 +848,105 @@ describe('findOrganizations — the window and the clause', () => {
     expect(
       findOrganizations('Vendor Contact Phone Region Meridian Ltd').map((c) => c.value),
     ).toEqual(['Meridian Ltd']);
+  });
+});
+
+describe('deriveOrganizationFromDomain', () => {
+  it('reads a role mailbox domain as the organization name', () => {
+    const text = 'For commercial questions, our sales desk (sales@lumen-analytics.com) answers.';
+    const candidate = deriveOrganizationFromDomain(text);
+    expect(candidate).not.toBeNull();
+    expect(candidate!.value).toBe('Lumen Analytics');
+    expect(candidate!.extractor).toBe('pattern:organization-domain');
+    expect(candidate!.fallback).toBe(true);
+    expect(text.slice(candidate!.charStart, candidate!.charEnd)).toBe('lumen-analytics.com');
+  });
+
+  it('reads the sender header domain and ignores a recipient domain', () => {
+    const text = [
+      'From: Helena Marsh <helena.marsh@arclight.io>',
+      'To: procurement@vantage-group.com',
+    ].join('\n');
+    expect(deriveOrganizationFromDomain(text)?.value).toBe('Arclight');
+  });
+
+  it('reads an institutional cue with a postal address and a personal address', () => {
+    const text = [
+      'Board minutes',
+      'The company secretary will file the resolution.',
+      'Correspondence should go to alison.reyes@calder-group.com or the registered office at 5 St Andrew Square, Edinburgh EH2 2BD.',
+    ].join('\n');
+    expect(deriveOrganizationFromDomain(text)?.value).toBe('Calder Group');
+  });
+
+  it('strips a second-level public suffix', () => {
+    const text = 'Press enquiries: press@calder-group.co.uk';
+    expect(deriveOrganizationFromDomain(text)?.value).toBe('Calder Group');
+  });
+
+  it('turns a single short brand label into one title-cased word', () => {
+    expect(deriveOrganizationFromDomain('Press enquiries: press@ledgerline.io')?.value).toBe(
+      'Ledgerline',
+    );
+  });
+
+  it('leaves a personal note with only a signature address alone', () => {
+    const text = 'Thanks — that works for me.\n\nTheresa Nkemelu\nt.nkemelu@orielpartners.com';
+    expect(deriveOrganizationFromDomain(text)).toBeNull();
+  });
+
+  it('leaves a meeting invite with a personal organizer alone', () => {
+    const text = [
+      'Organiser: Osman Kaya (Design Lead) <o.kaya@brightlamp.design>',
+      'When: Wednesday 15:00-16:00',
+      'Where: online',
+    ].join('\n');
+    expect(deriveOrganizationFromDomain(text)).toBeNull();
+  });
+
+  it('ignores free mail providers and example domains', () => {
+    expect(deriveOrganizationFromDomain('Write to sales@gmail.com')).toBeNull();
+    expect(deriveOrganizationFromDomain('Write to sales@example.com')).toBeNull();
+    expect(deriveOrganizationFromDomain('Write to sales@shop.example.org')).toBeNull();
+  });
+
+  it('ignores a CJK document, a domain with digits, and an unseparated long label', () => {
+    expect(deriveOrganizationFromDomain('销售请联系 sales@lumen-analytics.com')).toBeNull();
+    expect(deriveOrganizationFromDomain('sales@pier9kitchen.com')).toBeNull();
+    expect(deriveOrganizationFromDomain('sales@dunmorefreight.com')).toBeNull();
+  });
+
+  it('ignores text with no email or with no organizational signal', () => {
+    expect(deriveOrganizationFromDomain('No address here.')).toBeNull();
+    expect(deriveOrganizationFromDomain('Our team sits at 5 St Andrew Square.')).toBeNull();
+    expect(
+      deriveOrganizationFromDomain(
+        'The company secretary works at 5 St Andrew Square. owen@x.example',
+      ),
+    ).toBeNull();
+  });
+
+  it('falls back to no candidate when every address is a free mail provider', () => {
+    const text = [
+      'The company secretary will file the resolution.',
+      'Write to the registered office at 5 St Andrew Square, Edinburgh EH2 2BD or a.b@gmail.com.',
+    ].join('\n');
+    expect(deriveOrganizationFromDomain(text)).toBeNull();
+  });
+
+  it('rejects a short core label and a label that is itself a free mail name', () => {
+    expect(deriveOrganizationFromDomain('press@ab.com')).toBeNull();
+    expect(deriveOrganizationFromDomain('press@mail.com')).toBeNull();
+  });
+
+  it('is only attached when no other organization pattern matched', () => {
+    const field: FieldSpec = { name: 'company', type: 'organization', description: 'org' };
+    const text = 'Meridian Ltd\nQueries: sales@lumen-analytics.com';
+    const values = candidatesForField(field, irFromText(text)).map((candidate) => candidate.value);
+    expect(values).toEqual(['Meridian Ltd']);
+    const derived = candidatesForField(field, irFromText('Queries: sales@lumen-analytics.com')).map(
+      (candidate) => candidate.value,
+    );
+    expect(derived).toEqual(['Lumen Analytics']);
   });
 });

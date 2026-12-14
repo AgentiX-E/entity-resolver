@@ -47,6 +47,7 @@ import {
   isScriptPair,
   looksLikeDeskLabel,
   looksLikeRoleNickname,
+  preferLetterheadName,
   looksMasked,
   normalizeDateValue,
   normalizeEmailValue,
@@ -599,7 +600,7 @@ function verifyValue(
           confidence: 0,
           missingReason: 'non-string organization',
         };
-      const normalized = normalizeOrganization(value);
+      const normalized = preferLetterheadName(normalizeOrganization(value), docText);
       // A mail domain is an address token, not a name: `calder-group.com`
       // occurs verbatim in the document and passes grounding, but the field it
       // fills is the organization's name.
@@ -1211,7 +1212,8 @@ function finalize(
     const modelConfidence = bestModel?.confidence ?? 0;
     const patternConfidence = bestPattern?.confidence ?? 0;
     const preferModel =
-      modelVerified?.status === 'ok' && (!patternUsable || modelConfidence > patternConfidence);
+      modelVerified?.status === 'ok' &&
+      (!patternUsable || modelConfidence > patternConfidence || bestPattern?.fallback === true);
 
     if (preferModel && bestModel && modelVerified) {
       const confidence = Math.min(0.99, modelConfidence);
@@ -1484,6 +1486,9 @@ function finalizeMulti(
   // duplicate; the set holds what has already been written to `values`.
   const keys = new Set<string>();
   for (const candidate of patternCandidates) {
+    // A fallback candidate (an organization read from an email domain) is used
+    // only when neither another pattern nor the model names the field.
+    if (candidate.fallback && (modelValues.length > 0 || values.length > 0)) continue;
     if (inScope !== null && !inScope.has(candidate.value)) continue;
     const verified = verifyValue(field, candidate.value, phoneOptions, doc.text);
     if (verified.status !== 'ok') continue;

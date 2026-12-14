@@ -1256,6 +1256,73 @@ describe('extractDocument — field scope', () => {
     expect(result.fields.company?.value).toEqual(['Petrov Import LLC']);
   });
 
+  it('folds a letterhead name over the legal suffix the model returned', async () => {
+    const text = [
+      'GREYSTONE ARCHITECTS',
+      '',
+      'We write about the drawings.',
+      '',
+      'Greystone Architects LLP',
+      '12 Colmore Row, Birmingham B3 2BJ',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: {
+          value: ['Greystone Architects LLP'],
+          evidence: 'Greystone Architects LLP',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, { fields: MULTI, provider });
+    expect(result.fields.company?.value).toEqual(['Greystone Architects']);
+  });
+
+  it('derives the organization from a role mailbox domain when the model names none', async () => {
+    const text = [
+      'Thanks for your enquiry.',
+      'Both teams sit at 155 Water Street, New York, NY 10038.',
+      'For commercial questions our sales desk (sales@lumen-analytics.com) will respond.',
+    ].join('\n');
+    const { provider } = scriptedProvider([payload({ company: { value: null, evidence: '' } })]);
+    const result = await extractDocument(text, { fields: MULTI, provider });
+    expect(result.fields.company?.value).toEqual(['Lumen Analytics']);
+  });
+
+  it('does not add a domain-derived organization when the model names one', async () => {
+    const text = 'Welcome to Luminary Labs. Queries: sales@lumen-analytics.com';
+    const { provider } = scriptedProvider([
+      payload({
+        company: { value: ['Luminary Labs'], evidence: 'Luminary Labs' },
+      }),
+    ]);
+    const result = await extractDocument(text, { fields: MULTI, provider });
+    expect(result.fields.company?.value).toEqual(['Luminary Labs']);
+  });
+
+  it('prefers a single-value model answer over a domain fallback', async () => {
+    const text = 'Welcome to Luminary Labs. Queries: sales@lumen-analytics.com';
+    const { provider } = scriptedProvider([
+      payload({
+        company: { value: 'Luminary Labs', evidence: 'Luminary Labs' },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'company', type: 'organization', description: 'org' }],
+      provider,
+    });
+    expect(result.fields.company?.value).toBe('Luminary Labs');
+  });
+
+  it('uses a single-value domain fallback when the model names no organization', async () => {
+    const text = 'Queries: sales@lumen-analytics.com';
+    const { provider } = scriptedProvider([payload({ company: { value: null, evidence: '' } })]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'company', type: 'organization', description: 'org' }],
+      provider,
+    });
+    expect(result.fields.company?.value).toBe('Lumen Analytics');
+  });
+
   it('drops the recipient when the sender names themselves too', async () => {
     // A courier label names both parties, and the sender is the document's
     // subject. The label table could not see `寄件人：` — only `收件人：` — so

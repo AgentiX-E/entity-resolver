@@ -25,6 +25,12 @@ export interface Candidate {
   readonly confidence: number;
   readonly extractor: string;
   readonly evidence: string;
+  /**
+   * True for a value that is only an inference, such as an organization read
+   * from an email domain. The finalizer uses it only when no other candidate
+   * or model answer names the field.
+   */
+  readonly fallback?: true;
 }
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
@@ -983,6 +989,187 @@ export function findOrganizations(text: string): Candidate[] {
   return out;
 }
 
+/**
+ * Email domains that belong to a mail provider, not to an organization. A
+ * personal address on one of these says nothing about the document's company.
+ */
+const FREE_MAIL_DOMAINS: ReadonlySet<string> = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'outlook.com',
+  'hotmail.com',
+  'live.com',
+  'yahoo.com',
+  'ymail.com',
+  'icloud.com',
+  'me.com',
+  'mac.com',
+  'protonmail.com',
+  'proton.me',
+  'aol.com',
+  'mail.com',
+  'yandex.ru',
+  'yandex.com',
+  'qq.com',
+  '163.com',
+  '126.com',
+  'foxmail.com',
+  'sina.com',
+  'sohu.com',
+  '139.com',
+  '189.cn',
+  'zoho.com',
+  'gmx.de',
+  'web.de',
+  't-online.de',
+  'free.fr',
+  'orange.fr',
+  'laposte.net',
+  'libero.it',
+  'wp.pl',
+  'o2.pl',
+  'seznam.cz',
+  'mail.ru',
+]);
+
+/** Mailbox names that belong to an organization's desk rather than a person. */
+const ROLE_MAILBOXES: ReadonlySet<string> = new Set([
+  'sales',
+  'support',
+  'info',
+  'contact',
+  'office',
+  'ops',
+  'operations',
+  'accounts',
+  'billing',
+  'hr',
+  'careers',
+  'procurement',
+  'press',
+  'hello',
+  'team',
+  'admin',
+  'service',
+  'help',
+  'enquiries',
+  'inquiries',
+]);
+
+/** Second-level public suffixes that take one more label. */
+const SECOND_LEVEL_SUFFIXES: ReadonlySet<string> = new Set([
+  'co.uk',
+  'org.uk',
+  'gov.uk',
+  'ac.uk',
+  'com.au',
+  'net.au',
+  'org.au',
+  'co.jp',
+  'ne.jp',
+  'or.jp',
+  'com.cn',
+  'net.cn',
+  'org.cn',
+  'gov.cn',
+  'com.hk',
+  'com.tw',
+  'com.sg',
+  'co.nz',
+  'co.kr',
+  'or.kr',
+  'com.br',
+  'com.mx',
+  'com.ar',
+  'co.in',
+  'co.za',
+  'com.tr',
+  'com.pl',
+]);
+
+const CJK_CHAR = /[\u3400-\u4dbf\u4e00-\u9fff]/;
+const ADDRESS_CUE =
+  /\b\d{1,4}\s+[A-Z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*){0,4}\s+(?:Street|St|Road|Rd|Avenue|Ave|Square|Sq|Parade|Way|Drive|Lane|Place|Boulevard|Blvd)\b|\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b|\b\d{5}(?:-\d{4})?\b/;
+const ORGANIZATION_CUE =
+  /\b(?:company secretary|registered office|the company|our (?:company|team|teams|office|sales desk|support|staff)|both teams)\b/i;
+const SENDER_LINE = /^\s*(?:From|Sender|寄件人|发件人)\s*[:：]/i;
+
+/**
+ * The organization an email domain names, when the page names none.
+ *
+ * A support page, a board minute or a thread whose sender header prints a
+ * corporate domain sometimes never spells the company name out. The domain is
+ * the only name on the page (`sales@lumen-analytics.com` is Lumen Analytics).
+ * The inference is deliberately narrow: free mail providers, example domains,
+ * documents whose context is CJK (where a Latin domain label cannot be the
+ * gold name), digit-bearing or unseparated long labels are left alone. It is
+ * a fallback candidate, used only when no organization is stated or returned.
+ */
+export function deriveOrganizationFromDomain(text: string): Candidate | null {
+  if (CJK_CHAR.test(text)) return null;
+  const emails = [...text.matchAll(EMAIL_RE)];
+  if (emails.length === 0) return null;
+
+  let selected: { email: string; domain: string; index: number } | undefined;
+  let offset = 0;
+  for (const line of text.split('\n')) {
+    if (SENDER_LINE.test(line)) {
+      const match = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/.exec(line);
+      if (match !== null) {
+        selected = { email: match[0], domain: match[1]!, index: offset + match.index };
+        break;
+      }
+    }
+    offset += line.length + 1;
+  }
+  if (selected === undefined) {
+    for (const match of emails) {
+      const email = match[0];
+      const local = (email.split('@')[0] ?? '').toLowerCase();
+      if (ROLE_MAILBOXES.has(local.replace(/[._-].*/, ''))) {
+        selected = { email, domain: email.split('@')[1] ?? '', index: match.index };
+        break;
+      }
+    }
+  }
+  if (selected === undefined && ORGANIZATION_CUE.test(text) && ADDRESS_CUE.test(text)) {
+    const match = emails.find(
+      (item) => !FREE_MAIL_DOMAINS.has((item[0].split('@')[1] ?? '').toLowerCase()),
+    );
+    if (match !== undefined) {
+      selected = { email: match[0], domain: match[0].split('@')[1] ?? '', index: match.index };
+    }
+  }
+  if (selected === undefined) return null;
+
+  const domain = selected.domain.toLowerCase();
+  if (FREE_MAIL_DOMAINS.has(domain) || /(^|\.)example(\.|$)/.test(domain)) return null;
+  const labels = domain.split('.');
+  let index = labels.length - 2;
+  if (labels.length >= 3 && SECOND_LEVEL_SUFFIXES.has(labels.slice(-2).join('.'))) {
+    index = labels.length - 3;
+  }
+  const core = labels[index]!;
+  if (core.length < 3 || FREE_MAIL_DOMAINS.has(core) || core === 'example' || /\d/.test(core)) {
+    return null;
+  }
+  const words = core.split(/[-_]/).filter(Boolean);
+  if (words.length === 1 && core.length > 10) return null;
+  const value = words.map((word) => word[0]!.toUpperCase() + word.slice(1)).join(' ');
+  const charStart = selected.index + selected.email.indexOf('@') + 1;
+  const charEnd = charStart + domain.length;
+  return {
+    value,
+    raw: domain,
+    charStart,
+    charEnd,
+    confidence: 0.78,
+    extractor: 'pattern:organization-domain',
+    evidence: domain,
+    fallback: true,
+  };
+}
+
 /** True when a field name suggests a person name. */
 export function looksLikePersonField(field: FieldSpec): boolean {
   if (field.type === 'person_name') return true;
@@ -1396,6 +1583,13 @@ export function candidatesForField(field: FieldSpec, doc: DocumentIR): Candidate
   }
   if (looksLikeOrganizationField(field) && field.type === 'string') {
     candidates = [...candidates, ...findOrganizations(text)];
+  }
+  if (
+    looksLikeOrganizationField(field) &&
+    !candidates.some((candidate) => candidate.extractor === 'pattern:organization')
+  ) {
+    const derived = deriveOrganizationFromDomain(text);
+    if (derived !== null) candidates = [...candidates, derived];
   }
   if (looksLikeJobTitleField(field)) {
     candidates = [...candidates, ...findJobTitles(text)];

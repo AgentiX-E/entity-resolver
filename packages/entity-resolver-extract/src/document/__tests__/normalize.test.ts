@@ -16,6 +16,7 @@ import {
   normalizeOrganization,
   normalizePersonName,
   normalizePhoneValue,
+  preferLetterheadName,
 } from '../normalize.js';
 
 describe('normalizePhoneValue', () => {
@@ -617,5 +618,35 @@ describe('looksLikeRoleNickname', () => {
     expect(looksLikeRoleNickname('客服周')).toBe(false);
     expect(looksLikeRoleNickname('小李子')).toBe(false);
     expect(looksLikeRoleNickname('Zhang San')).toBe(false);
+  });
+});
+
+describe('preferLetterheadName', () => {
+  it('folds a suffixed legal name to the suffix-less letterhead line', () => {
+    const text =
+      'GREYSTONE ARCHITECTS\n\nRe: application\n\nGreystone Architects LLP\n12 Colmore Row';
+    expect(preferLetterheadName('Greystone Architects LLP', text)).toBe('Greystone Architects');
+  });
+
+  it('leaves a suffixed letterhead alone', () => {
+    const text = 'HARWOOD & FENN LLP\nSolicitors\nHarwood & Fenn LLP';
+    expect(preferLetterheadName('HARWOOD & FENN LLP', text)).toBe('HARWOOD & FENN LLP');
+  });
+
+  it('leaves a name alone when the letterhead is a different name', () => {
+    const text = 'Northwind Ventures\nMeridian Ltd';
+    expect(preferLetterheadName('Meridian Ltd', text)).toBe('Meridian Ltd');
+  });
+
+  it('ignores names without a legal suffix and missing text', () => {
+    expect(preferLetterheadName('Greystone Architects', 'GREYSTONE ARCHITECTS\n')).toBe(
+      'Greystone Architects',
+    );
+    expect(preferLetterheadName('Meridian Ltd', undefined)).toBe('Meridian Ltd');
+  });
+
+  it('leaves an empty document or a one-character stem alone', () => {
+    expect(preferLetterheadName('Meridian Ltd', '   \n')).toBe('Meridian Ltd');
+    expect(preferLetterheadName('A Ltd', 'A')).toBe('A Ltd');
   });
 });
