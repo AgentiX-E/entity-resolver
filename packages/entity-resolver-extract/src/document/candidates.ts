@@ -613,7 +613,38 @@ export function findPersonNames(text: string): Candidate[] {
 }
 
 const ORG_SUFFIX_ZH =
-  /([\u4e00-\u9fa5A-Za-z0-9（）()·&\s]{2,40}?(?:股份有限公司|有限责任公司|有限公司|集团|事务所|研究院|研究所|大学|学院|医院|银行|中心))/g;
+  /([\u4e00-\u9fa5A-Za-z0-9（）()·& \t\u3000]{2,40}?(?:股份有限公司|有限责任公司|有限公司|集团|事务所|研究院|研究所|大学|学院|医院|银行|中心))/g;
+
+/**
+ * Characters a Chinese organization name does not contain.
+ *
+ * The window above is lazy and suffix-anchored, so it starts wherever it runs
+ * out of room: `如有疑问，请联系物业客服中心` produced the organization
+ * `请联系物业客服中心`, and `我在苏州锦程物流` produced `我在苏州锦程物流`. Both
+ * occur verbatim in their documents, so grounding accepted them and the field
+ * held a sentence fragment where a name belongs.
+ *
+ * The particle list is deliberately short and excludes characters that appear
+ * inside real names -- `和` in 和平饭店, `中` in 中国银行 -- and keeps only the
+ * ones that make a phrase predicative rather than nominal.
+ */
+const CJK_ORG_PARTICLE = /[的了是在请您我你]/;
+/** Clause openers: a name does not begin with the verb that introduces it. */
+const CJK_ORG_OPENER = /^(?:请|联系|致电|咨询|欢迎|详见|参见|如有|需要|可以|关于)/;
+
+/**
+ * Drop the particles a name can be introduced by: `我在苏州锦程物流有限公司`
+ * is one organization with two pronouns in front of it.
+ *
+ * Trimming rather than rejecting is what keeps that document's organization,
+ * and the opener test that follows is what still refuses `请联系物业客服中心`:
+ * stripping `请` leaves `联系...`, which is a verb phrase, not a name.
+ */
+function trimCjkClausePrefix(value: string): string {
+  let index = 0;
+  while (index < value.length - 1 && CJK_ORG_PARTICLE.test(value[index]!)) index++;
+  return value.slice(index);
+}
 /**
  * Latin organization names, anchored on the legal suffix.
  *
@@ -676,12 +707,38 @@ function trimOrganizationNoise(raw: string): string | null {
   const kept: string[] = [];
   for (let i = tokens.length - 1; i >= 0; i--) {
     const token = tokens[i]!;
+    // `&` and the small words that join two halves of a name are part of it.
+    // Without this the run stopped at the ampersand and `Harwood & Fenn LLP`
+    // was reported as `Fenn LLP` — a name the document never states, produced
+    // by the layer that is supposed to be the precise one.
+    if (ORG_CONNECTORS.has(token.toLowerCase())) {
+      if (kept.length === 0) continue;
+      kept.unshift(token);
+      continue;
+    }
     if (!/^[A-Z0-9]/.test(token)) break;
     if (ORG_NOISE_WORDS.has(token.toLowerCase().replace(/[.,]/g, ''))) break;
     kept.unshift(token);
   }
-  return kept.length >= 2 ? kept.join(' ') : null;
+  const meaningful = kept.filter((token) => !ORG_CONNECTORS.has(token.toLowerCase())).length;
+  return meaningful >= 2 ? kept.join(' ') : null;
 }
+
+/** Words that join the halves of a name rather than ending one. */
+const ORG_CONNECTORS: ReadonlySet<string> = new Set([
+  '&',
+  'and',
+  'de',
+  'del',
+  'der',
+  'fur',
+  'für',
+  'im',
+  'of',
+  'the',
+  'van',
+  'zur',
+]);
 
 /** Heuristic organization-name extraction. */
 export function findOrganizations(text: string): Candidate[] {
@@ -689,17 +746,24 @@ export function findOrganizations(text: string): Candidate[] {
 
   for (const match of text.matchAll(ORG_SUFFIX_ZH)) {
     const raw = match[1]!.trim();
-    const cleaned = raw.replace(/^(?:甲方|乙方|客户|公司名称|单位名称|名称)\s*[:：]?\s*/, '');
+    const labelled = raw.replace(/^(?:甲方|乙方|客户|公司名称|单位名称|名称)\s*[:：]?\s*/, '');
+    const cleaned = trimCjkClausePrefix(labelled);
     if (cleaned.length < 4) continue;
+    // A verb phrase still in front of the suffix means the window caught a
+    // sentence: `请联系物业客服中心` is not an organization.
+    if (CJK_ORG_OPENER.test(cleaned) || CJK_ORG_PARTICLE.test(cleaned)) continue;
     const start = match.index + match[0].lastIndexOf(cleaned);
+    // A label is evidence that the string is a name; a pronoun in front of it
+    // is only evidence that the sentence was written in the first person.
+    const confidence = labelled !== raw ? 0.95 : cleaned !== labelled ? 0.92 : 0.9;
     push(out, {
       value: cleaned,
       raw,
       charStart: start,
       charEnd: start + cleaned.length,
-      confidence: cleaned === raw ? 0.9 : 0.95,
+      confidence,
       extractor: 'pattern:organization',
-      evidence: raw,
+      evidence: cleaned,
     });
   }
 

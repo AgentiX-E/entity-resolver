@@ -117,3 +117,31 @@ describe('held-out corpus', () => {
     }
   });
 });
+
+describe('tuned corpus', () => {
+  // The same proof-reader applied to the 24 documents every earlier number was
+  // measured on. It has never been checked this way: the labels were written
+  // before there was a corpus test, and a value the text does not contain would
+  // have been scored as a model miss for as long as the corpus existed.
+  const documents = loadCorpus(MAIN.pathname);
+
+  it('keeps every gold value findable in its own document', () => {
+    const failures: string[] = [];
+    for (const doc of documents) {
+      const haystack = canonicalize(doc.text);
+      const numeric = digits(doc.text);
+      for (const field of BENCHMARK_FIELDS) {
+        for (const value of doc.gold[field.name] ?? []) {
+          const found =
+            field.name === 'phone'
+              ? numeric.includes(digits(value).slice(-8))
+              : haystack.includes(canonicalize(value));
+          if (!found) failures.push(`${doc.id}.${field.name}: ${value}`);
+        }
+      }
+    }
+    expect(failures, `gold values not present in their document:\n${failures.join('\n')}`).toEqual(
+      [],
+    );
+  });
+});

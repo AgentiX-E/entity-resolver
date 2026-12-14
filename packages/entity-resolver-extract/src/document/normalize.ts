@@ -331,6 +331,27 @@ export function looksLikeMailDomain(value: string): boolean {
   return labels.length >= 2 && ADDRESS_LABEL.test(last);
 }
 
+/** Shape of a dotted, space-free string: a domain, not a name. */
+export function isDomainShaped(value: string): boolean {
+  return /^[a-z0-9-]+(?:[.][a-z0-9-]+)+$/i.test(value.trim());
+}
+
+/**
+ * True when the value is the domain of an address that occurs in the document.
+ *
+ * The label list above is a guess about the world: it knows `com` and `io` and
+ * does not know `design`, so `brightlamp.design` was accepted as an
+ * organization name. The document is better evidence than the list. A dotted
+ * value that appears immediately after an `@` in the same text is an address
+ * fragment whatever its top-level label is, and one that does not is a name the
+ * document states.
+ */
+export function isMailDomainInDocument(value: string, text: string | undefined): boolean {
+  if (text === undefined || !isDomainShaped(value)) return false;
+  const escaped = value.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`@\\s*${escaped}(?![A-Za-z0-9.-])`, 'i').test(text);
+}
+
 /** Normalize an organization name. */
 export function normalizeOrganization(raw: string): string {
   return raw

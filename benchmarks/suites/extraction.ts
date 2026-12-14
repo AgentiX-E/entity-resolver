@@ -108,7 +108,7 @@ export const BENCHMARK_FIELDS = [
 
 /** A mode's model configuration. */
 export interface ExtractionMode {
-  readonly id: 'deterministic' | 'zeroshot' | 'weak' | 'compact' | 'lean' | 'strong';
+  readonly id: 'deterministic' | 'zeroshot' | 'weak' | 'lean' | 'strong';
   readonly label: string;
   /** Environment variable holding the key. Undefined for the deterministic mode. */
   readonly apiKeyEnv?: string;
@@ -140,24 +140,14 @@ export const EXTRACTION_MODES: readonly ExtractionMode[] = [
     apiKeyEnv: 'DEEPSEEK_API_KEY',
     model: 'deepseek-chat',
   },
-  // The two rows below are the same model twice with one thing changed each
-  // time, which is what makes them an ablation rather than a second opinion.
-  // `compact` moves the contract into the system turn and stops asking for a
-  // self-reported confidence; `lean` additionally stops asking about a field the
-  // candidate layer has already answered.
-  {
-    id: 'compact',
-    label: 'deepseek-chat, contract in the cached prefix',
-    apiKeyEnv: 'DEEPSEEK_API_KEY',
-    model: 'deepseek-chat',
-    promptStyle: 'compact',
-  },
+  // The row below is the shipped path with one thing changed: it stops asking
+  // about a field the candidate layer has already answered. It is kept because
+  // the answer was not the one the change expected -- see BENCHMARKS.md.
   {
     id: 'lean',
-    label: 'deepseek-chat, cached prefix + no resolved fields',
+    label: 'deepseek-chat, no resolved fields asked',
     apiKeyEnv: 'DEEPSEEK_API_KEY',
     model: 'deepseek-chat',
-    promptStyle: 'compact',
     askResolvedFields: false,
   },
   {

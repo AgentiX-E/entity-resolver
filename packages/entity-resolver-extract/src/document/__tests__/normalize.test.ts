@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isMailDomainInDocument,
   isValidCnId,
   isValidUscc,
   normalizeDateValue,
@@ -366,5 +367,36 @@ describe('normalizePhoneValue — country inference', () => {
     const result = normalizePhoneValue('0111 555 0134');
     expect(result.e164).toBeNull();
     expect(result.digits).toBe('01115550134');
+  });
+});
+
+describe('isMailDomainInDocument', () => {
+  it('recognises a domain the document uses in an address', () => {
+    expect(isMailDomainInDocument('brightlamp.design', 'write to o.kaya@brightlamp.design')).toBe(
+      true,
+    );
+  });
+
+  it('does not recognise a dotted name the document never puts after an @', () => {
+    // The label list knows `io` and does not know `design`; the document knows
+    // both. A value that is only dotted is a name until the text says otherwise.
+    expect(isMailDomainInDocument('brightlamp.design', 'Brightlamp.design is the studio')).toBe(
+      false,
+    );
+  });
+
+  it('ignores values that are not domain-shaped', () => {
+    expect(isMailDomainInDocument('Acme Ltd', 'a@acme.com')).toBe(false);
+    expect(isMailDomainInDocument('acme', 'a@acme')).toBe(false);
+  });
+
+  it('has no answer without the document', () => {
+    // The verification path can run without a document (a value checked on its
+    // own); an absent text must not turn every dotted name into a domain.
+    expect(isMailDomainInDocument('brightlamp.design', undefined)).toBe(false);
+  });
+
+  it('does not treat a prefix of the domain as the domain', () => {
+    expect(isMailDomainInDocument('brightlamp.design', 'a@brightlamp.design.example')).toBe(false);
   });
 });

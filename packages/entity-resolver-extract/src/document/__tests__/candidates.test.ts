@@ -418,3 +418,53 @@ describe('candidatesForField', () => {
     }
   });
 });
+
+describe('findOrganizations — the window and the clause', () => {
+  it('does not turn a sentence into an organization', () => {
+    // `如有疑问，请联系物业客服中心` produced `请联系物业客服中心`: the lazy
+    // suffix-anchored window starts wherever it runs out of room, and the
+    // result occurs verbatim in the document, so grounding accepted it.
+    const candidates = findOrganizations('如有疑问，请联系物业客服中心。');
+    expect(candidates.map((candidate) => candidate.value)).toEqual([]);
+  });
+
+  it('does not cross a paragraph break to reach a suffix', () => {
+    const text = '地址：杭州市西湖区文三路 258 号 B 座 1 楼\n\n云启物业管理有限公司';
+    expect(findOrganizations(text).map((candidate) => candidate.value)).toEqual([
+      '云启物业管理有限公司',
+    ]);
+  });
+
+  it('strips the pronouns a name is introduced by', () => {
+    const text = '我在苏州锦程物流有限公司担任调度主管';
+    const [candidate] = findOrganizations(text);
+    expect(candidate?.value).toBe('苏州锦程物流有限公司');
+    // The offset has to point at the name, not at the sentence it came from.
+    expect(text.slice(candidate!.charStart, candidate!.charEnd)).toBe('苏州锦程物流有限公司');
+  });
+
+  it('keeps a name that contains a character from the particle list', () => {
+    // 和 is in 和平饭店 and 中 is in 中国银行: a stop list that rejects those
+    // would trade a visible defect for an invisible one.
+    expect(findOrganizations('和平饭店有限公司').map((c) => c.value)).toEqual(['和平饭店有限公司']);
+  });
+
+  it('keeps the joiners inside a Latin name', () => {
+    // `&` broke the trailing run, so `Harwood & Fenn LLP` was reported as
+    // `Fenn LLP` — a name the document never states.
+    expect(findOrganizations('HARWOOD & FENN LLP').map((c) => c.value)).toEqual([
+      'HARWOOD & FENN LLP',
+    ]);
+    expect(findOrganizations('Bank of China Limited').map((c) => c.value)).toEqual([
+      'Bank of China Limited',
+    ]);
+  });
+
+  it('still trims a heading that shares a line with the name', () => {
+    // The connector rule must not undo the noise trimming: a heading word in
+    // front of the name is still not part of it.
+    expect(
+      findOrganizations('Vendor Contact Phone Region Meridian Ltd').map((c) => c.value),
+    ).toEqual(['Meridian Ltd']);
+  });
+});

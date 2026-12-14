@@ -48,7 +48,12 @@ function startProvider(responses: ScriptedResponse[]): Promise<{
       const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
         messages?: { content?: string }[];
       };
-      prompts.push(payload.messages?.[1]?.content ?? '');
+      // Both turns, joined: since the contract moved into the system message,
+      // an assertion about "what the model was asked" that reads only the user
+      // turn would pass by looking at a message that no longer says anything.
+      prompts.push(
+        `${payload.messages?.[0]?.content ?? ''}\n${payload.messages?.[1]?.content ?? ''}`,
+      );
       const scripted = responses[Math.min(index, responses.length - 1)]!;
       index++;
       response.writeHead(scripted.status, { 'Content-Type': 'application/json' });
@@ -80,7 +85,7 @@ function completion(content: string, promptTokens = 100, completionTokens = 40):
   });
 }
 
-describe('buildExtractionPrompt', () => {
+describe('buildExtractionPrompt — explicit style', () => {
   it('lists fields with their constraints', () => {
     const prompt = buildExtractionPrompt(
       [
@@ -93,6 +98,7 @@ describe('buildExtractionPrompt', () => {
         { name: 'phones', type: 'phone', description: 'Numbers.', multi: true },
       ],
       'Body text',
+      'explicit',
     );
     expect(prompt.user).toContain('tier');
     expect(prompt.user).toContain('one of: gold|silver');
@@ -102,7 +108,7 @@ describe('buildExtractionPrompt', () => {
   });
 
   it('marks required fields', () => {
-    const prompt = buildExtractionPrompt(FIELDS, 'x');
+    const prompt = buildExtractionPrompt(FIELDS, 'x', 'explicit');
     expect(prompt.user).toContain('[required]');
     expect(prompt.user).toContain('[optional]');
   });
@@ -114,6 +120,7 @@ describe('buildExtractionPrompt', () => {
     const prompt = buildExtractionPrompt(
       [{ name: 'phones', type: 'phone', description: 'Numbers.', multi: true }],
       'x',
+      'explicit',
     );
     expect(prompt.user).toContain('string[]');
     expect(prompt.user).toContain('list every distinct value');
@@ -124,6 +131,7 @@ describe('buildExtractionPrompt', () => {
     const prompt = buildExtractionPrompt(
       [{ name: 'email', type: 'email', description: 'One address.' }],
       'x',
+      'explicit',
     );
     expect(prompt.user).not.toContain('string[]');
     expect(prompt.user).toContain('single value');
@@ -133,6 +141,7 @@ describe('buildExtractionPrompt', () => {
     const prompt = buildExtractionPrompt(
       [{ name: 'name', label: 'Name', type: 'person_name', description: 'Person.' }],
       'x',
+      'explicit',
     );
     expect(prompt.user).toContain('name (Name)');
   });
@@ -527,6 +536,7 @@ describe('extractDocument — prompt style', () => {
           { name: 'code', type: 'string', description: 'Code.', required: true },
         ],
         'x',
+        'explicit',
       ).system.length,
     );
   });
@@ -537,7 +547,7 @@ describe('extractDocument — prompt style', () => {
     // measure rather than take on trust.
     const compact = buildExtractionPrompt(FIELDS, 'x', 'compact');
     expect(compact.system).not.toContain('confidence');
-    const explicit = buildExtractionPrompt(FIELDS, 'x');
+    const explicit = buildExtractionPrompt(FIELDS, 'x', 'explicit');
     expect(explicit.user).toContain('confidence');
   });
 
@@ -560,6 +570,7 @@ describe('extractDocument — prompt style', () => {
     await extractDocument(TEXT, {
       fields: [{ name: 'department', type: 'string', description: 'Department name.' }],
       provider,
+      promptStyle: 'explicit',
     });
     expect(requests[0]!.user).toContain('Department name.');
     expect(requests[0]!.system).not.toContain('Department name.');
@@ -614,8 +625,8 @@ describe('extractDocument — resolved fields', () => {
       provider: {
         id: 'recorder:test',
         model: 'test',
-        async complete(request: { user: string }) {
-          users.push(request.user);
+        async complete(request: { system: string; user: string }) {
+          users.push(`${request.system}\n${request.user}`);
           return { content: payload, usage: { promptTokens: 1, completionTokens: 1 } };
         },
       } as unknown as LLMProvider,
