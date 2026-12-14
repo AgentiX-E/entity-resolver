@@ -248,6 +248,13 @@ organization each; the value is the half the document wrote first. A
 parenthesised gloss is not a second half — `Acme Robotics (中国)` keeps its
 parentheses, because the bracket already says which part is the name.
 
+**A list of entries is one entry.** Some models answer a field with a list of
+`{value, evidence}` objects — one per value — instead of a single entry whose
+`value` is the list. The parser merges that list into the field's single entry
+(values collected, quotes concatenated, lowest confidence kept) when every item
+is a valid entry, so a format choice does not discard correct fields; an item
+with an unknown key or a non-object still fails schema validation.
+
 **A masked number is not a number.** `138****1234` is the document saying that
 four digits are unknown. The field is reported absent rather than as `1381234`,
 which is the digits that survived and not a number anyone can dial.

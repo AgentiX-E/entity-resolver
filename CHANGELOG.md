@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A list of entries is one entry — 2026-12-14
+
+#### Fixed
+
+- `validateExtractionPayload` and `readPayloadFields` merge a field answered as
+  a list of `{value, evidence}` entry objects into the contract's single entry
+  (values collected, quotes concatenated, lowest confidence kept; an empty list
+  reads as absent). Lists containing a non-entry or an unknown key still fail
+  validation, and a scalar field given two distinct values is still rejected.
+
+#### Measured
+
+- Replay of `604e78c` replies: tuned strong 0.9760 → **0.9921** (+0.0161, four
+  fields on `doc-012`), adversarial strong 0.9663 → **1.0000** (+0.0337, two
+  fields on `adv-007`); weak tiers and deterministic floor unchanged.
+- Fresh run on `c439fe8`: tuned weak **1.0000** (24/24 exact, 599.5 tokens,
+  $0.002803), tuned strong **1.0000** (24/24 exact, 2,396.5 tokens,
+  $0.019393 — tied for 4.0× tokens and 6.9× cost), held-out weak **0.9981**,
+  adversarial weak and strong **1.0000**.
+
 ### An addressee in the salutation — 2026-12-14
 
 #### Fixed

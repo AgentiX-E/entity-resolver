@@ -1680,6 +1680,59 @@ previous session — and normalizing that alternative entry shape is the next P1
 
 The measured run cost $0.026451 in total (≈¥0.19).
 
+## A list of entries is one entry
+
+The `604e78c` run exposed a strong-tier failure with no pipeline cause: on
+`doc-012` and `adv-007` the reasoner answered a field with a list of
+`{value, evidence}` objects — one per value — instead of a single entry whose
+`value` is the list. Every item carried its own grounded quote, yet the strict
+payload validator rejected the shape wholesale and the fields were reported
+`invalid_schema` or missing. The data was correct; the format choice erased it.
+
+`validateExtractionPayload` and `readPayloadFields` now share a normalisation
+step: a field entry that is a list of entry objects with only `value`,
+`evidence` and `confidence` keys is merged into the contract's single entry —
+values collected, quotes concatenated, lowest confidence kept, and an empty
+list read as an absent field. A list containing a non-entry or an unknown key
+is left untouched so validation still fails, and a single-valued field given
+two distinct values is still rejected. ADR-012 records the decision.
+
+Replay of the `604e78c` recorded replies on this tree:
+
+| Corpus | Mode | Recorded | Replayed | Δ | Fields changed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| tuned (24) | weak | 1.0000 | 1.0000 | 0.0000 | 0 |
+| tuned (24) | strong | 0.9760 | **0.9921** | **+0.0161** | 4 (`doc-012` full_name, organization, job_title, address) |
+| held-out (50) | weak | 0.9981 | 0.9981 | 0.0000 | 0 |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 0.0000 | 0 |
+| adversarial (8) | strong | 0.9663 | **1.0000** | **+0.0337** | 2 (`adv-007` full_name, organization) |
+
+Zero-token floor unchanged on all four corpora (tuned 0.8000, held-out 0.7150,
+cross-check 0.6863, adversarial 0.8052), zero new false positives.
+
+Fresh push run (`c439fe8`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | 0.8000 | 1.0000 | 0.6667 | 0.7178 | 0.1250 | 0 | 0.000000 | 1 |
+| tuned (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 599.5 | 0.002803 | 879 |
+| tuned (24) | strong (reasoner) | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 2,396.5 | 0.019393 | 7,395 |
+| held-out (50) | deterministic | 0.7150 | 0.9737 | 0.5649 | 0.6225 | 0.0800 | 0 | 0.000000 | 1 |
+| held-out (50) | **weak (shipped)** | **0.9981** | 0.9962 | 1.0000 | 0.9984 | 0.9800 | 565.4 | 0.005578 | 969 |
+| adversarial (8) | deterministic | 0.8052 | 1.0000 | 0.6739 | 0.6857 | 0.0000 | 0 | 0.000000 | 2 |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 515.9 | 0.000850 | 923 |
+| adversarial (8) | strong | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 810.0 | 0.001745 | 1,840 |
+
+Tuned weak stays **1.0000** with 24 of 24 documents exact; held-out weak stays
+**0.9981** with recall 1.0000 and one ADR-008 narrative false positive;
+adversarial weak and strong **1.0000**. Tuned strong reaches **1.0000** with all
+24 documents exact for the first time — tied with weak, not ahead, for 4.0× the
+tokens and 6.9× the cost. It is the nineteenth measurement and the first tie;
+a perfect score on both tiers means no remaining document distinguishes them on
+this corpus.
+
+The measured run cost $0.030369 in total (≈¥0.22).
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents
