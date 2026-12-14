@@ -44,11 +44,27 @@ export function jsonTypeOf(type: FieldType): 'string' | 'number' {
   return type === 'number' ? 'number' : 'string';
 }
 
+/** Options for {@link buildExtractionSchema}. */
+export interface ExtractionSchemaOptions {
+  /**
+   * Require a verbatim quote per value. Default true.
+   *
+   * When false the entry is `{value}` alone, which is the schema for a contract
+   * that asks for values without receipts. The schema travels with the request
+   * and is also the local validator's reference, so advertising `evidence` as
+   * required while the prompt asks for values alone would describe a contract
+   * the model cannot satisfy.
+   */
+  readonly askEvidence?: boolean;
+}
+
 /** Build the JSON Schema for a document extraction call. */
 export function buildExtractionSchema(
   fields: readonly FieldSpec[],
   schemaVersion = '1.0.0',
+  options: ExtractionSchemaOptions = {},
 ): Record<string, unknown> {
+  const askEvidence = options.askEvidence ?? true;
   const properties: Record<string, unknown> = {};
   const required: string[] = [];
 
@@ -72,15 +88,19 @@ export function buildExtractionSchema(
       description: field.description,
       properties: {
         value: { ...valueSchema, description: field.description },
-        evidence: {
-          type: ['string', 'array'],
-          items: { type: 'string' },
-          description:
-            'Verbatim substring(s) of the source text that support the value — one per value when several are returned.',
-        },
+        ...(askEvidence
+          ? {
+              evidence: {
+                type: ['string', 'array'],
+                items: { type: 'string' },
+                description:
+                  'Verbatim substring(s) of the source text that support the value — one per value when several are returned.',
+              },
+            }
+          : {}),
         confidence: { type: 'number', minimum: 0, maximum: 1 },
       },
-      required: ['value', 'evidence'],
+      required: askEvidence ? ['value', 'evidence'] : ['value'],
       additionalProperties: false,
     };
     if (field.required) required.push(field.name);

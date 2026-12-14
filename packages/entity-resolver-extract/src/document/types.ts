@@ -117,6 +117,17 @@ export interface CostReport {
   readonly promptTokens: number;
   readonly completionTokens: number;
   readonly totalTokens: number;
+  /**
+   * Prompt tokens the provider served from its prefix cache.
+   *
+   * The contract is the same for every document in a run, so this is where a
+   * document's prompt mostly goes after the first call. Reported separately
+   * because the two halves are billed at different rates: a total without the
+   * split cannot be priced.
+   */
+  readonly cacheHitTokens: number;
+  /** Prompt tokens billed at the full input rate. */
+  readonly cacheMissTokens: number;
   /** USD estimate from the provider pricing table; 0 for deterministic runs. */
   readonly estimatedUsd: number;
 }
