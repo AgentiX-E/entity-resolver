@@ -532,6 +532,29 @@ const DESK_WORDS: ReadonlySet<string> = new Set([
   '质量',
   '生产',
   '仓储',
+  // Departments named in the document's own language. `Buchhaltung` in a
+  // German invoice is the accounting desk, not the person writing it.
+  'buchhaltung',
+  'einkauf',
+  'finanzen',
+  'kundenservice',
+  'lager',
+  'logistik',
+  'personal',
+  'produktion',
+  'technik',
+  'verwaltung',
+  'vertrieb',
+  'versand',
+  'comptabilité',
+  'achats',
+  'administration',
+  'ressources humaines',
+  'ventes',
+  'contabilidad',
+  'compras',
+  'recursos humanos',
+  'ventas',
 ]);
 
 /**
@@ -545,9 +568,9 @@ const DESK_WORDS: ReadonlySet<string> = new Set([
  */
 export function looksLikeDeskLabel(value: string): boolean {
   const trimmed = value.trim();
-  if (DESK_WORDS.has(trimmed)) return true;
+  if (DESK_WORDS.has(trimmed) || DESK_WORDS.has(trimmed.toLowerCase())) return true;
   if (/^[\u4e00-\u9fa5]{2,4}(?:部|科|室|组|处)$/.test(trimmed)) return true;
-  return /^(?:[A-Za-z][A-Za-z &/'-]*\s)?(?:contact|desk)$/i.test(trimmed);
+  return /^(?:[A-Za-z][A-Za-z &/'-]*\s)?(?:contact|desk|department)$/i.test(trimmed);
 }
 
 /**

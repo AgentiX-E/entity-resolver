@@ -584,6 +584,12 @@ describe('looksLikeDeskLabel', () => {
     expect(looksLikeDeskLabel('Sales desk')).toBe(true);
     expect(looksLikeDeskLabel('Primary contact')).toBe(true);
     expect(looksLikeDeskLabel('Contact')).toBe(true);
+    // A department in another language is still not a person's role.
+    expect(looksLikeDeskLabel('Buchhaltung')).toBe(true);
+    expect(looksLikeDeskLabel('Vertrieb')).toBe(true);
+    expect(looksLikeDeskLabel('Comptabilité')).toBe(true);
+    expect(looksLikeDeskLabel('Contabilidad')).toBe(true);
+    expect(looksLikeDeskLabel('Sales department')).toBe(true);
   });
 
   it('leaves real roles alone', () => {
@@ -595,6 +601,9 @@ describe('looksLikeDeskLabel', () => {
     expect(looksLikeDeskLabel('Customer service representative')).toBe(false);
     expect(looksLikeDeskLabel('Senior Backend Engineer')).toBe(false);
     expect(looksLikeDeskLabel('Head of Data Platform')).toBe(false);
+    expect(looksLikeDeskLabel('Einkaufsleiterin')).toBe(false);
+    expect(looksLikeDeskLabel('Buchhalter')).toBe(false);
+    expect(looksLikeDeskLabel('Directeur commercial')).toBe(false);
   });
 });
 
