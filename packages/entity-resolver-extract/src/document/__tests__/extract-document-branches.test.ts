@@ -258,6 +258,34 @@ describe('extractDocument — model payload shapes', () => {
     expect(result.fields.tags?.value).toStrictEqual(['alpha', 'beta']);
   });
 
+  it('reads a field answered as a list of value/evidence entries', async () => {
+    const { provider } = scriptedProvider([
+      JSON.stringify({
+        fields: {
+          tags: [
+            { value: 'alpha', evidence: 'alpha' },
+            { value: 'beta', evidence: 'beta' },
+          ],
+        },
+      }),
+    ]);
+    const result = await extractDocument('NOTE alpha beta', {
+      fields: [{ name: 'tags', type: 'string', description: 'x', multi: true }],
+      provider,
+    });
+    expect(result.fields.tags?.status).toBe('ok');
+    expect(result.fields.tags?.value).toStrictEqual(['alpha', 'beta']);
+  });
+
+  it('reads a scalar field answered as a one-entry list', async () => {
+    const { provider } = scriptedProvider([
+      JSON.stringify({ fields: { note: [{ value: 'here', evidence: 'NOTE' }] } }),
+    ]);
+    const result = await extractDocument('NOTE here', { fields: noteField, provider });
+    expect(result.fields.note?.status).toBe('ok');
+    expect(result.fields.note?.value).toBe('here');
+  });
+
   it('flags a schema violation instead of inventing a value', async () => {
     const { provider } = scriptedProvider([
       JSON.stringify({ fields: { note: { value: ['a'], evidence: 'NOTE' } }, extra: 1 }),

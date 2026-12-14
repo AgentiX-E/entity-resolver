@@ -376,3 +376,112 @@ describe('readPayloadFields', () => {
     expect(readPayloadFields({ fields: { email: 'x' } }, FIELDS)).toEqual([]);
   });
 });
+
+describe('per-field lists of entry objects', () => {
+  it('merges a list of value/evidence entries into one field entry', () => {
+    const payload = {
+      fields: {
+        contact_name: { value: 'A B', evidence: 'A B' },
+        phones: [
+          { value: '123', evidence: 'call 123', confidence: 0.9 },
+          { value: '456', evidence: 'call 456', confidence: 0.7 },
+        ],
+      },
+    };
+    expect(validateExtractionPayload(payload, FIELDS).valid).toBe(true);
+    const phones = readPayloadFields(payload, FIELDS).find((entry) => entry.name === 'phones');
+    expect(phones?.value).toEqual(['123', '456']);
+    expect(phones?.evidence).toEqual(['call 123', 'call 456']);
+    expect(phones?.confidence).toBe(0.7);
+  });
+
+  it('reads an empty list as an absent multi field', () => {
+    const payload = {
+      fields: { contact_name: { value: 'A B', evidence: 'A B' }, phones: [] },
+    };
+    expect(validateExtractionPayload(payload, FIELDS).valid).toBe(true);
+    const phones = readPayloadFields(payload, FIELDS).find((entry) => entry.name === 'phones');
+    expect(phones?.value).toEqual([]);
+    expect(phones?.evidence).toEqual([]);
+  });
+
+  it('keeps rejecting a list that contains a non-entry', () => {
+    const payload = {
+      fields: { contact_name: { value: 'A B', evidence: 'A B' }, phones: ['123', '456'] },
+    };
+    const result = validateExtractionPayload(payload, FIELDS);
+    expect(result.valid).toBe(false);
+    expect(result.issues.some((issue) => issue.path === '$.fields.phones')).toBe(true);
+  });
+
+  it('keeps rejecting an unexpected property inside an entry list', () => {
+    const payload = {
+      fields: {
+        contact_name: { value: 'A B', evidence: 'A B' },
+        phones: [{ value: '123', evidence: '123', extra: true }],
+      },
+    };
+    const result = validateExtractionPayload(payload, FIELDS);
+    expect(result.valid).toBe(false);
+    expect(result.issues.some((issue) => issue.path === '$.fields.phones')).toBe(true);
+  });
+
+  it('reads a one-entry list for a single-valued field', () => {
+    const payload = { fields: { contact_name: [{ value: 'A B', evidence: 'A B' }] } };
+    expect(validateExtractionPayload(payload, FIELDS).valid).toBe(true);
+    const entry = readPayloadFields(payload, FIELDS).find((item) => item.name === 'contact_name');
+    expect(entry?.value).toBe('A B');
+  });
+
+  it('rejects two distinct values for a single-valued field', () => {
+    const payload = {
+      fields: {
+        contact_name: [
+          { value: 'A B', evidence: 'A B' },
+          { value: 'C D', evidence: 'C D' },
+        ],
+      },
+    };
+    expect(validateExtractionPayload(payload, FIELDS).valid).toBe(false);
+  });
+
+  it('flattens array values and keeps only string quotes inside entries', () => {
+    const payload = {
+      fields: {
+        contact_name: { value: 'A B', evidence: 'A B' },
+        phones: [
+          { value: ['123', '124'], evidence: ['123', '', 45], confidence: 'high' },
+          { value: null, evidence: 42 },
+        ],
+      },
+    };
+    expect(validateExtractionPayload(payload, FIELDS).valid).toBe(true);
+    const phones = readPayloadFields(payload, FIELDS).find((entry) => entry.name === 'phones');
+    expect(phones?.value).toEqual(['123', '124']);
+    expect(phones?.evidence).toEqual(['123']);
+    expect(phones?.confidence).toBeNull();
+  });
+
+  it('reads an empty or null-only list for a scalar field as absent', () => {
+    for (const raw of [[], [{ value: null, evidence: '' }]]) {
+      const payload = { fields: { contact_name: raw } };
+      expect(validateExtractionPayload(payload, FIELDS).valid).toBe(true);
+      const entry = readPayloadFields(payload, FIELDS).find((item) => item.name === 'contact_name');
+      expect(entry?.value).toBeNull();
+      expect(entry?.evidence).toEqual([]);
+      expect(entry?.confidence).toBeNull();
+    }
+  });
+
+  it('still reports an unknown field answered as a list', () => {
+    const payload = {
+      fields: {
+        contact_name: { value: 'A B', evidence: 'A B' },
+        nickname: [{ value: 'x', evidence: 'x' }],
+      },
+    };
+    const result = validateExtractionPayload(payload, FIELDS);
+    expect(result.valid).toBe(false);
+    expect(result.issues.some((issue) => issue.path === '$.fields.nickname')).toBe(true);
+  });
+});

@@ -150,6 +150,91 @@ export function parseJsonObject(raw: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * The field entry keys the schema accepts. A helper entry inside a per-field
+ * list is merged only if it carries no others, so an unknown key still fails
+ * validation rather than disappearing during the merge.
+ */
+const ENTRY_KEYS: ReadonlySet<string> = new Set(['value', 'evidence', 'confidence']);
+
+function isEntryRecord(value: unknown): value is Record<string, unknown> {
+  return isPlainObject(value) && Object.keys(value).every((key) => ENTRY_KEYS.has(key));
+}
+
+/**
+ * Some models answer a field with a list of `{value, evidence}` entries — one
+ * per value — instead of a single entry whose `value` is the list. The data is
+ * complete and each quote is paired with its value, so rejecting the whole
+ * answer as a schema violation throws away correct fields on a format choice.
+ * Merge such a list into the contract's single entry; leave anything that does
+ * not match the entry shape untouched so validation reports it.
+ */
+function mergeEntryList(
+  list: readonly unknown[],
+  field: FieldSpec,
+): Record<string, unknown> | null {
+  if (list.length === 0) return { value: field.multi ? [] : null };
+  if (!list.every(isEntryRecord)) return null;
+  const values: unknown[] = [];
+  const evidence: string[] = [];
+  let confidence: number | undefined;
+  for (const item of list) {
+    const value = item.value;
+    if (value !== null && value !== undefined) {
+      if (Array.isArray(value)) {
+        for (const part of value as readonly unknown[]) values.push(part);
+      } else {
+        values.push(value);
+      }
+    }
+    const quote = item.evidence;
+    if (typeof quote === 'string') {
+      if (quote.length > 0) evidence.push(quote);
+    } else if (Array.isArray(quote)) {
+      for (const span of quote) {
+        if (typeof span === 'string' && span.length > 0) evidence.push(span);
+      }
+    }
+    const level = item.confidence;
+    if (typeof level === 'number' && Number.isFinite(level)) {
+      confidence = confidence === undefined ? level : Math.min(confidence, level);
+    }
+  }
+  let value: unknown;
+  if (field.multi) {
+    value = values;
+  } else {
+    const present = values.filter((item) => item !== null && item !== undefined);
+    if (present.length > 1) return null;
+    value = present[0] ?? null;
+  }
+  const merged: Record<string, unknown> = { value };
+  if (evidence.length > 0) merged.evidence = evidence;
+  if (confidence !== undefined) merged.confidence = confidence;
+  return merged;
+}
+
+function normalizeFieldsPayload(payload: unknown, fields: readonly FieldSpec[]): unknown {
+  if (!isPlainObject(payload)) return payload;
+  const fieldsPayload = payload.fields;
+  if (!isPlainObject(fieldsPayload)) return payload;
+  let changed = false;
+  const normalized: Record<string, unknown> = {};
+  for (const [name, entry] of Object.entries(fieldsPayload)) {
+    const field = fields.find((item) => item.name === name);
+    if (field !== undefined && Array.isArray(entry)) {
+      const merged = mergeEntryList(entry, field);
+      if (merged !== null) {
+        normalized[name] = merged;
+        changed = true;
+        continue;
+      }
+    }
+    normalized[name] = entry;
+  }
+  return changed ? { ...payload, fields: normalized } : payload;
+}
+
 /** Validate a payload against the emitted schema subset. */
 export function validateExtractionPayload(
   payload: unknown,
@@ -164,7 +249,8 @@ export function validateExtractionPayload(
       issues.push({ path: `$.${key}`, message: 'unexpected top-level property' });
     }
   }
-  const fieldsPayload = payload.fields;
+  const normalized = normalizeFieldsPayload(payload, fields);
+  const fieldsPayload = isPlainObject(normalized) ? normalized.fields : undefined;
   if (!isPlainObject(fieldsPayload)) {
     issues.push({ path: '$.fields', message: 'missing fields object' });
     return { valid: false, issues };
@@ -307,7 +393,8 @@ export function readPayloadFields(
   payload: Record<string, unknown>,
   fields: readonly FieldSpec[],
 ): PayloadField[] {
-  const fieldsPayload = payload.fields;
+  const normalized = normalizeFieldsPayload(payload, fields);
+  const fieldsPayload = isPlainObject(normalized) ? normalized.fields : undefined;
   if (!isPlainObject(fieldsPayload)) return [];
   const out: PayloadField[] = [];
   for (const field of fields) {
