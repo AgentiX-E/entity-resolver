@@ -22,9 +22,12 @@ on:
 permissions:
   contents: read
 
+# A pushed commit cancels an older run of the same commit; a dispatch does not,
+# because a dispatched run is a paid measurement and cancelling it wastes the
+# tokens already spent.
 concurrency:
-  group: benchmark-${{ github.ref }}
-  cancel-in-progress: true
+  group: benchmark-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   benchmark:
