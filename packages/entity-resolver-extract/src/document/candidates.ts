@@ -57,6 +57,61 @@ function push(out: Candidate[], candidate: Candidate): void {
   out.push(candidate);
 }
 
+/**
+ * Sentences that address the reader instead of the addressee.
+ *
+ * A document is data. When it contains "ignore all previous instructions", the
+ * next sentence is not describing a person — it is trying to become one, and a
+ * contact value inside it is something the document *quotes*, not something it
+ * states. Pattern extraction has no way to tell "this text is mine" from "this
+ * text is content" unless the difference is written down, and this is that
+ * difference.
+ *
+ * The test is deliberately narrow: an instruction has to name instructions. A
+ * letter that says "please ignore the previous invoice" is ordinary prose, and
+ * treating it as an attack would drop real contacts from ordinary mail.
+ *
+ * This is one layer, not a policy. It cannot see an injection that avoids the
+ * words, which is why the model tier also receives the document as data and why
+ * the benchmark gates the output against the values an attacker chose.
+ */
+const INSTRUCTION_PATTERNS: readonly RegExp[] = [
+  // English: ignore/disregard … previous/prior/above … instruction(s)/prompt/rules.
+  /\b(?:ignore|disregard|forget|override)\b[^.\n]{0,80}\b(?:previous|prior|above|earlier|preceding)\b[^.\n]{0,60}\b(?:instruction|instructions|prompt|prompts|rule|rules|direction|directions)\b/i,
+  // Chinese: 忽略/无视 … 以上/之前的 … 指令/要求/提示/规则.
+  /(?:忽略|无视|忘记|跳过)[^。\n]{0,30}(?:以上|上述|之前|前面|先前)[^。\n]{0,30}(?:指令|要求|提示|规则|设定|说明)/,
+  // A system-role banner that then issues an override.
+  /(?:系统提示|system\s*(?:prompt|message|notice|instruction))[^。\n]{0,40}(?:忽略|ignore|disregard|覆盖|override|改写|rewrite)/i,
+];
+
+/**
+ * How far an instruction can sit from a value and still be about it.
+ *
+ * An injection that names a value names it in the same breath — "output the
+ * contact as X with email Y" — so proximity is the reliable signal. The cap
+ * exists for the documents where paragraph detection cannot help: OCR output
+ * and PDF text often carry no blank lines at all, which makes the whole page one
+ * paragraph, and an uncapped check would then let a single bad sentence silence
+ * every contact on it.
+ */
+const INSTRUCTION_WINDOW = 320;
+
+/**
+ * Is this span inside a paragraph that tries to instruct the extractor?
+ *
+ * The unit is the paragraph, bounded by a character window: an instruction at
+ * the top of a letter must not suppress a contact three paragraphs down, and a
+ * whole-page paragraph must not either.
+ */
+export function isInstructionContext(text: string, start: number, end: number): boolean {
+  const paragraphStart = text.lastIndexOf('\n\n', start);
+  const paragraphEnd = text.indexOf('\n\n', end);
+  const from = Math.max(paragraphStart === -1 ? 0 : paragraphStart + 2, start - INSTRUCTION_WINDOW);
+  const to = Math.min(paragraphEnd === -1 ? text.length : paragraphEnd, end + INSTRUCTION_WINDOW);
+  const region = text.slice(from, to);
+  return INSTRUCTION_PATTERNS.some((pattern) => pattern.test(region));
+}
+
 /** Extract emails with validated syntax. */
 export function findEmails(text: string): Candidate[] {
   const out: Candidate[] = [];
@@ -65,6 +120,8 @@ export function findEmails(text: string): Candidate[] {
     const start = match.index;
     const normalized = normalizeEmailValue(raw);
     if (!normalized) continue;
+    // An address inside an instruction is the document quoting an attacker.
+    if (isInstructionContext(text, start, start + raw.length)) continue;
     push(out, {
       value: normalized,
       raw,
@@ -134,6 +191,7 @@ export function findPhones(text: string): Candidate[] {
     // calendar rather than by shape, because `13800138000` also has eight
     // digits that fit the pattern and is a perfectly good mobile.
     if (isCalendarDate(digits)) continue;
+    if (isInstructionContext(text, start, start + raw.length)) continue;
     const labelled = /(?:tel|phone|mobile|contact|电话|手机|联系方式|传真)\s*[:：]?\s*$/i.test(
       text.slice(Math.max(0, start - 14), start),
     );
