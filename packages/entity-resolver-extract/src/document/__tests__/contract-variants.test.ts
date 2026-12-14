@@ -75,9 +75,9 @@ interface Scripted {
 function startProvider(scripted: readonly Scripted[]): Promise<{
   server: Server;
   provider: LLMProvider;
-  requests: Array<{ system: string; user: string; body: Record<string, unknown> }>;
+  requests: { system: string; user: string; body: Record<string, unknown> }[];
 }> {
-  const requests: Array<{ system: string; user: string; body: Record<string, unknown> }> = [];
+  const requests: { system: string; user: string; body: Record<string, unknown> }[] = [];
   let index = 0;
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
@@ -89,7 +89,7 @@ function startProvider(scripted: readonly Scripted[]): Promise<{
       requests.push({
         system: payload.messages?.[0]?.content ?? '',
         user: payload.messages?.[1]?.content ?? '',
-        body: payload as Record<string, unknown>,
+        body: payload,
       });
       const entry = scripted[Math.min(index, scripted.length - 1)]!;
       index++;
