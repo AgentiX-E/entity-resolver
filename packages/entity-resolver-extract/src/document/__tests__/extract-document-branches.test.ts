@@ -895,3 +895,180 @@ describe('extractDocument — provenance on paged input', () => {
     expect(result.fields.note?.provenance.page).toBe(2);
   });
 });
+
+/**
+ * The paths a document takes when something went wrong but not wrong enough to
+ * lose it: a reply cut at the cap, a stop reason worth recording, one field of
+ * six violating the schema, a pattern hit that fails verification.
+ *
+ * Each of these is a behaviour a caller depends on, and each was reachable in
+ * production before it was reachable in a test.
+ */
+describe('extractDocument — recovery and reporting', () => {
+  function replies(list: readonly { content: string; finishReason?: string }[]): {
+    provider: LLMProvider;
+    requests: LLMRequest[];
+  } {
+    const requests: LLMRequest[] = [];
+    let call = 0;
+    const provider: LLMProvider = {
+      id: 'scripted',
+      model: 'scripted-model',
+      complete(request: LLMRequest) {
+        requests.push(request);
+        const next = list[Math.min(call, list.length - 1)]!;
+        call++;
+        return Promise.resolve({
+          content: next.content,
+          usage: { promptTokens: 9, completionTokens: 5 },
+          model: 'scripted-model',
+          ...(next.finishReason === undefined ? {} : { finishReason: next.finishReason }),
+        });
+      },
+    };
+    return { provider, requests };
+  }
+
+  const noteField: FieldSpec = { name: 'note', type: 'string', description: 'note' };
+
+  it('raises the cap to the ceiling when a reply is cut with nothing in it', async () => {
+    const { provider, requests } = replies([
+      { content: '', finishReason: 'length' },
+      { content: payload({ note: { value: 'ok', evidence: 'ok' } }), finishReason: 'stop' },
+    ]);
+    const result = await extractDocument('ok', { fields: [noteField], provider });
+    expect(result.fields.note?.value).toBe('ok');
+    // The first call spent its whole budget without producing a character, which
+    // is what a reasoning model does when it thinks past the cap: doubling the
+    // budget would buy the same silence twice as expensively.
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.maxTokens).toBe(8192);
+  });
+
+  it('doubles the cap when a reply with content was cut at it', async () => {
+    // The opposite call to the one above: a reply that was producing an answer
+    // needs a little more room, not the ceiling.
+    const { provider, requests } = replies([
+      { content: '{"fields":{"note":{"value":"o', finishReason: 'length' },
+      { content: payload({ note: { value: 'ok', evidence: 'ok' } }), finishReason: 'stop' },
+    ]);
+    await extractDocument('ok', { fields: [noteField], provider });
+    const first = requests[0]?.maxTokens ?? 0;
+    expect(requests[1]?.maxTokens).toBe(first * 2);
+  });
+
+  it('reports a transport failure as the reason, not as an empty document', async () => {
+    const provider: LLMProvider = {
+      id: 'scripted',
+      model: 'scripted-model',
+      complete() {
+        return Promise.reject(new Error('socket hang up'));
+      },
+    };
+    const result = await extractDocument('nothing extractable here', {
+      fields: [noteField],
+      provider,
+    });
+    expect(result.fields.note?.status).toBe('missing');
+    expect(result.fields.note?.missingReason).toContain('socket hang up');
+  });
+
+  it('keeps one value per chunk when two chunks name two different things', async () => {
+    // Two chunks, two answers, one field: the second must not overwrite the
+    // first, and the field must not be answered twice with the same value.
+    const filler = 'The parties confirm the arrangement described above. '.repeat(28);
+    const document = `${filler}\nACME Ltd\n\n${filler}\nBeta GmbH`;
+    const { provider } = replies([
+      { content: payload({ company: { value: 'ACME Ltd', evidence: 'ACME Ltd' } }) },
+      { content: payload({ company: { value: 'Beta GmbH', evidence: 'Beta GmbH' } }) },
+    ]);
+    const result = await extractDocument(document, {
+      fields: [{ name: 'company', type: 'organization', description: 'x', multi: true }],
+      provider,
+    });
+    expect(result.fields.company?.value).toEqual(expect.arrayContaining(['ACME Ltd', 'Beta GmbH']));
+  });
+
+  it('passes the stop reason to the observer', async () => {
+    const { provider } = replies([
+      { content: payload({ note: { value: 'ok', evidence: 'ok' } }), finishReason: 'stop' },
+    ]);
+    const seen: { finishReason?: string }[] = [];
+    await extractDocument('ok', {
+      fields: [noteField],
+      provider,
+      onModelResponse: (event) => seen.push(event),
+    });
+    expect(seen[0]?.finishReason).toBe('stop');
+  });
+
+  it('marks only the field that violated the schema', async () => {
+    const { provider } = replies([
+      { content: payload({ note: { value: 'ok', evidence: 'ok' }, colour: { value: 7 } }) },
+    ]);
+    const result = await extractDocument('ok', {
+      fields: [
+        noteField,
+        { name: 'colour', type: 'string', description: 'x', enumValues: ['red'] },
+      ],
+      provider,
+    });
+    expect(result.fields.note?.status).toBe('ok');
+    expect(result.fields.colour?.status).toBe('invalid_schema');
+  });
+
+  it('reports an answer it could not place as unaligned, with no confidence', async () => {
+    const { provider } = replies([
+      {
+        content: payload({
+          note: { value: 'invented', evidence: 'nowhere in the text', confidence: 0.8 },
+        }),
+      },
+    ]);
+    const result = await extractDocument('a document about other things', {
+      fields: [noteField],
+      provider,
+    });
+    // The model said 0.8; the verifier could not find the value in the text, so
+    // the result carries no confidence at all. An unplaced answer is worse than
+    // an absent one, and reporting the model's own number would say otherwise.
+    expect(result.fields.note?.status).toBe('unaligned');
+    expect(result.fields.note?.confidence).toBe(0);
+  });
+
+  it('abstains without evidence when the contract asked for none', async () => {
+    // Below the threshold and unquoted: the result must not carry an `evidence`
+    // key that the contract never asked the model for.
+    const { provider } = replies([{ content: payload({ note: { value: 'ok' } }) }]);
+    const result = await extractDocument('ok', {
+      fields: [{ ...noteField, threshold: 1.01 }],
+      provider,
+      askEvidence: false,
+    });
+    expect(result.fields.note?.status).toBe('abstained');
+    expect(result.fields.note?.evidence).toBeUndefined();
+  });
+
+  it('reads a bare string as a one-element list for a multi-valued field', async () => {
+    const { provider } = replies([
+      { content: payload({ notes: { value: 'only one', evidence: 'only one' } }) },
+    ]);
+    const result = await extractDocument('only one', {
+      fields: [{ name: 'notes', type: 'string', description: 'x', multi: true }],
+      provider,
+    });
+    expect(result.fields.notes?.value).toEqual(['only one']);
+  });
+
+  it('drops a pattern candidate that fails verification', async () => {
+    // `123` matches the phone pattern and is not a phone number; the model is
+    // not asked, so the field must come back missing rather than as `123`.
+    const { provider } = replies([{ content: payload({}) }]);
+    const result = await extractDocument('reference 123', {
+      fields: [{ name: 'phone', type: 'phone', description: 'phone' }],
+      provider,
+    });
+    expect(result.fields.phone?.value).toBeNull();
+    expect(result.fields.phone?.status).not.toBe('ok');
+  });
+});
