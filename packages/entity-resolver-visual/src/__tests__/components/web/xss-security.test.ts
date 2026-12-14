@@ -164,14 +164,32 @@ describe('DEFAULT_THEME', () => {
 // <er-waterfall> XSS tests
 // ══════════════════════════════════════════════════════════════
 
+/**
+ * Create a registered custom element, and prove it is one.
+ *
+ * `document.createElement('er-waterfall') as ErWaterfallElement` is a lie the
+ * type system used to accept: if the tag were never registered, the value would
+ * be a plain HTMLElement and every assertion below would pass against an object
+ * with no shadow root and no render method. The `instanceof` check makes the
+ * registration an assertion instead of a precondition, and
+ * `no-unsafe-class-instance-assignment` is what asked for it.
+ */
+function mount<T extends HTMLElement>(tag: string, ctor: new () => T): T {
+  const element = document.createElement(tag);
+  if (!(element instanceof ctor)) {
+    throw new Error(`<${tag}> is not registered as ${ctor.name}`);
+  }
+  document.body.appendChild(element);
+  return element;
+}
+
 describe('<er-waterfall> — XSS resistance', () => {
   beforeAll(() => {
     registerAllElements();
   });
 
   it('renders empty state without innerHTML for dynamic data', () => {
-    const el = document.createElement('er-waterfall') as ErWaterfallElement;
-    document.body.appendChild(el);
+    const el = mount('er-waterfall', ErWaterfallElement);
     // Force render with null data
     el.setAttribute('data', '');
     assertNoXssVectors(el);
@@ -180,8 +198,7 @@ describe('<er-waterfall> — XSS resistance', () => {
 
   for (const [name, payload] of Object.entries(XSS_PAYLOADS)) {
     it(`resists ${name} in bar.label`, () => {
-      const el = document.createElement('er-waterfall') as ErWaterfallElement;
-      document.body.appendChild(el);
+      const el = mount('er-waterfall', ErWaterfallElement);
 
       const xssData = {
         totalWeight: 10,
@@ -199,8 +216,7 @@ describe('<er-waterfall> — XSS resistance', () => {
     });
 
     it(`resists ${name} in recordPair.idA`, () => {
-      const el = document.createElement('er-waterfall') as ErWaterfallElement;
-      document.body.appendChild(el);
+      const el = mount('er-waterfall', ErWaterfallElement);
 
       const xssData = {
         totalWeight: 10,
@@ -216,8 +232,7 @@ describe('<er-waterfall> — XSS resistance', () => {
   }
 
   it('resists all payloads injected simultaneously', () => {
-    const el = document.createElement('er-waterfall') as ErWaterfallElement;
-    document.body.appendChild(el);
+    const el = mount('er-waterfall', ErWaterfallElement);
 
     const xssData = {
       totalWeight: 10,
@@ -247,8 +262,7 @@ describe('<er-histogram> — XSS resistance', () => {
   });
 
   it('renders empty state safely', () => {
-    const el = document.createElement('er-histogram') as ErHistogramElement;
-    document.body.appendChild(el);
+    const el = mount('er-histogram', ErHistogramElement);
     el.setAttribute('data', '');
     assertNoXssVectors(el);
     document.body.removeChild(el);
@@ -256,8 +270,7 @@ describe('<er-histogram> — XSS resistance', () => {
 
   for (const [name, payload] of Object.entries(XSS_PAYLOADS)) {
     it(`resists ${name} in bin data fields`, () => {
-      const el = document.createElement('er-histogram') as ErHistogramElement;
-      document.body.appendChild(el);
+      const el = mount('er-histogram', ErHistogramElement);
 
       const xssData = {
         bins: [{ minWeight: payload as unknown as number, maxWeight: 5, count: 3 }],
@@ -270,8 +283,7 @@ describe('<er-histogram> — XSS resistance', () => {
     });
 
     it(`resists ${name} in summary fields`, () => {
-      const el = document.createElement('er-histogram') as ErHistogramElement;
-      document.body.appendChild(el);
+      const el = mount('er-histogram', ErHistogramElement);
 
       const xssData = {
         bins: [{ minWeight: -10, maxWeight: -5, count: 3 }],
@@ -299,8 +311,7 @@ describe('<er-cluster-explorer> — XSS resistance', () => {
   });
 
   it('renders empty state safely', () => {
-    const el = document.createElement('er-cluster-explorer') as ErClusterExplorerElement;
-    document.body.appendChild(el);
+    const el = mount('er-cluster-explorer', ErClusterExplorerElement);
     el.setAttribute('data', '');
     assertNoXssVectors(el);
     document.body.removeChild(el);
@@ -308,8 +319,7 @@ describe('<er-cluster-explorer> — XSS resistance', () => {
 
   for (const [name, payload] of Object.entries(XSS_PAYLOADS)) {
     it(`resists ${name} in cluster node label`, () => {
-      const el = document.createElement('er-cluster-explorer') as ErClusterExplorerElement;
-      document.body.appendChild(el);
+      const el = mount('er-cluster-explorer', ErClusterExplorerElement);
 
       const xssData = {
         totalClusters: 1,
@@ -328,8 +338,7 @@ describe('<er-cluster-explorer> — XSS resistance', () => {
     });
 
     it(`resists ${name} in statistics fields`, () => {
-      const el = document.createElement('er-cluster-explorer') as ErClusterExplorerElement;
-      document.body.appendChild(el);
+      const el = mount('er-cluster-explorer', ErClusterExplorerElement);
 
       const xssData = {
         totalClusters: payload as unknown as number,
@@ -355,8 +364,7 @@ describe('<er-mu-chart> — XSS resistance', () => {
   });
 
   it('renders empty state safely', () => {
-    const el = document.createElement('er-mu-chart') as ErMuChartElement;
-    document.body.appendChild(el);
+    const el = mount('er-mu-chart', ErMuChartElement);
     el.setAttribute('data', '');
     assertNoXssVectors(el);
     document.body.removeChild(el);
@@ -364,8 +372,7 @@ describe('<er-mu-chart> — XSS resistance', () => {
 
   for (const [name, payload] of Object.entries(XSS_PAYLOADS)) {
     it(`resists ${name} in field.field`, () => {
-      const el = document.createElement('er-mu-chart') as ErMuChartElement;
-      document.body.appendChild(el);
+      const el = mount('er-mu-chart', ErMuChartElement);
 
       const xssData = {
         lambda: 0.0001,
@@ -390,8 +397,7 @@ describe('<er-mu-chart> — XSS resistance', () => {
     });
 
     it(`resists ${name} in level.label`, () => {
-      const el = document.createElement('er-mu-chart') as ErMuChartElement;
-      document.body.appendChild(el);
+      const el = mount('er-mu-chart', ErMuChartElement);
 
       const xssData = {
         lambda: 0.0001,
@@ -416,8 +422,7 @@ describe('<er-mu-chart> — XSS resistance', () => {
     });
 
     it(`resists ${name} in lambda (title)`, () => {
-      const el = document.createElement('er-mu-chart') as ErMuChartElement;
-      document.body.appendChild(el);
+      const el = mount('er-mu-chart', ErMuChartElement);
 
       const xssData = {
         lambda: payload as unknown as number,
@@ -453,8 +458,7 @@ describe('Shadow DOM isolation', () => {
   });
 
   it('theme variables are in :host style, not inline on host element', () => {
-    const el = document.createElement('er-waterfall') as ErWaterfallElement;
-    document.body.appendChild(el);
+    const el = mount('er-waterfall', ErWaterfallElement);
 
     const data = {
       totalWeight: 5,
@@ -476,10 +480,8 @@ describe('Shadow DOM isolation', () => {
   });
 
   it('each component instance has independent shadow DOM', () => {
-    const el1 = document.createElement('er-waterfall') as ErWaterfallElement;
-    const el2 = document.createElement('er-waterfall') as ErWaterfallElement;
-    document.body.appendChild(el1);
-    document.body.appendChild(el2);
+    const el1 = mount('er-waterfall', ErWaterfallElement);
+    const el2 = mount('er-waterfall', ErWaterfallElement);
 
     const data1 = {
       totalWeight: 5,
