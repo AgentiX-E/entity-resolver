@@ -219,6 +219,30 @@ as `客服小周`: it is not a full name. A desk word or a department (`客服`,
 `Sales desk`) are refused as a job title; a real title carries a rank or a
 function (`客服主管`, `渠道经理`, `Delivery manager`).
 
+A roster is not a contact list. A bare `Present:` / `Attendees:` /
+`Participants:` heading followed by one attendee per line, and a later column of
+a two-column line, are secondary mentions: a person or role printed there is
+kept only when the document also gives a way to reach that person — an email
+whose local part holds a name token, or a phone number on the same line as the
+name. An inline `Present: A (Role), B (Role)` line is a labelled line and keeps
+its values; a contact table row carries the phone or email beside the name and
+is kept too. A prose role before a name (`our conservation officer, Margaret
+Hollis`) follows the same reachability rule.
+
+A quoted earlier message is the other party. Below `-----Original Message-----`,
+`Forwarded message`, `On … wrote:` or `在…写道:`, lines are scoped to the
+counterparty even without a `From:` label, so the sender's own signature remains
+the document's subject. A `Rechnungsempfänger:` block is scoped to the recipient
+like any long role label.
+
+An all-caps letterhead (`REGIONAL TRANSPORT FORUM — PROGRAMME`,
+`THORNBURY HERITAGE TRUST`) is read in its first column and before a dash
+subtitle when it carries an institutional head (`TRUST`, `FORUM`, `CLUB`, …)
+and no document-title word (`INVOICE`, `FAX`, `PROGRAMME`, …). A multi-word
+organization must occur as words in the source: a domain token
+(`yorktransportforum.org`) is one token and cannot synthesize
+`York Transport Forum`.
+
 English and other Latin-script pages are read from the position a title occupies:
 a labelled line (`TITLE:Head of Data Platform`, `Role: Senior Lecturer`), a
 parenthetical after a name (`Duncan Achebe (Category Manager)`), a comma after a
@@ -256,7 +280,9 @@ the document did not state.
 optional and titles stack (`Prof. Dr.`, `Herr Dr.`), because a German letterhead
 prints them joined and an English referral note prints them bare. What separates
 a title from a name is the space, not the punctuation: `Drake Bell` and `Missy
-Elliott` are names.
+Elliott` are names. A single surname in a salutation (`Dear Ms. Fairhurst,`) is
+refused as a full name; the pattern layer already skipped it, and verification
+now applies the same boundary to a model answer.
 
 **A bilingual name is one name, and its head is the name.** `前海衡远资本
 HENGYUAN CAPITAL` and `Riverside Gardens Management Office / 江畔花园管理处` are one

@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A reachable contact, not a roster name — 2026-12-14
+
+#### Fixed
+
+- A prose role (`our conservation officer, Margaret Hollis`) is a job title only
+  when the named person is reachable — an email whose local part holds a name
+  token, or a phone number on the same line as the name. A narrative mention of
+  a third party no longer fills `job_title`.
+- Person and role values in a secondary mention — an attendee line of a bare
+  `Present:`/`Attendees:`/`Participants:` roster, or a later column of a
+  two-column line — require a reachable channel. An inline `Present: A (Role),
+  B (Role)` line keeps its labelled-line behaviour. `retainSubjectScope` gains
+  `secondaryParties` for person-name and job-title fields.
+- `findPersonNames` and `findJobTitles` read a labelled bilingual block
+  (`提货协调：Michael Fenn（调度经理）`), including a phone in the bracket (the
+  name is kept, the number is not a title). Latin parenthetical titles still
+  require an English role head noun, so `L. Fontaine (procurement)` and
+  `Grace Adeyemi (Meridian Ltd)` stay out.
+- `findOrganizations` reads an all-caps letterhead in its first column and
+  before a dash subtitle (`REGIONAL TRANSPORT FORUM — PROGRAMME` →
+  `REGIONAL TRANSPORT FORUM`), gated by an institutional head noun and a noise
+  list (`INVOICE`, `FAX`, `EXPO`, `PROGRAMME`, …).
+- Grounding refuses a multi-word value synthesized from a mail/URL token:
+  `o.blake@yorktransportforum.org` cannot spell `York Transport Forum`.
+- `scopeAt` treats every line below a quoted-message banner
+  (`-----Original Message-----`, `On … wrote:`, `在…写道:`) as the other party
+  (`quoted`), so a cced recipient's signature block is not the sender's.
+  `LABEL_LINE` admits the 17-character `Rechnungsempfänger:` label (limit
+  15 → 23), keeping its consignee block out of the issuer's address.
+- Verification rejects a department abbreviation as an organization
+  (`园区环保办`), strips a department prefix from a Chinese title
+  (`环保办数据负责人` → `数据负责人`), drops a shorter organization alias when
+  the document also states the full name (`Trust` / `the Trust` beside
+  `THORNBURY HERITAGE TRUST`, leading articles folded), refuses a salutation
+  surname as a full name (`Ms. Fairhurst` from `Dear Ms. Fairhurst,`), and
+  refuses a department word in German, French or Spanish as a job title
+  (`Buchhaltung` on a German invoice; `Sales department`).
+
+#### Measured
+
+- Replay of `0677d9d` replies: hard weak 0.9538 → **1.0000** (+0.0462, 15
+  field changes, exact 1.0000); tuned weak 1.0000, tuned strong 0.9921,
+  held-out weak 1.0000, adversarial weak and strong 1.0000 unchanged. A fresh
+  session (`82e2567`) answered `Ms. Fairhurst` for `hd-020`; the salutation
+  guard replays that reply 0.9974 → **1.0000** and leaves every other recorded
+  corpus unchanged.
+- Deterministic floor: hard 0.7195 → **0.7647** (precision 1.0000, recall
+  0.6190, macro 0.6495), held-out 0.7167 → **0.7260** (P 0.9805, R 0.5763,
+  macro 0.6386); tuned 0.8000, cross-check 0.6966 and adversarial 0.8052
+  unchanged.
+- Fresh push run (`392eeea`, run `49317703933`): tuned weak **1.0000** (24/24
+  exact, 599.5 tokens/doc, $0.002804, 885 ms), tuned strong **0.9960** (1,704.0
+  tokens, $0.012813, 5,278 ms), held-out weak **1.0000** (50/50 exact, 564.0
+  tokens, $0.005548, 843 ms), hard deterministic 0.7647, hard weak **1.0000**
+  (24/24 exact, 981.8 tokens, $0.004271, 1,327 ms), adversarial weak and strong
+  **1.0000**. CI run `49317703865` and Benchmark run `49317703933` are green;
+  0 open PR, 0 open issue.
+
 ### A harder board, and a scan is not a new grammar — 2026-12-14
 
 #### Added

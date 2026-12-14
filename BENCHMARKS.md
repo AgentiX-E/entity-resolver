@@ -1879,6 +1879,73 @@ over the full board). The entity-resolver pattern layer, which costs no tokens
 at all, is 26.5 points ahead on micro F1 because it refuses to guess: 2 false
 positives against 95.
 
+## A roster is not a contact list
+
+The hard board's weak errors were re-read through `canonicalizeValue` before
+writing any rule. That corrected one earlier attribution: `hd-002`, `hd-006` and
+`hd-013`'s phone values were already equal under the scorer's identity rule
+(`138 1765 2049` ≡ `+8613817652049`), so there was no phone-spelling contract
+issue. The real differences were eight documents in three families: unreachable
+attendees and a footer colleague (`hd-005`, `hd-014`, `hd-017`), layout and
+quoted-thread scope (`hd-007`, `hd-019`, `hd-023`, `hd-024`), and generic
+mentions or aliases (`hd-017`, `hd-021`).
+
+Seven generic rules followed, each test-first:
+
+| # | Rule | Example | Code |
+| --- | --- | --- | --- |
+| 1 | A prose role before a name needs a reachable person: an email local part holding a name token, or a phone number on the same line as the surname | `our conservation officer, Margaret Hollis` dropped; `the company secretary, Alison Reyes` kept with her address | `document/scope.ts` `hasReachableContactForName`, `candidates.ts` `beforeName` |
+| 2 | A Latin person or role in a **secondary mention** — a bare `Present:` / `Attendees:` / `Participants:` roster line, or a later column of a two-column line — needs a reachable channel; an inline `Present: A (Role), B (Role)` line and a contact-table row keep their values | `hd-005` keeps Alan Petrov and Bethan Cole, drops Idris Khan, Rosa Nkemelu and their roles; `hd-014` drops `Club lead` / Nadia Rahman | `scope.ts` `secondaryParties`, `isSecondaryMention`; `extract-document.ts` enables it for person/title fields |
+| 3 | Read a labelled bilingual block and keep Latin parenthetical titles to a role head noun | `提货协调：Michael Fenn（调度经理）` yields both; `L. Fontaine (procurement)` and `Grace Adeyemi (Meridian Ltd)` yield nothing | `candidates.ts` `CJK_LABELLED_LATIN_ROLE`, `findJobTitles` parenthetical |
+| 4 | An all-caps letterhead is read in its first column and before a dash subtitle, with an institutional head noun and no document-title noise word | `REGIONAL TRANSPORT FORUM — PROGRAMME` → `REGIONAL TRANSPORT FORUM`; `NORTHERN PACKAGING EXPO` rejected | `candidates.ts` `findUppercaseLetterhead` |
+| 5 | A multi-word value must occur as words: a single mail/URL/domain token cannot synthesize it | `o.blake@yorktransportforum.org` cannot spell `York Transport Forum` | `grounding.ts` `isTokenSynthesis` |
+| 6 | Everything below a quoted-message banner is the other party; `LABEL_LINE` admits `Rechnungsempfänger:` (23 chars) | `hd-019` cced signature block and `hd-023` buyer address dropped | `scope.ts` `QUOTED_START`, `LABEL_LINE` |
+| 7 | Verification boundaries: department abbreviations rejected as organizations, department prefixes stripped from Chinese titles, shorter organization aliases (articles folded) dropped beside a full name, salutation surnames refused as full names, department words in German/French/Spanish refused as titles | `园区环保办` invalid; `环保办数据负责人` → `数据负责人`; `Trust` / `the Trust` dropped beside `THORNBURY HERITAGE TRUST`; `Dear Ms. Fairhurst,` → `Ms. Fairhurst` refused; `Buchhaltung` refused | `extract-document.ts` `verifyValue`, `dropOrganizationAliases`, `looksLikeSalutationSurname`; `normalize.ts` `looksLikeDeskLabel` |
+
+Deterministic floor on `ddb08a0` (measured by replay and a local deterministic
+run; the fresh CI table follows):
+
+| Corpus | Micro F1 | P | R | Macro F1 | Exact |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| hard (24) | **0.7647** | 1.0000 | 0.6190 | 0.6495 | 0.0000 |
+| held-out (50) | **0.7260** | 0.9805 | 0.5763 | 0.6386 | 0.0800 |
+| cross-check (30) | 0.6966 | 0.9789 | 0.5407 | 0.5947 | 0.0000 |
+| tuned (24) | 0.8000 | 1.0000 | 0.6667 | 0.7178 | 0.1250 |
+| adversarial (8) | 0.8052 | 1.0000 | 0.6739 | 0.6857 | 0.0000 |
+
+Hard rose 0.7195 → 0.7647 and held-out 0.7167 → 0.7260; the other three
+corpora did not move. On the hard board's four shared fields, the pattern
+layer rises 0.8085 → **0.8500** (P 1.0000, R 0.7391, 14 English documents
+0.8531) and the weak tier reaches **1.0000** against Presidio's 0.5438.
+
+Replay of `0677d9d` replies (the previous session) moves hard weak 0.9538 →
+**1.0000** (+0.0462, 15 field changes, exact 1.0000); tuned weak 1.0000,
+tuned strong 0.9921, held-out weak 1.0000 and adversarial weak/strong 1.0000
+are unchanged. The `82e2567` session returned a salutation surname on `hd-020`, the `ddb08a0`
+session returned `the Trust` on `hd-017` and the `392eeea` session returned
+`Buchhaltung` on `hd-023`; each guard replays its recorded reply to **1.0000**
+with one field change and no change to any other recorded corpus.
+
+Fresh push run (`392eeea`, run `49317703933`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | 0.8000 | 1.0000 | 0.6667 | 0.7178 | 0.1250 | 0 | 0.000000 | 1 |
+| tuned (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 599.5 | 0.002804 | 885 |
+| tuned (24) | strong (reasoner) | 0.9960 | 0.9921 | 1.0000 | 0.9938 | 0.9583 | 1,704.0 | 0.012813 | 5,278 |
+| held-out (50) | deterministic | 0.7260 | 0.9805 | 0.5763 | 0.6386 | 0.0800 | 0 | 0.000000 | 1 |
+| held-out (50) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 564.0 | 0.005548 | 843 |
+| hard (24) | deterministic | 0.7647 | 1.0000 | 0.6190 | 0.6495 | 0.0000 | 0 | 0.000000 | 1 |
+| hard (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 981.8 | 0.004271 | 1,327 |
+| adversarial (8) | deterministic | 0.8052 | 1.0000 | 0.6739 | 0.6857 | 0.0000 | 0 | 0.000000 | 2 |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 515.8 | 0.000849 | 855 |
+| adversarial (8) | strong | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 742.5 | 0.001519 | 1,549 |
+
+Cache hit rates: tuned weak 57.3%, tuned strong 63.2%, held-out weak 57.2%, hard
+weak 66.5%, adversarial weak 50.2%, adversarial strong 54.6%. Total run cost
+$0.027804 ≈ ¥0.20; the hard tier costs $0.004271 ≈ ¥0.031 for 24 documents
+($0.000178 per document).
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents
