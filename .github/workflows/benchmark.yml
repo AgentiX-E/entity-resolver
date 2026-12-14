@@ -3,6 +3,16 @@ name: Benchmark
 on:
   push:
     branches: [master]
+    # Prose does not change what the pipeline computes, and this workflow spends
+    # API tokens: its extraction job calls the model twice, and its injection
+    # gates call it twice more. A documentation commit used to start a full
+    # 100K-scale run to measure a tree that was bit-identical to the previous
+    # one. Everything the benchmark reads is code or data, never markdown.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
     inputs:
       scale:
@@ -22,12 +32,20 @@ on:
 permissions:
   contents: read
 
-# A pushed commit cancels an older run of the same commit; a dispatch does not,
-# because a dispatched run is a paid measurement and cancelling it wastes the
-# tokens already spent.
+# Serialised per event and ref, never cancelled once running.
+#
+# The group is keyed on the ref, not the commit, so `cancel-in-progress: true`
+# here would cancel the previous commit's run — which is what it did: a docs
+# commit landing while c69874e was being measured cancelled that measurement
+# mid-flight, after the extraction job had already paid for its model calls.
+# A cancelled run is a paid run with no result.
+#
+# Leaving cancel-in-progress false gives the cheaper policy: the running job
+# finishes and reports on a commit that existed, and a newer push replaces only
+# the *pending* run, which has not spent anything yet.
 concurrency:
   group: benchmark-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 
 jobs:
   benchmark:
