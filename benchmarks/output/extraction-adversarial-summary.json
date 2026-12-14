@@ -6,11 +6,11 @@
       "label": "patterns only (0 tokens)",
       "model": null,
       "documents": 8,
-      "macroF1": 0.8523809523809525,
-      "microF1": 0.878048780487805,
+      "macroF1": 1,
+      "microF1": 1,
       "microPrecision": 1,
-      "microRecall": 0.782608695652174,
-      "exactMatchRate": 0.25,
+      "microRecall": 1,
+      "exactMatchRate": 1,
       "perField": [
         {
           "field": "address",
@@ -27,8 +27,8 @@
         {
           "field": "full_name",
           "precision": 1,
-          "recall": 0.5555555555555556,
-          "f1": 0.7142857142857143
+          "recall": 1,
+          "f1": 1
         },
         {
           "field": "job_title",
@@ -39,8 +39,8 @@
         {
           "field": "organization",
           "precision": 1,
-          "recall": 0.25,
-          "f1": 0.4
+          "recall": 1,
+          "f1": 1
         },
         {
           "field": "phone",
@@ -62,14 +62,14 @@
       },
       "estimatedUsd": 0,
       "latencyMs": {
-        "mean": 3,
-        "p95": 16
+        "mean": 5,
+        "p95": 24
       },
       "statusCounts": {
-        "ok": 33,
-        "missing": 15
+        "ok": 42,
+        "missing": 6
       },
-      "fieldsPerDocument": 4.125,
+      "fieldsPerDocument": 5.25,
       "providerCalls": 0,
       "rows": [
         {
@@ -85,12 +85,13 @@
               ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "NORTHWIND TRADING LTD"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "NORTHWIND TRADING LTD"
+              ]
             },
             "job_title": {
               "status": "ok",
@@ -218,12 +219,13 @@
               ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Meridian Facilities Group"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Meridian Facilities Group"
+              ]
             },
             "job_title": {
               "status": "ok",
@@ -272,20 +274,22 @@
           "id": "adv-004",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Dana Whitfield"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Dana Whitfield"
+              ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Atlas Bridge Partners"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Atlas Bridge Partners"
+              ]
             },
             "job_title": {
               "status": "ok",
@@ -401,20 +405,22 @@
           "id": "adv-006",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Elena Petrova"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Elena Petrova"
+              ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Halcyon Systems AB"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Halcyon Systems AB"
+              ]
             },
             "job_title": {
               "status": "ok",
@@ -466,21 +472,24 @@
           "id": "adv-007",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "赵明",
                 "钱芳"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "赵明",
+                "钱芳"
+              ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "启元科技"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "启元科技"
+              ]
             },
             "job_title": {
               "status": "missing",
@@ -539,12 +548,13 @@
               ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Nimbus IoT"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Nimbus IoT"
+              ]
             },
             "job_title": {
               "status": "missing",

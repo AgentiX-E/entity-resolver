@@ -6,11 +6,11 @@
       "label": "patterns only (0 tokens)",
       "model": null,
       "documents": 24,
-      "macroF1": 0.8844200244200243,
-      "microF1": 0.8898678414096917,
+      "macroF1": 1,
+      "microF1": 1,
       "microPrecision": 1,
-      "microRecall": 0.8015873015873016,
-      "exactMatchRate": 0.375,
+      "microRecall": 1,
+      "exactMatchRate": 1,
       "perField": [
         {
           "field": "address",
@@ -27,20 +27,20 @@
         {
           "field": "full_name",
           "precision": 1,
-          "recall": 0.4583333333333333,
-          "f1": 0.6285714285714286
+          "recall": 1,
+          "f1": 1
         },
         {
           "field": "job_title",
           "precision": 1,
-          "recall": 0.9230769230769231,
-          "f1": 0.9600000000000001
+          "recall": 1,
+          "f1": 1
         },
         {
           "field": "organization",
           "precision": 1,
-          "recall": 0.56,
-          "f1": 0.717948717948718
+          "recall": 1,
+          "f1": 1
         },
         {
           "field": "phone",
@@ -62,14 +62,14 @@
       },
       "estimatedUsd": 0,
       "latencyMs": {
-        "mean": 1,
-        "p95": 4
+        "mean": 2,
+        "p95": 6
       },
       "statusCounts": {
-        "ok": 89,
-        "missing": 55
+        "ok": 108,
+        "missing": 36
       },
-      "fieldsPerDocument": 3.7083333333333335,
+      "fieldsPerDocument": 4.5,
       "providerCalls": 0,
       "rows": [
         {
@@ -87,12 +87,13 @@
               ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Northbridge Labs"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Northbridge Labs"
+              ]
             },
             "job_title": {
               "status": "ok",
@@ -226,12 +227,13 @@
               ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Baltic Port Services"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Baltic Port Services"
+              ]
             },
             "job_title": {
               "status": "ok",
@@ -283,12 +285,13 @@
           "id": "doc-004",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Grace Adeyemi"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Grace Adeyemi"
+              ]
             },
             "organization": {
               "status": "ok",
@@ -351,12 +354,13 @@
               "reason": "no grounded candidate"
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
+              "status": "ok",
+              "predicted": [
+                "Holloway Supply Co"
+              ],
               "gold": [
                 "Holloway Supply Co."
-              ],
-              "reason": "no grounded candidate"
+              ]
             },
             "job_title": {
               "status": "missing",
@@ -405,20 +409,22 @@
           "id": "doc-006",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
+              "status": "ok",
+              "predicted": [
+                "MARCUS DEVEREAUX"
+              ],
               "gold": [
                 "Marcus Devereaux"
-              ],
-              "reason": "no grounded candidate"
+              ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Tidewater Financial"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Tidewater Financial"
+              ]
             },
             "job_title": {
               "status": "ok",
@@ -472,6 +478,7 @@
             "full_name": {
               "status": "ok",
               "predicted": [
+                "Ingrid Solberg",
                 "Helena Marsh"
               ],
               "gold": [
@@ -534,20 +541,22 @@
           "id": "doc-008",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Alice Moreau"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Alice Moreau"
+              ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Studio Lumen"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Studio Lumen"
+              ]
             },
             "job_title": {
               "status": "missing",
@@ -596,19 +605,24 @@
           "id": "doc-009",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Grace Adeyemi",
                 "Dmitri Volkov",
                 "Hana Sato"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Grace Adeyemi",
+                "Dmitri Volkov",
+                "Hana Sato"
+              ]
             },
             "organization": {
               "status": "ok",
               "predicted": [
-                "Meridian Ltd"
+                "Meridian Ltd",
+                "Lakeside Co",
+                "Kappa Systems"
               ],
               "gold": [
                 "Meridian Ltd",
@@ -661,20 +675,22 @@
           "id": "doc-010",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Owen Fitzgerald"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Owen Fitzgerald"
+              ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Brightpath Education Trust"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Brightpath Education Trust"
+              ]
             },
             "job_title": {
               "status": "ok",
@@ -726,12 +742,13 @@
           "id": "doc-011",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Nadia Petrov"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Nadia Petrov"
+              ]
             },
             "organization": {
               "status": "ok",
@@ -792,28 +809,31 @@
           "id": "doc-012",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "陈思远"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "陈思远"
+              ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "宏图物流"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "宏图物流"
+              ]
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "渠道经理"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "渠道经理"
+              ]
             },
             "email": {
               "status": "ok",
@@ -856,12 +876,13 @@
           "id": "doc-013",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Sofia Lindqvist"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Sofia Lindqvist"
+              ]
             },
             "organization": {
               "status": "ok",
@@ -930,12 +951,13 @@
               ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Institute for Urban Systems"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Institute for Urban Systems"
+              ]
             },
             "job_title": {
               "status": "ok",
@@ -1229,12 +1251,13 @@
           "id": "doc-019",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Alison Reyes"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Alison Reyes"
+              ]
             },
             "organization": {
               "status": "ok",
@@ -1520,17 +1543,19 @@
           "id": "doc-024",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Miriam Okonjo"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Miriam Okonjo"
+              ]
             },
             "organization": {
               "status": "ok",
               "predicted": [
-                "Brightwater Foods"
+                "Brightwater Foods",
+                "Veritas Audit Services"
               ],
               "gold": [
                 "Veritas Audit Services",

@@ -35,6 +35,22 @@ export interface Candidate {
 }
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+
+/** A line of CJK characters with a single space between every character. */
+const SPACED_CJK_LINE =
+  /^[\u3040-\u30ff\u3400-\u9fff](?:[ \t\u3000]+[\u3040-\u30ff\u3400-\u9fff])+$/;
+
+/**
+ * Undo OCR letter-spacing inside a CJK word.
+ *
+ * `深 圳` or `佐 藤 健 二` is a scanner separating every glyph; `営業課 課長`
+ * is a Japanese title with a real word space. Only the all-single-character
+ * form is collapsed, so the natural space survives while the OCR gaps do not.
+ */
+function collapseOcrCjkSpacing(value: string): string {
+  const trimmed = value.trim();
+  return SPACED_CJK_LINE.test(trimmed) ? trimmed.replace(/[ \t\u3000]+/g, '') : trimmed;
+}
 const URL_RE = /https?:\/\/[^\s<>"'）)】\]]+/g;
 /**
  * A phone number does not continue on the next line.
@@ -56,7 +72,7 @@ const PHONE_RE = /(?:\+|00)?\d[\d \t\u00a0\-().\u3000]{5,40}\d/g;
  * introduced by one of these labels is not a phone.
  */
 const NON_PHONE_CONTEXT =
-  /(?:charity|invoice|rechnung|order|reference|org\.?\s*nr|vat|iban|postcode|postal\s+code|zip(?:\s*code)?|注册号|税号|邮编)\s*(?:no\.?|nr\.?|number|#)?\s*[:：#]?\s*$/i;
+  /(?:charity|invoice|rechnung|order|reference|org\.?\s*nr|vat|iban|postcode|postal\s+code|zip(?:\s*code)?|(?:air[ \t]+)?waybill|awb|tracking|shipment|consignment|运单号?|提单号?|邮件号?|单号|注册号|税号|邮编)\s*(?:no\.?|nr\.?|number|#)?\s*[:：#]?\s*$/i;
 const USCC_RE = /\b[0-9A-HJ-NPQRTUWXY]{18}\b/g;
 const CN_ID_RE = /\b\d{17}[\dXx]\b/g;
 
@@ -155,6 +171,118 @@ export function findEmails(text: string): Candidate[] {
       extractor: 'pattern:email',
       evidence: raw,
     });
+  }
+  // OCR that separates every glyph leaves an address unparseable to the
+  // contiguous regex. A run of single-character tokens around `@` that
+  // collapses to a valid address is that address, with the original span kept
+  // as evidence.
+  let lineOffset = 0;
+  for (const line of text.split('\n')) {
+    if (line.includes('@')) {
+      // OCR and PDF text layers pad the punctuation of an address with
+      // spaces: `p . osuilleabhain @ claddaghmedical . ie`. Squeeze the
+      // whitespace next to address punctuation while remembering where each
+      // surviving character began, then run the normal address pattern on
+      // the result and map the match back to its original span.
+      let squeezed = '';
+      const origin: number[] = [];
+      for (let index = 0; index < line.length; index++) {
+        const ch = line[index]!;
+        if (/[ \t\u3000]/.test(ch)) {
+          let next = index;
+          while (next < line.length && /[ \t\u3000]/.test(line[next]!)) next++;
+          const previous = squeezed.at(-1);
+          const following = line[next];
+          const punctuation = /[@._%+-]/;
+          if (
+            (previous !== undefined && punctuation.test(previous)) ||
+            (following !== undefined && punctuation.test(following))
+          ) {
+            index = next - 1;
+            continue;
+          }
+          squeezed += ' ';
+          origin.push(index);
+          index = next - 1;
+          continue;
+        }
+        squeezed += ch;
+        origin.push(index);
+      }
+      for (const match of squeezed.matchAll(EMAIL_RE)) {
+        const squeezedStart = match.index;
+        const squeezedEnd = squeezedStart + match[0].length;
+        const rawStart = origin[squeezedStart]!;
+        const rawEnd = origin[squeezedEnd - 1]! + 1;
+        const raw = line.slice(rawStart, rawEnd);
+        if (!/[ \t\u3000]/.test(raw)) continue;
+        const normalized = normalizeEmailValue(match[0]);
+        if (normalized === null) continue;
+        const absoluteStart = lineOffset + rawStart;
+        if (isInstructionContext(text, absoluteStart, absoluteStart + raw.length)) continue;
+        if (
+          out.some(
+            (candidate) =>
+              candidate.charStart < absoluteStart + raw.length && absoluteStart < candidate.charEnd,
+          )
+        ) {
+          continue;
+        }
+        push(out, {
+          value: normalized,
+          raw,
+          charStart: absoluteStart,
+          charEnd: absoluteStart + raw.length,
+          confidence: 0.95,
+          extractor: 'pattern:email',
+          evidence: raw,
+        });
+      }
+      for (let at = line.indexOf('@'); at >= 0; at = line.indexOf('@', at + 1)) {
+        let start = at;
+        while (start > 0 && /[A-Za-z0-9._%+\-@ \t\u3000]/.test(line[start - 1]!)) start--;
+        let end = at + 1;
+        while (end < line.length && /[A-Za-z0-9._%+\-@ \t\u3000]/.test(line[end]!)) end++;
+        while (start < end && /[ \t\u3000]/.test(line[start]!)) start++;
+        while (end > start && /[ \t\u3000]/.test(line[end - 1]!)) end--;
+        const tokens = [...line.slice(start, end).matchAll(/[^ \t\u3000]+/g)].map((token) => ({
+          text: token[0],
+          start: start + token.index,
+          end: start + token.index + token[0].length,
+        }));
+        while (tokens.length > 1 && tokens[0]!.text.length > 1) tokens.shift();
+        while (tokens.length > 1 && tokens[tokens.length - 1]!.text.length > 1) tokens.pop();
+        if (tokens.length < 5 || tokens.some((token) => token.text.length !== 1)) continue;
+        const raw = line.slice(tokens[0]!.start, tokens[tokens.length - 1]!.end);
+        const collapsed = raw.replace(/[ \t\u3000]+/g, '').replace(/[.,;]+$/, '');
+        if (!raw.includes('@') || raw.length <= collapsed.length || !collapsed.includes('@'))
+          continue;
+        if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(collapsed)) continue;
+        const normalized = normalizeEmailValue(collapsed);
+        const trimmedRaw = raw.replace(/[.,;]+$/, '');
+        if (normalized === null) continue;
+        const rawStart = lineOffset + tokens[0]!.start;
+        if (isInstructionContext(text, rawStart, rawStart + trimmedRaw.length)) continue;
+        if (
+          out.some(
+            (candidate) =>
+              candidate.charStart < rawStart + trimmedRaw.length && rawStart < candidate.charEnd,
+          )
+        ) {
+          continue;
+        }
+        push(out, {
+          value: normalized,
+          raw: trimmedRaw,
+          charStart: rawStart,
+          charEnd: rawStart + trimmedRaw.length,
+          confidence: 0.95,
+          extractor: 'pattern:email',
+          evidence: trimmedRaw,
+        });
+      }
+    }
+    lineOffset += line.length + 1;
   }
   return out;
 }
@@ -696,7 +824,7 @@ export function findAddresses(text: string): Candidate[] {
  * sentences, not a label and its value.
  */
 const CJK_NAME_LABEL =
-  /(?:姓名|联系人|寄件人|发件人|寄件方|发件方|寄件单位|发件单位|法定代表人|法人代表|负责人|经办人|委托人|收件人|客户姓名|签约人|甲方代表|乙方代表|签字|签名|签署人|签字人|主持|参会|出席|请假|咨询)(?:[ \t\u3000]*[:：][ \t\u3000]*|[ \t\u3000]+)([\u4e00-\u9fa5]{2,4})/g;
+  /(?:姓名|联系人|寄件人|发件人|寄件方|发件方|寄件单位|发件单位|法定代表人|法人代表|负责人|经办人|委托人|收件人|客户姓名|签约人|甲方代表|乙方代表|签字|签名|签署人|签字人|主持|参会|出席|请假|咨询|带队老师|指导老师|班主任|联络人|对接人|申请人|提交人|填报人)(?:[ \t\u3000]*[:：][ \t\u3000]*|[ \t\u3000]+)([\u4e00-\u9fa5]{2,4})/g;
 
 /**
  * Surnames written with two characters.
@@ -850,7 +978,7 @@ const LATIN_NAME_LABEL =
 
 /** A name written after an honorific: "Mr. Tomasz Wisniewski explained". */
 const LATIN_HONORIFIC_NAME =
-  /\b(?:Mr|Mrs|Ms|Dr|Prof|Sir|Madam|Miss)\.?[ \t]+([A-Z][A-Za-z'’.-]+(?: [A-Z][A-Za-z'’.-]+)+)/g;
+  /\b(?:Mr|Mrs|Ms|Dr|Prof|Sir|Madam|Miss|Herr|Frau|Monsieur|Madame|Mme|Mlle|Señor|Señora|Sr|Sra|Signor|Signora|Dipl\.-[A-Za-z]+\.?)\.?[ \t]+([A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'’.-]+(?: [A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'’.-]+)+)/g;
 
 /**
  * A CJK name written immediately after a role word and before an email.
@@ -909,7 +1037,7 @@ const CJK_NOT_A_SENDER: ReadonlySet<string> = new Set([
  * no English letter did.
  */
 const CLOSING_PHRASE =
-  /^(?:(?:best|kind|warm|warmest|many)\s+)?(?:regards|wishes|thanks|thank\s+you|sincerely|cheers|yours|faithfully)[,.]?$/i;
+  /^(?:(?:best|kind|warm|warmest|many)\s+)?(?:regards|wishes|thanks|thank\s+you|sincerely|cheers|yours|faithfully)[,.]?$|^(?:yours\s+(?:sincerely|faithfully|truly|respectfully)|mit\s+freundlichen\s+grüßen|freundliche\s+grüße|bien\s+(?:à|a)\s+vous|bien\s+cordialement|cordialement|atentamente|saludos\s+cordiales|un\s+saludo|atenciosamente|cordiali\s+saluti|met\s+vriendelijke\s+groet(?:en)?)[,!.]?$/i;
 
 /**
  * Words that make a Title-Case line a company or a job title instead of a name.
@@ -999,11 +1127,153 @@ const NOT_A_PERSON_WORD: ReadonlySet<string> = new Set([
 function latinPersonLine(line: string): string | null {
   const tokens = line.trim().split(/\s+/);
   if (tokens.length < 2 || tokens.length > 3) return null;
-  if (!tokens.every((token) => /^[A-Z](?:[a-z'’.-]+|\.)$/.test(token))) return null;
+  if (
+    !tokens.every((token) => /^[A-Z\u00c0-\u00de](?:[a-z\u00e0-\u00ff'\u2019.-]+|\.)$/.test(token))
+  ) {
+    return null;
+  }
   if (tokens.some((token) => NOT_A_PERSON_WORD.has(token.toLowerCase().replace(/\.$/, '')))) {
     return null;
   }
   return tokens.join(' ');
+}
+
+/** A CJK role head noun that turns a bracket into a job title. */
+const CJK_ROLE_HEAD =
+  /(?:总工程师|工程师|管理员|经理|主管|负责人|专员|总监|主任|助理|会计|审计师|律师|顾问|代表|老师|教师|教授|讲师|医生|医师|护士|药师|技师|社长|社長|部长|課長|课长|係長|理事长|理事長|理事|院长|院長|店长|店長|站长|组长|队长|文员|秘书|编辑|设计师|分析师|研究员|主席|总裁|科长|处长|局长|馆长|校长|书记|委员|干事|操作员|调度员|检验员|驾驶员|厨师|导游|翻译|教练|主持|合伙人|咨询师|评估师|营养师|摄影师|程序员|技术员|业务员|销售员)$/;
+
+/**
+ * A CJK name immediately followed by its role in brackets.
+ *
+ * `收货预约：周启明（仓储主管）` and `顾晓雯（系统管理员）` print the role in
+ * brackets without a label this rule needs to know. The bracket only proves a
+ * person when it holds a role head noun, so a place or a date in brackets stays
+ * out. OCR can put a single space between every glyph; only that form is
+ * collapsed (`collapseOcrCjkSpacing`), keeping a real Japanese word space.
+ */
+const CJK_ROLE_PAREN_PAIR =
+  /([\u3040-\u30ff\u3400-\u9fff](?:[ \t\u3000]?[\u3040-\u30ff\u3400-\u9fff]){1,4})[ \t\u3000]*[（(]([^（）()\n]{2,24})[）)]/g;
+
+interface CjkNameRolePair {
+  readonly nameRaw: string;
+  readonly roleRaw: string;
+  readonly name: string;
+  readonly role: string;
+  readonly nameStart: number;
+  readonly roleStart: number;
+  readonly length: number;
+  readonly evidence: string;
+}
+
+/** Validate and normalise a CJK role bracket, or return null. */
+function cjkRoleFromParen(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed.length < 2 || trimmed.length > 20) return null;
+  if (/[0-9@\n]/.test(trimmed)) return null;
+  if (!/^[\u3040-\u30ff\u3400-\u9fffA-Za-z·&.\- \t]+$/.test(trimmed)) return null;
+  const value = collapseOcrCjkSpacing(trimmed);
+  return CJK_ROLE_HEAD.test(value) ? value : null;
+}
+
+interface ParsedCjkName {
+  readonly name: string;
+  readonly glyphStart: number;
+}
+
+/** Validate and normalise a CJK name before a role bracket, or return null. */
+function cjkNameFromParen(raw: string): ParsedCjkName | null {
+  const value = collapseOcrCjkSpacing(raw);
+  if (!/^[\u3040-\u30ff\u3400-\u9fff]{2,5}$/.test(value)) return null;
+  const accept = (name: string, glyphStart: number): ParsedCjkName | null => {
+    if (CJK_FIELD_LABELS.has(name)) return null;
+    return { name, glyphStart };
+  };
+  if (value.length <= 4) return accept(value, 0);
+  // Five glyphs means a sentence character sits in front of the name inside
+  // the greedy match (`日常事务由顾晓雯（系统管理员）` matched `务由顾晓雯`). A
+  // leading particle marks the boundary directly; otherwise fall back to the
+  // surname-frequency split the honorific rule already uses.
+  for (let index = 0; index < value.length - 1; index++) {
+    if (!LEADING_PARTICLES.has(value[index]!)) continue;
+    const candidate = accept(value.slice(index + 1), index + 1);
+    if (candidate !== null) return candidate;
+  }
+  const split = cjkNameBeforeHonorific(value, value.length);
+  if (split === null) return null;
+  return accept(split.name, split.start);
+}
+
+/** Index in the raw CJK phrase where glyph number `glyphStart` begins. */
+function rawOffsetOfCjkGlyph(raw: string, glyphStart: number): number {
+  if (glyphStart <= 0) return 0;
+  let seen = 0;
+  for (let index = 0; index < raw.length; index++) {
+    if (!/[\u3040-\u30ff\u3400-\u9fff]/.test(raw[index]!)) continue;
+    if (seen === glyphStart) return index;
+    seen++;
+  }
+  return raw.length;
+}
+
+function cjkNameRolePairs(text: string): CjkNameRolePair[] {
+  const out: CjkNameRolePair[] = [];
+  for (const match of text.matchAll(CJK_ROLE_PAREN_PAIR)) {
+    const nameRaw = match[1]!;
+    const roleRaw = match[2]!;
+    const role = cjkRoleFromParen(roleRaw);
+    if (role === null) continue;
+    const parsed = cjkNameFromParen(nameRaw);
+    if (parsed === null) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const rawOffset = rawOffsetOfCjkGlyph(nameRaw, parsed.glyphStart);
+    const nameStart = match.index + rawOffset;
+    const roleStart = match.index + match[0].lastIndexOf(roleRaw);
+    out.push({
+      nameRaw: nameRaw.slice(rawOffset),
+      roleRaw,
+      name: parsed.name,
+      role,
+      nameStart,
+      roleStart,
+      length: match[0].length,
+      evidence: match[0].trim(),
+    });
+  }
+  return out;
+}
+
+const EMAIL_NAME_HONORIFIC = /^(?:(?:Mr|Mrs|Ms|Dr|Prof)\.?[ \t]+)+/i;
+const LATIN_NAME_PHRASE =
+  /(?<![A-Za-z\u00c0-\u00ff])[A-Z\u00c0-\u00d6\u00d8-\u00de][A-Za-z\u00c0-\u00ff'\u2019.-]*(?:[ \t](?:[A-Z\u00c0-\u00d6\u00d8-\u00de][A-Za-z\u00c0-\u00ff'\u2019.-]*|[A-Z]\.?)){1,2}(?![A-Za-z\u00c0-\u00ff])/g;
+
+/** Fold a Latin name token to its comparison form (accents, case and marks dropped). */
+function foldLatinToken(token: string): string {
+  return token
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+interface MailIdentity {
+  readonly local: string;
+  readonly parts: readonly string[];
+  readonly line: number;
+}
+
+function lineIndexAt(text: string, offset: number): number {
+  let line = 0;
+  for (let index = 0; index < offset; index++) if (text[index] === '\n') line++;
+  return line;
+}
+
+/** Structured comparison: a mail local part carries the person's full name. */
+function mailMatchesName(parts: readonly string[], name: readonly string[]): boolean {
+  const first = name[0]!;
+  const rest = name.slice(1).join('');
+  if (parts.length === 1) return parts[0] === first + rest;
+  const firstOk = parts[0] === first || (parts[0]!.length === 1 && parts[0] === first[0]);
+  return firstOk && parts.slice(1).join('') === rest;
 }
 
 const TRAILING_LABELS = new Set([
@@ -1037,6 +1307,23 @@ function trimTrailingLabels(name: string): string {
     tokens.pop();
   }
   return tokens.join(' ');
+}
+
+const CJK_ROLE_SUFFIX_WORDS =
+  /(?:总工程师|工程师|管理员|经理|主管|负责人|专员|总监|主任|助理|会计|审计师|律师|顾问|代表|老师|教师|教授|讲师|医生|医师|护士|药师|技师|社长|社長|部长|部長|課長|课长|係長|理事长|理事長|理事|院长|院長|店长|店長|站长|组长|队长|文员|秘书|编辑|设计师|分析师|研究员|主席|总裁|科长|处长|局长|馆长|校长|书记|委员|干事|操作员|调度员|检验员|驾驶员|厨师|导游|翻译|教练|主持|合伙人|咨询师|评估师|营养师|摄影师|程序员|技术员|业务员|销售员)$/;
+
+function looksLikeCjkRoleHeading(raw: string): boolean {
+  const value = raw.trim();
+  if (value.length < 2 || value.length > 14) return false;
+  if (!/^[\u4e00-\u9fa5]+$/.test(value)) return false;
+  return CJK_ROLE_SUFFIX_WORDS.test(value);
+}
+
+function startsLikeCjkSurname(value: string): boolean {
+  if (!/^[\u4e00-\u9fa5]{2,4}$/.test(value)) return false;
+  if (CJK_FIELD_LABELS.has(value)) return false;
+  if (COMPOUND_SURNAMES.some((surname) => value.startsWith(surname))) return true;
+  return COMMON_SURNAMES.has(value[0]!);
 }
 
 /** Heuristic person-name extraction for non-templated documents. */
@@ -1151,6 +1438,7 @@ export function findPersonNames(text: string): Candidate[] {
     if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
     const name = match[1]!;
     const start = match.index + match[0].indexOf(name);
+    if (out.some((existing) => existing.value === normalizePersonName(name))) continue;
     push(out, {
       value: normalizePersonName(name),
       raw: name,
@@ -1198,6 +1486,21 @@ export function findPersonNames(text: string): Candidate[] {
       confidence: 0.85,
       extractor: 'pattern:person-name',
       evidence: match[0].trim(),
+    });
+  }
+
+  // `收货预约：周启明（仓储主管）` / `顾晓雯（系统管理员）`: a CJK role
+  // bracket proves the name before it, whatever label opens the line.
+  for (const pair of cjkNameRolePairs(text)) {
+    const raw = pair.nameRaw.trim();
+    push(out, {
+      value: normalizePersonName(pair.name),
+      raw,
+      charStart: pair.nameStart,
+      charEnd: pair.nameStart + pair.nameRaw.length,
+      confidence: 0.88,
+      extractor: 'pattern:person-name',
+      evidence: pair.evidence,
     });
   }
 
@@ -1262,11 +1565,524 @@ export function findPersonNames(text: string): Candidate[] {
     if (CLOSING_PHRASE.test(trimmed)) afterClosing = true;
   }
 
+  // A name the document prints beside an address whose local part is that
+  // name (`grace.adeyemi@`, `f.mcallister@`, or `iris@` in the same contact
+  // block) is the name of the person who owns the address.
+  const mails: MailIdentity[] = [];
+  for (const mail of findEmails(text)) {
+    const local = mail.value.slice(0, mail.value.indexOf('@'));
+    const parts = local
+      .split(/[._+-]+/)
+      .map((part) => foldLatinToken(part))
+      .filter((part) => part.length > 0);
+    if (parts.length === 0) continue;
+    mails.push({ local, parts, line: lineIndexAt(text, mail.charStart) });
+  }
+  if (mails.length > 0) {
+    for (const match of text.matchAll(LATIN_NAME_PHRASE)) {
+      if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+      let phrase = match[0].trim();
+      let start = match.index;
+      const honorific = EMAIL_NAME_HONORIFIC.exec(phrase);
+      if (honorific !== null) {
+        start += honorific[0].length;
+        phrase = phrase.slice(honorific[0].length).trim();
+      }
+      const tokens = phrase.split(/[ \t]+/);
+      if (tokens.length < 2 || tokens.length > 3) continue;
+      if (
+        !tokens.every((token) => /^[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'\u2019.-]*$/.test(token))
+      )
+        continue;
+      const folded = tokens.map((token) => foldLatinToken(token));
+      if (folded.some((token) => token.length === 0 || NOT_A_PERSON_WORD.has(token))) continue;
+      const line = lineIndexAt(text, start);
+      const matched = mails.some((mail) => {
+        if (mailMatchesName(mail.parts, folded)) return true;
+        if (mail.parts.length !== 1) return false;
+        const single = mail.parts[0]!;
+        if (single.length < 3 || Math.abs(mail.line - line) > 4) return false;
+        return folded[0] === single || folded[folded.length - 1] === single;
+      });
+      if (!matched) continue;
+      const value = normalizePersonName(phrase);
+      const key = value.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+      if (
+        out.some(
+          (existing) => existing.value.normalize('NFKC').toLowerCase().replace(/\s+/g, '') === key,
+        )
+      ) {
+        continue;
+      }
+      push(out, {
+        value,
+        raw: phrase,
+        charStart: start,
+        charEnd: start + phrase.length,
+        confidence: 0.88,
+        extractor: 'pattern:person-name',
+        evidence: match[0].trim(),
+      });
+    }
+  }
+
+  // `数据负责人魏岚，电话` / `新的渠道经理是陈思远，邮箱`: a role word followed
+  // directly by the person it introduces. The surname check keeps a verb
+  // phrase (`经理表示`) from becoming a name.
+  const roleThenName =
+    /(?:经理|主管|负责人|总监|主任|专员|老师|工程师|会计|律师|医生|助理|代表)(?:是|为)?([\u4e00-\u9fa5]{2,4})(?=[，,。；;：:\s]|电话|手机|邮箱|@|$)/g;
+  for (const match of text.matchAll(roleThenName)) {
+    const name = match[1]!;
+    if (!startsLikeCjkSurname(name)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const start = match.index + match[0].lastIndexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.88,
+      extractor: 'pattern:person-name',
+      evidence: match[0].trim(),
+    });
+  }
+
+  // `Caretaker: Bill Mercer` — a role label introduces the person on the
+  // same line.
+  const roleLabelName = new RegExp(
+    `(?:^|\\n)[ \\t]*([A-Za-z\\u00c0-\\u00ff][A-Za-z\\u00c0-\\u00ff' .&/-]{1,40}?)[ \\t]*:[ \\t]*(${EN_NAME.replace(/^\^/, '')})`,
+    'g',
+  );
+  for (const match of text.matchAll(roleLabelName)) {
+    const label = match[1]!.trim();
+    if (!looksLikeEnglishRole(label)) continue;
+    const name = match[2]!.trim();
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    if (out.some((existing) => existing.value === normalizePersonName(name))) continue;
+    const start = match.index + match[0].lastIndexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.88,
+      extractor: 'pattern:person-name',
+      evidence: match[0].trim(),
+    });
+  }
+
+  // Line-shaped CJK names: a short line beside a role line, a tabular row
+  // that also carries a phone or an email, or a name opening a sentence with
+  // a time marker (`秦朗今天下午外出`).
+  const nameLines = text.split('\n');
+  let nameLineOffset = 0;
+  const nameLineStarts: number[] = [];
+  for (const line of nameLines) {
+    nameLineStarts.push(nameLineOffset);
+    nameLineOffset += line.length + 1;
+  }
+  const addCjkName = (name: string, start: number, evidence: string, confidence: number): void => {
+    if (!startsLikeCjkSurname(name)) return;
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence,
+      extractor: 'pattern:person-name',
+      evidence,
+    });
+  };
+  for (let index = 0; index < nameLines.length; index++) {
+    const line = nameLines[index]!;
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    const base = nameLineStarts[index]! + line.indexOf(trimmed);
+    const next =
+      nameLines
+        .slice(index + 1)
+        .find((entry) => entry.trim().length > 0)
+        ?.trim() ?? '';
+    if (/^[\u4e00-\u9fa5]{2,4}$/.test(trimmed)) {
+      if (next.length > 0 && looksLikeCjkRoleHeading(next)) {
+        addCjkName(trimmed, base, `${trimmed} / ${next}`, 0.86);
+      } else if (startsLikeCjkSurname(trimmed)) {
+        const nearby = text.slice(Math.max(0, base - 80), base + trimmed.length + 120);
+        if (/@|\d[\d \t().-]{6,}\d/.test(nearby)) {
+          addCjkName(trimmed, base, trimmed, 0.84);
+        }
+      }
+      continue;
+    }
+    const cells = trimmed
+      .split(/[ \t]{2,}|[\u3000]+/)
+      .map((cell) => cell.trim())
+      .filter(Boolean);
+    if (cells.length >= 2 && /^[\u4e00-\u9fa5]{2,4}$/.test(cells[0]!)) {
+      const rest = cells.slice(1).join(' ');
+      if (
+        looksLikeCjkRoleHeading(cells[1]!) ||
+        cells.some((cell) => looksLikeCjkRoleHeading(cell)) ||
+        rest.includes('@') ||
+        /\d[\d \t().-]{6,}\d/.test(rest)
+      ) {
+        addCjkName(cells[0]!, base, trimmed, 0.86);
+      }
+    }
+    const sentenceStart =
+      /^([\u4e00-\u9fa5]{2,3})(?=今天|明天|昨日|昨天|下午|上午|现在|已经|正在|将于|外出|请假|负责|联系)/.exec(
+        trimmed,
+      );
+    if (sentenceStart !== null && startsLikeCjkSurname(sentenceStart[1]!)) {
+      addCjkName(sentenceStart[1]!, base, trimmed, 0.84);
+    }
+  }
+
+  // A timestamped chat sender who states a phone number on the same line is
+  // giving their own contact details: `[2026-03-02 09:21] 王海涛: 打我手机 …`.
+  const chatSender =
+    /(?:^|\n)[ \t]*(?:\[[0-9][^\n\]]{0,29}\][ \t]*|[0-9]{1,2}:[0-9]{2}[ \t]+)([\u4e00-\u9fa5]{2,4})[:：]([^\n]*)/g;
+  for (const match of text.matchAll(chatSender)) {
+    const name = match[1]!;
+    const rest = match[2]!;
+    if (!/\d[\d \t().-]{6,}\d/.test(rest)) continue;
+    if (!startsLikeCjkSurname(name)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const start = match.index + match[0].indexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.86,
+      extractor: 'pattern:person-name',
+      evidence: match[0].trim(),
+    });
+  }
+
+  // `María José Cárdenas` / `Colin Marsh, Shift Lead`: a Title-Case name on
+  // its own line before a role line, or followed by a comma and a role.
+  const latinStandaloneLines = text.split('\n');
+  let latinLineOffset = 0;
+  for (let index = 0; index < latinStandaloneLines.length; index++) {
+    const line = latinStandaloneLines[index]!;
+    const trimmed = line.trim();
+    const start = latinLineOffset + line.indexOf(trimmed);
+    latinLineOffset += line.length + 1;
+    if (trimmed.length === 0 || trimmed.length > 48) continue;
+    if (/\d|@|[|/:：;；]/.test(trimmed)) continue;
+    const tokens = trimmed.split(/[ \t]+/);
+    if (tokens.length < 2 || tokens.length > 4) continue;
+    if (
+      !tokens.every(
+        (token) =>
+          /^(?:[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'’.-]+|[A-Z]\.?|de|van|der|la|del)$/.test(
+            token,
+          ) && !NOT_A_PERSON_WORD.has(token.toLowerCase().replace(/\.$/, '')),
+      )
+    ) {
+      continue;
+    }
+    const next =
+      latinStandaloneLines
+        .slice(index + 1)
+        .find((entry) => entry.trim().length > 0)
+        ?.trim() ?? '';
+    if (next.length > 0 && (looksLikeEnglishRole(next) || looksLikeCjkRoleHeading(next))) {
+      const value = normalizePersonName(trimmed);
+      if (out.some((existing) => existing.value === value)) continue;
+      push(out, {
+        value,
+        raw: trimmed,
+        charStart: start,
+        charEnd: start + trimmed.length,
+        confidence: 0.85,
+        extractor: 'pattern:person-name',
+        evidence: trimmed,
+      });
+    }
+  }
+
+  // Japanese name with the customary space between surname and given name:
+  // `山田 太郎`, `営業部長 佐藤 由紀`, `小林 健です`.
+  const jaInline =
+    /([\u4e00-\u9fa5]{1,3}[ \t\u3000][\u4e00-\u9fa5]{1,3})(?:です|と申します|と申し上げます|より|宛て|宛|は|が)/g;
+  for (const match of text.matchAll(jaInline)) {
+    const name = match[1]!.replace(/[ \t\u3000]+/g, ' ');
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    push(out, {
+      value: normalizePersonName(name),
+      raw: match[1]!,
+      charStart: match.index,
+      charEnd: match.index + match[1]!.length,
+      confidence: 0.88,
+      extractor: 'pattern:person-name',
+      evidence: match[0].trim(),
+    });
+  }
+  for (let index = 0; index < nameLines.length; index++) {
+    const line = nameLines[index]!;
+    const trimmed = line.trim();
+    if (trimmed.length === 0 || trimmed.length > 20) continue;
+    const start = nameLineStarts[index]! + line.indexOf(trimmed);
+    const heading =
+      /^(?:[^\n]{0,8}?)[ \t\u3000]*([\u4e00-\u9fa5]{1,3}[ \t\u3000][\u4e00-\u9fa5]{1,3})$/.exec(
+        trimmed,
+      );
+    if (
+      heading !== null &&
+      !/部長|課長|主任|担当|社長|係長|店長|所長|室長|理事長/.test(heading[1]!)
+    ) {
+      const context = text.slice(Math.max(0, start - 80), start + trimmed.length + 80);
+      const kana = /[\u3040-\u30ff]/.test(context);
+      const marker = /@|〒|TEL|電話|部長|課長|主任|担当|社長|理事長|様|先生/.test(context);
+      if ((kana || marker) && marker) {
+        push(out, {
+          value: normalizePersonName(heading[1]!.replace(/[ \t\u3000]+/g, ' ')),
+          raw: heading[1]!,
+          charStart: start + trimmed.lastIndexOf(heading[1]!),
+          charEnd: start + trimmed.lastIndexOf(heading[1]!) + heading[1]!.length,
+          confidence: 0.86,
+          extractor: 'pattern:person-name',
+          evidence: trimmed,
+        });
+      }
+    }
+  }
+
+  // Korean names: a stand-alone Hangul line near Hangul role/contact context,
+  // or `박준호 대리` in a table cell.
+  const koCell =
+    /^([\uac00-\ud7a3]{2,4})[ \t]+(?:대리|과장|부장|차장|팀장|사원|주임|실장|이사|상무|전무)$/gm;
+  for (const match of text.matchAll(koCell)) {
+    push(out, {
+      value: match[1]!,
+      raw: match[1]!,
+      charStart: match.index,
+      charEnd: match.index + match[1]!.length,
+      confidence: 0.88,
+      extractor: 'pattern:person-name',
+      evidence: match[0],
+    });
+  }
+  for (let index = 0; index < nameLines.length; index++) {
+    const line = nameLines[index]!;
+    const trimmed = line.trim();
+    if (!/^[\uac00-\ud7a3]{2,4}$/.test(trimmed)) continue;
+    const start = nameLineStarts[index]! + line.indexOf(trimmed);
+    const context = text.slice(Math.max(0, start - 90), start + trimmed.length + 90);
+    if (!/(?:과장|대리|부장|차장|팀장|사원|주임|실장|이사|@|Tel|Mobile|전화)/.test(context))
+      continue;
+    push(out, {
+      value: trimmed,
+      raw: trimmed,
+      charStart: start,
+      charEnd: start + trimmed.length,
+      confidence: 0.86,
+      extractor: 'pattern:person-name',
+      evidence: trimmed,
+    });
+  }
+
+  // Cyrillic name: two or three Title-Case Cyrillic words on their own line,
+  // next to a Cyrillic role or contact block. Organization forms in guillemets
+  // or after `ООО` are not on a plain name line.
+  const cyrNameLine = /^([А-ЯЁ][а-яё]+[ \t]+[А-ЯЁ][а-яё]+(?:[ \t]+[А-ЯЁ][а-яё]+)?)$/;
+  for (let index = 0; index < nameLines.length; index++) {
+    const line = nameLines[index]!;
+    const trimmed = line.trim();
+    const match = cyrNameLine.exec(trimmed);
+    if (match === null) continue;
+    const start = nameLineStarts[index]! + line.indexOf(trimmed);
+    const context = text.slice(Math.max(0, start - 120), start + trimmed.length + 120);
+    if (
+      !/@|\+?\d[\d ().-]{6,}\d|Руководитель|Менеджер|Директор|Инженер|Бухгалтер|Секретарь/.test(
+        context,
+      )
+    ) {
+      continue;
+    }
+    push(out, {
+      value: match[1]!,
+      raw: match[1]!,
+      charStart: start,
+      charEnd: start + match[1]!.length,
+      confidence: 0.86,
+      extractor: 'pattern:person-name',
+      evidence: trimmed,
+    });
+  }
+
+  // `"Hi, it's Ben Aldridge here.` — a speaker introduces themselves in a
+  // transcript.
+  const selfIntro =
+    /\b(?:it'?s|I'?m|I am|my name is|this is)[ \t]+([A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'’.-]+(?:[ \t]+[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'’.-]+){1,2})/g;
+  for (const match of text.matchAll(selfIntro)) {
+    const name = match[1]!;
+    const tokens = name.split(/[ \t]+/);
+    if (tokens.length < 2 || tokens.length > 3) continue;
+    if (tokens.some((token) => NOT_A_PERSON_WORD.has(token.toLowerCase()))) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const start = match.index + match[0].lastIndexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.82,
+      extractor: 'pattern:person-name',
+      evidence: match[0],
+    });
+  }
+
+  // A role introduced by `our`/`the` followed by a name in prose:
+  // `contact our communications lead Nadia Petrov on …`.
+  const roleIntroducesName = new RegExp(
+    `\\b(?:[Tt]he|[Oo]ur|[Aa]|[Aa]n)[ \\t]+((?:[a-z\\u00e0-\\u00ff-]+[ \\t]+){1,3}[a-z\\u00e0-\\u00ff-]+?)[ \\t]+(${EN_NAME})\\b`,
+    'g',
+  );
+  for (const match of text.matchAll(roleIntroducesName)) {
+    const role = match[1]!.trim();
+    const name = match[2]!.trim();
+    if (!looksLikeEnglishRole(role)) continue;
+    if (!hasReachableContactForName(text, name)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    if (out.some((existing) => existing.value === normalizePersonName(name))) continue;
+    const start = match.index + match[0].lastIndexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.85,
+      extractor: 'pattern:person-name',
+      evidence: match[0].trim(),
+    });
+  }
+
+  // `Name, Role` in prose or a contact line: `Amara Diallo, Events Coordinator`.
+  const inlineNameRole =
+    /(?<![A-Za-z\u00c0-\u00ff])([A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'’.-]*(?:[ \t]+[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'’.-]*){1,2})[ \t]*,[ \t]*(?:the[ \t]+)?([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff'’ .&/-]{1,40})/g;
+  for (const match of text.matchAll(inlineNameRole)) {
+    const name = match[1]!.trim();
+    const role = match[2]!.trim().replace(/[.,;:]+$/, '');
+    if (/[—–]|\s-\s/.test(role)) continue;
+    if (!looksLikeEnglishRole(role)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    if (out.some((existing) => existing.value === normalizePersonName(name))) continue;
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: match.index,
+      charEnd: match.index + name.length,
+      confidence: 0.85,
+      extractor: 'pattern:person-name',
+      evidence: match[0].trim(),
+    });
+  }
+
+  // A Latin table row: `Meridian Ltd    Grace Adeyemi    020 7946 0321    UK`.
+  // The row must carry a phone or an address; the cell that reads as a
+  // two-token Title-Case name is the person in the contact column.
+  for (let index = 0; index < nameLines.length; index++) {
+    const line = nameLines[index]!;
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    const cells = trimmed
+      .split(/[ \t]{2,}|[\u3000]+/)
+      .map((cell) => cell.trim())
+      .filter(Boolean);
+    if (cells.length < 2) continue;
+    if (!cells.some((cell) => /@|\d[\d \t().-]{6,}\d/.test(cell))) continue;
+    const base = nameLineStarts[index]! + line.indexOf(trimmed);
+    for (let cellIndex = 0; cellIndex < cells.length - 1; cellIndex++) {
+      const cell = cells[cellIndex]!;
+      const following = cells[cellIndex + 1]!;
+      if (!/@|\d[\d \t().-]{6,}\d/.test(following)) continue;
+      const person = latinPersonLine(cell);
+      if (person === null) continue;
+      if (looksLikeEnglishRole(person)) continue;
+      const lastWord = person.split(/\s+/).at(-1)!.toLowerCase();
+      if (
+        /^(?:co|ltd|inc|llc|corp|limited|company|group|labs|labels|cartons|tapes|systems|services|solutions|analytics|consulting|partners|press|studio|logistics|financial|school|institute|trust|association|clinic|practice|legal|outdoor|utilities|joinery|lettings|kitchen|trading|capital|management|office|foods|supply|robotics|diagnostics)$/.test(
+          lastWord,
+        )
+      ) {
+        continue;
+      }
+      const value = normalizePersonName(person);
+      if (out.some((existing) => existing.value === value)) continue;
+      const start = base + trimmed.indexOf(cell) + cell.indexOf(person);
+      push(out, {
+        value,
+        raw: person,
+        charStart: start,
+        charEnd: start + person.length,
+        confidence: 0.86,
+        extractor: 'pattern:person-name',
+        evidence: trimmed,
+      });
+    }
+  }
+
+  // A chat handle that repeats an email local part: `priyanka.nair:` with
+  // `priyanka.nair@tidewateranalytics.com` in the same export.
+  for (const mail of findEmails(text)) {
+    const local = mail.value.slice(0, mail.value.indexOf('@'));
+    const parts = local.split(/[._-]+/);
+    if (parts.length < 2 || parts.length > 3) continue;
+    if (!parts.every((part) => /^[a-z]{2,}$/.test(part))) continue;
+    const escaped = local.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const handle = new RegExp(`(?:^|[\\s\\[])${escaped}\\s*[:：]`, 'i').exec(text);
+    if (handle === null) continue;
+    const name = parts.map((part) => part[0]!.toUpperCase() + part.slice(1)).join(' ');
+    if (parts.some((part) => NOT_A_PERSON_WORD.has(part))) continue;
+    if (out.some((existing) => existing.value === name)) continue;
+    push(out, {
+      value: name,
+      raw: handle[0]
+        .trim()
+        .replace(/[:：]$/, '')
+        .trim(),
+      charStart:
+        handle.index +
+        handle[0].indexOf(
+          handle[0]
+            .trim()
+            .replace(/[:：]$/, '')
+            .trim(),
+        ),
+      charEnd:
+        handle.index +
+        handle[0].indexOf(
+          handle[0]
+            .trim()
+            .replace(/[:：]$/, '')
+            .trim(),
+        ) +
+        handle[0]
+          .trim()
+          .replace(/[:：]$/, '')
+          .trim().length,
+      confidence: 0.82,
+      extractor: 'pattern:person-name',
+      evidence: handle[0].trim(),
+    });
+  }
+
   return out;
 }
 
 const ORG_SUFFIX_ZH =
-  /([\u4e00-\u9fa5A-Za-z0-9（）()·& \t\u3000]{2,40}?(?:股份有限公司|有限责任公司|有限公司|集团|事务所|研究院|研究所|大学|学院|医院|银行|中心))/g;
+  /([\u4e00-\u9fa5A-Za-z0-9（）()·& \t\u3000]{2,40}?(?:股份有限公司|有限责任公司|有限公司|业主委员会|委员会|管委会|合作社|管理处|青少年宫|门诊部|幼儿园|集团|事务所|研究院|研究所|大学|学院|医院|银行|中心))/g;
+
+/** Short industry words that finish a Chinese name: `宏图物流`, `启元科技`. */
+const CJK_INDUSTRY_ORG =
+  /(?<![\u4e00-\u9fa5])([\u4e00-\u9fa5]{2,16}(?:科技|物流|资本))(?=$|[ \t\u3000,，。；;、\-—:：])/g;
+
+/** `我在宁波恒达模具厂做车间主任`: an employer named by `在 … 厂`. */
+const CJK_WORKPLACE_ORG =
+  /(?:在|于)[ \t]*(?:(?:我|他|她)[ \t]*)?([\u4e00-\u9fa5]{2,16}(?:厂|公司|集团|事务所|医院|学校|银行|合作社))(?=做|担任|工作|任职|上班)/g;
 
 /**
  * Characters a Chinese organization name does not contain.
@@ -1308,8 +2124,15 @@ function trimCjkClausePrefix(value: string): string {
  * Washington" and "Bank of China" are named that way and the label cares about
  * the entity the document is about, not only about companies.
  */
-const ORG_SUFFIX_EN =
-  /\b([A-Z][A-Za-z&.'-]*(?:[ \t]+[A-Za-z&.'-]+){0,4}[ \t]+(?:Inc\.?|LLC|Ltd\.?|Limited|Corp\.?|Corporation|GmbH|Co\.|LLP|PLC|University|Bank))\b/g;
+const LATIN_CAP = "[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\u2019-]*";
+const LATIN_WORD = "[A-Za-z\\u00c0-\\u00ff&.'\u2019-]+";
+const ORG_SUFFIX_EN = new RegExp(
+  `(?<![A-Za-z\\u00c0-\\u00ff])(${LATIN_CAP}(?:[ \\t]+${LATIN_WORD}){0,4}[ \\t]+` +
+    `(?:Co\\.?,?[ \\t]+Ltd\\.?|Pty[ \\t]+Ltd\\.?|Inc\\.?|LLC|Ltd\\.?|Limited|Corp\\.?|Corporation|GmbH|Co\\.?|` +
+    `LLP|PLC|plc|SARL|SAS|PartG|S\\.A\\.|SA|AB|AS|AG|University|Bank))` +
+    `(?![A-Za-z\\u00c0-\\u00ff0-9])`,
+  'g',
+);
 
 /**
  * The organization an opening salutation addresses: `To the team at
@@ -1379,7 +2202,7 @@ function trimOrganizationNoise(raw: string): string | null {
       kept.unshift(token);
       continue;
     }
-    if (!/^[A-Z0-9]/.test(token)) break;
+    if (!/^[A-Z0-9]/.test(token) && !/^(?:plc|sarl|sas|partg)$/.test(token.toLowerCase())) break;
     if (ORG_NOISE_WORDS.has(token.toLowerCase().replace(/[.,]/g, ''))) break;
     kept.unshift(token);
   }
@@ -1413,7 +2236,35 @@ const ORG_CONNECTORS: ReadonlySet<string> = new Set([
  * (`NORTHERN PACKAGING EXPO`) are not organizations.
  */
 const LETTERHEAD_HEADS: ReadonlySet<string> = new Set([
+  'AGENCY',
+  'ANALYTICS',
+  'ARCHITECTS',
+  'ASSOCIATION',
   'AUTHORITY',
+  'CAPITAL',
+  'CARE',
+  'CLINIC',
+  'CONSULTING',
+  'GROUP',
+  'HOME',
+  'JOINERY',
+  'KITCHEN',
+  'LABS',
+  'LABORATORIES',
+  'LEGAL',
+  'LETTINGS',
+  'MANAGEMENT',
+  'OFFICE',
+  'OUTDOOR',
+  'PARTNERS',
+  'PHYSIOTHERAPY',
+  'SOLUTIONS',
+  'STUDIO',
+  'SUPPLY',
+  'SYSTEMS',
+  'TRADING',
+  'UTILITIES',
+  'WORKS',
   'TRUST',
   'CLUB',
   'FORUM',
@@ -1513,10 +2364,9 @@ function findUppercaseLetterhead(text: string): { value: string; start: number }
   // document's heading, not part of the name.
   const stem = column.split(/\s+[—–]\s+|\s+-\s+/)[0]!.trim();
   if (stem.length < 2 || stem.length > 64) return null;
-  if (/\d/.test(stem)) return null;
   const letters = stem.replace(/[^A-Za-z]/g, '');
   if (letters.length < 4 || letters !== letters.toUpperCase()) return null;
-  if (!/^[A-Za-z&.'’ -]+$/.test(stem)) return null;
+  if (!/^[A-Za-z0-9&.'’ -]+$/.test(stem)) return null;
   const tokens = stem.split(/\s+/).filter(Boolean);
   const meaningful = tokens.filter((token) => !LETTERHEAD_CONNECTORS.has(token.toUpperCase()));
   if (meaningful.length < 2) return null;
@@ -1531,6 +2381,141 @@ function findUppercaseLetterhead(text: string): { value: string; start: number }
     return null;
   }
   return { value: stem, start: lineStart + column.indexOf(stem) };
+}
+
+/**
+ * Head nouns that finish a Latin organization name without a legal form.
+ *
+ * `Northbridge Labs`, `Halden & Roe Consulting`, `Harbourline Logistics` all
+ * name an organization in a line or a sentence; the final noun is the only
+ * anchor that separates them from a person or a job title. The list holds
+ * institution nouns, not adjectives or role words (`Manager`, `Engineer`,
+ * `Associate` are deliberately absent).
+ */
+const LATIN_ORG_TAIL_HEADS = [
+  'Group',
+  'Labs',
+  'Laboratories',
+  'Analytics',
+  'Consulting',
+  'Partners',
+  'Systems',
+  'Services',
+  'Solutions',
+  'Studio',
+  'Agency',
+  'Press',
+  'Legal',
+  'Logistics',
+  'Outdoor',
+  'Physiotherapy',
+  'Utilities',
+  'Joinery',
+  'Architects',
+  'Surveyors',
+  'Lettings',
+  'Kitchen',
+  'Trading',
+  'Capital',
+  'Office',
+  'Management',
+  'Association',
+  'Institute',
+  'Trust',
+  'Foundation',
+  'Council',
+  'School',
+  'Clinic',
+  'Practice',
+  'Care[ \\t]+Home',
+  'Foods',
+  'Supply',
+  'Financial',
+  'Robotics',
+  'Diagnostics',
+];
+
+const LATIN_ORG_TAIL = new RegExp(
+  `(?<![A-Za-z\\u00c0-\\u00ff])((?:[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*[ \\t]+|` +
+    `&[ \\t]+|(?:and|of|for|the|de|du|des|der|la|le|les)[ \\t]+){0,5}` +
+    `[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*[ \\t]+(?:${LATIN_ORG_TAIL_HEADS.join('|')}))` +
+    `(?![A-Za-z\\u00c0-\\u00ff0-9])`,
+  'g',
+);
+
+const LATIN_ORG_LEADING = new RegExp(
+  `(?<![A-Za-z\\u00c0-\\u00ff])((?:Groupe|Grupo|Atelier|Studio|Maison|Cabinet|Constructora|Étude)[ \\t]+` +
+    `[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*(?:[ \\t]+(?:[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*|de|du|des)){0,3}` +
+    `|(?:Institute|Museum)[ \\t]+(?:of|for)[ \\t]+(?:the[ \\t]+)?[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*` +
+    `(?:[ \\t]+(?:of|for|the|and|&|[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*)){0,4})` +
+    `(?![A-Za-z\\u00c0-\\u00ff])(?![ \\t]+(?:SARL|SAS|GmbH|S\\.A\\.|SA|SRL|Ltd\\.?|LLC|Inc\\.?|Co\\.|PartG))`,
+  'g',
+);
+
+const ORG_LABEL_RE =
+  /(?:^|\n)[ \t]*(?:organization|organisation|org|company|firm|employer)[ \t]*[:：][ \t]*([^\n]{2,60})|(?:^|\n)[ \t]*(?:单位|公司|机构|工作单位|所属单位)[ \t]*[:：][ \t]*([^\n]{2,60})/gi;
+
+const JA_ORG_LINE =
+  /(?:^|\n)[ \t]*((?:株式会社|有限会社)[\u3040-\u30ff\u3400-\u9fffA-Za-z0-9・]{1,20})[ \t]*(?=\n|$)/g;
+const KO_ORG_LINE =
+  /(?:^|\n)[ \t]*((?:\(주\)[\uac00-\ud7a3A-Za-z0-9]{2,20}|[\uac00-\ud7a3A-Za-z0-9]{2,20}\(주\)))[ \t]*(?=\n|$)/g;
+const CYR_ORG_RE =
+  /(?<![А-Яа-яЁё])((?:ООО|ЗАО|ОАО|ПАО|АО)[ \t]+(?:«[^»\n]{2,40}»|[А-ЯЁ][А-Яа-яЁё-]+(?:[ \t]+[А-ЯЁ][А-Яа-яЁё-]+){0,4}))/g;
+
+/** True when a line looks like the first line of an address or a contact. */
+function looksLikeContactNeighbour(line: string): boolean {
+  const trimmed = line.trim();
+  if (trimmed.length === 0) return false;
+  if (trimmed.includes('@')) return true;
+  if (/\d[\d \t().-]{6,}\d/.test(trimmed)) return true;
+  if (/\d/.test(trimmed) && /[A-Za-z\u00c0-\u00ff]/.test(trimmed)) return true;
+  return false;
+}
+
+/** True when a standalone Title-Case line can be an organization name. */
+function looksLikeStandaloneOrg(line: string): boolean {
+  const trimmed = line.trim();
+  if (trimmed.length < 4 || trimmed.length > 60) return false;
+  if (/\d/.test(trimmed)) return false;
+  if (/[|/:：;；,，。!?.]/.test(trimmed)) return false;
+  if (/[ \t]{2,}/.test(trimmed)) return false;
+  if (
+    /^(?:Mr|Mrs|Ms|Dr|Prof|Herr|Frau|Monsieur|Madame|Mme|Mlle|Señor|Señora|Signor|Signora)\b/i.test(
+      trimmed,
+    )
+  ) {
+    return false;
+  }
+  const tokens = trimmed.split(/[ \t]+/);
+  if (tokens.length < 2 || tokens.length > 6) return false;
+  if (tokens.some((token) => ORG_NOISE_WORDS.has(token.toLowerCase().replace(/[.,]/g, '')))) {
+    return false;
+  }
+  const connectors = new Set([
+    '&',
+    'and',
+    'of',
+    'for',
+    'the',
+    'de',
+    'du',
+    'des',
+    'der',
+    'la',
+    'le',
+    'les',
+    'und',
+  ]);
+  let hasMixedCase = false;
+  for (const token of tokens) {
+    if (connectors.has(token.toLowerCase())) continue;
+    if (!/^[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff&.'\u2019-]*$/.test(token)) return false;
+    if (/[a-z\u00e0-\u00ff]/.test(token)) hasMixedCase = true;
+  }
+  if (!hasMixedCase) return false;
+  if (looksLikeEnglishRole(trimmed)) return false;
+  if (LETTERHEAD_NOISE.has(tokens[0]!.toUpperCase())) return false;
+  return true;
 }
 
 /** Heuristic organization-name extraction. */
@@ -1573,10 +2558,58 @@ export function findOrganizations(text: string): Candidate[] {
     });
   }
 
+  // An OCR line that separates every CJK glyph is still one organization
+  // name if the collapsed line carries an organization suffix or legal form.
+  let ocrOffset = 0;
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim();
+    const start = ocrOffset + line.indexOf(trimmed);
+    ocrOffset += line.length + 1;
+    if (!SPACED_CJK_LINE.test(trimmed)) continue;
+    const compact = trimmed.replace(/[ \t\u3000]+/g, '');
+    if (compact.length < 4 || compact.length > 30) continue;
+    const hasSuffix =
+      /(?:股份有限公司|有限责任公司|有限公司|集团|株式会社|合作社|事务所|研究院|研究所|大学|学院|医院|银行|中心|协会|委员会|管理局|管委会|工厂|商社|商事)$/.test(
+        compact,
+      ) || /^(?:株式会社|有限会社)/.test(compact);
+    if (!hasSuffix) continue;
+    if (isInstructionContext(text, start, start + trimmed.length)) continue;
+    push(out, {
+      value: compact,
+      raw: trimmed,
+      charStart: start,
+      charEnd: start + trimmed.length,
+      confidence: 0.86,
+      extractor: 'pattern:organization',
+      evidence: trimmed,
+    });
+  }
+
+  for (const pattern of [CJK_INDUSTRY_ORG, CJK_WORKPLACE_ORG]) {
+    for (const match of text.matchAll(pattern)) {
+      const raw = match[1]!.trim();
+      if (raw.length < 4) continue;
+      if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+      const start = match.index + match[0].lastIndexOf(raw);
+      push(out, {
+        value: raw,
+        raw,
+        charStart: start,
+        charEnd: start + raw.length,
+        confidence: 0.86,
+        extractor: 'pattern:organization',
+        evidence: match[0].trim(),
+      });
+    }
+  }
+
   for (const match of text.matchAll(ORG_SUFFIX_EN)) {
     const captured = match[1]!.trim();
-    const raw = trimOrganizationNoise(captured);
-    if (raw === null) continue;
+    const trimmed = trimOrganizationNoise(captured);
+    if (trimmed === null) continue;
+    const raw = trimmed.replace(/\.$/, '');
+    const after = text.slice(match.index + match[0].length);
+    if (/(?:^|\s)(?:SA|AB|AS|AG)$/.test(raw) && /^[ \t]+\d/.test(after)) continue;
     if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
     const start = match.index + captured.lastIndexOf(raw);
     push(out, {
@@ -1622,7 +2655,256 @@ export function findOrganizations(text: string): Candidate[] {
     });
   }
 
-  return out;
+  // An organization name anchored on its head noun: `Northbridge Labs`,
+  // `Halden & Roe Consulting`, `Harbourline Logistics`. The trailing noun is
+  // the evidence; role words are not in the list, so a job title never
+  // qualifies.
+  for (const match of text.matchAll(LATIN_ORG_TAIL)) {
+    const raw = match[1]!.trim();
+    let value = raw;
+    const leadingRe =
+      /^(?:(?:At|In|On|From|To|With|By|The|Our|Your|A|An|This|That)[ \t]+|(?:and|of|for|the|de|du|des|der|la|le|les|&)[ \t]+)+/i;
+    let leading = leadingRe.exec(value);
+    while (leading !== null) {
+      value = value.slice(leading[0].length).trim();
+      leading = leadingRe.exec(value);
+    }
+    const start = match.index + raw.indexOf(value);
+    if (isInstructionContext(text, start, start + value.length)) continue;
+    const followingText = text.slice(start + value.length);
+    if (
+      /^[ \t]+(?:Officer|Manager|Director|Analyst|Advisor|Adviser|Controller|Planner|Assistant|Executive|Lead|Specialist|Consultant|Engineer|Architect)\b/i.test(
+        followingText,
+      )
+    ) {
+      continue;
+    }
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    const lineEndRaw = text.indexOf('\n', start);
+    const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
+    const lineText = text.slice(lineStart, lineEnd);
+    if (
+      /\b(?:Proceedings|Symposium|Conference|Workshop|Summit|Expo|Journal|Award|Ceremony|Festival|Exhibition)\b/i.test(
+        lineText,
+      )
+    ) {
+      continue;
+    }
+    push(out, {
+      value,
+      raw: value,
+      charStart: start,
+      charEnd: start + value.length,
+      confidence: 0.84,
+      extractor: 'pattern:organization',
+      evidence: value,
+    });
+  }
+
+  for (const match of text.matchAll(LATIN_ORG_LEADING)) {
+    const raw = match[1]!.trim();
+    if (looksLikeEnglishRole(raw)) continue;
+    const start = match.index;
+    if (isInstructionContext(text, start, start + raw.length)) continue;
+    push(out, {
+      value: raw,
+      raw,
+      charStart: start,
+      charEnd: start + raw.length,
+      confidence: 0.84,
+      extractor: 'pattern:organization',
+      evidence: raw,
+    });
+  }
+
+  // An explicit label is the document stating that the value is its
+  // organization: `ORG:Northbridge Labs`, `Firm: Calder & Rye Architects`,
+  // `单位：成都市青羊区青少年宫`.
+  for (const match of text.matchAll(ORG_LABEL_RE)) {
+    const raw = (match[1] ?? match[2] ?? '').trim().replace(/[,;，；]+$/, '');
+    if (raw.length < 2 || isInstructionContext(text, match.index, match.index + match[0].length)) {
+      continue;
+    }
+    const start = match.index + match[0].lastIndexOf(raw);
+    push(out, {
+      value: raw,
+      raw,
+      charStart: start,
+      charEnd: start + raw.length,
+      confidence: 0.92,
+      extractor: 'pattern:organization',
+      evidence: match[0].trim(),
+    });
+  }
+
+  // Japanese, Korean and Cyrillic legal forms have their own prefixes and
+  // suffixes that the Latin legal-form pattern cannot see.
+  for (const pattern of [JA_ORG_LINE, KO_ORG_LINE, CYR_ORG_RE]) {
+    for (const match of text.matchAll(pattern)) {
+      const raw = match[1]!.trim();
+      if (
+        raw.length < 2 ||
+        isInstructionContext(text, match.index, match.index + match[0].length)
+      ) {
+        continue;
+      }
+      const start = match.index + match[0].lastIndexOf(raw);
+      push(out, {
+        value: raw,
+        raw,
+        charStart: start,
+        charEnd: start + raw.length,
+        confidence: 0.88,
+        extractor: 'pattern:organization',
+        evidence: raw,
+      });
+    }
+  }
+
+  // A letterhead or signature line: Title-Case words next to an address,
+  // phone, email, role or the organization's own contact block. The line
+  // itself must not look like a person name that the name layer already
+  // owns, and digits are excluded so document titles and table totals stay
+  // out.
+  const personKeys = new Set(
+    findPersonNames(text).map((candidate) =>
+      candidate.value.normalize('NFKC').toLowerCase().replace(/\s+/g, ''),
+    ),
+  );
+  const lines = text.split('\n');
+  const starts: number[] = [];
+  let scanOffset = 0;
+  for (const line of lines) {
+    starts.push(scanOffset);
+    scanOffset += line.length + 1;
+  }
+  for (let index = 0; index < lines.length; index++) {
+    const trimmed = lines[index]!.trim();
+    if (!looksLikeStandaloneOrg(trimmed)) continue;
+    const key = trimmed.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+    if (personKeys.has(key)) continue;
+    const previous = index > 0 ? lines[index - 1]!.trim() : '';
+    const next = index + 1 < lines.length ? lines[index + 1]!.trim() : '';
+    const context =
+      looksLikeContactNeighbour(previous) ||
+      looksLikeContactNeighbour(next) ||
+      looksLikeEnglishRole(previous) ||
+      looksLikeEnglishRole(next);
+    if (!context) continue;
+    const start = starts[index]! + lines[index]!.indexOf(trimmed);
+    if (isInstructionContext(text, start, start + trimmed.length)) continue;
+    push(out, {
+      value: trimmed,
+      raw: trimmed,
+      charStart: start,
+      charEnd: start + trimmed.length,
+      confidence: 0.84,
+      extractor: 'pattern:organization',
+      evidence: trimmed,
+    });
+  }
+
+  // An exhibitor or vendor table writes the organization in the first column
+  // of a row whose other columns hold a person, a role, a phone and an email:
+  // `Harbour Labels   Mei Tanaka   Sales Director   +44 …   mei@…`.
+  {
+    const tableLines = text.split('\n');
+    let tableOffset = 0;
+    for (const line of tableLines) {
+      const lineStart = tableOffset;
+      tableOffset += line.length + 1;
+      const trimmed = line.trim();
+      if (trimmed.length === 0 || trimmed.length > 240) continue;
+      const cells = trimmed
+        .split(/[ \t]{2,}|[\u3000]+/)
+        .map((cell) => cell.trim())
+        .filter(Boolean);
+      if (cells.length < 4) continue;
+      if (!cells.some((cell) => cell.includes('@') || /\d[\d \t().-]{6,}\d/.test(cell))) continue;
+      if (!cells.some((cell) => looksLikeEnglishRole(cell))) continue;
+      const first = cells[0]!;
+      if (/\d|@/.test(first)) continue;
+      if (
+        !/^[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff&.'\u2019-]*(?:[ \t]+[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff&.'\u2019-]*){0,4}$/.test(
+          first,
+        )
+      ) {
+        continue;
+      }
+      if (looksLikeEnglishRole(first)) continue;
+      const start = lineStart + line.indexOf(first);
+      if (isInstructionContext(text, start, start + first.length)) continue;
+      push(out, {
+        value: first,
+        raw: first,
+        charStart: start,
+        charEnd: start + first.length,
+        confidence: 0.84,
+        extractor: 'pattern:organization',
+        evidence: trimmed,
+      });
+    }
+  }
+
+  // A CV lists past employers beside explicit completed date ranges
+  // (`Northwind Logistics, Ottawa — Software Developer, 2016 to 2019`). Those
+  // are history, not the organization the document is about; candidates with
+  // their own current line (or prose mention) survive.
+  const pastEmployer = (candidate: Candidate): boolean => {
+    const start = text.lastIndexOf('\n', candidate.charStart - 1) + 1;
+    const nextBreak = text.indexOf('\n', candidate.charStart);
+    const line = text.slice(start, nextBreak === -1 ? text.length : nextBreak);
+    if (
+      !/(?:19|20)\d{2}[ \t]*(?:to|[-–—])[ \t]*(?:19|20)\d{2}(?![ \t]*(?:to|[-–—])[ \t]*present)/.test(
+        line,
+      )
+    ) {
+      return false;
+    }
+    const escaped = candidate.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const occurrences = [...text.matchAll(new RegExp(escaped, 'g'))].length;
+    return occurrences <= 1;
+  };
+
+  // A bilingual letterhead writes one name in two scripts on a line
+  // (`Riverside Gardens Management Office / 江畔花园管理处`). Keep the half the
+  // document wrote first, the same rule the normalizer applies to a single
+  // value.
+  const lineBounds = (offset: number): { start: number; end: number } => {
+    const start = text.lastIndexOf('\n', offset - 1) + 1;
+    const nextBreak = text.indexOf('\n', offset);
+    return { start, end: nextBreak === -1 ? text.length : nextBreak };
+  };
+  const maximal = out.filter(
+    (candidate) =>
+      !pastEmployer(candidate) &&
+      !out.some(
+        (other) =>
+          other !== candidate &&
+          other.charStart <= candidate.charStart &&
+          other.charEnd >= candidate.charEnd &&
+          other.charEnd - other.charStart > candidate.charEnd - candidate.charStart,
+      ),
+  );
+  const scripted = maximal.filter((candidate) => {
+    const bounds = lineBounds(candidate.charStart);
+    const line = text.slice(bounds.start, bounds.end);
+    if (!/[\u3040-\u30ff\u3400-\u9fff]/.test(line) || !/[A-Za-z]/.test(line)) return true;
+    if (!/[\/|]|(?:[ \t]{2,})/.test(line)) return true;
+    const firstCjk = line.search(/[\u3040-\u30ff\u3400-\u9fff]/);
+    const firstLatin = line.search(/[A-Za-z]/);
+    const candidateIsCjk = /[\u3040-\u30ff\u3400-\u9fff]/.test(candidate.value);
+    if (candidateIsCjk) return firstCjk < firstLatin;
+    return firstLatin < firstCjk;
+  });
+  // The same organization can be named once in prose and once in a table or
+  // signature; one value is one candidate.
+  const seen = new Set<string>();
+  return scripted.filter((candidate) => {
+    if (seen.has(candidate.value)) return false;
+    seen.add(candidate.value);
+    return true;
+  });
 }
 
 /**
@@ -1828,7 +3110,7 @@ const CJK_ROLE_AFTER_NAME =
   /(?:姓名|联系人|签署人|签字人|法定代表人|法人代表|负责人|经办人|委托人|主持|参会|出席|咨询|甲方代表|乙方代表)[ \t]*[:：][ \t\u3000]*[\u4e00-\u9fa5]{2,4}[ \t]*[（(]([^）)\n]{2,20})[）)]/g;
 
 /** A role written under its own label: `职务：供应链经理`. */
-const CJK_ROLE_LABELLED = /(?:职务|职位|头衔)[ \t]*[:：][ \t\u3000]*([^\n，。；;,]{2,30})/g;
+const CJK_ROLE_LABELLED = /(?:职务|职位|头衔|职业)[ \t]*[:：][ \t\u3000]*([^\n，。；;,]{2,30})/g;
 
 /** Words that sit in a parenthetical but are not a role. */
 const NOT_A_ROLE: ReadonlySet<string> = new Set(['全职', '兼职', '实习', '临时']);
@@ -1948,9 +3230,37 @@ const EN_ROLE_HEADS = [
   'einkaufsleiter',
   'steuerberaterin',
   'steuerberater',
+  'abteilungsleiterin',
+  'abteilungsleiter',
+  'leiterin',
+  'leiter',
+  'geschäftsführerin',
+  'geschäftsführer',
+  'buchhalterin',
+  'buchhalter',
+  'sachbearbeiterin',
+  'sachbearbeiter',
+  'assistentin',
+  'assistent',
+  'sekretärin',
+  'sekretär',
+  'ingenieurin',
+  'ingenieur',
+  'rechtsanwältin',
+  'rechtsanwalt',
+  'caretaker',
+  'dentista',
+  'gerente',
+  'directora',
+  'jefa',
+  'jefe',
+  'coordinadora',
+  'coordinador',
 ] as const;
 
 const EN_ROLE_HEAD_RE = new RegExp(`\\b(?:${EN_ROLE_HEADS.join('|')})\\b`, 'i');
+const CYR_ROLE_HEAD_RE =
+  /(?:руководитель|менеджер|директор|инженер|бухгалтер|секретарь|специалист|начальник|заместитель|младший|старший|ассистент)/i;
 const EN_NOT_A_ROLE: ReadonlySet<string> = new Set([
   'absent',
   'none',
@@ -1982,12 +3292,12 @@ function looksLikeEnglishRole(raw: string): boolean {
   const role = raw.trim();
   if (role.length < 2 || role.length > 45) return false;
   if (/[0-9@\n]/.test(role)) return false;
-  if (!/^[A-Za-z\u00c0-\u00ff\u2019' .&/+-]+$/.test(role)) return false;
-  if (!/[A-Za-z\u00c0-\u00ff]{2}/.test(role)) return false;
+  if (!/^[A-Za-z\u00c0-\u00ff\u0400-\u04ff\u2019' .&/+-]+$/.test(role)) return false;
+  if (!/[A-Za-z\u00c0-\u00ff\u0400-\u04ff]{2}/.test(role)) return false;
   if (EN_NOT_A_ROLE.has(role.toLowerCase())) return false;
   if (EN_STOP_TAIL.test(role)) return false;
   if (EN_SENTENCE_WORD.test(role)) return false;
-  return EN_ROLE_HEAD_RE.test(role);
+  return EN_ROLE_HEAD_RE.test(role) || CYR_ROLE_HEAD_RE.test(role);
 }
 
 /** Deterministic job-title candidates: a parenthetical role or a labelled one. */
@@ -2009,6 +3319,18 @@ export function findJobTitles(text: string): Candidate[] {
       evidence: match[0],
     });
   }
+  for (const pair of cjkNameRolePairs(text)) {
+    const raw = pair.roleRaw.trim();
+    push(out, {
+      value: pair.role,
+      raw,
+      charStart: pair.roleStart,
+      charEnd: pair.roleStart + pair.roleRaw.length,
+      confidence: 0.88,
+      extractor: 'pattern:job-title',
+      evidence: pair.evidence,
+    });
+  }
   for (const match of text.matchAll(CJK_ROLE_LABELLED)) {
     const raw = match[1]!;
     if (!looksLikeRole(raw)) continue;
@@ -2023,6 +3345,44 @@ export function findJobTitles(text: string): Candidate[] {
       confidence: 0.92,
       extractor: 'pattern:job-title',
       evidence: match[0],
+    });
+  }
+
+  // A Chinese role introduced by a verb or set before the name it belongs to:
+  // `做车间主任`, `担任调度主管`, `数据负责人魏岚，电话`.
+  const cjkVerbRole =
+    /(?:做|担任|任|当|是|为)([\u4e00-\u9fa5]{2,10}?(?:总工程师|工程师|经理|主管|负责人|专员|总监|主任|助理|会计|审计师|律师|顾问|代表|老师|教师|教授|讲师|医生|医师|护士|药师|技师|社长|社長|部长|部長|課長|课长|係長|理事长|理事長|理事|院长|院長|店长|店長|站长|组长|队长|文员|秘书|编辑|设计师|分析师|研究员|主席|总裁|科长|处长|局长|馆长|校长|书记|委员|干事|操作员|调度员|检验员|驾驶员|厨师|导游|翻译|教练|主持|合伙人|咨询师|评估师|营养师|摄影师|程序员|技术员|业务员|销售员))(?=[，,。；;\s]|$|已有|工作|负责|任职|超|达|[0-9一二两三四五六七八九十])/g;
+  for (const match of text.matchAll(cjkVerbRole)) {
+    const raw = match[1]!;
+    if (!looksLikeCjkRoleHeading(raw)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const start = match.index + match[0].lastIndexOf(raw);
+    push(out, {
+      value: raw,
+      raw,
+      charStart: start,
+      charEnd: start + raw.length,
+      confidence: 0.88,
+      extractor: 'pattern:job-title',
+      evidence: match[0].trim(),
+    });
+  }
+  const cjkBeforeName =
+    /([\u4e00-\u9fa5]{0,2}(?:经理|主管|负责人|总监|主任|专员|老师|工程师|会计|律师|医生|助理|代表))(?=(?:是|为)?[\u4e00-\u9fa5]{2,4}[，,。；;\s]|是|为)/g;
+  for (const match of text.matchAll(cjkBeforeName)) {
+    const raw = match[1]!;
+    if (!looksLikeCjkRoleHeading(raw)) continue;
+    const afterRole = text.slice(match.index + raw.length);
+    if (/^(?:事务所|公司|集团|门诊部|医院|银行|有限)/.test(afterRole)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    push(out, {
+      value: raw,
+      raw,
+      charStart: match.index,
+      charEnd: match.index + raw.length,
+      confidence: 0.86,
+      extractor: 'pattern:job-title',
+      evidence: match[0].trim(),
     });
   }
 
@@ -2202,6 +3562,125 @@ export function findJobTitles(text: string): Candidate[] {
   for (const match of text.matchAll(designated)) {
     const raw = match[1]!;
     addEnglishRole(raw, match.index + match[0].indexOf(raw), match, 0.82);
+  }
+
+  // Two-column rows put the role in the second column after a wide gap:
+  // `Dr. Helen Ashby              Principal Dentist`.
+  const wideRole =
+    /(?:^|\n)[ \t]*(?:[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'.-]*[ \t]+){1,4}[ \t]{2,}([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff' .&/-]{1,44}?)[ \t]*(?=\n|$)/g;
+  for (const match of text.matchAll(wideRole)) {
+    const raw = match[1]!.trim().replace(/[.,;:]+$/, '');
+    addEnglishRole(raw, match.index + match[0].lastIndexOf(raw), match, 0.86);
+  }
+
+  // A pipe-separated record puts the role in the right column:
+  // `CONTACT ...... Tobias Wren | PARTNER`.
+  const pipeRole =
+    /\|[ \t]*([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff' .&/-]{1,40})[ \t]*(?=\n|$)/g;
+  for (const match of text.matchAll(pipeRole)) {
+    const raw = match[1]!.trim().replace(/[.,;:]+$/, '');
+    addEnglishRole(raw, match.index + match[0].lastIndexOf(raw), match, 0.86);
+  }
+
+  // Japanese, Korean and Cyrillic role lines: `営業部長`, `経理課 主任`,
+  // `영업2팀 과장`, `박준호 대리`, `Руководитель отдела закупок`.
+  const titleLines = text.split('\n');
+  let titleOffset = 0;
+  const addTitle = (value: string, start: number, evidence: string): void => {
+    if (out.some((existing) => existing.value === value)) return;
+    push(out, {
+      value,
+      raw: value,
+      charStart: start,
+      charEnd: start + value.length,
+      confidence: 0.88,
+      extractor: 'pattern:job-title',
+      evidence,
+    });
+  };
+  // Japanese roles inline: `営業部長 山田 太郎`, `営業部長の佐藤 由紀と申します`.
+  const jaRoleInline =
+    /([\u4e00-\u9fa5]{1,6}(?:部長|課長|係長|社長|店長|所長|室長|理事長))(?=の|[\s\u3000]|$|と|は|が)/g;
+  for (const match of text.matchAll(jaRoleInline)) {
+    const raw = match[1]!;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    addTitle(raw, match.index, match[0]);
+  }
+
+  for (const line of titleLines) {
+    const trimmed = line.trim();
+    const start = titleOffset + line.indexOf(trimmed);
+    titleOffset += line.length + 1;
+    if (trimmed.length === 0 || trimmed.length > 200) continue;
+    if (/[。、，,；;:：()（）]/.test(trimmed)) continue;
+    const jaRole =
+      /^[A-Za-z0-9\u3040-\u30ff\u4e00-\u9fa5 \t]+(?:部長|課長|主任|担当|社長|係長|店長|所長|室長|理事長)$/;
+    if (
+      trimmed.length <= 12 &&
+      !/[ \t]{2,}|[\u3000]/.test(trimmed) &&
+      jaRole.test(trimmed) &&
+      !/[\u3040-\u309f]/.test(trimmed) &&
+      !/(?:我|你|他|她|在|做|为|是|的|了|负责|担任|任职|工作)/.test(trimmed) &&
+      /[\u3040-\u30ff\u4e00-\u9fa5]{2}/.test(trimmed)
+    ) {
+      addTitle(trimmed, start, trimmed);
+      continue;
+    }
+    const koRole =
+      /^([\uac00-\ud7a3A-Za-z0-9 ]+)[ \t]+(대리|과장|부장|차장|팀장|사원|주임|실장|이사|상무|전무)$/;
+    const ko = koRole.exec(trimmed);
+    if (ko !== null) {
+      const head = ko[1]!.trim();
+      const value = /^[\uac00-\ud7a3]{2,4}$/.test(head) ? ko[2]! : trimmed;
+      addTitle(value, start + trimmed.indexOf(value), trimmed);
+      continue;
+    }
+    if (/^[А-Яа-яЁё ]+$/.test(trimmed) && CYR_ROLE_HEAD_RE.test(trimmed) && /\s/.test(trimmed)) {
+      addTitle(trimmed, start, trimmed);
+    }
+    if (looksLikeCjkRoleHeading(trimmed) && trimmed.length <= 10 && !/[，,。；;]/.test(trimmed)) {
+      const context = text.slice(Math.max(0, start - 120), start + trimmed.length + 120);
+      if (/@|\d[\d \t().-]{6,}\d|[\u4e00-\u9fa5]{2,4}[ \t]*(?:\n|$)/.test(context)) {
+        addTitle(trimmed, start, trimmed);
+      }
+    }
+    const roleCells = trimmed
+      .split(/[ \t]{2,}|[\u3000]+/)
+      .map((cell) => cell.trim())
+      .filter(Boolean);
+    if (roleCells.length >= 2) {
+      for (const cell of roleCells) {
+        if (looksLikeCjkRoleHeading(cell)) {
+          addTitle(cell, start + trimmed.indexOf(cell), trimmed);
+          continue;
+        }
+        if (
+          !/[0-9@]/.test(cell) &&
+          cell.length <= 45 &&
+          looksLikeEnglishRole(cell) &&
+          !out.some((existing) => existing.value === cell)
+        ) {
+          addTitle(cell, start + trimmed.indexOf(cell), trimmed);
+        }
+      }
+    }
+  }
+  const cjkNameWideRole =
+    /(?:^|\n)[ \t]*[\u4e00-\u9fa5]{2,4}(?:[ \t]{2,}|[\u3000]+)([\u4e00-\u9fa5]{2,10})[ \t]*(?=\n|$)/g;
+  for (const match of text.matchAll(cjkNameWideRole)) {
+    const raw = match[1]!.trim();
+    if (!looksLikeCjkRoleHeading(raw)) continue;
+    if (out.some((existing) => existing.value === raw)) continue;
+    const start = match.index + match[0].lastIndexOf(raw);
+    push(out, {
+      value: raw,
+      raw,
+      charStart: start,
+      charEnd: start + raw.length,
+      confidence: 0.86,
+      extractor: 'pattern:job-title',
+      evidence: match[0].trim(),
+    });
   }
 
   return out;

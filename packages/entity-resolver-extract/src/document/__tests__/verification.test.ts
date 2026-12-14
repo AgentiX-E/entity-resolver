@@ -504,6 +504,20 @@ describe('organization and title boundaries on long documents', () => {
       'Ms. Fairhurst',
       'Dear Ms. Fairhurst',
     );
+    // The signatory is a full name the pattern layer can recover, so the field
+    // is filled from `Yours sincerely,\nGeoffrey Hollingsworth`; the salutation
+    // surname itself is still rejected and never becomes the value.
+    expect(result.fields.full_name?.status).toBe('ok');
+    expect(result.fields.full_name?.value).toBe('Geoffrey Hollingsworth');
+  });
+
+  it('leaves the name missing when the only candidate is a salutation surname', async () => {
+    const result = await extractWith(
+      ['Dear Ms. Fairhurst,', '', 'Best regards'].join('\n'),
+      { name: 'full_name', type: 'person_name', description: 'x' },
+      'Ms. Fairhurst',
+      'Dear Ms. Fairhurst',
+    );
     expect(result.fields.full_name?.status).toBe('invalid');
     expect(result.fields.full_name?.value).toBeNull();
   });
