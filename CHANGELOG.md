@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The consignee of a manifest is the delivery party — 2026-12-14
+
+#### Fixed
+
+- A shipping manifest's `Consignee:` / `收货人：` is read as the delivery party:
+  when no shipper anchors the document it is the subject and a `Carrier:` value
+  is dropped (`doc-015`); when a shipper is named the consignee yields to it
+  (`hb-012`). A lone carrier line is kept. Same-party containment still protects
+  `Greystone Architects` / `Greystone Architects LLP`.
+
+#### Measured
+
+- Replay of the `ec2bd07` replies: tuned weak 0.9801 → **0.9840** (+0.0039,
+  `doc-015` drops `Nordwind Freight`), tuned strong 0.9474 → 0.9512; held-out
+  weak 0.9981 and adversarial 1.0000 unchanged.
+- Fresh run on `bcaaf2f`: tuned weak **0.9840** (P 0.9919 / R 0.9762 / macro
+  0.9861 / exact 0.8750, 600.8 tokens, $0.002816), held-out weak **0.9981**
+  (565.5 tokens, $0.005580), adversarial weak and strong **1.0000**; tuned
+  strong 0.9680 at 1,598.8 tokens and $0.011821 (2.7× tokens, 4.2× cost, 1.6
+  points behind).
+
 ### A desk label is not a job title — 2026-12-14
 
 #### Fixed

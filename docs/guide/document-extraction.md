@@ -183,7 +183,12 @@ job title is not a column heading. Set `scope: false` to keep everything.
 The label table covers meeting records as well as contact blocks: `主持`,
 `参会`, `出席`, `签署人` and `签字人` name the document's own side, while `请假`
 names a person who is not there, and `招聘` names the vacancy a page advertises
-rather than the title of the contact beside it. A title written as `职务：…` or in
+rather than the title of the contact beside it. On a shipping document a
+`Shipper:` / `寄件人：` line is the document's own side; when no shipper is
+named, a `Consignee:` / `收货人：` line is the delivery party and a `Carrier:`
+line is a service provider beside it (so `doc-015` keeps the consignee and drops
+the carrier, while `hb-012` keeps the shipper and drops the consignee). A lone
+carrier line still keeps its value. A title written as `职务：…` or in
 parentheses after a labelled name (`联系人：李文博（客服主管）`) is a deterministic
 candidate too, so a model that omits it does not lose the field.
 

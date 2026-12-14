@@ -1491,6 +1491,62 @@ before the English `Delivery contact` extension (`ec2bd07`); all three benchmark
 runs were paid: `5be20a3` $0.026492, `ec2bd07` $0.024263, `5cf92e2` $0.026268,
 ≈¥0.55 together.
 
+## The consignee of a manifest is the delivery party
+
+Iteration 24 closed with three tuned organization errors, and the first one was
+the last unanswered manifest: `doc-015` prints `Carrier: Nordwind Freight` and
+`Consignee: Petrov Import LLC`; both labels were in the counterparty table, so
+with no subject-side value to anchor, the rule kept both. The corpus keeps the
+consignee, alongside `hb-012` (shipper over consignee) and `cc-001` (a consignee
+block is the only party). ADR-009 records the precedence those three labels
+imply: a named shipper is the document's own side, otherwise the consignee is
+the delivery party, and a carrier is a service provider beside it.
+
+| Rule | Effect |
+| --- | --- |
+| `CONSIGNEE` party (`Consignee:`, `收货人：`) | kept as the delivery subject when no shipper anchors the field; yields to a shipper when one does, with the existing same-party containment escape (`Greystone Architects` / `Greystone Architects LLP`) |
+| `carrier` stays counterparty | dropped when a shipper or consignee value is printed elsewhere; a document whose only value is on a `Carrier:` line keeps it |
+| Removal only | zero tokens, zero new patterns; every gold value in the four corpora is untouched by construction |
+
+Zero-token floor is unchanged on all four corpora (same values as iteration 22:
+tuned 0.7610, held-out 0.7119, cross-check 0.6863, adversarial 0.8052): the
+scope filter runs after extraction and left every pattern-only prediction
+unchanged.
+
+Replay of the `ec2bd07` recorded replies on this tree:
+
+| Corpus | Mode | Recorded | Replayed | Δ | Fields changed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| tuned (24) | weak | 0.9801 | **0.9840** | **+0.0039** | 1 (`doc-015` organization: drops `Nordwind Freight`) |
+| tuned (24) | strong | 0.9474 | **0.9512** | **+0.0039** | 1 (the same `doc-015` value) |
+| held-out (50) | weak | 0.9981 | 0.9981 | 0.0000 | 0 (shipper still outranks consignee) |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 0.0000 | 0 |
+| adversarial (8) | strong | 1.0000 | 1.0000 | 0.0000 | 0 |
+
+Fresh push run (`bcaaf2f`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | 0.7610 | 0.9873 | 0.6190 | 0.6765 | 0.1250 | 0 | 0.000000 | 1 |
+| tuned (24) | **weak (shipped)** | **0.9840** | 0.9919 | 0.9762 | 0.9861 | 0.8750 | 600.8 | 0.002816 | 899 |
+| tuned (24) | strong (reasoner) | 0.9680 | 0.9758 | 0.9603 | 0.9690 | 0.7083 | 1,598.8 | 0.011821 | 5,176 |
+| held-out (50) | deterministic | 0.7119 | 0.9735 | 0.5611 | 0.6175 | 0.0600 | 0 | 0.000000 | 0 |
+| held-out (50) | **weak (shipped)** | **0.9981** | 0.9962 | 1.0000 | 0.9984 | 0.9800 | 565.5 | 0.005580 | 819 |
+| adversarial (8) | deterministic | 0.8052 | 1.0000 | 0.6739 | 0.6857 | 0.0000 | 0 | 0.000000 | 2 |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 513.0 | 0.000840 | 838 |
+| adversarial (8) | strong | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1,141.4 | 0.002562 | 2,621 |
+
+Tuned weak now scores **0.9840** with exact 0.8750 (21/24) and three remaining
+errors, all organization: `doc-017` legal suffix (`Greystone Architects LLP`
+against the letterhead `Greystone Architects`), `doc-021` domain-only name
+(`sales@lumen-analytics.com`), and `doc-024` addressee (`Brightwater Foods`).
+Held-out weak is unchanged at **0.9981** with recall 1.0000 and only the ADR-008
+narrative name left; adversarial weak and strong both stay **1.0000**. The
+reasoner reached 0.9680 on this session — sixteenth consecutive run not ahead —
+at 2.7× tokens and 4.2× cost and 1.6 points behind; its `doc-020` `Facilities`
+false positive is a department label in an English organization field that the
+Chinese desk-label guard does not see.
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents
