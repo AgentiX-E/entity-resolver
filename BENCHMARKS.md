@@ -464,10 +464,10 @@ document (`3dee2c0`), a third sample inside the same band.
 
 **`lean` was wrong.** Dropping the question about a field the pattern layer
 already answered saves 11 tokens per document and costs 0.0039 F1 on the corpus
-that suggested it and 0.0114 on the one that did not: the model finds second
-addresses the pattern does not, and a found value is worth sixty times its token
-price. The option stays, its default does not move, and the row stays in the
-table as the record of a hypothesis that lost.
+that suggested it and 0.0114 on the one that did not: the model finds second email
+addresses the pattern does not, and eleven tokens is a cheap price for a value the
+candidate layer missed. The option stays, its default does not move, and the row
+stays in the table as the record of a hypothesis that lost.
 
 Two numbers that keep the table honest:
 
