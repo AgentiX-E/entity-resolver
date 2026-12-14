@@ -382,7 +382,10 @@ function wepPrune(
   weights: Map<number, Map<number, number>>,
   retained: Map<number, Set<number>>,
 ): Map<number, Set<number>> {
-  void neighborhoods; // unused but kept for interface consistency with other prune methods
+  // The `void neighborhoods` line that used to sit here claimed the parameter
+  // was unused. It is used, four lines below, to iterate the neighbourhoods the
+  // weights are keyed by — so the statement was not a defensive discard, it was
+  // a wrong comment that the rule caught.
   // Compute global average weight
   let totalWeight = 0;
   let totalEdges = 0;
@@ -411,12 +414,13 @@ function wepPrune(
 
 /** Cardinality Edge Pruning: retain top-K edges globally. */
 function cepPrune(
-  neighborhoods: Map<number, EntityNeighborhood>,
+  _neighborhoods: Map<number, EntityNeighborhood>,
   weights: Map<number, Map<number, number>>,
   topK: number,
   retained: Map<number, Set<number>>,
 ): Map<number, Set<number>> {
-  void neighborhoods; // unused — CEP uses global weight ordering, not per-entity structure
+  // Unused: CEP orders by global weight, not by per-entity structure. Named to
+  // say so rather than silenced with a `void` statement.
   const allEdges: { entityId: number; neighborId: number; weight: number }[] = [];
   for (const [entityId, wmap] of weights) {
     for (const [neighborId, w] of wmap) {
