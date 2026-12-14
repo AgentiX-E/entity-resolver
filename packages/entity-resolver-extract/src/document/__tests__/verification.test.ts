@@ -508,3 +508,26 @@ describe('organization and title boundaries on long documents', () => {
     expect(result.fields.full_name?.value).toBeNull();
   });
 });
+
+describe('address normalization', () => {
+  it('cleans OCR spacing before the comma without changing the address', async () => {
+    const result = await extractWith(
+      '14 Long Walk , Galway H91 T2F8',
+      { name: 'address', type: 'string', description: 'x' },
+      '14 Long Walk , Galway H91 T2F8',
+      '14 Long Walk , Galway H91 T2F8',
+    );
+    expect(result.fields.address?.status).toBe('ok');
+    expect(result.fields.address?.value).toBe('14 Long Walk, Galway H91 T2F8');
+  });
+
+  it('collapses doubled horizontal spacing in a postal address', async () => {
+    const result = await extractWith(
+      'Suite 3,  118 Crown Street, Wollongong NSW 2500',
+      { name: 'address', type: 'string', description: 'x' },
+      'Suite 3,  118 Crown Street, Wollongong NSW 2500',
+      'Suite 3,  118 Crown Street, Wollongong NSW 2500',
+    );
+    expect(result.fields.address?.value).toBe('Suite 3, 118 Crown Street, Wollongong NSW 2500');
+  });
+});

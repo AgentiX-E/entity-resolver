@@ -23,6 +23,8 @@ import type {
   Provenance,
 } from './types.js';
 import {
+  looksLikeAddressField,
+  normalizeAddressValue,
   candidatesForField,
   isInstructionContext,
   looksLikeJobTitleField,
@@ -39,6 +41,7 @@ import {
 import { alignEvidence, evidenceSupportsValue } from './grounding.js';
 import {
   canonicalForm,
+  addressDedupeKey,
   dedupeKey,
   isMailDomainInDocument,
   isValidCnId,
@@ -666,6 +669,9 @@ function verifyValue(
         return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string value' };
       }
       const trimmed = value.trim();
+      if (looksLikeAddressField(field)) {
+        return { status: 'ok', value: normalizeAddressValue(trimmed), confidence: 1 };
+      }
       if (looksLikeJobTitleField(field)) {
         if (looksLikeDeskLabel(trimmed)) {
           return {
@@ -1502,6 +1508,8 @@ function finalizeMulti(
   let extractor = 'none';
 
   // Values the model reported and the pipeline verified.
+  const isAddress = looksLikeAddressField(field);
+  const keyOf = (value: string): string => (isAddress ? addressDedupeKey(value) : dedupeKey(value));
   const modelValues: string[] = [];
   /**
    * One entry per spelling family, not per string.
@@ -1555,7 +1563,7 @@ function finalizeMulti(
       const verified = verifyValue(field, item, phoneOptions, doc.text);
       if (verified.status !== 'ok') continue;
       const normalized = String(verified.value);
-      const key = dedupeKey(normalized);
+      const key = keyOf(normalized);
       if (modelKeys.has(key)) continue;
       modelKeys.add(key);
       modelValues.push(normalized);
@@ -1586,7 +1594,7 @@ function finalizeMulti(
     const verified = verifyValue(field, candidate.value, phoneOptions, doc.text);
     if (verified.status !== 'ok') continue;
     const normalized = String(verified.value);
-    const key = dedupeKey(normalized);
+    const key = keyOf(normalized);
     if (keys.has(key)) continue;
     if (vetoesPatterns && !confirmed.has(normalized)) continue;
     keys.add(key);
@@ -1596,7 +1604,7 @@ function finalizeMulti(
     extractor = candidate.extractor;
   }
   for (const normalized of modelValues) {
-    const key = dedupeKey(normalized);
+    const key = keyOf(normalized);
     if (keys.has(key)) continue;
     keys.add(key);
     values.push(normalized);

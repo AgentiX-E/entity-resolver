@@ -730,3 +730,19 @@ export function dedupeKey(value: string): string {
     .toLowerCase()
     .replace(/[\s\u3000]+/g, '');
 }
+
+/**
+ * Dedupe key for a postal address.
+ *
+ * Lines and commas separate the same address in a model answer and in a
+ * pattern candidate (`14 rue des Lilas\n750 20 Paris` versus
+ * `14 rue des Lilas, 750 20 Paris`), while a hyphen inside a house number is
+ * a digit (`1-3 Main St` is not `13 Main St`). Spaces and commas fold, hyphens
+ * stay.
+ */
+export function addressDedupeKey(value: string): string {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\u3000,]+/g, '');
+}

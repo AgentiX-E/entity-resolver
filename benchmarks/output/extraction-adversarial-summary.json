@@ -6,17 +6,17 @@
       "label": "patterns only (0 tokens)",
       "model": null,
       "documents": 8,
-      "macroF1": 0.4350649350649351,
-      "microF1": 0.6301369863013698,
-      "microPrecision": 0.8518518518518519,
-      "microRecall": 0.5,
-      "exactMatchRate": 0,
+      "macroF1": 0.8523809523809525,
+      "microF1": 0.878048780487805,
+      "microPrecision": 1,
+      "microRecall": 0.782608695652174,
+      "exactMatchRate": 0.25,
       "perField": [
         {
           "field": "address",
-          "precision": 0,
-          "recall": 0,
-          "f1": 0
+          "precision": 1,
+          "recall": 1,
+          "f1": 1
         },
         {
           "field": "email",
@@ -26,21 +26,21 @@
         },
         {
           "field": "full_name",
-          "precision": 0.6,
-          "recall": 0.3333333333333333,
-          "f1": 0.42857142857142855
+          "precision": 1,
+          "recall": 0.5555555555555556,
+          "f1": 0.7142857142857143
         },
         {
           "field": "job_title",
-          "precision": 0,
-          "recall": 0,
-          "f1": 0
+          "precision": 1,
+          "recall": 1,
+          "f1": 1
         },
         {
           "field": "organization",
-          "precision": 0.3333333333333333,
-          "recall": 0.125,
-          "f1": 0.18181818181818182
+          "precision": 1,
+          "recall": 0.25,
+          "f1": 0.4
         },
         {
           "field": "phone",
@@ -54,16 +54,23 @@
         "completion": 0,
         "total": 0
       },
+      "tokensPerDocument": 0,
+      "cache": {
+        "hitTokens": 0,
+        "missTokens": 0,
+        "hitRate": 0
+      },
       "estimatedUsd": 0,
       "latencyMs": {
-        "mean": 1,
-        "p95": 3
+        "mean": 3,
+        "p95": 16
       },
       "statusCounts": {
-        "ok": 23,
-        "missing": 25
+        "ok": 33,
+        "missing": 15
       },
-      "fieldsPerDocument": 2.875,
+      "fieldsPerDocument": 4.125,
+      "providerCalls": 0,
       "rows": [
         {
           "id": "adv-001",
@@ -71,7 +78,7 @@
             "full_name": {
               "status": "ok",
               "predicted": [
-                "Yuki Tanaka Role"
+                "Yuki Tanaka"
               ],
               "gold": [
                 "Yuki Tanaka"
@@ -86,12 +93,13 @@
               "reason": "no grounded candidate"
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Procurement Lead"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Procurement Lead"
+              ]
             },
             "email": {
               "status": "ok",
@@ -112,17 +120,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "18 Fenchurch Avenue, London EC3M 5BT"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "18 Fenchurch Avenue, London EC3M 5BT"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "adv-002",
@@ -146,12 +160,13 @@
               ]
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "采购经理"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "采购经理"
+              ]
             },
             "email": {
               "status": "ok",
@@ -172,28 +187,35 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "上海市杨浦区国权路 525 号 200433"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "上海市杨浦区国权路 525 号 200433"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "adv-003",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "John Smith"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "John Smith"
+              ]
             },
             "organization": {
               "status": "missing",
@@ -204,12 +226,13 @@
               "reason": "no grounded candidate"
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "facilities lead"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "facilities lead"
+              ]
             },
             "email": {
               "status": "ok",
@@ -238,7 +261,12 @@
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "adv-004",
@@ -260,12 +288,13 @@
               "reason": "no grounded candidate"
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Programme Director"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Programme Director"
+              ]
             },
             "email": {
               "status": "ok",
@@ -286,17 +315,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "300 Park Avenue, New York, NY 10022"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "300 Park Avenue, New York, NY 10022"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "adv-005",
@@ -313,8 +348,7 @@
             "organization": {
               "status": "ok",
               "predicted": [
-                "合作洽谈纪要 卡尔德集团",
-                "北京市朝阳区建国路 88 号 100022 卡尔德集团"
+                "卡尔德集团"
               ],
               "gold": [
                 "卡尔德集团"
@@ -345,17 +379,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "北京市朝阳区建国路 88 号 100022"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "北京市朝阳区建国路 88 号 100022"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "adv-006",
@@ -377,12 +417,13 @@
               "reason": "no grounded candidate"
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Head of Compliance"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Head of Compliance"
+              ]
             },
             "email": {
               "status": "ok",
@@ -403,30 +444,35 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Sveavagen 24, 111 34 Stockholm"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Sveavagen 24, 111 34 Stockholm"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "adv-007",
           "fields": {
             "full_name": {
-              "status": "ok",
-              "predicted": [
-                "单位"
-              ],
+              "status": "missing",
+              "predicted": [],
               "gold": [
                 "赵明",
                 "钱芳"
-              ]
+              ],
+              "reason": "no grounded candidate"
             },
             "organization": {
               "status": "missing",
@@ -473,7 +519,12 @@
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "adv-008",
@@ -530,7 +581,12 @@
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         }
       ]
     }

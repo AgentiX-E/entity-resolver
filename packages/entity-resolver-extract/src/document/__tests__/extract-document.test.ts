@@ -792,3 +792,47 @@ describe('the no-quote contract teaches the copy instead of buying it', () => {
     expect(without.system.length).toBeLessThan(withQuote.system.length);
   });
 });
+
+describe('address extraction runs without the model', () => {
+  const addressField: FieldSpec = {
+    name: 'address',
+    type: 'string',
+    description: 'Every postal address, with street, city and postal code when present.',
+    multi: true,
+  };
+
+  it('returns a normalized postal address from the pattern layer alone', async () => {
+    const result = await extractDocument('14 Long Walk , Galway H91 T2F8', {
+      fields: [addressField],
+    });
+    expect(result.cost.calls).toBe(0);
+    expect(result.fields.address?.status).toBe('ok');
+    expect(result.fields.address?.value).toEqual(['14 Long Walk, Galway H91 T2F8']);
+    expect(result.fields.address?.extractor).toBe('pattern:address');
+  });
+
+  it('drops the consignee address when the shipper address is printed', async () => {
+    const text = [
+      'Shipper: Calderon Export SA',
+      'Av. Principal 220, 46001 Valencia',
+      '',
+      'Consignee: Brightwell Retail Group',
+      '18 Dock Road, Liverpool L3 4AA',
+    ].join('\n');
+    const result = await extractDocument(text, { fields: [addressField] });
+    expect(result.fields.address?.value).toEqual(['Av. Principal 220, 46001 Valencia']);
+  });
+
+  it('drops the recipient address under a Rechnungsempfänger heading', async () => {
+    const text = [
+      'Bockmann Messtechnik GmbH',
+      'Industriestraße 41, 44263 Dortmund',
+      '',
+      'Rechnungsempfänger:',
+      'Hartwig Verfahrenstechnik AG',
+      'Werkstraße 9, 47059 Duisburg',
+    ].join('\n');
+    const result = await extractDocument(text, { fields: [addressField] });
+    expect(result.fields.address?.value).toEqual(['Industriestraße 41, 44263 Dortmund']);
+  });
+});

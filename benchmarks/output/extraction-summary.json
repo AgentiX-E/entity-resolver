@@ -6,41 +6,41 @@
       "label": "patterns only (0 tokens)",
       "model": null,
       "documents": 24,
-      "macroF1": 0.45223284716185325,
-      "microF1": 0.6243386243386244,
-      "microPrecision": 0.9365079365079365,
-      "microRecall": 0.46825396825396826,
-      "exactMatchRate": 0.08333333333333333,
+      "macroF1": 0.8844200244200243,
+      "microF1": 0.8898678414096917,
+      "microPrecision": 1,
+      "microRecall": 0.8015873015873016,
+      "exactMatchRate": 0.375,
       "perField": [
         {
           "field": "address",
-          "precision": 0,
-          "recall": 0,
-          "f1": 0
+          "precision": 1,
+          "recall": 1,
+          "f1": 1
         },
         {
           "field": "email",
-          "precision": 0.9615384615384616,
+          "precision": 1,
           "recall": 1,
-          "f1": 0.9803921568627451
+          "f1": 1
         },
         {
           "field": "full_name",
-          "precision": 0.8,
-          "recall": 0.16666666666666666,
-          "f1": 0.27586206896551724
+          "precision": 1,
+          "recall": 0.4583333333333333,
+          "f1": 0.6285714285714286
         },
         {
           "field": "job_title",
-          "precision": 0,
-          "recall": 0,
-          "f1": 0
+          "precision": 1,
+          "recall": 0.9230769230769231,
+          "f1": 0.9600000000000001
         },
         {
           "field": "organization",
-          "precision": 0.8,
-          "recall": 0.32,
-          "f1": 0.45714285714285713
+          "precision": 1,
+          "recall": 0.56,
+          "f1": 0.717948717948718
         },
         {
           "field": "phone",
@@ -54,28 +54,37 @@
         "completion": 0,
         "total": 0
       },
+      "tokensPerDocument": 0,
+      "cache": {
+        "hitTokens": 0,
+        "missTokens": 0,
+        "hitRate": 0
+      },
       "estimatedUsd": 0,
       "latencyMs": {
-        "mean": 0,
-        "p95": 1
+        "mean": 1,
+        "p95": 4
       },
       "statusCounts": {
-        "missing": 95,
-        "ok": 49
+        "ok": 89,
+        "missing": 55
       },
-      "fieldsPerDocument": 2.0416666666666665,
+      "fieldsPerDocument": 3.7083333333333335,
+      "providerCalls": 0,
       "rows": [
         {
           "id": "doc-001",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
+              "status": "ok",
+              "predicted": [
+                "Daniel Okafor",
+                "Priya Raghavan"
+              ],
               "gold": [
                 "Priya Raghavan",
                 "Daniel Okafor"
-              ],
-              "reason": "no grounded candidate"
+              ]
             },
             "organization": {
               "status": "missing",
@@ -86,12 +95,13 @@
               "reason": "no grounded candidate"
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Head of Data Platform"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Head of Data Platform"
+              ]
             },
             "email": {
               "status": "ok",
@@ -114,17 +124,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "1200 Folsom Street, San Francisco, CA 94103"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "1200 Folsom Street, San Francisco, CA 94103"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-002",
@@ -132,7 +148,6 @@
             "full_name": {
               "status": "ok",
               "predicted": [
-                "信息",
                 "李静文",
                 "王海涛"
               ],
@@ -151,12 +166,13 @@
               ]
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "供应链经理"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "供应链经理"
+              ]
             },
             "email": {
               "status": "ok",
@@ -179,28 +195,35 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "浙江省杭州市余杭区文一西路 969 号 3 幢 501 室"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "浙江省杭州市余杭区文一西路 969 号 3 幢 501 室"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-003",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Tomasz Wisniewski"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Tomasz Wisniewski"
+              ]
             },
             "organization": {
               "status": "missing",
@@ -211,12 +234,13 @@
               "reason": "no grounded candidate"
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "facilities manager"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "facilities manager"
+              ]
             },
             "email": {
               "status": "ok",
@@ -237,17 +261,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Ul. Portowa 12, 80-701 Gdansk"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Ul. Portowa 12, 80-701 Gdansk"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-004",
@@ -304,7 +334,12 @@
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-005",
@@ -348,17 +383,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "4410 West Irving Park Road, Chicago, IL 60641"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "4410 West Irving Park Road, Chicago, IL 60641"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-006",
@@ -380,12 +421,13 @@
               "reason": "no grounded candidate"
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Senior Backend Engineer"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Senior Backend Engineer"
+              ]
             },
             "email": {
               "status": "ok",
@@ -406,37 +448,45 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Seattle, WA"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Seattle, WA"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-007",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
+              "status": "ok",
+              "predicted": [
+                "Helena Marsh"
+              ],
               "gold": [
                 "Helena Marsh",
                 "Ingrid Solberg"
-              ],
-              "reason": "no grounded candidate"
+              ]
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Arclight"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Arclight"
+              ]
             },
             "job_title": {
               "status": "missing",
@@ -448,7 +498,6 @@
               "status": "ok",
               "predicted": [
                 "helena.marsh@arclight.io",
-                "procurement@vantage-group.com",
                 "ingrid.solberg@arclight.io"
               ],
               "gold": [
@@ -474,7 +523,12 @@
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-008",
@@ -520,17 +574,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "14 rue des Lilas, 750 20 Paris"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "14 rue des Lilas, 750 20 Paris"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-009",
@@ -590,7 +650,12 @@
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-010",
@@ -612,12 +677,13 @@
               "reason": "no grounded candidate"
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Director of Partnerships"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Director of Partnerships"
+              ]
             },
             "email": {
               "status": "ok",
@@ -638,17 +704,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Unit 7, Kingsway Business Park, Bristol BS1 6QH"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Unit 7, Kingsway Business Park, Bristol BS1 6QH"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-011",
@@ -662,20 +734,22 @@
               "reason": "no grounded candidate"
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Halcyon Robotics"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Halcyon Robotics"
+              ]
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "communications lead"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "communications lead"
+              ]
             },
             "email": {
               "status": "ok",
@@ -696,17 +770,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "88 Drydock Avenue, Boston, MA 02210"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "88 Drydock Avenue, Boston, MA 02210"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-012",
@@ -754,17 +834,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "上海市青浦区华徐公路 3188 号 B 栋 2 楼"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "上海市青浦区华徐公路 3188 号 B 栋 2 楼"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-013",
@@ -787,12 +873,13 @@
               ]
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "talent partner"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "talent partner"
+              ]
             },
             "email": {
               "status": "ok",
@@ -812,28 +899,35 @@
               "reason": "no grounded candidate"
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Rosenthaler Strasse 40, 10178 Berlin"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Rosenthaler Strasse 40, 10178 Berlin"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-014",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Amara Nwosu"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Amara Nwosu"
+              ]
             },
             "organization": {
               "status": "missing",
@@ -844,12 +938,13 @@
               "reason": "no grounded candidate"
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "principal research scientist"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "principal research scientist"
+              ]
             },
             "email": {
               "status": "ok",
@@ -875,7 +970,12 @@
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-015",
@@ -923,17 +1023,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "19 Ligovsky Prospekt, St Petersburg 191036"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "19 Ligovsky Prospekt, St Petersburg 191036"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-016",
@@ -948,8 +1054,7 @@
               "status": "ok",
               "predicted": [
                 "苏州恒昌精密制造有限公司",
-                "宁波海纳金属材料有限公司",
-                "中国银行"
+                "宁波海纳金属材料有限公司"
               ],
               "gold": [
                 "苏州恒昌精密制造有限公司",
@@ -978,17 +1083,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "江苏省苏州市吴中区木渎镇金枫路 18 号"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "江苏省苏州市吴中区木渎镇金枫路 18 号"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-017",
@@ -1002,7 +1113,7 @@
             "organization": {
               "status": "ok",
               "predicted": [
-                "Greystone Architects LLP"
+                "Greystone Architects"
               ],
               "gold": [
                 "Greystone Architects"
@@ -1033,28 +1144,35 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "12 Colmore Row, Birmingham B3 2BJ"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "12 Colmore Row, Birmingham B3 2BJ"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-018",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Adeyemi Cole"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Adeyemi Cole"
+              ]
             },
             "organization": {
               "status": "missing",
@@ -1063,12 +1181,13 @@
               "reason": "no grounded candidate"
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "building manager"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "building manager"
+              ]
             },
             "email": {
               "status": "missing",
@@ -1088,17 +1207,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "2 Chapel Walks, Manchester M2 1HN"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "2 Chapel Walks, Manchester M2 1HN"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-019",
@@ -1112,20 +1237,22 @@
               "reason": "no grounded candidate"
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Calder Group"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Calder Group"
+              ]
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "company secretary"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "company secretary"
+              ]
             },
             "email": {
               "status": "ok",
@@ -1143,17 +1270,23 @@
               "reason": "no grounded candidate"
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "5 St Andrew Square, Edinburgh EH2 2BD"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "5 St Andrew Square, Edinburgh EH2 2BD"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-020",
@@ -1197,7 +1330,12 @@
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-021",
@@ -1209,12 +1347,13 @@
               "reason": "no grounded candidate"
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Lumen Analytics"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Lumen Analytics"
+              ]
             },
             "job_title": {
               "status": "missing",
@@ -1243,28 +1382,35 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "155 Water Street, New York, NY 10038"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "155 Water Street, New York, NY 10038"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-022",
           "fields": {
             "full_name": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "R. K. Iyer"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "R. K. Iyer"
+              ]
             },
             "organization": {
               "status": "ok",
@@ -1276,12 +1422,13 @@
               ]
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "Company Secretary"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "Company Secretary"
+              ]
             },
             "email": {
               "status": "ok",
@@ -1307,7 +1454,12 @@
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-023",
@@ -1357,7 +1509,12 @@
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         },
         {
           "id": "doc-024",
@@ -1371,21 +1528,23 @@
               "reason": "no grounded candidate"
             },
             "organization": {
-              "status": "missing",
-              "predicted": [],
+              "status": "ok",
+              "predicted": [
+                "Brightwater Foods"
+              ],
               "gold": [
                 "Veritas Audit Services",
                 "Brightwater Foods"
-              ],
-              "reason": "no grounded candidate"
+              ]
             },
             "job_title": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "lead auditor"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "lead auditor"
+              ]
             },
             "email": {
               "status": "ok",
@@ -1406,17 +1565,23 @@
               ]
             },
             "address": {
-              "status": "missing",
-              "predicted": [],
-              "gold": [
+              "status": "ok",
+              "predicted": [
                 "30 Deansgate, Manchester M3 2BW"
               ],
-              "reason": "no grounded candidate"
+              "gold": [
+                "30 Deansgate, Manchester M3 2BW"
+              ]
             }
           },
           "calls": 0,
           "providerCalls": 0,
-          "chunks": 1
+          "chunks": 1,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0,
+            "cacheHit": 0
+          }
         }
       ]
     }

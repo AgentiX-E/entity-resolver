@@ -278,6 +278,408 @@ export function findIdentifiers(text: string): Candidate[] {
 }
 
 /**
+ * True when a field asks for a postal address.
+ *
+ * The postal address has its own grammar; matching it on a generic note field
+ * would fill free-text slots with every city-and-postcode-looking span in the
+ * document. Field names are the contract, not descriptions: an email field
+ * described as "Primary email address" is not an address field.
+ */
+export function looksLikeAddressField(field: FieldSpec): boolean {
+  if (field.type !== 'string') return false;
+  return (
+    /(?:^|[_\-\s])(?:postal|mailing|shipping|billing|delivery|street|home|office|residential)?[\s_-]*addr(?:ess)?(?:$|[_\-\s])/i.test(
+      field.name,
+    ) || /地址|住址|住所|所在地|anschrift|adresse|direcci[oó]n|endere[cç]o|주소/i.test(field.name)
+  );
+}
+
+const ADDRESS_STREET =
+  /(?<![A-Za-z])(?:Street|St\.?|Road|Rd\.?|Lane|Ln\.?|Avenue|Ave\.?|Walk|Way|Row|Quay|Square|Sq\.?|Court|Place|Terrace|Drive|Close|Crescent|Yard|Parkway|Highway|Broadway|Prospekt|Caddesi|Calle|Via|Viale|Piazza|Rue|rue|Quai|quai|Boulevard|boulevard|Avenue|avenue|Straße|Strasse|Gata|Gatan|Vägen|Vagen|Ul\.|ul\.|ул\.|Gate|Hill|Grove|Meadow|Gardens|Wharf|Works)(?![A-Za-z])/;
+const ADDRESS_UNIT =
+  /\b(?:Unit|Suite|Flat|Level|Dock|Room|Floor|Building|Bldg|Block|Apt|Apartment|House)\s+[A-Za-z]?\d+[A-Za-z0-9-]*/;
+const ADDRESS_BUILDING =
+  /\b(?:Court|Hall|House|Home|University|College|Chambers|Tower|Mansions|Lodge|Gardens|Estate|Works|Mill|Wharf|Campus|Hospital|School|Church|Clinic|Club|Hotel|Centre|Center)\b/i;
+const ADDRESS_PREFIX =
+  /(?<![A-Za-z])(?:Ul\.|ul\.|ул\.|Av\.|Ave\.|Calle|Carrera|Via|Viale|Piazza|Rue|Quai|Cinnah|Skeppsbron|Stortingsgata|Deansgate)(?![A-Za-z])/;
+const ADDRESS_ORG_SUFFIX =
+  /\b(?:plc|ltd|limited|inc|corp|corporation|gmbh|s\.a\.|sa|llc|co\.?|company|group|analytics|diagnostics|institute|museum)\b/i;
+const CITY_POSTCODE_EXCLUDE =
+  /\b(?:Unit|Suite|Flat|Level|Dock|Room|Floor|Building|Block|Caddesi|Street|Road|Lane|Avenue|Ave\.?|Walk|Way|Row|Quay|Square|Court|Place|Terrace|Drive|Close|Crescent|Yard|Rue|Quai|Straße|Strasse|Gata|Gatan|Vägen|Vagen|Ul\.|ул\.)\b/i;
+const ADDRESS_MONTH =
+  /\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/;
+const ADDRESS_SIGNALS = [ADDRESS_UNIT, ADDRESS_STREET, ADDRESS_PREFIX, ADDRESS_BUILDING];
+
+interface LineSpan {
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+function lineSpans(text: string): LineSpan[] {
+  const lines: LineSpan[] = [];
+  let offset = 0;
+  for (const raw of text.split('\n')) {
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    lines.push({ text: line, start: offset, end: offset + line.length });
+    offset += raw.length + 1;
+  }
+  return lines;
+}
+
+/** Normalize separator spacing in a postal address without changing its words. */
+export function normalizeAddressValue(value: string): string {
+  return value
+    .replace(/[ \t\u3000]+/g, ' ')
+    .replace(/\s+,\s*/g, ', ')
+    .replace(/\s*,\s*/g, ', ')
+    .trim();
+}
+
+function stripCjkLabel(raw: string): string {
+  let value = raw;
+  value = value.replace(
+    /^.*?(?:地址是|地址为|地址在|办公地址在|位于|地处|坐落于|地址|住址|地点|单位)/,
+    '',
+  );
+  value = value.replace(/^(?:址|是|在|为|于|到|至|的)+/, '');
+  return value.trim();
+}
+
+function cleanCjkTail(raw: string): string {
+  const punctuation = raw.search(/[。；;，,]/);
+  let value = punctuation >= 0 ? raw.slice(0, punctuation) : raw;
+  value = value.replace(/\s*(?:电话|手机|TEL|Tel|FAX|Fax|邮箱|Email|E-mail)\s*[:：]?.*$/, '');
+  value = value.replace(/\s*(?:\+?\d[\d()\s-]{8,}\d)$/, '');
+  return value.replace(/[、，。：:\s]+$/, '').trim();
+}
+
+function looksLikeCjkAddress(value: string): boolean {
+  if (value.startsWith('〒')) return true;
+  const region =
+    /[\u4e00-\u9fff]{2,4}(?:省|自治区|都|府|県|市)[\u4e00-\u9fff]{1,6}(?:市|区|县|郡|町)/;
+  const street =
+    /(?:路|街|大道|巷|弄|道|通り)\s?[A-Za-z0-9０-９]|\d+\s*(?:号|栋|幢|座|楼|层|室|单元|首层|号楼|号院|丁目|番地|番)|\d+\s*[-－]\s*\d+/;
+  return region.test(value) && street.test(value);
+}
+
+const CJK_ADDRESS_RE =
+  /(?:〒\s*\d{3}[-－]?\d{4}\s*)?[\u4e00-\u9fff]{2,4}(?:省|自治区|都|府|県|市)[^\n。；;]*/g;
+const KOREAN_ADDRESS_RE =
+  /[\uac00-\ud7af]{2,8}(?:시|도)\s*[\uac00-\ud7af]{1,6}(?:구|군|시)\s*[\uac00-\ud7af]{1,16}(?:로|길)\s*\d+(?:-\d+)?/g;
+
+/** The distinctive postcode shapes, then the numeric ones checked by context. */
+const POSTCODE_RE = new RegExp(
+  [
+    '\\b(?:[A-Z]{1,2}\\d[A-Z\\d]?\\s?\\d[A-Z]{2})\\b',
+    '\\b[A-Z]\\d[A-Z]\\s?\\d[A-Z]\\d\\b',
+    '\\b[A-Z]\\d{2}\\s?[A-Z0-9]{4}\\b',
+    '\\b(?:NSW|VIC|QLD|SA|WA|TAS|ACT|NT)\\s+\\d{4}\\b',
+    '\\b[A-Z]{2}\\s+\\d{5}(?:-\\d{4})?\\b',
+    '\\b\\d{2}-\\d{3}\\b',
+    '\\b\\d{3}\\s\\d{2}\\b',
+    '\\b\\d{4,6}\\b',
+    '(?<![A-Za-z\\u0400-\\u04FF0-9])[A-Z\\u00C0-\\u024F\\u0400-\\u04FF][a-z\\u00C0-\\u024F\\u0400-\\u04FF-]+(?:\\s+[A-Z\\u00C0-\\u024F\\u0400-\\u04FF][a-z\\u00C0-\\u024F\\u0400-\\u04FF-]+){0,2}\\s+(?:\\d{1,2}|\\d{4,6})(?![0-9])',
+  ].join('|'),
+  'g',
+);
+
+const UK_OR_POSTAL_LETTERS = /[A-Za-z\u00C0-\u024F\u0400-\u04FF]/;
+
+function isAddressCore(segment: string): boolean {
+  if (ADDRESS_SIGNALS.some((pattern) => pattern.test(segment))) return true;
+  if (ADDRESS_MONTH.test(segment)) return false;
+  return (
+    /\d/.test(segment) &&
+    /\b[A-Z\u00C0-\u024F\u0400-\u04FF][\w\u00C0-\u024F\u0400-\u04FF.'’-]*/.test(segment)
+  );
+}
+
+/** Address start inside a segment that may carry a column prefix or prose. */
+function addressStartInSegment(segment: string): number {
+  const chunks = segment.split(/(?:\s{2,}|[ \t]*[|•·][ \t]*)/);
+  if (chunks.length > 1) {
+    const last = chunks[chunks.length - 1]!;
+    return segment.length - last.length + (last.length - last.trimStart().length);
+  }
+  const colon = Math.max(segment.lastIndexOf(':'), segment.lastIndexOf('：'));
+  if (colon >= 0) return colon + 1;
+  if (/^\s*\d/.test(segment) && ADDRESS_SIGNALS.some((pattern) => pattern.test(segment))) {
+    return segment.length - segment.trimStart().length;
+  }
+  const patterns = [
+    ADDRESS_UNIT,
+    ADDRESS_PREFIX,
+    /\b\d{1,5}[A-Za-z]?(?:-\d{1,5})?\s+(?:[NSEW]{1,2}\s+)?(?:[A-Za-z][\w.'’-]*\s+){1,6}(?:Street|St\.?|Road|Rd\.?|Lane|Ln\.?|Avenue|Ave\.?|Walk|Way|Row|Quay|Square|Sq\.?|Court|Place|Terrace|Drive|Close|Crescent|Yard|Parkway|Highway|Broadway|Prospekt|Caddesi|Calle|Via|Rue|rue|Quai|quai|Boulevard|boulevard|Avenue|avenue|Straße|Strasse|Gata|Gatan|Vägen|Vagen|Ul\.?|ул\.?)\b/,
+    /\b(?:[A-Z\u00C0-\u024F\u0400-\u04FF][\w\u00C0-\u024F\u0400-\u04FF.'’-]*\s+){1,4}\d{1,5}[A-Za-z]?\b/,
+    /(?:\b[A-Z\u00C0-\u024F][\w\u00C0-\u024F.'’-]*\s+){0,4}\b(?:Court|Hall|House|Home|University|College|Chambers|Tower|Mansions|Lodge|Gardens|Estate|Works|Mill|Wharf|Campus|Hospital|School|Church|Clinic|Club|Hotel|Centre|Center)\b/,
+  ];
+  let best = -1;
+  for (const pattern of patterns) {
+    const match = pattern.exec(segment);
+    if (match !== null && (best < 0 || match.index < best)) best = match.index;
+  }
+  return Math.max(0, best);
+}
+
+function isBuildingSegment(segment: string): boolean {
+  return ADDRESS_BUILDING.test(segment) && !ADDRESS_ORG_SUFFIX.test(segment);
+}
+
+function splitCommaSegments(text: string): { text: string; start: number }[] {
+  const segments: { text: string; start: number }[] = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === ',') {
+      segments.push({ text: text.slice(start, i), start });
+      start = i + 1;
+    }
+  }
+  segments.push({ text: text.slice(start), start });
+  return segments;
+}
+
+interface LatinCandidate {
+  readonly start: number;
+  readonly end: number;
+  readonly value: string;
+  readonly confidence: number;
+}
+
+function latinCandidateFromPostcode(
+  line: LineSpan,
+  from: number,
+  matchStart: number,
+  matchEnd: number,
+): LatinCandidate | null {
+  const lineText = line.text;
+  const matched = lineText.slice(matchStart, matchEnd);
+  let end = matchEnd;
+  if (
+    /^[A-Z\u0400-\u04FF][a-z\u0400-\u04FF].*\s+\d{1,6}$/.test(matched) &&
+    (!/,\s*$/.test(lineText.slice(0, matchStart)) ||
+      ADDRESS_UNIT.test(matched) ||
+      CITY_POSTCODE_EXCLUDE.test(matched))
+  ) {
+    return null;
+  }
+  const numericPostcode = !UK_OR_POSTAL_LETTERS.test(matched);
+  if (numericPostcode) {
+    // A numeric postcode written before the city carries it after a comma:
+    // `27, 20359 Hamburg`. Without the comma it is a number, not a postcode.
+    const before = lineText.slice(0, matchStart);
+    if (!/,\s*$/.test(before)) return null;
+    const city = /^\s+([A-Z\u00C0-\u024F][a-z\u00C0-\u024F'’-]+)/.exec(lineText.slice(matchEnd));
+    if (city === null) return null;
+    end = matchEnd + city[0].length;
+  }
+  const prefix = lineText.slice(0, end);
+  const segments = splitCommaSegments(prefix);
+  let core = -1;
+  for (let i = segments.length - 1; i >= 0; i--) {
+    const segment = segments[i]!;
+    const holdsPostcode =
+      matchStart >= segment.start && matchEnd <= segment.start + segment.text.length;
+    if (
+      holdsPostcode &&
+      !ADDRESS_UNIT.test(segment.text) &&
+      !ADDRESS_BUILDING.test(segment.text) &&
+      !/\b(?:Street|Road|Lane|Avenue|Ave\.?|Walk|Way|Row|Quay|Square|Court|Place|Terrace|Drive|Close|Crescent|Yard|Prospekt|Caddesi|Calle|Rue|Quai|Straße|Strasse|Gata|Gatan|Vägen|Vagen|Ul\.|ул\.)\b/.test(
+        segment.text,
+      )
+    ) {
+      continue;
+    }
+    if (isAddressCore(segment.text)) {
+      core = i;
+      break;
+    }
+  }
+  if (core < 0) return null;
+  while (
+    core > 0 &&
+    (isBuildingSegment(segments[core - 1]!.text) || ADDRESS_UNIT.test(segments[core - 1]!.text))
+  ) {
+    core--;
+  }
+  const startSegment = segments[core]!;
+  const localStart = addressStartInSegment(startSegment.text);
+  const start = from + startSegment.start + localStart;
+  const raw = lineText.slice(startSegment.start + localStart, end);
+  const value = normalizeAddressValue(raw);
+  if (value.length > 180) return null;
+  if (ADDRESS_MONTH.test(value) && !ADDRESS_STREET.test(value)) return null;
+  return { start, end: from + end, value, confidence: 0.93 };
+}
+
+function latinPostcodeCandidates(line: LineSpan): LatinCandidate[] {
+  const out: LatinCandidate[] = [];
+  for (const match of line.text.matchAll(POSTCODE_RE)) {
+    const candidate = latinCandidateFromPostcode(
+      line,
+      line.start,
+      match.index,
+      match.index + match[0].length,
+    );
+    if (candidate !== null) out.push(candidate);
+  }
+  return out;
+}
+
+function latinLeadCandidate(line: LineSpan): LatinCandidate | null {
+  const text = line.text.trim();
+  if (text.length < 6) return null;
+  if (!(ADDRESS_UNIT.test(text) || ADDRESS_STREET.test(text) || ADDRESS_PREFIX.test(text)))
+    return null;
+  const withoutLabel = stripLatinLabel(text);
+  const startInTrimmed = text.length - withoutLabel.length;
+  if (withoutLabel.length < 6) return null;
+  const value = normalizeAddressValue(withoutLabel);
+  const leadStart = line.start + (line.text.length - line.text.trimStart().length) + startInTrimmed;
+  return {
+    start: leadStart,
+    end: leadStart + withoutLabel.length,
+    value,
+    confidence: 0.86,
+  };
+}
+
+function stripLatinLabel(text: string): string {
+  const colon = Math.max(text.lastIndexOf(':'), text.lastIndexOf('：'));
+  if (colon >= 0) return text.slice(colon + 1).trim();
+  const chunks = text.split(/\s{2,}/);
+  if (chunks.length > 1) return chunks[chunks.length - 1]!.trim();
+  return text;
+}
+
+function looksLikeLocalityLine(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length === 0 || trimmed.length > 60) return false;
+  if (/[0-9]{2,4}[- ]?[0-9]{3,4}/.test(trimmed) && /^\s*(?:\+|00|\()/.test(trimmed)) return false;
+  return /\b(?:[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}|[A-Z]{2}\s+\d{5}|[A-Z]{2,3}\s+\d{4}|[A-Z]\d[A-Z]\s?\d[A-Z]\d)\b|\b\d{2,3}\s?\d{2}\s+[A-Z]/.test(
+    trimmed,
+  );
+}
+
+/** Extract postal addresses in the shapes documents actually print. */
+export function findAddresses(text: string): Candidate[] {
+  const out: Candidate[] = [];
+  const lines = lineSpans(text);
+  const emit = (
+    start: number,
+    end: number,
+    rawValue: string,
+    confidence: number,
+    extractor = 'pattern:address',
+  ): void => {
+    if (isInstructionContext(text, start, end)) return;
+    const value = normalizeAddressValue(rawValue);
+    push(out, {
+      value,
+      raw: value,
+      charStart: start,
+      charEnd: end,
+      confidence,
+      extractor,
+      evidence: value,
+    });
+  };
+
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]!;
+    if (line.text.trim().length === 0) continue;
+    let foundOnLine = false;
+
+    // vCard ADR;TYPE=WORK:;;street;city;region;postal;country
+    const vcard = /^\s*ADR(?:;[^:]*)?:([^\n]+)$/.exec(line.text);
+    if (vcard !== null) {
+      const parts = vcard[1]!.split(';').map((part) => part.trim());
+      const [street = '', city = '', region = '', postal = ''] = [
+        parts[2],
+        parts[3],
+        parts[4],
+        parts[5],
+      ];
+      const body = [street, city, [region, postal].filter(Boolean).join(' ')]
+        .filter(Boolean)
+        .join(', ');
+      if (body.length > 0) {
+        emit(line.start, line.end, body, 0.94);
+        continue;
+      }
+    }
+
+    for (const match of line.text.matchAll(CJK_ADDRESS_RE)) {
+      const raw = stripCjkLabel(match[0]);
+      const value = cleanCjkTail(raw);
+      if (!looksLikeCjkAddress(value)) continue;
+      const start = line.start + match.index + match[0].indexOf(raw);
+      const rawEnd = line.start + match.index + match[0].indexOf(raw) + raw.length;
+      emit(start, Math.min(rawEnd, line.end), value, 0.94);
+      foundOnLine = true;
+    }
+
+    for (const match of line.text.matchAll(KOREAN_ADDRESS_RE)) {
+      emit(line.start + match.index, line.start + match.index + match[0].length, match[0], 0.94);
+      foundOnLine = true;
+    }
+
+    for (const candidate of latinPostcodeCandidates(line)) {
+      emit(candidate.start, candidate.end, candidate.value, candidate.confidence);
+      foundOnLine = true;
+    }
+
+    if (
+      !foundOnLine &&
+      /[|•·]/.test(line.text) &&
+      (line.text.includes('@') || /\d{3}/.test(line.text))
+    ) {
+      // A contact header separated by bars ends with a residence city and
+      // state abbreviation: `email | phone | Seattle, WA`.
+      const contactCity =
+        /(?:^|[|•·]\s*)([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?,\s*[A-Z]{2})(?=\s*(?:[|•·]|$))/g;
+      for (const match of line.text.matchAll(contactCity)) {
+        const value = match[1]!;
+        const start = line.start + match.index + match[0].indexOf(value);
+        emit(start, start + value.length, value, 0.82);
+        foundOnLine = true;
+      }
+    }
+
+    if (!foundOnLine) {
+      // Explicit Latin street prefixes with a city but no postcode
+      // (Av. … , Santiago; Calle … , Bogotá; 1-3 Main St, Leeds).
+      const noPostcode = [
+        /\b(?:Av\.|Ave\.|Calle|Carrera)\s+(?:[A-Z\u00C0-\u024F][\w\u00C0-\u024F.'’-]*\s+){0,3}\d+(?:\s*#\s*\d+(?:-\d+)?)?(?:,\s*[^,\n]{1,20}){0,2},\s*[A-Z\u00C0-\u024F][\w\u00C0-\u024F.'’-]+/g,
+        /\b\d{1,5}[A-Za-z]?(?:-\d{1,5})?\s+(?:[A-Z][\w.'’-]*\s+){1,4}(?:Street|St\.?|Road|Rd\.?|Lane|Ln\.?|Avenue|Ave\.?|Walk|Way|Row|Quay|Square|Court|Place|Terrace|Drive|Close|Crescent|Yard)\b(?:,\s*[A-Z][\w.'’-]+){1,2}/g,
+      ];
+      for (const pattern of noPostcode) {
+        for (const match of line.text.matchAll(pattern)) {
+          const start = line.start + match.index;
+          emit(start, start + match[0].length, match[0], 0.86);
+          foundOnLine = true;
+        }
+      }
+    }
+
+    if (!foundOnLine) {
+      const next = lines[index + 1];
+      if (next !== undefined && looksLikeLocalityLine(next.text)) {
+        const lead = latinLeadCandidate(line);
+        if (lead !== null) {
+          const combined = `${lead.value}, ${normalizeAddressValue(next.text)}`;
+          if (!ADDRESS_MONTH.test(combined) || ADDRESS_STREET.test(combined)) {
+            emit(lead.start, next.end, combined, 0.88);
+          }
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
+/**
  * The labels a Chinese document puts in front of a person's name.
  *
  * Both sides of a transaction are listed. The table used to have `收件人` and
@@ -1861,6 +2263,9 @@ export function candidatesForField(field: FieldSpec, doc: DocumentIR): Candidate
   }
   if (looksLikeJobTitleField(field)) {
     candidates = [...candidates, ...findJobTitles(text)];
+  }
+  if (looksLikeAddressField(field)) {
+    candidates = [...candidates, ...findAddresses(text)];
   }
 
   // Deduplicate by normalized value, keeping the highest-confidence candidate.

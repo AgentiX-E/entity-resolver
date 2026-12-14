@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addressDedupeKey,
   canonicalForm,
   dedupeKey,
   isMailDomainInDocument,
@@ -657,5 +658,17 @@ describe('preferLetterheadName', () => {
   it('leaves an empty document or a one-character stem alone', () => {
     expect(preferLetterheadName('Meridian Ltd', '   \n')).toBe('Meridian Ltd');
     expect(preferLetterheadName('A Ltd', 'A')).toBe('A Ltd');
+  });
+});
+
+describe('addressDedupeKey', () => {
+  it('folds line and comma separators for the same address', () => {
+    expect(addressDedupeKey('14 rue des Lilas\n750 20 Paris')).toBe(
+      addressDedupeKey('14 rue des Lilas, 750 20 Paris'),
+    );
+  });
+
+  it('keeps a hyphen in a house number distinct', () => {
+    expect(addressDedupeKey('1-3 Main St, Leeds')).not.toBe(addressDedupeKey('13 Main St, Leeds'));
   });
 });
