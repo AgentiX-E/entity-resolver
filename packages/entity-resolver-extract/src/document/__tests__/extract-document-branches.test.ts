@@ -1237,6 +1237,25 @@ describe('extractDocument — field scope', () => {
     expect(result.fields.company?.value).toEqual(['Transandes Cargo SA']);
   });
 
+  it('keeps the consignee and drops the carrier of a manifest', async () => {
+    const text = [
+      'SHIPPING MANIFEST - CONSIGNMENT 88421',
+      'Carrier: Nordwind Freight',
+      'Consignee: Petrov Import LLC',
+      'Delivery contact: Ilya Petrov, +7 812 555 0177',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: {
+          value: ['Nordwind Freight', 'Petrov Import LLC'],
+          evidence: 'Consignee: Petrov Import LLC',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, { fields: MULTI, provider });
+    expect(result.fields.company?.value).toEqual(['Petrov Import LLC']);
+  });
+
   it('drops the recipient when the sender names themselves too', async () => {
     // A courier label names both parties, and the sender is the document's
     // subject. The label table could not see `寄件人：` — only `收件人：` — so

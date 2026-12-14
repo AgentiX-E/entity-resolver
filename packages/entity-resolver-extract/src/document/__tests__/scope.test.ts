@@ -47,6 +47,14 @@ describe('lineScope', () => {
     });
   });
 
+  it('reads a consignee as the delivery party', () => {
+    expect(lineScope('Consignee: Petrov Import LLC')).toEqual({
+      party: 'consignee',
+      label: 'consignee',
+    });
+    expect(lineScope('收货人：刘敏')).toEqual({ party: 'consignee', label: '收货人' });
+  });
+
   it('reads the workflow roles of a Chinese invoice as internal', () => {
     expect(lineScope('开票人：周敏  复核：李强')).toEqual({ party: 'internal', label: '开票人' });
   });
@@ -295,16 +303,45 @@ describe('retainSubjectScope', () => {
     expect(retainSubjectScope(text, ['Acme', '---'])).toEqual(['Acme', '---']);
   });
 
-  it('leaves both parties of a manifest alone when neither line can win', () => {
+  it('reads the consignee of a manifest as the delivery subject and drops the carrier', () => {
     // doc-015 labels `Carrier:` and `Consignee:` as its two parties and gives
-    // the contact details to the carrier. With no subject-side value to fall
-    // back on, the rule keeps what it was given rather than guess which of two
-    // labelled parties the corpus meant.
+    // the delivery contact and address to the consignee. With no shipper line,
+    // the consignee is the document's party and the carrier is a service
+    // provider beside it.
     const text = ['Carrier: Nordwind Freight', 'Consignee: Petrov Import LLC'].join('\n');
     expect(retainSubjectScope(text, ['Nordwind Freight', 'Petrov Import LLC'])).toEqual([
-      'Nordwind Freight',
       'Petrov Import LLC',
     ]);
+  });
+
+  it('lets a shipper outrank a consignee', () => {
+    // hb-012 prints both a shipper and a consignee; the document is about the
+    // shipper, so the consignee yields even though it is the delivery subject
+    // in a carrier-consignee manifest.
+    const text = ['Shipper: Transandes Cargo SA', 'Consignee: Meridian Tooling GmbH'].join('\n');
+    expect(retainSubjectScope(text, ['Transandes Cargo SA', 'Meridian Tooling GmbH'])).toEqual([
+      'Transandes Cargo SA',
+    ]);
+  });
+
+  it('treats a consignee that is the carrier under another name as one party', () => {
+    const text = ['Carrier: Greystone Architects', 'Consignee: Greystone Architects LLP'].join(
+      '\n',
+    );
+    expect(retainSubjectScope(text, ['Greystone Architects', 'Greystone Architects LLP'])).toEqual([
+      'Greystone Architects',
+      'Greystone Architects LLP',
+    ]);
+  });
+
+  it('keeps a lone carrier when no delivery party is printed', () => {
+    const text = 'Carrier: Nordwind Freight\n1 crate, 12 kg';
+    expect(retainSubjectScope(text, ['Nordwind Freight'])).toEqual(['Nordwind Freight']);
+  });
+
+  it('reads the Chinese consignee of a waybill as the delivery subject', () => {
+    const text = ['承运人：顺丰速运', '收货人：宏图物流'].join('\n');
+    expect(retainSubjectScope(text, ['顺丰速运', '宏图物流'])).toEqual(['宏图物流']);
   });
 });
 

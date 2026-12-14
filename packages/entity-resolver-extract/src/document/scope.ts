@@ -27,8 +27,14 @@
 import { alignEvidence } from './grounding.js';
 import { canonicalForm } from './normalize.js';
 
-/** Who a line's values belong to. */
-export type Party = 'subject' | 'counterparty' | 'internal';
+/**
+ * Who a line's values belong to.
+ *
+ * A consignee is the delivery party: it is the document's party when no shipper
+ * is named, and yields to the shipper when one is. A carrier or a bank is a
+ * service provider beside the document's party.
+ */
+export type Party = 'subject' | 'consignee' | 'counterparty' | 'internal';
 
 export interface LineScope {
   /** The party the line assigns its values to. */
@@ -52,7 +58,6 @@ const COUNTERPARTY: ReadonlySet<string> = new Set([
   'deliveryto',
   'notify',
   'recipient',
-  'consignee',
   'carrier',
   'buyer',
   'customer',
@@ -68,7 +73,6 @@ const COUNTERPARTY: ReadonlySet<string> = new Set([
   'bank',
   'bankname',
   '收件人',
-  '收货人',
   '承运人',
   '买方',
   '需方',
@@ -81,6 +85,14 @@ const COUNTERPARTY: ReadonlySet<string> = new Set([
   '招聘',
   '抄送',
 ]);
+
+/**
+ * Labels that name the delivery party of a shipment. It is the document's party
+ * when no shipper is named (`doc-015` Carries and Consignees: the delivery
+ * contact and address belong to the consignee) and yields to the shipper when
+ * one is (`hb-012`: the shipper is the document's own side).
+ */
+const CONSIGNEE: ReadonlySet<string> = new Set(['consignee', '收货人']);
 
 /**
  * Labels for workflow roles inside a document's own record keeping — who
@@ -161,6 +173,7 @@ export function lineScope(line: string): LineScope | null {
   if (match === null) return null;
   const raw = match[1]!.trim().normalize('NFKC').toLowerCase();
   const key = canonicalForm(raw);
+  if (CONSIGNEE.has(key)) return { party: 'consignee', label: raw };
   if (COUNTERPARTY.has(key)) return { party: 'counterparty', label: raw };
   if (INTERNAL.has(key)) return { party: 'internal', label: raw };
   if (SUBJECT.has(key)) return { party: 'subject', label: raw };
@@ -238,7 +251,7 @@ export function retainSubjectScope(
     };
   });
 
-  const anchored = placements.some(
+  const explicitAnchor = placements.some(
     (placement) =>
       placement.kind === 'line' &&
       (placement.scope === null ||
@@ -256,6 +269,10 @@ export function retainSubjectScope(
     if (placement.kind !== 'line') return false;
     return (placement.scope?.party ?? 'subject') === 'subject';
   });
+  const consigneeValues = values.filter((_, index) => {
+    const placement = placements[index]!;
+    return placement.kind === 'line' && placement.scope?.party === 'consignee';
+  });
 
   return values.filter((value, index) => {
     const placement = placements[index]!;
@@ -264,10 +281,20 @@ export function retainSubjectScope(
     const party = placement.scope?.party ?? 'subject';
     if (party === 'internal') return !dropInternal || placement.reachable;
     if (party === 'subject') return true;
-    // A counterparty value is dropped only when the field has something to fall
-    // back on; a document whose only address sits after `To:` keeps it.
-    if (!anchored) return true;
-    return subjectValues.some((other) => sameParty(value, other));
+    // A consignee is the delivery subject only when no shipper anchors the
+    // document; under a shipper it is a counterparty like any other.
+    if (party === 'consignee') {
+      if (!explicitAnchor) return true;
+      return subjectValues.some((other) => sameParty(value, other));
+    }
+    // A carrier or bank is dropped when the document's own side or its delivery
+    // party is printed elsewhere; a document whose only value sits after `To:`
+    // keeps it.
+    if (explicitAnchor) return subjectValues.some((other) => sameParty(value, other));
+    if (consigneeValues.length > 0) {
+      return consigneeValues.some((other) => sameParty(value, other));
+    }
+    return true;
   });
 }
 
