@@ -373,10 +373,23 @@ Reading it:
 
 The gate now ships: `boundaryGate` on `PipelineConfig`, for both the in-memory
 pipeline and the SQL paths, with `pairsPerRun` and `tokenBudget` as explicit
-settings and the run's counts and token spend on `result.boundaryGate`. The
-benchmark above is the same arithmetic the product runs — `selectBoundaryPairs`
-picks the boundary, `applyGate` applies the verdicts, and the product adds only
-the budget stop and the failure attribution.
+settings and the run's counts and token spend on `result.boundaryGate`.
+
+**Measured through the product** — one `runSqlLinkage` call with a `boundaryGate`,
+which is what a user gets, not the study's own merge step
+(`--via-product --top 600 --max-tokens 900 --model deepseek-chat`):
+
+| Dataset | F1 at the configured cut (0.5) before | after | Δ | Pairs read / rejected | Tokens | Cost |
+| --- | --- | --- | --- | --- | --- | --- |
+| Abt-Buy | 0.5603 | **0.6321** | **+0.0717** | 600 / 314 | 172.7K | $0.0287 |
+| Amazon-Google | 0.4131 | **0.4458** | **+0.0327** | 600 / 414 | 331.3K | $0.0510 |
+
+Both reproduce the study (+0.0739 and +0.0330) within the model's run-to-run
+spread, so the shipped arithmetic is the measured arithmetic. The Amazon-Google
+row is the one that proves the selection rule: measured at the swept optimum the
+same run shows **no change at all**, because a gate acting at 0.5 is invisible to
+a sweep deciding at 0.95. Reporting only the swept number made 414 removals look
+like nothing.
 
 What changed when it moved into the pipeline, all of it forced by the numbers:
 
