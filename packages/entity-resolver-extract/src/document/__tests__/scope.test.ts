@@ -149,10 +149,17 @@ describe('retainSubjectScope', () => {
     expect(retainSubjectScope(INVOICE, ['Nordhavn Supply AB'])).toEqual(['Nordhavn Supply AB']);
   });
 
-  it('keeps internal roles by default and drops them on request', () => {
+  it('drops internal roles by default and keeps them on request', () => {
+    // doc-016 is an invoice whose only people are the issuer and the checker.
+    // Neither is given a way to reach them, so neither is a contact: the corpus
+    // labels no name at all, and the default now follows the field contract
+    // rather than requiring every caller to know the option exists.
     const text = '开票人：周敏  复核：李强\n苏州恒昌精密制造有限公司';
-    expect(retainSubjectScope(text, ['周敏', '李强'])).toEqual(['周敏', '李强']);
-    expect(retainSubjectScope(text, ['周敏', '李强'], { dropInternal: true })).toEqual([]);
+    expect(retainSubjectScope(text, ['周敏', '李强'])).toEqual([]);
+    expect(retainSubjectScope(text, ['周敏', '李强'], { dropInternal: false })).toEqual([
+      '周敏',
+      '李强',
+    ]);
   });
 
   it('drops a value that is a role label rather than an entry beside it', () => {
@@ -160,10 +167,13 @@ describe('retainSubjectScope', () => {
     // strings are on the page, but they name the columns, not the people
     // filling them.
     const text = '开票人：周敏  复核：李强';
-    expect(retainSubjectScope(text, ['开票人', '复核', '周敏'])).toEqual(['周敏']);
-    expect(retainSubjectScope(text, ['开票人', '复核', '周敏'], { dropInternal: true })).toEqual(
-      [],
-    );
+    // With internal roles kept, the two column names are still not values: the
+    // label check runs before the party check, so a caller that asks for internal
+    // roles gets `周敏` and not `开票人`.
+    expect(retainSubjectScope(text, ['开票人', '复核', '周敏'], { dropInternal: false })).toEqual([
+      '周敏',
+    ]);
+    expect(retainSubjectScope(text, ['开票人', '复核', '周敏'])).toEqual([]);
   });
 
   it('drops the destination line of a waybill', () => {
@@ -217,12 +227,14 @@ describe('retainSubjectScope', () => {
     expect(retainSubjectScope(text, ['Chair'])).toEqual(['Chair']);
   });
 
-  it('keeps an internal role when the document also names its subject', () => {
-    // The mix is what makes the internal line worth keeping: a name beside a
-    // workflow label is still a name, and only an explicit request removes it.
-    const text = ['From: Greta Lindqvist', '开票人：周敏  复核：李强'].join('\n');
-    expect(retainSubjectScope(text, ['周敏'])).toEqual(['周敏']);
-    expect(retainSubjectScope(text, ['周敏'], { dropInternal: true })).toEqual([]);
+  it('keeps an internal role that the same line gives a way to reach', () => {
+    // The rule is "a name with no way to reach them is not a contact", not "a
+    // workflow role is never a contact". An issuer who printed their mobile
+    // beside their name is reachable, and the line says so.
+    const reachable = '开票人：周敏  138 6742 1180';
+    expect(retainSubjectScope(reachable, ['周敏'])).toEqual(['周敏']);
+    const unreachable = ['From: Greta Lindqvist', '开票人：周敏  复核：李强'].join('\n');
+    expect(retainSubjectScope(unreachable, ['周敏'])).toEqual([]);
   });
 
   it('treats a trading name that contains another as the same party', () => {

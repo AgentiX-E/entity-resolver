@@ -251,8 +251,45 @@ export function findIdentifiers(text: string): Candidate[] {
   return out;
 }
 
+/**
+ * The labels a Chinese document puts in front of a person's name.
+ *
+ * Both sides of a transaction are listed. The table used to have `收件人` and
+ * not `寄件人`, which made the pattern layer able to see the recipient of a
+ * courier label and blind to the sender — and the scope rule, which deletes the
+ * other party's value only when the same field has a subject-side value to fall
+ * back on, then had nothing to fall back on and kept the recipient. A label says
+ * *who* is named; which party they are is a different question, asked later by
+ * a different module.
+ *
+ * The separator is horizontal whitespace. It used to be `\s`, which matches a
+ * line break, so `尊敬的招聘负责人：` followed by a blank line and the greeting
+ * `您好` produced a person called 您好 — a salutation and its answer are two
+ * sentences, not a label and its value.
+ */
 const CJK_NAME_LABEL =
-  /(?:姓名|联系人|法定代表人|法人代表|负责人|经办人|委托人|收件人|客户姓名|签约人|甲方代表|乙方代表|签字|签名)(?:\s*[:：]\s*|\s+)([\u4e00-\u9fa5]{2,4})/g;
+  /(?:姓名|联系人|寄件人|发件人|寄件方|发件方|寄件单位|发件单位|法定代表人|法人代表|负责人|经办人|委托人|收件人|客户姓名|签约人|甲方代表|乙方代表|签字|签名)(?:[ \t\u3000]*[:：][ \t\u3000]*|[ \t\u3000]+)([\u4e00-\u9fa5]{2,4})/g;
+
+/**
+ * Surnames written with two characters.
+ *
+ * A Chinese full name is two or three characters, or four when the surname is
+ * one of these. That is the whole rule, and it is what keeps a four-character
+ * closing formula on its own line — `顺颂商祺` sits exactly where a signature
+ * sits — from being read as a person.
+ */
+const COMPOUND_SURNAMES = [
+  '欧阳',
+  '司马',
+  '上官',
+  '诸葛',
+  '东方',
+  '独孤',
+  '南宫',
+  '慕容',
+  '司徒',
+  '夏侯',
+];
 
 /**
  * Words that are a form's column heading, not the value under it.
@@ -288,8 +325,10 @@ const CJK_FIELD_LABELS: ReadonlySet<string> = new Set([
   '金额',
   '数量',
 ]);
-const CJK_HONORIFIC =
-  /((?:欧阳|司马|上官|诸葛|东方|独孤|南宫|慕容|司徒|夏侯)[\u4e00-\u9fa5]{1,2}|[\u4e00-\u9fa5]{2,3}?)(?=\s*(?:先生|女士|小姐))/g;
+const CJK_HONORIFIC = new RegExp(
+  `((?:${COMPOUND_SURNAMES.join('|')})[\\u4e00-\\u9fa5]{1,2}|[\\u4e00-\\u9fa5]{2,3}?)(?=\\s*(?:先生|女士|小姐))`,
+  'g',
+);
 const LATIN_NAME_LABEL =
   /(?:full\s*name|name|contact(?:\s*person)?|customer|client|attn|attention|prepared\s*by|signed)\s*[:：]\s*([A-Z][A-Za-z'’.-]+(?:[ \t]+[A-Z][A-Za-z'’.-]+){1,2})/gi;
 
@@ -573,6 +612,12 @@ export function findPersonNames(text: string): Candidate[] {
     if (trimmed.length < 2 || trimmed.length > 4) continue;
     if (!/^[\u4e00-\u9fa5]{2,4}$/.test(trimmed)) continue;
     if (CJK_FIELD_LABELS.has(trimmed)) continue;
+    // Four characters is a name only when the surname takes two of them.
+    // `顺颂商祺` is a letter's closing formula, printed on its own line in
+    // exactly the place a signature goes.
+    if (trimmed.length === 4 && !COMPOUND_SURNAMES.some((surname) => trimmed.startsWith(surname))) {
+      continue;
+    }
     if (start < total * 0.6) continue;
     push(out, {
       value: normalizePersonName(trimmed),

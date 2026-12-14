@@ -142,6 +142,50 @@ describe('findPersonNames', () => {
     const found = findPersonNames('王五\n' + 'Body line.\n'.repeat(50));
     expect(found.some((entry) => entry.extractor === 'pattern:signature')).toBe(false);
   });
+
+  it('finds a name on the sender side of a label, not only the receiver side', () => {
+    // A courier label names both parties. The label table listed `收件人` and
+    // not `寄件人`, so the pipeline could see the recipient and was blind to
+    // the sender — and the scope rule, which deletes the other party's value
+    // only when the field has a subject-side value to fall back on, then had
+    // nothing to fall back on and kept the recipient.
+    const found = findPersonNames('寄件人：周建国\n收件人：刘敏  139 2287 6651');
+    expect(found.map((entry) => entry.value)).toContain('周建国');
+    expect(found.map((entry) => entry.value)).toContain('刘敏');
+  });
+
+  it('finds a name after a sender label written as a fragment', () => {
+    expect(findPersonNames('发件人：李静\n电话：13800138000').map((e) => e.value)).toContain(
+      '李静',
+    );
+    expect(findPersonNames('寄件方：周建国').map((e) => e.value)).toContain('周建国');
+  });
+
+  it('does not read a greeting on the line after a label as a name', () => {
+    // `尊敬的招聘负责人：` is a salutation, and `您好` is what follows it. The
+    // separator between a label and its value is horizontal whitespace; a line
+    // break ends the label, and what comes after it is a different sentence.
+    const found = findPersonNames('尊敬的招聘负责人：\n\n您好。我在苏州工作。\n\n姓名：赵敏');
+    expect(found.map((entry) => entry.value)).toStrictEqual(['赵敏']);
+  });
+
+  it('does not read a closing formula as a signature name', () => {
+    // `顺颂商祺` is four characters on its own line in the last third of a
+    // letter, which is exactly the shape of a signature block. A Chinese full
+    // name is two or three characters, or four with a compound surname — so
+    // the length alone cannot be the test, and the first character can.
+    const filler = '正文内容第一行。\n'.repeat(20);
+    const found = findPersonNames(`${filler}顺颂商祺\n赵敏`);
+    const signature = found.filter((entry) => entry.extractor === 'pattern:signature');
+    expect(signature.map((entry) => entry.value)).toStrictEqual(['赵敏']);
+  });
+
+  it('keeps a four-character signature that starts with a compound surname', () => {
+    const filler = '正文内容第一行。\n'.repeat(20);
+    const found = findPersonNames(`${filler}欧阳娜娜`);
+    const signature = found.filter((entry) => entry.extractor === 'pattern:signature');
+    expect(signature.map((entry) => entry.value)).toStrictEqual(['欧阳娜娜']);
+  });
 });
 
 /**

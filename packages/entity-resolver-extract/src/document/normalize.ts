@@ -273,36 +273,66 @@ export function normalizeEmailValue(raw: string): string | null {
   return EMAIL_PATTERN.test(cleaned) ? cleaned : null;
 }
 
-const HONORIFICS = [
-  'mr.',
-  'mrs.',
-  'ms.',
+/**
+ * Titles that close a CJK name — `张三先生`, `李四女士`.
+ *
+ * These stay a list because Chinese appends the honorific instead of leading
+ * with it, and the token that follows a name can only be one of a handful of
+ * words before it stops being an honorific and starts being the next sentence.
+ */
+const CJK_HONORIFICS = ['先生', '女士', '小姐', '同志', '老师', '教授', '博士'];
+
+/**
+ * Titles that open a Latin or German name.
+ *
+ * The dot is optional: a letterhead writes `Dr. Imani Adeyemi` and a referral
+ * note writes `Dr Imani Adeyemi`, and both are the same title in front of the
+ * same name. Requiring the dot meant the corpus document that opens
+ * `Name: Dr Imani Adeyemi` kept the title, which the gold label does not have,
+ * so one correct person scored as a false positive *and* a false negative.
+ *
+ * What separates a title from a name is the space, not the punctuation:
+ * `Drake` and `Missy` start with the letters of one and are names.
+ */
+const TITLE_WORDS = [
+  'mr',
+  'mrs',
+  'ms',
+  'mx',
   'miss',
-  'dr.',
-  'prof.',
+  'dr',
+  'prof',
   'sir',
   'madam',
-  '先生',
-  '女士',
-  '小姐',
-  '同志',
-  '老师',
-  '教授',
-  '博士',
+  'rev',
+  'herr',
+  'frau',
+  'dipl\\.-kfm',
+  'dipl\\.-kffr',
+  'dipl\\.-ing',
+  'dipl\\.-phys',
+  'dipl\\.-math',
 ];
+
+/** A title followed by the name it belongs to. */
+const TITLE_PREFIX = new RegExp(`^(?:${TITLE_WORDS.join('|')})\\.?[ \\t\\u3000]+`, 'i');
+
+/** A title with nothing behind it, which leaves no name at all. */
+const TITLE_ONLY = new RegExp(`^(?:${TITLE_WORDS.join('|')})\\.?$`, 'i');
 
 /** Normalize a person name: strip honorifics, collapse whitespace. */
 export function normalizePersonName(raw: string): string {
   let name = raw.normalize('NFKC').trim().replace(/\s+/g, ' ');
-  const lower = name.toLowerCase();
-  for (const honorific of HONORIFICS) {
-    if (lower.startsWith(honorific)) {
-      name = name.slice(honorific.length).trim();
-      break;
-    }
+  // A German letterhead stacks them — `Herr Dr. Jonas Löffler`, `Prof. Dr.
+  // Hans Meier` — so the strip repeats until the string stops changing.
+  for (;;) {
+    const stripped = name.replace(TITLE_PREFIX, '').trim();
+    if (stripped === name) break;
+    name = stripped;
   }
+  if (TITLE_ONLY.test(name)) return '';
   // Trailing honorific for CJK names ("张三先生")
-  for (const honorific of HONORIFICS) {
+  for (const honorific of CJK_HONORIFICS) {
     if (name.endsWith(honorific)) {
       name = name.slice(0, -honorific.length).trim();
       break;
@@ -354,14 +384,87 @@ export function isMailDomainInDocument(value: string, text: string | undefined):
 
 /** Normalize an organization name. */
 export function normalizeOrganization(raw: string): string {
-  return raw
-    .normalize('NFKC')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*([（(])\s*/g, ' (')
-    .replace(/\s*([）)])\s*/g, ') ')
-    .replace(/\s+([,.;:])/g, '$1')
-    .replace(/[;；,，。]+$/g, '')
-    .trim();
+  return keepFirstScript(
+    raw
+      .normalize('NFKC')
+      .replace(/\s+/g, ' ')
+      .replace(/\s*([（(])\s*/g, ' (')
+      .replace(/\s*([）)])\s*/g, ') ')
+      .replace(/\s+([,.;:])/g, '$1')
+      .replace(/[;；,，。]+$/g, '')
+      .trim(),
+  );
+}
+
+const CJK_CHAR = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+const LATIN_CHAR = /[A-Za-z]/;
+
+/**
+ * The characters that may sit between the two halves of a bilingual name.
+ *
+ * `Riverside Gardens Management Office / 江畔花园管理处`, `前海衡远资本  HENGYUAN
+ * CAPITAL`, `中国银行 Bank of China` — a letterhead writes one organization
+ * twice, and the corpus labels the head. Everything in between is a separator,
+ * which is what distinguishes a bilingual name from a name that happens to
+ * contain a translation in brackets.
+ */
+const SCRIPT_JOIN = /^[\s/|·—–-]*$/;
+
+/**
+ * Keep the half of a bilingual name the document wrote first.
+ *
+ * A bilingual letterhead writes one organization in two scripts on one line,
+ * and the corpus labels the part written first: `前海衡远资本  HENGYUAN CAPITAL`
+ * is labelled `前海衡远资本`, and `Riverside Gardens Management Office / 江畔花园
+ * 管理处` is labelled `Riverside Gardens Management Office`. Returning both
+ * scores as a value the document does not contain — it contains the two halves
+ * of one name.
+ *
+ * The cut is only made when the two halves are separated by whitespace or a
+ * separator character. `Acme Robotics (中国)` is one name with a gloss; the
+ * bracket already says which part is the name, so the parenthesis is not a
+ * join and the value is left alone.
+ */
+function keepFirstScript(value: string): string {
+  let head: 'cjk' | 'latin' | null = null;
+  let lastHead = -1;
+  for (let index = 0; index < value.length; index++) {
+    const char = value[index]!;
+    const script: 'cjk' | 'latin' | null = CJK_CHAR.test(char)
+      ? 'cjk'
+      : LATIN_CHAR.test(char)
+        ? 'latin'
+        : null;
+    if (script === null) continue;
+    if (head === null) {
+      head = script;
+      lastHead = index;
+      continue;
+    }
+    if (script === head) {
+      lastHead = index;
+      continue;
+    }
+    if (!SCRIPT_JOIN.test(value.slice(lastHead + 1, index))) return value;
+    const kept = value.slice(0, lastHead + 1).trim();
+    // Two characters is the shortest name either script can hold; a one-letter
+    // head is the article of a name that has not started yet.
+    return kept.length >= 2 ? kept : value;
+  }
+  return value;
+}
+
+/**
+ * True when the document wrote only part of a number.
+ *
+ * `138****1234` is the shape of a phone number with four digits withheld. The
+ * digits that survive are not a number, and reporting them states something the
+ * document never said — the normalizer's own rule is that it may remove
+ * ambiguity the document resolved, never add a fact it did not state. A mask is
+ * the document saying "unknown", so the field is absent rather than truncated.
+ */
+export function looksMasked(value: string): boolean {
+  return /[*×✕•]|#{2,}|[Xx]{2,}/.test(value);
 }
 
 function daysInMonth(year: number, month: number): number {

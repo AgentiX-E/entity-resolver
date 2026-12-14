@@ -59,6 +59,14 @@ const COUNTERPARTY: ReadonlySet<string> = new Set([
   'client',
   'destination',
   'apologies',
+  // The bank a document quotes is a third party, not the organization it is
+  // about: an invoice names `中国银行宁波分行` because that is where the money
+  // goes, and the corpus does not call the bank the seller.
+  '开户行',
+  '开户行及账号',
+  '开户银行',
+  'bank',
+  'bankname',
   '收件人',
   '收货人',
   '承运人',
@@ -173,6 +181,12 @@ export interface ScopeOptions {
    * Drop values on a workflow-role line even when nothing else supplies the
    * field. An invoice's `开票人` is a name, but not one the document offers a
    * way to reach; the corpus leaves both the name and the role out.
+   *
+   * On by default, because the field contract it serves says the same thing: a
+   * name with no email, phone or postal address anywhere in the document is not
+   * a contact. The one exception is a role whose own line carries a way to
+   * reach them — an issuer who printed their mobile beside their name is
+   * reachable, and that is decided below rather than here.
    */
   readonly dropInternal?: boolean;
 }
@@ -181,7 +195,17 @@ export interface ScopeOptions {
 type Placement =
   | { readonly kind: 'label' }
   | { readonly kind: 'unlocated' }
-  | { readonly kind: 'line'; readonly scope: LineScope | null };
+  | {
+      readonly kind: 'line';
+      readonly scope: LineScope | null;
+      /** True when the value's own line gives a way to reach the named party. */
+      readonly reachable: boolean;
+    };
+
+/** A line that carries an address, a number or an email is a contact line. */
+function carriesContact(line: string): boolean {
+  return /[\w.+-]+@[\w-]+\.[\w.]+/.test(line) || /\d[\d \t-]{5,}\d/.test(line);
+}
 
 /**
  * Keep the values a document assigns to its own subject.
@@ -198,12 +222,16 @@ export function retainSubjectScope(
   values: readonly string[],
   options: ScopeOptions = {},
 ): string[] {
-  const dropInternal = options.dropInternal ?? false;
+  const dropInternal = options.dropInternal ?? true;
   const placements: Placement[] = values.map((value) => {
     if (isRoleLabel(value)) return { kind: 'label' };
     const alignment = alignEvidence(text, value);
     if (alignment.status !== 'ok') return { kind: 'unlocated' };
-    return { kind: 'line', scope: scopeAt(text, alignment.charStart) };
+    return {
+      kind: 'line',
+      scope: scopeAt(text, alignment.charStart),
+      reachable: carriesContact(lineAt(text, alignment.charStart)),
+    };
   });
 
   const anchored = placements.some(
@@ -211,7 +239,7 @@ export function retainSubjectScope(
       placement.kind === 'line' &&
       (placement.scope === null ||
         placement.scope.party === 'subject' ||
-        (placement.scope.party === 'internal' && !dropInternal)),
+        (placement.scope.party === 'internal' && (!dropInternal || placement.reachable))),
   );
 
   // The values that belong to the document's own side. A counterparty value
@@ -230,13 +258,20 @@ export function retainSubjectScope(
     if (placement.kind === 'label') return false;
     if (placement.kind === 'unlocated') return true;
     const party = placement.scope?.party ?? 'subject';
-    if (party === 'internal') return !dropInternal;
+    if (party === 'internal') return !dropInternal || placement.reachable;
     if (party === 'subject') return true;
     // A counterparty value is dropped only when the field has something to fall
     // back on; a document whose only address sits after `To:` keeps it.
     if (!anchored) return true;
     return subjectValues.some((other) => sameParty(value, other));
   });
+}
+
+/** The line that carries the character at `offset`, without its newline. */
+function lineAt(text: string, offset: number): string {
+  const start = text.lastIndexOf('\n', offset - 1) + 1;
+  const end = text.indexOf('\n', offset);
+  return text.slice(start, end < 0 ? text.length : end);
 }
 
 /** The domain of a mail address, or null when the string is not one. */

@@ -38,6 +38,7 @@ import {
   isValidCnId,
   isValidUscc,
   looksLikeMailDomain,
+  looksMasked,
   normalizeDateValue,
   normalizeEmailValue,
   normalizeOrganization,
@@ -503,6 +504,16 @@ function verifyValue(
     case 'phone': {
       if (typeof value !== 'string')
         return { status: 'invalid', value: null, confidence: 0, missingReason: 'non-string phone' };
+      // A masked number is the document stating that part of the value is
+      // unknown. Stripping the mask leaves the digits that survived, which look
+      // like a number and are not one: `138****1234` became `1381234`.
+      if (looksMasked(value))
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'phone is masked',
+        };
       const normalized = normalizePhoneValue(value, phoneOptions);
       if (normalized.digits.length < 7) {
         return {

@@ -1191,4 +1191,118 @@ describe('extractDocument — field scope', () => {
     const result = await extractDocument(text, { fields: MULTI, provider });
     expect(result.fields.company?.value).toEqual(['Transandes Cargo SA']);
   });
+
+  it('drops the recipient when the sender names themselves too', async () => {
+    // A courier label names both parties, and the sender is the document's
+    // subject. The label table could not see `寄件人：` — only `收件人：` — so
+    // the only name in the election belonged to the other party and the
+    // fall-back rule, correctly, kept it. The fall-back is about the document,
+    // so the document has to be readable on both sides of the transaction.
+    const text = ['寄件人：周建国', '电话：138 6742 1180', '', '收件人：刘敏  139 2287 6651'].join(
+      '\n',
+    );
+    const { provider } = scriptedProvider([
+      payload({
+        company: { value: '杭州顺捷供应链有限公司', evidence: '杭州顺捷供应链有限公司' },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [
+        { name: 'company', type: 'organization', description: 'org', multi: true },
+        { name: 'full_name', type: 'person_name', description: 'name', multi: true },
+        { name: 'phone', type: 'phone', description: 'phone', multi: true },
+      ],
+      provider,
+    });
+    expect(result.fields.full_name?.value).toEqual(['周建国']);
+  });
+
+  it('drops a workflow role even when it is the only name on the page', async () => {
+    // `开票人` and `复核` are the document's own record keeping: they are names
+    // on an invoice, and they never carry a way to reach anyone. The corpus
+    // labels an invoice with no contacts at all, so both belong to no field.
+    const text = ['购买方：苏州恒昌精密制造有限公司', '开票人：周敏  复核：李强'].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: { value: '苏州恒昌精密制造有限公司', evidence: '苏州恒昌精密制造有限公司' },
+        full_name: { value: ['周敏', '李强'], evidence: '周敏' },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [
+        { name: 'company', type: 'organization', description: 'org', multi: true },
+        { name: 'full_name', type: 'person_name', description: 'name', multi: true },
+      ],
+      provider,
+    });
+    expect(result.fields.full_name?.value).toBeNull();
+  });
+
+  it('keeps a workflow role that the same line gives a way to reach', async () => {
+    // The rule is "a role with no contact details is not a contact", not "a
+    // role is never a contact": an issuer who wrote their own mobile on the
+    // line is reachable, and deleting them would lose a real answer.
+    const text = ['开票人：周敏  138 6742 1180'].join('\n');
+    const { provider } = scriptedProvider([
+      payload({ full_name: { value: '周敏', evidence: '周敏' } }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'full_name', type: 'person_name', description: 'name', multi: true }],
+      provider,
+    });
+    expect(result.fields.full_name?.value).toEqual(['周敏']);
+  });
+
+  it('reports a masked number as absent instead of as its surviving digits', async () => {
+    // `138****1234` is the shape of a phone number with four digits withheld.
+    // Stripping the mask left `1381234`, which is seven digits and passed the
+    // length guard, so the field answered with a number the document never
+    // wrote. A mask is a statement that the value is unknown.
+    const text = ['客户姓名：赵敏', '联系电话：138****1234'].join('\n');
+    const { provider } = scriptedProvider([
+      payload({ phone: { value: '138****1234', evidence: '138****1234' } }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'phone', type: 'phone', description: 'phone', multi: true }],
+      provider,
+    });
+    expect(result.fields.phone?.value).toBeNull();
+  });
+
+  it('reports the head of a bilingual organization, not both scripts', async () => {
+    const text = ['前海衡远资本  HENGYUAN CAPITAL', '孙立群', '投资总监'].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: {
+          value: '前海衡远资本  HENGYUAN CAPITAL',
+          evidence: '前海衡远资本  HENGYUAN CAPITAL',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'company', type: 'organization', description: 'org', multi: true }],
+      provider,
+    });
+    expect(result.fields.company?.value).toEqual(['前海衡远资本']);
+  });
+
+  it('reports the head of a bilingual organization joined by a slash', async () => {
+    const text = [
+      'Riverside Gardens Management Office / 江畔花园管理处',
+      'Lift maintenance notice',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: {
+          value: 'Riverside Gardens Management Office / 江畔花园管理处',
+          evidence: 'Riverside Gardens Management Office / 江畔花园管理处',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'company', type: 'organization', description: 'org', multi: true }],
+      provider,
+    });
+    expect(result.fields.company?.value).toEqual(['Riverside Gardens Management Office']);
+  });
 });

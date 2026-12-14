@@ -6,6 +6,7 @@ import {
   isValueSeparator,
   isValidCnId,
   isValidUscc,
+  looksMasked,
   normalizeDateValue,
   normalizeEmailValue,
   normalizeOrganization,
@@ -233,6 +234,38 @@ describe('normalizePersonName', () => {
   it('strips enclosing punctuation', () => {
     expect(normalizePersonName('：张三，')).toBe('张三');
   });
+
+  it('strips an honorific the document wrote without its dot', () => {
+    // `Dr Imani Adeyemi` is an honorific and a name the same way `Dr.` is. The
+    // prefix list used to require the dot, so the corpus document that opened
+    // `Name: Dr Imani Adeyemi` kept a title the gold label does not have, and
+    // the same person scored as one false positive and one false negative.
+    expect(normalizePersonName('Dr Imani Adeyemi')).toBe('Imani Adeyemi');
+    expect(normalizePersonName('Ms H. Duarte')).toBe('H. Duarte');
+    expect(normalizePersonName('prof Ada Lovelace')).toBe('Ada Lovelace');
+  });
+
+  it('strips an academic title a German letterhead writes before the name', () => {
+    expect(normalizePersonName('Dipl.-Kfm. Jonas Löffler')).toBe('Jonas Löffler');
+    expect(normalizePersonName('Dipl.-Ing. Lena Brandt')).toBe('Lena Brandt');
+  });
+
+  it('strips stacked titles down to the name', () => {
+    expect(normalizePersonName('Prof. Dr. Hans Meier')).toBe('Hans Meier');
+    expect(normalizePersonName('Herr Dr. Jonas Löffler')).toBe('Jonas Löffler');
+  });
+
+  it('keeps a name that merely starts with the letters of an honorific', () => {
+    // `Drake` is not `Dr` followed by a name, and the boundary is what says so:
+    // the honorific has to end where the name begins.
+    expect(normalizePersonName('Drake Bell')).toBe('Drake Bell');
+    expect(normalizePersonName('Missy Elliott')).toBe('Missy Elliott');
+  });
+
+  it('returns an empty string for a title with no name behind it', () => {
+    expect(normalizePersonName('Dr.')).toBe('');
+    expect(normalizePersonName('Dipl.-Kfm.')).toBe('');
+  });
 });
 
 describe('normalizeOrganization', () => {
@@ -242,6 +275,54 @@ describe('normalizeOrganization', () => {
 
   it('collapses whitespace and strips trailing punctuation', () => {
     expect(normalizeOrganization('  Acme   Corp.  ')).toBe('Acme Corp.');
+  });
+
+  it('keeps the first half of a bilingual name', () => {
+    // A bilingual letterhead writes one organization twice, and the corpus
+    // labels the head: `前海衡远资本  HENGYUAN CAPITAL` is one company whose
+    // name is written first in one script and then in the other. Keeping both
+    // scores as a value the document does not contain.
+    expect(normalizeOrganization('前海衡远资本  HENGYUAN CAPITAL')).toBe('前海衡远资本');
+    expect(normalizeOrganization('Riverside Gardens Management Office / 江畔花园管理处')).toBe(
+      'Riverside Gardens Management Office',
+    );
+    expect(normalizeOrganization('中国银行 Bank of China')).toBe('中国银行');
+  });
+
+  it('leaves a parenthesised translation inside the name', () => {
+    // `Acme Robotics (中国)` is one name with a gloss, not two names joined:
+    // the parentheses already say which part is the name.
+    expect(normalizeOrganization('Acme Robotics (中国)')).toBe('Acme Robotics (中国)');
+  });
+
+  it('leaves a single-script name alone', () => {
+    expect(normalizeOrganization('Harwood & Fenn LLP')).toBe('Harwood & Fenn LLP');
+    expect(normalizeOrganization('杭州顺捷供应链有限公司')).toBe('杭州顺捷供应链有限公司');
+  });
+
+  it('leaves a value whose first script is one character alone', () => {
+    // `A 中国银行` has no name in front of the Chinese one: cutting at the
+    // script change would leave a single letter where a value belongs.
+    expect(normalizeOrganization('A 中国银行')).toBe('A 中国银行');
+  });
+});
+
+describe('looksMasked', () => {
+  it('recognises a number the document partly hid', () => {
+    // `138****1234` is not a telephone number, it is the shape of one. The
+    // digits that survive are not enough to dial, and reporting `1381234` as
+    // the field's value states a number the document never wrote.
+    expect(looksMasked('138****1234')).toBe(true);
+    expect(looksMasked('138××××1234')).toBe(true);
+    expect(looksMasked('+1 (415) 555-01XX')).toBe(true);
+    expect(looksMasked('020-####-5521')).toBe(true);
+  });
+
+  it('leaves a number that only looks unusual alone', () => {
+    expect(looksMasked('138 0013 8000')).toBe(false);
+    expect(looksMasked('+1 (415) 555-0142')).toBe(false);
+    expect(looksMasked('0161 555 0134 ext 12')).toBe(false);
+    expect(looksMasked('0755-8667 3120')).toBe(false);
   });
 });
 
