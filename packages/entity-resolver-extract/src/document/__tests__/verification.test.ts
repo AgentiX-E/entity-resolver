@@ -490,4 +490,21 @@ describe('organization and title boundaries on long documents', () => {
       app.close();
     }
   });
+
+  it('rejects a surname from a salutation as a full name', async () => {
+    // hd-020: the model answered `Ms. Fairhurst` from `Dear Ms. Fairhurst,` on
+    // the one session that returned a salutation address; a single surname in
+    // a salutation is not the full name the field asks for.
+    const text = ['Dear Ms. Fairhurst,', '', 'Yours sincerely,', 'Geoffrey Hollingsworth'].join(
+      '\n',
+    );
+    const result = await extractWith(
+      text,
+      { name: 'full_name', type: 'person_name', description: 'x' },
+      'Ms. Fairhurst',
+      'Dear Ms. Fairhurst',
+    );
+    expect(result.fields.full_name?.status).toBe('invalid');
+    expect(result.fields.full_name?.value).toBeNull();
+  });
 });

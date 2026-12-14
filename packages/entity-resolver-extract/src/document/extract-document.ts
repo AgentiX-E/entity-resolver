@@ -493,6 +493,23 @@ async function selectChunks(
   return selected.sort((a, b) => a.charStart - b.charStart);
 }
 
+/**
+ * True when `name` is one Latin token addressed in a salutation.
+ *
+ * `Dear Ms. Fairhurst,` names the addressee by surname; the label `full_name`
+ * asks for the whole name, and the pattern layer already refuses a single
+ * honorific token. The model can still return it, so verification applies the
+ * same boundary.
+ */
+function looksLikeSalutationSurname(docText: string | undefined, name: string): boolean {
+  if (docText === undefined || !/^[A-Za-z\u00c0-\u00ff'’.-]+$/.test(name)) return false;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(
+    `\\b(?:Dear|Hi|Hello|Good\\s+(?:morning|afternoon|evening))\\s+(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof)\\.?\\s+)?${escaped}\\b`,
+    'i',
+  ).test(docText);
+}
+
 /** Normalize and validate a candidate value against its field contract. */
 function verifyValue(
   field: FieldSpec,
@@ -589,6 +606,14 @@ function verifyValue(
           value: null,
           confidence: 0,
           missingReason: 'workplace nickname, not a full name',
+        };
+      }
+      if (looksLikeSalutationSurname(docText, normalized)) {
+        return {
+          status: 'invalid',
+          value: null,
+          confidence: 0,
+          missingReason: 'salutation surname, not a full name',
         };
       }
       return { status: 'ok', value: normalized, confidence: 1 };
