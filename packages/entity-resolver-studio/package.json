@@ -30,7 +30,7 @@
     "@agentix-e/entity-resolver-visual": "workspace:*"
   },
   "devDependencies": {
-    "@playwright/test": "^1.62.1",
+    "@playwright/test": "^1.66.0",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9.0.0",
     "jsdom": "^30.0.1",
