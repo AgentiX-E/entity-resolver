@@ -16,6 +16,45 @@ All dependencies are pinned via `pnpm-lock.yaml`. Dependabot is configured in `.
 
 **Note:** Dev dependency vulnerabilities (build tools, test frameworks) do not affect production deployments. The multi-stage Docker build excludes all dev dependencies from the final image. Production-only audit should report zero critical CVEs. If critical CVEs are found in production deps, update the affected package immediately.
 
+### Two auditors, two databases
+
+`pnpm audit` and GitHub Dependabot alerts answer the same question from different databases, and they will disagree. Neither is wrong; neither is authoritative on its own.
+
+- `pnpm audit` consults the advisory mirror shipped with the registry client on that machine.
+- Dependabot alerts consult GitHub's advisory database, against the dependency graph built from the default branch.
+
+The disagreement runs in both directions. A local audit can be silent while GitHub holds alerts, because the local mirror has not synced. GitHub can hold alerts for versions that no longer exist in the lockfile, because an alert closes only when the graph re-analyses the branch — and the graph lags a push.
+
+A pin records what an advisory said when it was written. When an advisory's range is later widened to cover a version that was correct at pin time, nothing in the repository changes, and the pin silently becomes wrong:
+
+```jsonc
+// package.json — correct when written, stale after the advisory widened
+"pnpm": { "overrides": { "brace-expansion@2": "2.1.6" } } // advisory later said < 2.1.7
+```
+
+### Reconciling them
+
+Compare the alert's vulnerable range against the version the lockfile actually resolved, not against the badge:
+
+```bash
+# What GitHub believes is vulnerable, one line per alert
+gh api "repos/{owner}/{repo}/dependabot/alerts?state=open&per_page=100" \
+  --jq '.[] | [.number, .dependency.package.name, .security_vulnerability.vulnerable_version_range] | @tsv'
+
+# What the lockfile actually resolved for that package
+grep -E "^  brace-expansion@" pnpm-lock.yaml
+pnpm why brace-expansion   # and which package asked for it
+```
+
+If the resolved version sits outside every open alert's range, the alerts are stale and will close when the graph re-analyses; do not "fix" them. If an alert's range contains the resolved version, the pin is genuinely wrong — read why the package is present before choosing a version.
+
+Two rules follow:
+
+1. **Pin only what an advisory names.** A forced override on a package that no advisory has flagged is a change to the dependency graph with no stated justification behind it.
+2. **Never pin upward until the badge goes green.** A lockfile tuned to a scanner can satisfy the scanner and still be wrong, because the scanner's range moves under it. When an alert is ambiguous, the next step is to read it, not to bump it.
+
+Alert state is also not a gate. Alerts close asynchronously after a push; the graph, not the badge, is the record. Treat a red badge on a branch that has already moved as a question to answer, not a build failure.
+
 ## API Key Management
 
 API keys are NEVER stored in code or committed to version control.

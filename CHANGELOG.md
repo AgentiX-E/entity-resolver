@@ -90,6 +90,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Security
 - `pnpm audit --audit-level=high` runs in CI. The graph reports no known
   vulnerabilities.
+- `docs/guide/security.md` now explains why `pnpm audit` and GitHub Dependabot
+  alerts disagree, and how to reconcile them: compare each alert's range against
+  the version the lockfile resolved. After `c69874e` all 28 open alerts named
+  ranges the lockfile is outside of; they clear when the graph re-analyses, and
+  pinning upward to close them would have been the wrong move.
 
 ### SQL date comparison — 2026-12-14
 
