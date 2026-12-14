@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A desk label is not a job title — 2026-12-14
+
+#### Fixed
+
+- The job-title verifier refuses a desk word or a department (`客服`, `采购部`,
+  `技术部`) and an English contact or desk label (`Delivery contact`,
+  `Sales desk`), while leaving real titles (`客服主管`, `渠道经理`,
+  `Delivery manager`) untouched. Every gold job title in the four corpora
+  survives the guard.
+- `benchmarks/studies/replay.ts` now replays the recorded `finishReasons` array
+  instead of reporting `stop` for every reply, so a session whose first reply
+  was an empty `length` completion replays faithfully.
+
+#### Measured
+
+- Replay of the `c99a411` replies: tuned weak 0.9801 unchanged, tuned strong
+  0.9680 → **0.9719** (`doc-012` `客服` removed), held-out weak 0.9981
+  unchanged, adversarial strong 0.9892 → **1.0000** (`adv-005` `采购部`
+  removed).
+- Fresh run on `ec2bd07`: tuned weak **0.9801** (602.4 tokens, $0.002833),
+  held-out weak **0.9981** with recall 1.0000, adversarial weak and strong both
+  **1.0000**; tuned strong 0.9474 at 1,774 tokens and $0.013377 (0.71× the weak
+  F1 at 2.9× tokens and 4.7× cost).
+
 ### A sender, a role bracket and a bare nickname — 2026-12-14
 
 #### Fixed

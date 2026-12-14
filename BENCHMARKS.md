@@ -1417,6 +1417,70 @@ carrier, `doc-017` legal suffix, `doc-021` domain-only name, `doc-024`
 addressee). The strong tier remains 1.2 points behind weak at 2.7× tokens and
 4.3× cost.
 
+## A desk label is not a job title
+
+Iteration 23 closed with a strong-only verifier gap: `doc-012`'s job title `客服`
+(a desk label) and adversarial `adv-005`'s job title `采购部` (a department) were
+accepted because the model answered them verbatim. The next fresh run exposed the
+same shape in English — `doc-015`'s `Delivery contact` — so the guard covers both
+scripts.
+
+| Rule | Pattern / set | Effect |
+| --- | --- | --- |
+| `looksLikeDeskLabel` (Chinese) | desk words (`客服`, `技术`, `采购`, `物流`, `法务`, `研发`, `品控`, `质量`, `生产`, `仓储`) and `{2,4}字 + 部/科/室/组/处` | `客服`, `采购部` refused as `job_title` |
+| `looksLikeDeskLabel` (English) | a value ending in `contact` or `desk` | `Delivery contact`, `Sales desk` refused; `Delivery manager`, `Front desk supervisor`, `Customer service representative` kept |
+| `verifyValue` | checks `looksLikeJobTitleField(field)` before accept | applies only to job-title fields; every gold title in all four corpora survives the scan |
+
+A separator inside a longer title is not touched: `客服主管`, `渠道经理`,
+`Delivery manager` and `Front desk supervisor` carry a rank or a function and
+pass. The scan over all four corpora's gold `job_title` values rejected none.
+
+`benchmarks/studies/replay.ts` also had a defect found while checking the strong
+artifact: the replayed provider reported `finishReason: 'stop'` for every reply,
+so a recorded empty first reply that had been escalated after `finishReason:
+'length'` consumed the second recorded reply as a fresh question and lost the
+document. The provider now replays the recorded `finishReasons` array. That makes
+replay of a strong session faithful instead of lowering its score; it is a tool
+fix, not a product change.
+
+Replay of the `c99a411` recorded replies on this tree (with the fixed harness):
+
+| Corpus | Mode | Recorded | Replayed | Δ | Fields changed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| tuned (24) | weak | 0.9801 | 0.9801 | 0.0000 | 0 |
+| tuned (24) | strong | 0.9680 | **0.9719** | **+0.0039** | 1 (`doc-012` `客服` removed) |
+| held-out (50) | weak | 0.9981 | 0.9981 | 0.0000 | 0 |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 0.0000 | 0 |
+| adversarial (8) | strong | 0.9892 | **1.0000** | **+0.0108** | 1 (`adv-005` `采购部` removed) |
+
+Fresh push run (`ec2bd07`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | 0.7610 | 0.9873 | 0.6190 | 0.6765 | 0.1250 | 0 | 0.000000 | 1 |
+| tuned (24) | **weak (shipped)** | **0.9801** | 0.9840 | 0.9762 | 0.9830 | 0.8333 | 602.4 | 0.002833 | 1,029 |
+| tuned (24) | strong (reasoner) | 0.9474 | 0.9669 | 0.9286 | 0.9467 | 0.6250 | 1,774.1 | 0.013377 | 5,240 |
+| held-out (50) | deterministic | 0.7119 | 0.9735 | 0.5611 | 0.6175 | 0.0600 | 0 | 0.000000 | 1 |
+| held-out (50) | **weak (shipped)** | **0.9981** | 0.9962 | 1.0000 | 0.9984 | 0.9800 | 565.3 | 0.005577 | 948 |
+| adversarial (8) | deterministic | 0.8052 | 1.0000 | 0.6739 | 0.6857 | 0.0000 | 0 | 0.000000 | 3 |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 515.9 | 0.000850 | 803 |
+| adversarial (8) | strong | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 774.5 | 0.001626 | 1,700 |
+
+Adversarial strong now scores 1.0000 on a fresh session as well as on replay.
+Tuned weak and held-out weak are unchanged to four decimals; the four tuned
+organization errors and the one held-out narrative name are the same list as
+iteration 23. The strong tier fell to 0.9474 on this session (doc-012's empty
+completion exhausted a call and escalated, `doc-006` added `Staff Engineer`,
+`doc-018` added `Building manager's office`, and three organizations went
+missing) — at 2.9× tokens and 4.7× cost, 3.3 points behind weak, the fourteenth
+consecutive measurement in which the reasoning model is not ahead and the
+clearest evidence that its variance, not just its mean, argues for shipping the
+weak contract.
+
+The first commit of this iteration (`5be20a3`, Chinese desk labels only) ran
+before the English `Delivery contact` extension (`ec2bd07`); both benchmark runs
+were paid: `5be20a3` $0.026492 and `ec2bd07` $0.024263, ≈¥0.37 together.
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents

@@ -193,7 +193,10 @@ role head noun, so an attendance note or a contact block is not a name), and the
 sender line of a Chinese message (`宋佳：…打你电话 159 2201 7743` — a phone-like
 run and a first-person address separate a sender from a field label). A bare
 `小/老/阿` nickname such as `小周` is refused by the verifier for the same reason
-as `客服小周`: it is not a full name.
+as `客服小周`: it is not a full name. A desk word or a department (`客服`,
+`采购部`, `技术部`) and an English contact or desk label (`Delivery contact`,
+`Sales desk`) are refused as a job title; a real title carries a rank or a
+function (`客服主管`, `渠道经理`, `Delivery manager`).
 
 English and other Latin-script pages are read from the position a title occupies:
 a labelled line (`TITLE:Head of Data Platform`, `Role: Senior Lecturer`), a
