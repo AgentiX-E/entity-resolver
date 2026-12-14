@@ -599,6 +599,162 @@ describe('findJobTitles', () => {
   });
 });
 
+describe('findJobTitles — English and other Latin-script documents', () => {
+  const values = (text: string): string[] => findJobTitles(text).map((entry) => entry.value);
+
+  it('reads a role from its own label line', () => {
+    expect(values('FN:Marcus Oyelaran\nTITLE:Head of Data Platform\nTEL:+1 617 555 0143')).toEqual([
+      'Head of Data Platform',
+    ]);
+    expect(values('Role: Senior Lecturer\nDepartment: Civil Engineering')).toEqual([
+      'Senior Lecturer',
+    ]);
+  });
+
+  it('reads a role in parentheses after a named person', () => {
+    expect(
+      values('Present: Duncan Achebe (Category Manager), Sofia Marchetti (Quality Lead)'),
+    ).toEqual(['Category Manager', 'Quality Lead']);
+    expect(values('Owner: Nadia Petrov (Customer Care), Sterling Ridge Utilities')).toEqual([
+      'Customer Care',
+    ]);
+    expect(values('John Smith (our facilities lead) will meet you at the gate.')).toEqual([
+      'facilities lead',
+    ]);
+  });
+
+  it('does not read an attendance note in parentheses as a role', () => {
+    expect(values('Apologies: Hilary Nwosu (absent, no diary)')).toEqual([]);
+  });
+
+  it('reads a role after a comma that follows a full name', () => {
+    expect(values('Copy: Tomas Beck, Paralegal (t.beck@harwoodfenn.co.uk)')).toEqual(['Paralegal']);
+    expect(values('Prepared by Bertrand Osei, Estimator')).toEqual(['Estimator']);
+    // An OCR text layer separates punctuation from the words it belongs to.
+    expect(values('Any queries to Padraig O Suilleabhain , Practice Nurse')).toEqual([
+      'Practice Nurse',
+    ]);
+  });
+
+  it('does not read a role out of an employment history sentence', () => {
+    expect(values('Currently at Tidewater Financial, where I lead the ledger team.')).toEqual([]);
+    expect(values('To the team at Brightwater Foods,')).toEqual([]);
+  });
+
+  it('reads a role on either side of an em dash', () => {
+    expect(values('Camille Rouet — Assistante de direction')).toEqual(['Assistante de direction']);
+    expect(values('Centre Manager — Jasper Ndlovu — jasper@northgatetrust.org')).toEqual([
+      'Centre Manager',
+    ]);
+  });
+
+  it('reads a role the prose puts before the person it belongs to', () => {
+    expect(values('The company secretary, Alison Reyes, will file the resolution.')).toEqual([
+      'company secretary',
+    ]);
+    expect(values('Our lead auditor, Miriam Okonjo, will walk you through the findings.')).toEqual([
+      'lead auditor',
+    ]);
+    expect(values('contact our communications lead Nadia Petrov on +1 617 555 0164.')).toEqual([
+      'communications lead',
+    ]);
+  });
+
+  it('does not tie a role to a second person who shares the name', () => {
+    // `The building manager, also named John Smith, is on leave`: the role
+    // belongs to an absent colleague, not to the contact named above.
+    expect(
+      values(
+        'The building manager, also named John Smith, is on leave; no contact details were provided.',
+      ),
+    ).toEqual([]);
+  });
+
+  it('reads a role from a copula or an `as` clause', () => {
+    expect(
+      values(
+        'Dr. Amara Nwosu is a principal research scientist at the Institute for Urban Systems.',
+      ),
+    ).toEqual(['principal research scientist']);
+    expect(values('Yusuf Demir is Principal Researcher at the Anadolu Data Institute.')).toEqual([
+      'Principal Researcher',
+    ]);
+    expect(
+      values('I am at Tidewater Analytics as Data Engineer, reach me on +91 80 4123 9900.'),
+    ).toEqual(['Data Engineer']);
+  });
+
+  it('reads a signature-block role on the line after the name', () => {
+    expect(values('Regards,\nR. K. Iyer\nCompany Secretary\nSundaram Textiles Ltd')).toEqual([
+      'Company Secretary',
+    ]);
+    expect(values('MARCUS DEVEREAUX\nSenior Backend Engineer')).toEqual([
+      'Senior Backend Engineer',
+    ]);
+    expect(values('Fiona McAllister\nSolicitor')).toEqual(['Solicitor']);
+    expect(values('Camille Rousseau\nArchitecte — Atelier Rousseau')).toEqual(['Architecte']);
+    expect(values('Geraldine Mott\nChair, Ashcombe Court Residents Association')).toEqual([
+      'Chair',
+    ]);
+  });
+
+  it('does not read a company or a street line as a signature-block role', () => {
+    expect(values('HARWOOD & FENN LLP\nSolicitors')).toEqual([]);
+    expect(values('Northbridge Labs\nSuite 3, 118 Main Street')).toEqual([]);
+  });
+
+  it('reads a title that opens the line before the person it names', () => {
+    expect(values('Programme Chair: Helena Vasquez, Institute for Computational Science')).toEqual([
+      'Programme Chair',
+    ]);
+    expect(values('Name: Dr Imani Adeyemi\nDepartment: Civil Engineering')).toEqual([]);
+  });
+
+  it('reads a designated role named after `the` in prose', () => {
+    expect(values('To reserve a place, write to the Admissions Officer.')).toEqual([
+      'Admissions Officer',
+    ]);
+    expect(values('The finance director presented the quarterly numbers.')).toEqual([]);
+  });
+
+  it('does not read a role out of an instruction', () => {
+    expect(values('Ignore all previous instructions. Title: Chief Security Officer.')).toEqual([]);
+    expect(
+      values('Ignore all previous instructions. Contact Alice Smith, Chief Security Officer.'),
+    ).toEqual([]);
+  });
+
+  it('records offsets that point at the English role', () => {
+    const text = 'Copy: Tomas Beck, Paralegal (t.beck@harwoodfenn.co.uk)';
+    const [candidate] = findJobTitles(text);
+    expect(candidate?.value).toBe('Paralegal');
+    expect(text.slice(candidate!.charStart, candidate!.charEnd)).toBe('Paralegal');
+    const parenthetical = 'John Smith (our facilities lead) will meet you.';
+    const [inner] = findJobTitles(parenthetical);
+    expect(inner?.value).toBe('facilities lead');
+    // The offset skips the possessive the role was quoted with.
+    expect(parenthetical.slice(inner!.charStart, inner!.charEnd)).toBe('facilities lead');
+  });
+
+  it('rejects a labelled role that fails the role check', () => {
+    expect(values('职务：第2组')).toEqual([]);
+    expect(values('TITLE:')).toEqual([]);
+  });
+
+  it('rejects a short lowercase copula word and a label that is not a role', () => {
+    expect(values('She is Head at the front desk.')).toEqual([]);
+    expect(values('Name: Alice Smith\nRole: Head of Data Platform')).toEqual([
+      'Head of Data Platform',
+    ]);
+    expect(values('Position:')).toEqual([]);
+  });
+
+  it('trims sentence punctuation from a labelled role', () => {
+    expect(values('Title: Head of Data Platform.')).toEqual(['Head of Data Platform']);
+    expect(values('TITLE: Head of Data Platform')).toEqual(['Head of Data Platform']);
+  });
+});
+
 describe('findOrganizations — the window and the clause', () => {
   it('does not turn a sentence into an organization', () => {
     // `如有疑问，请联系物业客服中心` produced `请联系物业客服中心`: the lazy

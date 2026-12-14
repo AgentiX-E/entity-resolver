@@ -949,6 +949,155 @@ function looksLikeRole(raw: string): boolean {
   return !NOT_A_ROLE.has(role);
 }
 
+/**
+ * A head noun that marks an English or Latin-script phrase as a role.
+ *
+ * The pattern layer has no dictionary to consult, and a phrase picked out by
+ * position alone (`Name, X`) can be an organization, an address or a sentence.
+ * The head noun is the cheapest evidence that separates a title from those:
+ * `Senior Backend Engineer` and `Directeur commercial` end in a role word,
+ * while `Northbridge Labs` and `Suite 3, 118 Main Street` do not.
+ */
+const EN_ROLE_HEADS = [
+  'manager',
+  'director',
+  'officer',
+  'lead',
+  'leader',
+  'engineer',
+  'partner',
+  'assistant',
+  'coordinator',
+  'secretary',
+  'paralegal',
+  'solicitor',
+  'solicitors',
+  'nurse',
+  'broker',
+  'estimator',
+  'chair',
+  'chairperson',
+  'researcher',
+  'scientist',
+  'architect',
+  'accountant',
+  'analyst',
+  'specialist',
+  'consultant',
+  'recruiter',
+  'supervisor',
+  'administrator',
+  'representative',
+  'technician',
+  'agent',
+  'auditor',
+  'operator',
+  'treasurer',
+  'clerk',
+  'registrar',
+  'lecturer',
+  'professor',
+  'physician',
+  'physiotherapist',
+  'pharmacist',
+  'therapist',
+  'practitioner',
+  'editor',
+  'writer',
+  'designer',
+  'developer',
+  'programmer',
+  'controller',
+  'adviser',
+  'advisor',
+  'expert',
+  'chief',
+  'president',
+  'founder',
+  'executive',
+  'associate',
+  'receptionist',
+  'cashier',
+  'driver',
+  'teacher',
+  'tutor',
+  'instructor',
+  'trainer',
+  'coach',
+  'surveyor',
+  'notary',
+  'barrister',
+  'advocate',
+  'underwriter',
+  'planner',
+  'buyer',
+  'dispatcher',
+  'steward',
+  'attendant',
+  'dentist',
+  'veterinarian',
+  'intern',
+  'apprentice',
+  'fellow',
+  'head',
+  'owner',
+  'principal',
+  'team',
+  'care',
+  // Latin-script titles the corpus writes in their own language.
+  'architecte',
+  'responsable',
+  'assistante',
+  'directeur',
+  'directrice',
+  'jefa',
+  'jefe',
+  'einkaufsleiterin',
+  'einkaufsleiter',
+  'steuerberaterin',
+  'steuerberater',
+] as const;
+
+const EN_ROLE_HEAD_RE = new RegExp(`\\b(?:${EN_ROLE_HEADS.join('|')})\\b`, 'i');
+const EN_NOT_A_ROLE: ReadonlySet<string> = new Set([
+  'absent',
+  'none',
+  'n/a',
+  'tbc',
+  'tba',
+  'present',
+  'staff',
+  'team',
+  'directory',
+  'contact',
+  'details',
+  'page',
+]);
+const EN_STOP_TAIL = /\b(?:at|of|in|for|to|on|from|with|and|the|a|an|by|as)$/i;
+const EN_SENTENCE_WORD =
+  /\b(?:i|we|you|my|our|your|his|her|their|who|which|where|when|that|this)\b/i;
+
+/** A name token: one capitalised Latin word, accented letters included. */
+const EN_WORD = String.raw`[A-Z][A-Za-z\u00c0-\u00ff'\u2019\u2019-]*`;
+const EN_INITIAL = String.raw`[A-Z]\.`;
+const EN_PREFIX = String.raw`(?:Mr\.|Mrs\.|Ms\.|Dr\.)?`;
+/** Two or more name tokens, allowing initials (`R. K. Iyer`, `H. Duarte`). */
+const EN_NAME = String.raw`${EN_PREFIX}\s*(?:(?:${EN_INITIAL}|${EN_WORD})[ \t]+)+${EN_WORD}`;
+const EN_ORG_WORD =
+  /\b(?:LLP|Ltd|Limited|Inc|LLC|GmbH|SARL|SAS|PLC|Group|Holdings|University|Institute|College|Centre|Center|Office|Consulting|Services|AG|AS|AB|S\.A\.|PartG|Bank|Trust|Council|Association|Department|Team)\b/;
+
+function looksLikeEnglishRole(raw: string): boolean {
+  const role = raw.trim();
+  if (role.length < 2 || role.length > 45) return false;
+  if (/[0-9@\n]/.test(role)) return false;
+  if (!/^[A-Za-z\u00c0-\u00ff\u2019' .&/+-]+$/.test(role)) return false;
+  if (!/[A-Za-z\u00c0-\u00ff]{2}/.test(role)) return false;
+  if (EN_NOT_A_ROLE.has(role.toLowerCase())) return false;
+  if (EN_STOP_TAIL.test(role)) return false;
+  if (EN_SENTENCE_WORD.test(role)) return false;
+  return EN_ROLE_HEAD_RE.test(role);
+}
+
 /** Deterministic job-title candidates: a parenthetical role or a labelled one. */
 export function findJobTitles(text: string): Candidate[] {
   const out: Candidate[] = [];
@@ -984,6 +1133,151 @@ export function findJobTitles(text: string): Candidate[] {
       evidence: match[0],
     });
   }
+
+  /** Add a Latin-script role anchored at `start` inside `match`. */
+  const addEnglishRole = (
+    raw: string,
+    start: number,
+    match: RegExpMatchArray,
+    confidence: number,
+  ): void => {
+    const role = raw.trim().replace(/[.,;:]+$/, '');
+    if (!looksLikeEnglishRole(role)) return;
+    const matchStart = match.index!;
+    if (isInstructionContext(text, matchStart, matchStart + match[0].length)) return;
+    push(out, {
+      value: role,
+      raw: role,
+      charStart: start,
+      charEnd: start + role.length,
+      // Below the 0.9 short-circuit: a single role in a document with more
+      // does not tell the pipeline the page holds only one.
+      confidence,
+      extractor: 'pattern:job-title',
+      evidence: match[0],
+    });
+  };
+
+  // A role on its own labelled line (`TITLE:Head of Data Platform`, `Role: ...`).
+  const labelled =
+    /(?:^|\n)[ \t]*(?:job[ \t_-]?title|title|role|position)[ \t]*[:：][ \t]*([^\n]{2,60})/gi;
+  for (const match of text.matchAll(labelled)) {
+    const raw = match[1]!.trim();
+    addEnglishRole(raw, match.index + match[0].lastIndexOf(raw), match, 0.9);
+  }
+
+  // A role in parentheses after a named person: `Name (Title)`.
+  const parenthetical = new RegExp(`${EN_NAME}\\s*\\(([^()\\n]{2,45})\\)`, 'g');
+  for (const match of text.matchAll(parenthetical)) {
+    const raw = match[1]!.trim();
+    if (/^(?:absent|no\b)/i.test(raw)) continue;
+    const role = raw.replace(/^(?:our|the|a|an)\s+/i, '');
+    const rawStart = match.index + match[0].lastIndexOf(raw);
+    addEnglishRole(role, rawStart + (raw.length - role.length), match, 0.88);
+  }
+
+  // A role after a comma that follows the name: `Name, Title`.
+  const comma = new RegExp(
+    `${EN_NAME}\\s*,\\s*([A-Z][A-Za-z\\u00c0-\\u00ff'\u2019\\u2019 .&/-]{1,44}?)(?=\\s*(?:[,;()<>|<\u2014\u2013\\n]|\\s-\\s|$))`,
+    'g',
+  );
+  for (const match of text.matchAll(comma)) {
+    const raw = match[1]!.trim();
+    addEnglishRole(raw, match.index + match[0].lastIndexOf(raw), match, 0.88);
+  }
+
+  // A role on either side of an em dash (`Name — Title`, `Title — Name — ...`).
+  const dashNameFirst = new RegExp(
+    `(?:^|\\n)[ \\t]*${EN_NAME}\\s+[\u2014\u2013]\\s+([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff'\u2019 .&/-]{1,44}?)(?=\\s*(?:[\u2014\u2013\\n]|$))`,
+    'g',
+  );
+  for (const match of text.matchAll(dashNameFirst)) {
+    const raw = match[1]!.trim();
+    addEnglishRole(raw, match.index + match[0].lastIndexOf(raw), match, 0.88);
+  }
+  const dashTitleFirst = new RegExp(
+    `(?:^|\\n)[ \\t]*([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff'\u2019 .&/-]{1,44}?)\\s+[\u2014\u2013]\\s+${EN_NAME}`,
+    'g',
+  );
+  for (const match of text.matchAll(dashTitleFirst)) {
+    const raw = match[1]!.trim();
+    addEnglishRole(raw, match.index + match[0].indexOf(raw), match, 0.88);
+  }
+
+  // Prose that puts the role before the person: `the facilities manager, Mr. X`.
+  const beforeName = new RegExp(
+    `\\b(?:[Tt]he|[Oo]ur|[Aa]|[Aa]n)\\s+((?:[a-z\u00e0-\u00ff-]+[ \\t]+){1,3}[a-z\u00e0-\u00ff-]+?)(?=,?\\s+(?:(?:Mr|Mrs|Ms|Dr)\\.\\s*)?(?:${EN_INITIAL}[ \\t]+)?${EN_WORD}\\s+${EN_WORD})`,
+    'g',
+  );
+  for (const match of text.matchAll(beforeName)) {
+    const raw = match[1]!.trim();
+    addEnglishRole(raw, match.index + match[0].indexOf(raw), match, 0.88);
+  }
+
+  // A copula or an `as` clause: `Name is a Title at ...`, `at Org as Title,`.
+  const copula =
+    /\b(?:is|as)\s+(?:a\s+|an\s+|the\s+)?([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff'\u2019 .&/-]{1,44}?)\s*(?=\s+at\s|,)/g;
+  for (const match of text.matchAll(copula)) {
+    const raw = match[1]!.trim();
+    if (/^[A-Za-z]+$/.test(raw) && raw.length < 5) continue;
+    addEnglishRole(raw, match.index + match[0].indexOf(raw), match, 0.88);
+  }
+
+  // A signature-block role on the line after a name line.
+  const lines = text.split('\n');
+  let offset = lines[0]!.length + 1;
+  const nameLine = new RegExp(
+    `^[ \\t]*(?:Dr\\.?|Mr\\.?|Mrs\\.?|Ms\\.?|Dipl\\.-[A-Za-z]+\\.?)?\\s*(?:(?:${EN_INITIAL}|${EN_WORD})[ \\t]+)+${EN_WORD}[ \\t]*$`,
+  );
+  for (let i = 1; i < lines.length; i++) {
+    const previous = lines[i - 1]!;
+    if (nameLine.test(previous) && !EN_ORG_WORD.test(previous)) {
+      const current = lines[i]!;
+      const match =
+        /^[ \t]*([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff'\u2019 .&/,-]{1,44}?)(?:\s+[\u2014\u2013]\s+[^\n]+|\s*,\s*[A-Z][^\n]+)?[ \t]*$/.exec(
+          current,
+        );
+      if (match) {
+        const raw = match[1]!.trim();
+        const start = offset + current.indexOf(raw);
+        const role = raw.replace(/[.,;:]+$/, '');
+        if (looksLikeEnglishRole(role) && !isInstructionContext(text, start, start + raw.length)) {
+          push(out, {
+            value: role,
+            raw: role,
+            charStart: start,
+            charEnd: start + role.length,
+            confidence: 0.88,
+            extractor: 'pattern:job-title',
+            evidence: current.trim(),
+          });
+        }
+      }
+    }
+    offset += lines[i]!.length + 1;
+  }
+
+  // A title that opens the line before the person: `Programme Chair: Helena Vasquez`.
+  const titleBeforeName = new RegExp(
+    `(?:^|\\n)[ \\t]*([A-Z][A-Za-z\u00c0-\u00ff'\u2019 .&/-]{1,44}?)[ \\t]*:[ \\t]*${EN_NAME}`,
+    'g',
+  );
+  const NOT_A_ROLE_LABEL =
+    /^(?:name|from|to|date|subject|re|tel|phone|email|fax|attn|copy|cc|apologies|present|organiser|organizer|owner|broker contact|opened by|reply to)$/i;
+  for (const match of text.matchAll(titleBeforeName)) {
+    const raw = match[1]!.trim();
+    if (NOT_A_ROLE_LABEL.test(raw)) continue;
+    addEnglishRole(raw, match.index + match[0].indexOf(raw), match, 0.86);
+  }
+
+  // A designated role named after `the` in prose: `write to the Admissions Officer`.
+  const designated =
+    /\bthe ([A-Z][a-z]+(?: [A-Z][a-z]+)* (?:Officer|Manager|Director|Coordinator|Lead|Secretary|Chair|Representative|Administrator))\b/g;
+  for (const match of text.matchAll(designated)) {
+    const raw = match[1]!;
+    addEnglishRole(raw, match.index + match[0].indexOf(raw), match, 0.82);
+  }
+
   return out;
 }
 
