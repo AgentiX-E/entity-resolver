@@ -46,14 +46,16 @@ grep -E "^  brace-expansion@" pnpm-lock.yaml
 pnpm why brace-expansion   # and which package asked for it
 ```
 
-If the resolved version sits outside every open alert's range, the alerts are stale and will close when the graph re-analyses; do not "fix" them. If an alert's range contains the resolved version, the pin is genuinely wrong — read why the package is present before choosing a version.
+If the resolved version sits outside every open alert's range, the alerts are stale; do not "fix" them. If an alert's range contains the resolved version, the pin is genuinely wrong — read why the package is present before choosing a version.
+
+Staleness has no fixed lifetime: an alert closes when GitHub re-analyses the default branch, which is a schedule you do not control. Treat a badge that disagrees with the lockfile as a question to answer again later, not as a failed fix — pinning upward to make it green is how a lockfile starts describing a scanner instead of a dependency tree.
 
 Two rules follow:
 
 1. **Pin only what an advisory names.** A forced override on a package that no advisory has flagged is a change to the dependency graph with no stated justification behind it.
 2. **Never pin upward until the badge goes green.** A lockfile tuned to a scanner can satisfy the scanner and still be wrong, because the scanner's range moves under it. When an alert is ambiguous, the next step is to read it, not to bump it.
 
-Alert state is also not a gate. Alerts close asynchronously after a push; the graph, not the badge, is the record. Treat a red badge on a branch that has already moved as a question to answer, not a build failure.
+Alert state is not a build gate. The graph, not the badge, is the record; a workflow that fails on an open alert on a branch that has already moved is failing on a stale opinion.
 
 ## API Key Management
 

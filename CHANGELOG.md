@@ -93,8 +93,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docs/guide/security.md` now explains why `pnpm audit` and GitHub Dependabot
   alerts disagree, and how to reconcile them: compare each alert's range against
   the version the lockfile resolved. After `c69874e` all 28 open alerts named
-  ranges the lockfile is outside of; they clear when the graph re-analyses, and
-  pinning upward to close them would have been the wrong move.
+  ranges the lockfile is outside of. They close when GitHub re-analyses the
+  branch — an hour after the push they had not, which is GitHub's schedule and
+  not evidence about the lockfile — and pinning upward to close them would have
+  been the wrong move.
 
 ### Table loading — 2026-12-14
 
