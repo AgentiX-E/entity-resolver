@@ -141,7 +141,12 @@ jobs:
   # Not on every push: it spends API tokens and its answers are not
   # deterministic, so it runs when asked and its artifact carries the numbers.
   rerank:
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.rerank == 'true'
+    # Either question can be asked alone: the study measures what the model is
+    # worth, the product path measures whether the shipped arithmetic is the
+    # measured one. Paying for both to learn one is not a budget.
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      (github.event.inputs.rerank == 'true' || github.event.inputs.rerank_product == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -181,6 +186,7 @@ jobs:
       # band cannot: the posteriors are bimodal (Abt-Buy p50 is 0.0038 and the
       # optimum is 0.9437), so the interesting pairs are not in the middle.
       - name: Rerank the product leaderboard
+        if: github.event.inputs.rerank == 'true'
         run: |
           node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --around --top 600 --model deepseek-chat
           node --import tsx benchmarks/rerank.ts --dataset Amazon-Google --around --top 600 --model deepseek-chat
