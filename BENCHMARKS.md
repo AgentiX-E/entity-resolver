@@ -793,6 +793,162 @@ the four code fixes, the two label corrections and the compact default, and the
 difference between them (4.0 points of micro F1, 161 fewer tokens per document) is
 the part that is attributable to the code.
 
+## A separator is not a value
+
+Every number on this page is produced by a pipeline and scored by a ruler. If
+the two disagree about what counts as the same value, the disagreement shows up
+as an extraction failure — and it did, for as long as both have existed.
+
+The scorer has always erased separator punctuation before comparing two
+spellings (`14 rue des Lilas, 750 20 Paris` equals the same address written on
+two lines). The grounder, which decides whether a model's answer occurs in the
+document at all, erased whitespace and nothing else. So a document that broke an
+address across two lines and a model that joined them with a comma were one
+value to the ruler and two values to the pipeline that produced it. The answer
+was refused, the field came back `unaligned`, and the scorer — had it been
+asked — would have called the same answer correct.
+
+The defect was found by replaying replies the repository had already paid for.
+`benchmarks/output` artifacts carry every raw model reply, so the question "what
+would a different grounding rule have done" costs nothing to ask:
+
+| Question                                                | Answer |
+| ------------------------------------------------------- | ------ |
+| values replayed (5 artifacts, both modes, both corpora) | 827    |
+| refused by the old rule                                 | 7      |
+| refused, then accepted under the new rule               | 7      |
+| of those, matching the gold label                       | **7**  |
+| of those, wrong                                         | **0**  |
+
+Seven out of 827 is not a rounding error — it is a class of failure that never
+appeared as an error message, only as a missing value.
+
+The rule is now one definition in one place, used by the grounder and the
+scorer, because a pipeline graded by a ruler it does not use is graded by a
+ruler it cannot satisfy. The equivalence erases case, width, whitespace and the
+separator class `.,;:：；，。、()（）[]【】"'` — and nothing else. A mask is not
+a separator: `138****1234` still cannot become `1381234`. A wrong digit is still
+a wrong answer.
+
+### What it was worth, measured both ways
+
+The paired comparison is the evidence, not a level difference between runs: the
+same replies, scored before and after, with the real scorer.
+
+| Corpus        | Mode    | F1 before | F1 after |           Δ | values recovered |
+| ------------- | ------- | --------: | -------: | ----------: | ---------------: |
+| tuned (24)    | `weak`  |    0.9453 |   0.9535 | **+0.0082** |                2 |
+| tuned (24)    | `terse` |    0.9328 |   0.9494 | **+0.0166** |                4 |
+| held-out (50) | `weak`  |    0.9607 |   0.9607 |      0.0000 |                0 |
+| held-out (50) | `terse` |    0.9492 |   0.9511 | **+0.0020** |                1 |
+
+Then the next real run, which is the check that matters: the two values the
+replay predicted would come back are the two that came back, and they are the
+only two differences in the whole 144-slot corpus.
+
+```
+doc-019/organization: before=unaligned[] after=ok['Calder Group']    gold=['Calder Group']
+doc-021/organization: before=unaligned[] after=ok['Lumen Analytics'] gold=['Lumen Analytics']
+```
+
+Predicted +0.0082. Observed +0.0082. A replayed prediction that lands on the
+value, not just the average, is the difference between a measurement and a
+story.
+
+**The level moved more than the fix.** Three readings of the same shipped
+configuration on the same held-out corpus, same day: 0.9588, 0.9549, 0.9529. The
+spread is 0.006, which is larger than most of the deltas this page reports. That
+is why every change here is argued from a paired comparison against recorded
+replies, and why a single point estimate never decides anything on its own.
+
+## A third corpus, from another idiom
+
+The first two corpora were written by one hand in one idiom. A number that
+transfers between them proves the idiom was learned, not that the pipeline
+works, so `corpus-crosscheck.jsonl` adds thirty documents built from archetypes
+neither of them contains — courier waybills, vCard exports, hotel folios,
+meeting-minute blocks, staff-directory entries, business cards in six scripts,
+a porter's log, a support ticket.
+
+It is deliberately easier to _label_ than the other two: exactly one person with
+exactly one way to reach them, exactly one organization per document. That is a
+design property, asserted by the corpus test, and it changes what the corpus
+measures: not which entity counts as the subject, but whether the pipeline can
+read the document at all.
+
+| Property         | Value                          |
+| ---------------- | ------------------------------ |
+| documents        | 30                             |
+| field slots      | 180                            |
+| gold values      | 172                            |
+| empty gold cells | 10                             |
+| languages        | en, zh, ja, ko, de, es, fr, ru |
+| shapes           | 29 distinct                    |
+
+Two modes, one job, one dispatch:
+
+| Mode            |   Micro F1 | Precision | Recall | Exact | Tokens/doc | Completion | Cache | $/corpus |
+| --------------- | ---------: | --------: | -----: | ----: | ---------: | ---------: | ----: | -------: |
+| `deterministic` |     0.6016 |    0.8750 | 0.2330 |  0.00 |          0 |          — |     — |        0 |
+| `weak`          | **0.9826** |    0.9826 | 0.9826 |  0.87 |        560 |      3,665 |   30% |  0.00422 |
+| `terse`         |     0.9767 |    0.9767 | 0.9767 |  0.83 |        499 |      2,171 |   30% |  0.00353 |
+
+**0.9826 on a corpus nobody has ever tuned on.** Read the two corpora together
+and the shape of the remaining error becomes visible: on documents where the
+subject is unambiguous the pipeline is within two points of perfect, and the
+one to four points it loses on the other two corpora are about _which_ entity
+counts — a client named in a letter, a colleague copied on an email — not about
+reading the text. That is a labeling-boundary problem, and the next iteration's
+work is on that boundary rather than on the matcher.
+
+The zero-token row is 0.6016 here against 0.6701 on the tuned corpus: the new
+archetypes defeat the patterns (no postal address is recognizable without the
+model, and a Japanese or Korean card defeats the label heuristics), which is
+what a corpus written from different templates should do.
+
+## What the quote is worth now
+
+Iteration 16 measured the quote at +1.25 F1 for 74 tokens and kept it. That
+number was measured before the grounding defect above was fixed, so it was
+re-measured on three corpora in one dispatch, with the fix in and the no-quote
+contract carrying the copy instruction that replaces what the quote quietly did.
+
+| Corpus           | Mode    |   Micro F1 | Precision | Recall | Tokens/doc | Completion | Cache |   $/run | ms/doc |
+| ---------------- | ------- | ---------: | --------: | -----: | ---------: | ---------: | ----: | ------: | -----: |
+| tuned (24)       | `weak`  | **0.9535** |    0.9318 | 0.9762 |        590 |      2,802 |   56% | 0.00274 |  1,273 |
+| tuned (24)       | `terse` |     0.9453 |    0.9308 | 0.9603 |        533 |      1,711 |   24% | 0.00315 |  1,041 |
+| held-out (50)    | `weak`  | **0.9529** |    0.9405 | 0.9656 |        564 |      5,682 |   57% | 0.00547 |  1,139 |
+| held-out (50)    | `terse` |     0.9474 |    0.9333 | 0.9618 |        508 |      3,423 |   29% | 0.00601 |    980 |
+| cross-check (30) | `weak`  | **0.9826** |    0.9826 | 0.9826 |        560 |      3,665 |   30% | 0.00422 |  1,131 |
+| cross-check (30) | `terse` |     0.9767 |    0.9767 | 0.9767 |        499 |      2,171 |   30% | 0.00353 |    952 |
+
+Three corpora, three times the same answer: **the quote is worth 0.6 to 0.8 F1
+and costs 40% of the completion tokens.** The fix halved the gap that iteration
+16 measured (1.25 points then, 0.6–0.8 now) and did not close it, so the default
+stays `askEvidence: true`.
+
+**And the bill did not fall.** The no-quote run answered with 39% fewer
+completion tokens and cost _more_, because the provider served far less of its
+prefix from cache: 24% of prompt tokens against 56% in the same job, on the same
+contract shape, seconds apart.
+
+```
+weak   per-document cache hits: 384 128 256 384 256 256 384 ...
+terse  per-document cache hits:   0   0 128 128 128 128 128 ...
+```
+
+The cacheable prefix is the same length in both modes — the system turn differs
+by eleven tokens — so the difference is not something this repository controls
+or can currently explain from the outside. What it means is concrete: **the bill
+is not a function of the token count.** Every "cheaper contract" tried here
+(batching, no-quote, a shared prefix) has bought tokens and not money, and the
+provider's cache behaviour is the largest uncontrolled variable in the price.
+
+That is now the third result of its kind, which makes it the finding rather than
+the noise: for this workload the only lever that reliably moves the bill is the
+number of calls, and the only lever that reliably moves the score is the
+contract's instructions.
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents

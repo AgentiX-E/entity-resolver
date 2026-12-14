@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A separator is not a value — 2026-12-14
+
+#### Fixed
+
+- The grounder and the scorer now share one definition of "the same value".
+  The scorer had always erased separator punctuation before comparing two
+  spellings; the grounder erased only whitespace, so a document that broke an
+  address across two lines and a model that wrote it on one with a comma
+  disagreed with each other and the pipeline refused an answer the ruler counted
+  correct. Replayed against the replies of five recorded runs: seven values were
+  refused, all seven are gold, none of the seven is wrong. Tuned corpus +0.008
+  micro F1 on the shipped contract and +0.017 on the no-quote one.
+  Mask characters are not separators, so `138****1234` still cannot become
+  `1381234`.
+- Two grounded spellings of one value are one value. A letterhead in capitals and
+  a signature in title case produced `HARWOOD & FENN LLP` and
+  `Harwood & Fenn LLP`, both accepted, the second billed as a value the document
+  never contained twice. Collapsing ignores case, width and spacing, and
+  deliberately not punctuation: `1-3 Main St` and `13 Main St` are two addresses.
+
+#### Changed
+
+- The no-quote contract (askEvidence: false) asks the model to copy each value
+  character for character. The quote had been doing two jobs — proving where a
+  value came from, and making the model copy it — and in 413 recorded field
+  entries the first job never once converted a refusal into an acceptance. The
+  instruction costs a dozen tokens in a cached prefix; the quote cost twenty to
+  forty tokens of completion per field.
+
+#### Added
+
+- `benchmarks/datasets/doc-extract/corpus-crosscheck.jsonl`: thirty documents
+  built from archetypes neither earlier corpus contains (waybills, vCards,
+  folios, minute blocks, directory entries, business cards in six scripts), one
+  subject per document so the gold needs no interpretation. 172 values, eight
+  languages, ten empty cells, all checked against their own text.
+- `canonicalForm`, `dedupeKey` and `isValueSeparator` in the extraction package,
+  exported so a caller can compare values with the same ruler the pipeline uses.
+
 ### Several documents per call — 2026-12-14
 
 #### Added
