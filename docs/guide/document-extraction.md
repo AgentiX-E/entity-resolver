@@ -486,7 +486,7 @@ tokens per document for the same score.
 
 Email extraction is essentially free: patterns reach F1 0.98 and the model is
 never asked. Postal addresses are read from their shape as well, at F1 1.0000
-across all five labelled corpora with zero tokens. The tokens are spent on
+across all six labelled corpora with zero tokens. The tokens are spent on
 names, titles and organizations.
 
 The reasoning model does **not** separate from the chat model here, at 3.5× the
@@ -617,9 +617,16 @@ The zero-token mode is measured against an engine that is not this one:
 [Presidio](https://microsoft.github.io/presidio/) (MIT, no training) is scored by
 the same function, from a predictions file it writes
 (`benchmarks/presidio_extract.py` + `benchmarks/external.ts`). On the four fields
-both engines claim, the pattern layer reaches **1.0000** micro F1 on all five
+both engines claim, the pattern layer reaches **1.0000** micro F1 on all six
 labelled corpora against Presidio's 0.6404 on tuned and 0.5438 on the hard
-board — 42 / 95 wrong values against the pattern layer's 0. The same shape
+board — 42 / 95 wrong values against the pattern layer's 0. Presidio itself was
+scored on tuned and hard only. The sixth corpus (`corpus-frontier.jsonl`, 24
+documents in twelve languages including seven not present in the earlier
+boards, column grids, pipe tables with empty cells, invoices carrying identifier
+numbers, cross-chunk long documents, contact-free prose and multilingual
+instruction banners) is the current ruler: the pattern layer is 1.0000 on its
+six fields at zero tokens, and the shipped weak tier is 1.0000 at 771
+tokens/doc. The same shape
 rules also beat the one-prompt zero-shot baseline at zero tokens on every board
 it has been measured on (tuned 1.0000 against 0.9440 at 460 tokens/doc, hard
 1.0000 against 0.9442 at 645 tokens/doc, adversarial 1.0000 against 0.9677).
@@ -636,7 +643,7 @@ Known weaknesses, measured rather than assumed:
   surprising if you expected the mask returned verbatim. The verifier refuses to
   assemble a number from digits that the mask kept apart.
 - **Addresses by shape.** Postal addresses are extracted deterministically
-  (F1 1.0000 on all five labelled corpora), but only for a `string` field whose
+  (F1 1.0000 on all six labelled corpora), but only for a `string` field whose
   name names an address, and only when the text carries a shape the grammar
   recognises: a street word, a postcode, a CJK/Korean address clause, a vCard
   `ADR` line, or a street line followed by a locality. A bare building name

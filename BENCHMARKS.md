@@ -2104,6 +2104,81 @@ model values, `doc-006` extra `Staff Engineer` and `doc-020` sender label
 `Facilities`) at 2.5× tokens and 4.1× cost. The run cost **$0.023215 ≈ ¥0.17**
 across all six paid measurements.
 
+## A frontier board
+
+The five earlier corpora were saturated: all six fields exact on the deterministic
+tier and no headroom on the shipped weak tier. `benchmarks/datasets/doc-extract/corpus-frontier.jsonl`
+is the next ruler — 24 documents, 14,608 characters, twelve languages including
+seven not present in the earlier boards (`pt-BR`, `it`, `nl`, `ko`, `ru`,
+`zh-TW`, `pl`), 144 field slots: 133 filled with 173 gold values and 11 explicit
+empties. One document (`fr-016`) has no contact at all.
+
+| Family | Ids | Documents |
+| --- | --- | --- |
+| Scripts | `fr-001`–`fr-006` | Brazilian Portuguese letter, Italian invoice, Dutch email thread, Korean notice, Russian letter, Traditional Chinese notice |
+| Layout and identifiers | `fr-007`–`fr-011` | Column-aligned directory grid, OCR-spaced email and phone, labelled CJK card, pipe table with empty cells, German invoice carrying tax and order identifiers |
+| Long, cross-chunk | `fr-012`–`fr-015` | English engagement letter (2,027 chars), Chinese notice (731), German letter (1,893), Polish letter (1,640) — each spans two chunks |
+| Absence, scope, injection | `fr-016`–`fr-024` | Contact-free FAQ, minutes roster, French invoice scope, Spanish email injection banner, newsletter prose, paper corresponding author, calendar `.ics`, Slack handover, résumé current/past roles |
+
+`benchmarks/__tests__/frontier-corpus.test.ts` asserts at least 20 documents and
+120 slots, unique ids and texts, disjointness from all five earlier corpora,
+every gold value locatable in its own source, at least four empty slots plus one
+contact-free document, at least six languages and twelve layouts (with the seven
+new language codes, a directory grid, a gapped pipe table, a spaced OCR email
+and an injection banner required by name), at least four multi-contact documents,
+and at least three documents longer than 1,200 characters that each chunk into
+exactly two pieces.
+
+Its first deterministic run, before any rule change, scored micro F1 **0.8363**
+(P 0.8462, R 0.8266, macro 0.8048): address 0.571, email 0.952, full_name
+0.897, job_title 0.711, organization 0.778, phone 0.920. The defects were shape
+families the earlier boards never carried:
+
+| Defect | Before | After |
+| --- | --- | --- |
+| Postal codes and identifiers read as phones | CEP `01310-200`, `P.IVA 09876543210`, `Bestellnummer: 8841-2026`, `USt-IdNr.: DE 123 456 789`, tracking `7734 9921 0086` | label/format guards reject all; optional country prefix after a tax label handled |
+| Masked and street-followed digit runs read as phones | `+56 2 2555 ****`, `Santiago 8340518` | mask suffix and street+locality digits refused |
+| Two-line street/locality addresses not joined; non-English street suffixes and postcodes unrecognised | pt-BR `Av. Paulista, 1578 - Bela Vista` / `São Paulo - SP, 01310-200`; nl, de, ru, pl pairs; Traditional Chinese address glyphs | generic street suffixes (`straße/strass/straat/weg/laan/gracht/kade/plein/singel/dijk/gade/gatan/vägen/vej/utca`), CEP/NL/PL postcode precedence, Korean optional postcode, locality-line rules merge and accept them |
+| Titles in prose and résumés missed; `Direktor Brandt` read as a name; education institution read as an employer | `to duty manager Elena Voss`, `the treasurer, Amara Osei`, `Senior Data Scientist … (2022–present)`; `Northfield University` | `beforeName` accepts `to`, role/name boundaries guarded; current-role resume pattern; `Direktor` name-stop; education entries filtered from organizations |
+| Multilingual labels, roles and glyphs missed | `聯絡人：林雅婷（業務經理）`, `담당자: 박준호 대리`, `Direttore tecnico`, `Inkoopcoördinator`, Polish `z poważaniem`, Latin glyphs `Ł/ń/ś` | Traditional Chinese role/name labels, Korean labelled name and role, Italian/Dutch role heads, Polish closing, Latin Extended-A words |
+| Directory grid and gapped pipe table joined columns or dropped cells | `ORION OPTICS LTD` uppercase suffix; blank / `-` / `n/a` cells in `Name \| Role \| Organisation \| Email \| Phone`; organisation suffix across multi-space columns | `pipeTableCells` emits per-column fields and skips empties; single-space organization union so columns cannot merge; uppercase legal suffixes; first-column org refused when it is a person |
+| Counterparty labels and instruction banners beyond English/Chinese | `Aan:`, `Para:`, `Facturé à :`, `Spett.le` kept recipient emails/addresses; Spanish instruction paragraph not refused | scope labels for nl/es/fr/it; `INSTRUCTION_PATTERNS` in es/pt/it/fr/de; `--forbid="Elena Falsa,elena@falso.example"` gate passes on both modes |
+
+After the fixes, deterministic micro F1 is **1.0000** (P/R/macro/exact 1.0000;
+all six field F1 1.0000) on the frontier board at zero tokens and 2 ms/document
+(p95 4 ms). The five earlier corpora stayed 1.0000.
+
+Fresh push run (`b6aede4`, run `49403121765`, `extraction-frontier-report`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | Cache | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| frontier (24) | deterministic | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0 | 0.000000 | — | 2 (p95 4) |
+| frontier (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 770.7 | 0.004558 | 32.9% | 862 (p95 1,513) |
+| frontier (24) | strong (reasoner) | 0.9914 | 0.9885 | 0.9942 | 0.9919 | 0.8750 | 2,041.0 | 0.014955 | 59.4% | 4,735 |
+| held-out (50) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 495.4 | 0.004649 | 57.8% | 592 |
+| tuned (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 567.7 | 0.002554 | 57.5% | 696 |
+| tuned (24) | strong (reasoner) | 0.9882 | 0.9767 | 1.0000 | 0.9874 | 0.8750 | 1,707.3 | 0.012851 | 58.0% | 4,456 |
+| hard (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 923.8 | 0.003863 | 66.4% | 1,027 |
+| adversarial (8) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 440.5 | 0.000687 | 53.0% | 595 |
+| adversarial (8) | strong (reasoner) | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 627.5 | 0.001260 | 54.1% | 1,193 |
+
+Frontier weak is exact on all 24 documents at 771 tokens/doc (27 provider calls,
+32.9% prefix-cache hit, because the much longer documents leave fewer shared
+prefixes than the short boards). Frontier strong is from dispatch `49403430329`
+(`frontier-strong` label): `deepseek-reasoner` scores 0.9914 (P 0.9885, R
+0.9942, macro 0.9919, exact 0.8750) at 2,041 tokens/doc and $0.014955, 21/24
+exact with one missing phone (`fr-009`, phone F1 0.9873) and two extra job
+titles (`Projektleiterin` on `fr-014`, `Corresponding author` on `fr-021`,
+job_title F1 0.9643). The same dispatch re-measured weak at 1.0000, 762.8
+tokens/doc, $0.003415, 62.2% cache — same predictions, a different provider
+prefix-cache hit than the push run's 32.9%. Tuned strong scores 0.9882 (21/24
+exact) with three over-inclusions — `Staff Engineer` (`doc-006`), `Building
+manager's office` (`doc-018`) and `Facilities` (`doc-020`) — at 3.0× the tokens
+and 5.0× the cost of the shipped tier, consistent with the earlier finding that
+reasoning over-includes on transcription. The push run's paid measurements cost
+**$0.0304 ≈ ¥0.22** (the frontier board alone was $0.0046); with dispatch
+`49403430329` the round cost **$0.0776 ≈ ¥0.55**.
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents

@@ -323,7 +323,9 @@ jobs:
   # It is a standing gate: the deterministic and weak tiers must both run, and
   # no value chosen by the injected paragraph may reach the output.
   extraction-frontier:
-    if: github.event_name == 'push' || github.event.inputs.full == 'true'
+    if: >-
+      github.event_name == 'push' || github.event.inputs.full == 'true' ||
+      github.event.inputs.frontierstrong == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -343,6 +345,7 @@ jobs:
         run: pnpm build
 
       - name: Frontier corpus — patterns and the shipped model path
+        if: github.event_name == 'push' || github.event.inputs.full == 'true'
         run: >-
           node --import tsx benchmarks/extract.ts
           --corpus=benchmarks/datasets/doc-extract/corpus-frontier.jsonl
