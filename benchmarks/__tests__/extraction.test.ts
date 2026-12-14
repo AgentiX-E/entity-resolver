@@ -189,15 +189,22 @@ describe('modes', () => {
       'deterministic',
       'zeroshot',
       'weak',
+      'unscoped',
       'lean',
       'terse',
       'wide',
       'batch',
       'strong',
     ]);
-    const [deterministic, zeroshot, weak, lean, terse, wide, batch, strong] = EXTRACTION_MODES;
+    const [deterministic, zeroshot, weak, unscoped, lean, terse, wide, batch, strong] =
+      EXTRACTION_MODES;
     expect(deterministic!.apiKeyEnv).toBeUndefined();
     expect(weak!.model).not.toBe(strong!.model);
+    // The control row for the scope rule: same model, same contract, every
+    // party kept. Without it a rule and its own absence are measured in two
+    // sessions, which is the difference the run-to-run spread covers.
+    expect(unscoped!.scope).toBe(false);
+    expect(unscoped!.model).toBe(weak!.model);
     // The baseline and the pipeline's cheap tier are the same model on purpose:
     // the difference between them must be the scaffolding, not the weights.
     expect(zeroshot!.model).toBe(weak!.model);

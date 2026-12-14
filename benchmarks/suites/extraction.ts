@@ -109,7 +109,15 @@ export const BENCHMARK_FIELDS = [
 /** A mode's model configuration. */
 export interface ExtractionMode {
   readonly id:
-    'deterministic' | 'zeroshot' | 'weak' | 'lean' | 'terse' | 'wide' | 'batch' | 'strong';
+    | 'deterministic'
+    | 'zeroshot'
+    | 'weak'
+    | 'unscoped'
+    | 'lean'
+    | 'terse'
+    | 'wide'
+    | 'batch'
+    | 'strong';
   readonly label: string;
   /** Environment variable holding the key. Undefined for the deterministic mode. */
   readonly apiKeyEnv?: string;
@@ -126,6 +134,13 @@ export interface ExtractionMode {
   readonly askResolvedFields?: boolean;
   /** Whether the contract asks the model to quote the text each value came from. */
   readonly askEvidence?: boolean;
+  /**
+   * Whether the pipeline keeps every party a document names, instead of the
+   * ones its role labels assign to the subject. The control row for the scope
+   * rule: a new rule and the run that turns it off have to sit in the same job,
+   * or the difference between them is the difference between two sessions.
+   */
+  readonly scope?: boolean;
   /** Whether every field is sent, so the system turn is constant for the run. */
   readonly askAllFields?: boolean;
   /**
@@ -152,6 +167,13 @@ export const EXTRACTION_MODES: readonly ExtractionMode[] = [
     label: 'deepseek-chat (non-reasoning)',
     apiKeyEnv: 'DEEPSEEK_API_KEY',
     model: 'deepseek-chat',
+  },
+  {
+    id: 'unscoped',
+    label: 'deepseek-chat, every party the document names',
+    apiKeyEnv: 'DEEPSEEK_API_KEY',
+    model: 'deepseek-chat',
+    scope: false,
   },
   // The row below is the shipped path with one thing changed: it stops asking
   // about a field the candidate layer has already answered. It is kept because
@@ -474,6 +496,7 @@ export async function runExtractionMode(
         : { askResolvedFields: mode.askResolvedFields }),
       ...(mode.askEvidence === undefined ? {} : { askEvidence: mode.askEvidence }),
       ...(mode.askAllFields === undefined ? {} : { askAllFields: mode.askAllFields }),
+      ...(mode.scope === undefined ? {} : { scope: mode.scope ? {} : false }),
       onModelResponse: (event: { content: string; finishReason?: string }) => {
         replies.push(event.content.slice(0, 2000));
         finishReasons.push(event.finishReason ?? 'unreported');
