@@ -167,8 +167,22 @@ const ALL_LABELS: ReadonlySet<string> = new Set([...COUNTERPARTY, ...INTERNAL]);
  */
 const LABEL_LINE = /^\s*[-*•]?\s*([^\s:：][^:：]{0,15})[:：]/;
 
+/**
+ * A heading that names the matter rather than a party: `Referral — Ms. H.
+ * Duarte, left knee` names the patient the letter is about, while the
+ * signatory at the foot is the contact. The marker must be followed by a
+ * separator (colon or dash) so prose that merely opens with the same word is
+ * left alone, and an email's `Subject:` header stays unclassified because it is
+ * metadata, not a mention.
+ */
+const MATTER_HEADING = /^\s*(referral|re|regarding|concerning)\s*(?:[:：]|[—–]|\s-\s)/i;
+
 /** Classify a single line by the role label it opens with. */
 export function lineScope(line: string): LineScope | null {
+  const heading = MATTER_HEADING.exec(line);
+  if (heading !== null) {
+    return { party: 'counterparty', label: heading[1]!.toLowerCase() };
+  }
   const match = LABEL_LINE.exec(line);
   if (match === null) return null;
   const raw = match[1]!.trim().normalize('NFKC').toLowerCase();

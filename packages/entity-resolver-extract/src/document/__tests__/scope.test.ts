@@ -76,6 +76,28 @@ describe('lineScope', () => {
     expect(lineScope('Date: 6 June 2026')).toBeNull();
   });
 
+  it('reads a matter heading as a mention, not a contact', () => {
+    // hb-019 opens with the patient the referral is about. The heading names
+    // the matter's subject; the signatory at the foot is the contact.
+    expect(lineScope('Referral — Ms. H. Duarte, left knee')).toEqual({
+      party: 'counterparty',
+      label: 'referral',
+    });
+    expect(lineScope('Re: conveyance 41 Marine Parade')).toEqual({
+      party: 'counterparty',
+      label: 're',
+    });
+    expect(lineScope('Regarding: Ms. H. Duarte')).toEqual({
+      party: 'counterparty',
+      label: 'regarding',
+    });
+  });
+
+  it('requires a separator after the heading word', () => {
+    expect(lineScope('Regarding the invoice from Acme')).toBeNull();
+    expect(lineScope('Referral of this matter')).toBeNull();
+  });
+
   it('accepts a bullet in front of the label', () => {
     expect(lineScope('- Attn: Ilya Petrov, +7 812 555 0177')).toEqual({
       party: 'subject',
@@ -342,6 +364,23 @@ describe('retainSubjectScope', () => {
   it('reads the Chinese consignee of a waybill as the delivery subject', () => {
     const text = ['承运人：顺丰速运', '收货人：宏图物流'].join('\n');
     expect(retainSubjectScope(text, ['顺丰速运', '宏图物流'])).toEqual(['宏图物流']);
+  });
+
+  it('drops a patient named in a referral heading when the signatory is named', () => {
+    const text = [
+      'Referral — Ms. H. Duarte, left knee',
+      '',
+      'I have seen Ms. Duarte twice for post-operative rehabilitation.',
+      '',
+      'Iris Kavanagh',
+      'Senior Physiotherapist',
+    ].join('\n');
+    expect(retainSubjectScope(text, ['H. Duarte', 'Iris Kavanagh'])).toEqual(['Iris Kavanagh']);
+  });
+
+  it('keeps a matter heading name when it is the only name the document gives', () => {
+    const text = 'Referral — Ms. H. Duarte, left knee\n\nNo contact details printed.';
+    expect(retainSubjectScope(text, ['H. Duarte'])).toEqual(['H. Duarte']);
   });
 });
 

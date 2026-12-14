@@ -1369,6 +1369,28 @@ describe('extractDocument — field scope', () => {
     expect(result.fields.company?.value).toEqual(['Brightwater Foods', 'Veritas Audit Services']);
   });
 
+  it('drops a patient named in a referral heading when the signatory is named', async () => {
+    const text = [
+      'Referral — Ms. H. Duarte, left knee',
+      '',
+      'I have seen Ms. Duarte twice for post-operative rehabilitation.',
+      '',
+      'Iris Kavanagh',
+      'Senior Physiotherapist',
+      'Brightwater Physiotherapy',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        contact_name: { value: ['Iris Kavanagh'], evidence: 'Iris Kavanagh' },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'contact_name', type: 'person_name', description: 'name', multi: true }],
+      provider,
+    });
+    expect(result.fields.contact_name?.value).toEqual(['Iris Kavanagh']);
+  });
+
   it('drops the recipient when the sender names themselves too', async () => {
     // A courier label names both parties, and the sender is the document's
     // subject. The label table could not see `寄件人：` — only `收件人：` — so
