@@ -1055,10 +1055,12 @@ not have it, so the ablation job now carries `unscoped` — the shipped path wit
 | cross-check (30) | `weak`     |     0.9796 |    0.9825 | 0.9767 |        561 | 0.00345 |      −0.0058 |
 | cross-check (30) | `terse`    |     0.9767 |    0.9767 | 0.9767 |        500 | 0.00276 |            — |
 
-**On the tuned corpus recall is identical to four decimal places and precision
-rose 2.2 points; on the held-out corpus two runs gave the same 2.2 and 1.9.** That
-is what a removal rule should look like: it takes away, it adds nothing, and the
-score it moves is the one that measures wrong answers.
+**On the tuned corpus recall is identical to four decimal places in both pairs and
+precision rose 2.2 points each time; on the held-out corpus precision rose 2.5 and
+2.2.** That is what a removal rule should look like: it takes away, it adds
+nothing, and the score it moves is the one that measures wrong answers. The
+held-out recall moved in the second pair (0.9695 → 0.9771) and that is not the
+rule — a filter cannot add an answer — it is the model answering one more field.
 
 **And two pairs disagreed in sign on the third corpus, which is the honest part.**
 The cross-check corpus has three false positives; the rule can only touch one of

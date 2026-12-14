@@ -22,8 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   corpora: three false positives removed on the tuned set, five on the held-out
   set, no true positive removed. Measured against a `scope: false` control in the
   same job, twice: **+0.0112 and +0.0112** on the tuned corpus, **+0.0126 and
-  +0.0148** on the held-out one, with recall unchanged to four decimals and
-  precision up 2.2 and 1.9 points. On the cross-check corpus the two pairs gave
+  +0.0148** on the held-out one, with recall unchanged to four decimals on the
+  tuned corpus and precision up 2.2 points there and 2.2–2.5 on the held-out one.
+  On the cross-check corpus the two pairs gave
   +0.0088 and −0.0058 — three false positives is not enough for a sign, and the
   report says so.
 - `DocumentExtractOptions.scope` turns the rule off (`false`) or extends it to
