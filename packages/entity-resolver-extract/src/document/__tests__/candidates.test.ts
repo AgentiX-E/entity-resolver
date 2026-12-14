@@ -739,6 +739,14 @@ describe('findJobTitles — English and other Latin-script documents', () => {
   it('rejects a labelled role that fails the role check', () => {
     expect(values('职务：第2组')).toEqual([]);
     expect(values('TITLE:')).toEqual([]);
+    expect(values('Title: Head 2')).toEqual([]);
+    expect(values('Title: Head_of_Data')).toEqual([]);
+    expect(values('Title: --')).toEqual([]);
+    expect(values('Title: Team')).toEqual([]);
+    expect(values('Title: Head of')).toEqual([]);
+    expect(values('Title: Director our Team')).toEqual([]);
+    expect(values(`Title: ${'Department Manager '.repeat(3)}`)).toEqual([]);
+    expect(values('Alice Smith, Janitor')).toEqual([]);
   });
 
   it('rejects a short lowercase copula word and a label that is not a role', () => {
