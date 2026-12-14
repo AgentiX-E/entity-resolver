@@ -1509,7 +1509,18 @@ function finalizeMulti(
 
   // Values the model reported and the pipeline verified.
   const isAddress = looksLikeAddressField(field);
-  const keyOf = (value: string): string => (isAddress ? addressDedupeKey(value) : dedupeKey(value));
+  // Punctuation and spacing are not identity for a person or an organization:
+  // the pattern layer strips a trailing abbreviation period (`Co., Ltd`) while
+  // a model copies it (`Ltd.`), and a chat handle (`priyanka.nair`) expands to
+  // the same name the pattern layer writes with a space. Addresses keep their
+  // hyphen-sensitive key, because a house-number range is not a fused number.
+  const foldsPunctuation = field.type === 'person_name' || field.type === 'organization';
+  const keyOf = (value: string): string =>
+    isAddress
+      ? addressDedupeKey(value)
+      : foldsPunctuation
+        ? canonicalForm(value)
+        : dedupeKey(value);
   const modelValues: string[] = [];
   /**
    * One entry per spelling family, not per string.

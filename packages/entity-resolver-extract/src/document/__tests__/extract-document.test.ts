@@ -472,6 +472,61 @@ describe('extractDocument — model mode', () => {
     });
   });
 
+  /**
+   * A trailing abbreviation period is punctuation, not a second company.
+   *
+   * The pattern layer emits `Kansai Trading Co., Ltd` (the convention strips a
+   * terminal period) while the model copies the document's `Ltd.`. The merge
+   * key kept both because it kept dots; the scorer canonicalizes punctuation,
+   * so the duplicate was counted as a false positive.
+   */
+  it('collapses an organization spelling that differs only by a terminal period', async () => {
+    const content = JSON.stringify({
+      fields: {
+        organization: {
+          value: ['Kansai Trading Co., Ltd.'],
+          evidence: ['Kansai Trading Co., Ltd.'],
+        },
+      },
+    });
+    await withProvider(content, async (provider) => {
+      const result = await extractDocument('Kansai Trading Co., Ltd.\nTEL 06-6123-8890', {
+        fields: [{ name: 'organization', type: 'organization', description: 'x', multi: true }],
+        provider,
+      });
+      expect(result.fields.organization?.value).toEqual(['Kansai Trading Co., Ltd']);
+    });
+  });
+
+  /**
+   * A chat handle and its expanded name are one person.
+   *
+   * The pattern layer expands `priyanka.nair:` to `Priyanka Nair`; the model
+   * copied the handle itself. Both were grounded, and the merge key saw two
+   * values because one has a dot where the other has a space.
+   */
+  it('collapses a person handle and its expanded name', async () => {
+    const content = JSON.stringify({
+      fields: {
+        full_name: {
+          value: ['priyanka.nair'],
+          evidence: ['priyanka.nair: reach me on 020 7946 0321'],
+        },
+      },
+    });
+    await withProvider(content, async (provider) => {
+      const result = await extractDocument(
+        'priyanka.nair: reach me on 020 7946 0321 or priyanka.nair@example.com',
+        {
+          fields: [{ name: 'full_name', type: 'person_name', description: 'x', multi: true }],
+          provider,
+          askAllFields: true,
+        },
+      );
+      expect(result.fields.full_name?.value).toEqual(['Priyanka Nair']);
+    });
+  });
+
   it('keeps two addresses that differ by a hyphen', async () => {
     const content = JSON.stringify({
       fields: {
