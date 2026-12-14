@@ -86,6 +86,48 @@ by up to 1.5× between runs, so a 10% move in either direction there is not a
 result. The remaining gap to Splink on DBLP-ACM (1.9s against 0.46s) is now the
 blocked-table materialisation and the residual pass, not the fit.
 
+### How the tables get loaded
+
+Before any comparison runs, both record sets have to become DuckDB tables. That
+step was the single largest line in the profile and nobody had looked at it,
+because it is not part of the algorithm.
+
+`createTempTable` chose between three loaders by row count: `read_csv_auto` on a
+temporary file at 10,000 records and above, and `INSERT ... VALUES` built from
+string literals below it. Both routes pay for the same thing — the SQL parser
+re-reads data that was already in memory — and the CSV route had a second cost
+that no benchmark reports: it infers column types, so `__row_id` was a `BIGINT`
+on one side of the threshold and a `VARCHAR` on the other. `ORDER BY` on a
+text column puts `"10"` before `"9"`. A column type that depends on how many rows
+the caller has is not a contract.
+
+Both are now the Appender, which writes into table storage directly. Same data,
+same engine, four measurements:
+
+| Rows × cols | `INSERT` text | CSV round trip | Appender |
+| --- | ---: | ---: | ---: |
+| 4,910 × 10 | 301 ms | 39 ms | **12 ms** |
+| 5,000 × 10 | — | 43 ms | **20 ms** |
+| 50,000 × 10 | — | 206 ms | **115 ms** |
+| 200,000 × 10 | — | 634 ms | **482 ms** |
+
+End to end, on the same machine, with the pair counts unchanged:
+
+| Run | Before | After | |
+| --- | ---: | ---: | --- |
+| DBLP-ACM `runSqlLinkage` (59,837 pairs) | 1,654 ms | **1,030 ms** | −38% |
+| Staged 100K, 120,000 records (18,865 pairs) | 3.5 s | **0.9 s** | −74% |
+
+The phase split of the DBLP-ACM run moved from `blocking 420 · levels 185 · tf
+360 · estimation 390 · score+map 300` to `blocking 95 · levels 175 · tf 300 ·
+estimation 400 · score+map 55`. Blocking fell because the key table is loaded the
+same way; the two phases that read the input tables fell with it. What is left is
+the estimator (÷2 next, and it is JavaScript rather than SQL) and the term-
+frequency pass.
+
+Accuracy is identical to four decimals on all five datasets — 0.9560 / 0.5603 /
+0.5343 / 1.0000 / 1.0000 — which is the point: this is a loader, not a model.
+
 ### What the numbers mean
 
 - **DBLP-ACM** is the cleanest signal in the field: two bibliographic catalogues,

@@ -96,6 +96,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ranges the lockfile is outside of; they clear when the graph re-analyses, and
   pinning upward to close them would have been the wrong move.
 
+### Table loading — 2026-12-14
+
+#### Changed
+- `NodeDuckDBBackend.createTempTable` and `streamToTable` load through DuckDB's
+  Appender instead of building SQL text. Measured on 4,910 rows × 10 columns:
+  301 ms of `INSERT ... VALUES` against 12 ms. DBLP-ACM linkage 1,654 ms → 1,030
+  ms; the 100K staged run (120,000 records) 3.5 s → 0.9 s. Pair counts and F1 are
+  unchanged on all five datasets.
+
+#### Fixed
+- Column types no longer depend on the record count. The loader switched to
+  `read_csv_auto` at 10,000 records, which inferred `BIGINT` for digit columns,
+  so `__row_id` was numeric on large inputs and `VARCHAR` on small ones — and
+  `ORDER BY` on text puts `"10"` before `"9"`. Every column is `VARCHAR`.
+- A nested record value is serialised instead of being written as
+  `[object Object]`, which made every such cell identical. A `symbol`, which has
+  no text form, raises instead of writing a placeholder.
+
 ### SQL date comparison — 2026-12-14
 
 #### Fixed

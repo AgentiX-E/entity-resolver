@@ -74,14 +74,44 @@ describe('NodeDuckDBBackend', () => {
     expect(rows).toStrictEqual([{ a: '1' }]);
   });
 
-  it('writes missing and null values as empty strings in both load paths', async () => {
+  it('serialises a nested value instead of writing [object Object]', async () => {
     const backend = create();
+    await backend.createTempTable(
+      [{ meta: { city: 'Oslo', id: 3 } }, { meta: { city: 'Bern', id: 4 } }],
+      { name: 'nested' },
+    );
+    const rows = await backend.query('SELECT meta FROM nested ORDER BY meta');
+    // Two different objects must stay two different strings; the default
+    // stringification would collapse both into the same cell value.
+    expect(rows.map((r) => r.meta)).toStrictEqual([
+      '{"city":"Bern","id":4}',
+      '{"city":"Oslo","id":3}',
+    ]);
+  });
+
+  it('refuses a value that has no text form', async () => {
+    const backend = create();
+    // A symbol cannot be stringified. Writing `Symbol(x)` into the cell would
+    // make every symbol look like a different value that no SQL predicate can
+    // match; refusing names the caller's mistake where it happens.
+    await expect(
+      backend.createTempTable([{ v: Symbol('unrepresentable') }], { name: 'symbols' }),
+    ).rejects.toThrow(TypeError);
+  });
+
+  it('writes missing and null values as empty strings, not as text', async () => {
+    const backend = create();
+    // `String(value ?? '')` is the documented contract, and asserting only the
+    // row count does not test it: `String(undefined)` writes the four letters
+    // "undefined" and every count still matches.
     await backend.createTempTable(
       [{ name: 'kept', city: null, extra: undefined }, { name: 'other' }],
       { name: 'sparse' },
     );
-    const rows = await backend.query('SELECT name FROM sparse ORDER BY name');
-    expect(rows.map((r) => r.name)).toStrictEqual(['kept', 'other']);
+    const rows = await backend.query("SELECT name, city, extra FROM sparse WHERE name = 'kept'");
+    expect(rows).toStrictEqual([{ name: 'kept', city: '', extra: '' }]);
+    const missing = await backend.query("SELECT city, extra FROM sparse WHERE name = 'other'");
+    expect(missing).toStrictEqual([{ city: '', extra: '' }]);
 
     const bulk = Array.from({ length: 10000 }, (_, i) => ({
       id: String(i),
@@ -89,6 +119,8 @@ describe('NodeDuckDBBackend', () => {
     }));
     await backend.createTempTable(bulk, { name: 'sparse_bulk' });
     expect(await backend.rowCount('sparse_bulk')).toBe(10000);
+    const filled = await backend.query("SELECT note FROM sparse_bulk WHERE id IN ('0','1','2')");
+    expect(filled.map((r) => r.note).sort()).toStrictEqual(['', '', 'x']);
   });
 
   it('escapes single quotes in inserted values', async () => {
@@ -98,7 +130,7 @@ describe('NodeDuckDBBackend', () => {
     expect(rows[0]?.name).toBe("O'Brien");
   });
 
-  it('keeps commas, quotes and newlines intact on the bulk CSV path', async () => {
+  it('keeps commas, quotes and newlines intact past the bulk threshold', async () => {
     const backend = create();
     const records = Array.from({ length: 10000 }, (_, i) => ({
       id: String(i),
@@ -111,6 +143,51 @@ describe('NodeDuckDBBackend', () => {
     expect(rows[0]?.title).toBe('Smith, Jones and "Co"\nsecond line');
     const distinct = await backend.query('SELECT COUNT(DISTINCT id) AS cnt FROM bulk');
     expect(Number(distinct[0]?.cnt)).toBe(10000);
+  });
+
+  it('types every column as text whatever the row count', async () => {
+    const backend = create();
+    // The loader used to switch to `read_csv_auto` above 10K records, which
+    // inferred BIGINT for a column of digits. The same records then had one
+    // type below the threshold and another above it, so a query that sorted
+    // `__row_id` lexicographically was correct on one dataset size and wrong on
+    // the next. Both sizes must return strings now.
+    const small = [{ id: '7' }, { id: '10' }];
+    const large = Array.from({ length: 12_000 }, (_, i) => ({ id: String(i) }));
+    await backend.createTempTable(small, { name: 'small_types' });
+    await backend.createTempTable(large, { name: 'large_types' });
+
+    for (const table of ['small_types', 'large_types']) {
+      const rows = await backend.query(`SELECT id FROM ${table} ORDER BY id LIMIT 1`);
+      expect(typeof rows[0]?.id).toBe('string');
+    }
+    // Lexicographic order is now the same on both: "10" sorts before "7".
+    const ordered = await backend.query('SELECT id FROM small_types ORDER BY id');
+    expect(ordered.map((r) => r.id)).toStrictEqual(['10', '7']);
+  });
+
+  it('carries control characters and non-Latin text through unchanged', async () => {
+    const backend = create();
+    const values = ['tab\there', 'line\nbreak', 'quo"te', "apos'trophe", 'back\\slash', '李雷', '🙂'];
+    await backend.createTempTable(
+      values.map((v) => ({ v })),
+      { name: 'oddities' },
+    );
+    const rows = await backend.query('SELECT v FROM oddities');
+    const seen = rows.map((r) => String(r.v)).sort();
+    expect(seen).toStrictEqual([...values].sort());
+  });
+
+  it('writes every record across several stream batches', async () => {
+    const backend = create();
+    // A full batch, then a remainder: the appender is opened and closed per
+    // flush, so a short final batch is the case that loses rows if the last
+    // flush is skipped.
+    const records = Array.from({ length: 5001 }, (_, i) => ({ v: String(i) }));
+    await backend.streamToTable(iterate(records), { name: 'multi_batch' });
+    expect(await backend.rowCount('multi_batch')).toBe(5001);
+    const rows = await backend.query('SELECT COUNT(DISTINCT v) AS cnt FROM multi_batch');
+    expect(Number(rows[0]?.cnt)).toBe(5001);
   });
 
   it('streams records into a table using the first record for the schema', async () => {

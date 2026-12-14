@@ -1,15 +1,38 @@
 /**
  * Node.js DuckDB Backend — ISqlBackend using @duckdb/node-api (Neo).
  *
- * Uses DuckDBDataChunk + Appender API for bulk data loading
- * (equivalent to Splink's DataFrame.register), avoiding the
- * O(N) row-by-row INSERT bottleneck.
+ * Loads records through the Appender API (equivalent to Splink's
+ * DataFrame.register), which writes into table storage directly instead of
+ * building SQL text for the parser to re-read.
  *
  * Reference: https://duckdb.org/docs/current/clients/node_neo/overview
  */
 import type { ISqlBackend, SqlRow, TempTableConfig } from '@agentix-e/entity-resolver-core';
 import type { DuckDBConnection, DuckDBResultReader } from '@duckdb/node-api';
 import { DuckDBInstance } from '@duckdb/node-api';
+
+/**
+ * The text a record's value contributes to its column.
+ *
+ * The contract of `createTempTable` is flat text: missing and null both read as
+ * empty, and the SQL layer casts on use. A nested value has no place in that
+ * model — `String({a: 1})` writes `[object Object]`, which would make every such
+ * cell identical and silently indistinguishable from the next one — so objects
+ * are serialised instead. Scalars go through their own text form; a symbol,
+ * which has none, is refused.
+ */
+function columnText(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return value.toString();
+  }
+  if (typeof value === 'object') return JSON.stringify(value);
+  // A symbol has no text form, and nothing else is a record value. Failing here
+  // is louder than writing a placeholder that would later compare equal to
+  // every other placeholder.
+  throw new TypeError(`cannot store a ${typeof value} in a text column`);
+}
 
 export class NodeDuckDBBackend implements ISqlBackend {
   private instance: DuckDBInstance | null = null;
@@ -55,66 +78,40 @@ export class NodeDuckDBBackend implements ISqlBackend {
     const cols = config.columns ?? Object.keys(records[0] ?? {});
     if (records.length === 0) return;
 
-    // For >= 10K records: use DuckDB native CSV reader (20x faster than INSERT)
-    // Writes records to a temp CSV file, then loads via read_csv_auto.
-    // Splink equivalent: conn.register(DataFrame) — zero-overhead loading.
-    if (records.length >= 10000) {
-      const { writeFileSync, unlinkSync } = await import('fs');
-      const { tmpdir } = await import('os');
-      const csvPath = `${tmpdir()}/er_${String(Date.now())}_${String(process.pid)}.csv`;
-      try {
-        // RFC 4180 quoting: values are wrapped in double quotes with embedded
-        // quotes doubled, so commas, quotes and newlines in the data cannot
-        // shift columns (previously a title containing a comma split in two).
-        const escape = (value: unknown): string =>
-          // eslint-disable-next-line @typescript-eslint/no-base-to-string -- values are scalars from the source records
-          `"${String(value ?? '').replace(/"/g, '""')}"`;
-        let csv = `${cols.map(escape).join(',')}\n`;
-        for (const r of records) {
-          csv += `${cols.map((c) => escape(r[c])).join(',')}\n`;
-        }
-        writeFileSync(csvPath, csv);
-        await conn.run(
-          `CREATE TABLE ${config.name} AS SELECT * FROM read_csv_auto('${csvPath}', header=true)`,
-        );
-        return;
-      } catch {
-        // Fallback to batch INSERT if CSV loading fails
-        await conn.run(
-          `CREATE TABLE ${config.name} (${cols.map((c) => `"${c}" VARCHAR`).join(', ')})`,
-        );
-        await this._batchInsert(conn, config.name, records, cols);
-      } finally {
-        try {
-          unlinkSync(csvPath);
-        } catch {
-          // The file may never have been written.
-        }
-      }
-      return;
-    }
-
-    // For < 10K records: batch INSERT is faster (no file I/O overhead)
+    // Every column is VARCHAR, whatever the record count. The previous
+    // implementation chose between three loaders by size — a CSV round trip at
+    // 10K records and above, string-literal INSERTs below — and `read_csv_auto`
+    // inferred types from the data, so the same records produced a BIGINT
+    // `__row_id` on one side of the threshold and a VARCHAR one on the other.
+    // A column type that depends on how many rows you have is not a contract.
     await conn.run(`CREATE TABLE ${config.name} (${cols.map((c) => `"${c}" VARCHAR`).join(', ')})`);
-    await this._batchInsert(conn, config.name, records, cols);
+    await this._appendRecords(conn, config.name, records, cols);
   }
 
-  private async _batchInsert(
+  /**
+   * Append records through DuckDB's Appender.
+   *
+   * The Appender writes into the table's storage directly; building
+   * `INSERT ... VALUES (...)` text and letting the parser re-read it costs an
+   * order of magnitude more (measured on 4,910 x 10 columns: 301 ms against
+   * 12 ms) and needs escaping rules of its own for every quote in the data.
+   */
+  private async _appendRecords(
     conn: DuckDBConnection,
     table: string,
     records: readonly Record<string, unknown>[],
     cols: readonly string[],
   ): Promise<void> {
-    const batchSize = 5000;
-    for (let i = 0; i < records.length; i += batchSize) {
-      const batch = records.slice(i, i + batchSize);
-      const values = batch
-        .map(
-          // eslint-disable-next-line @typescript-eslint/no-base-to-string -- r[c] is unknown; String() for CSV escaping is intentional
-          (r) => `(${cols.map((c) => `'${String(r[c] ?? '').replace(/'/g, "''")}'`).join(', ')})`,
-        )
-        .join(', ');
-      await conn.run(`INSERT INTO ${table} VALUES ${values}`);
+    const appender = await conn.createAppender(table);
+    try {
+      for (const record of records) {
+        for (const col of cols) appender.appendVarchar(columnText(record[col]));
+        appender.endRow();
+      }
+    } finally {
+      // Closing flushes; leaving it open would strand the pending rows and keep
+      // the connection's single appender slot occupied for later statements.
+      appender.closeSync();
     }
   }
 
@@ -140,7 +137,7 @@ export class NodeDuckDBBackend implements ISqlBackend {
         );
         created = true;
       }
-      await this._appendBatch(conn, config.name, batch, cols);
+      await this._appendRecords(conn, config.name, batch, cols);
       batch.length = 0;
     };
 
@@ -160,19 +157,6 @@ export class NodeDuckDBBackend implements ISqlBackend {
         `CREATE TABLE ${config.name} (${config.columns.map((c) => `"${c}" VARCHAR`).join(', ')})`,
       );
     }
-  }
-
-  private async _appendBatch(
-    conn: DuckDBConnection,
-    table: string,
-    records: readonly Record<string, unknown>[],
-    cols: readonly string[],
-  ): Promise<void> {
-    const values = records
-      // eslint-disable-next-line @typescript-eslint/no-base-to-string -- r[c] is unknown; String() for CSV escaping is intentional
-      .map((r) => `(${cols.map((c) => `'${String(r[c] ?? '').replace(/'/g, "''")}'`).join(', ')})`)
-      .join(', ');
-    await conn.run(`INSERT INTO ${table} VALUES ${values}`);
   }
 
   async rowCount(tableName: string): Promise<number> {
