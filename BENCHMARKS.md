@@ -459,8 +459,9 @@ Measured on both corpora, same weights, same field specs, same scorer
 of the shipped prompt on both corpora (+0.0037 tuned, +0.0040 held-out), which is
 inside the run-to-run spread — the honest reading is "equal, and cheaper", and the
 tokens are the part that is not noise. It is the default for both prompt builders,
-and the next run of the shipped path reproduced it: 0.9412 at 589 tokens per
-document (`3dee2c0`), a third sample inside the same band.
+and two later runs of the shipped path reproduced it: 0.9412 at 589 tokens per
+document (`3dee2c0`) and 0.9412 at 591 (`9a89686`), with the held-out corpus at
+0.9529 both times.
 
 **`lean` was wrong.** Dropping the question about a field the pattern layer
 already answered saves 11 tokens per document and costs 0.0039 F1 on the corpus
