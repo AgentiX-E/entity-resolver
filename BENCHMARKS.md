@@ -1326,6 +1326,58 @@ is one of the eight defects. The narrative boundary of ADR-008 accounts for
 
 
 
+## A job title is a phrase the page has already marked
+
+Iteration 21 gave Chinese a title layer; English and other Latin-script
+documents still had none. `job_title` was the only field whose deterministic F1
+was near zero — 0.1429 on tuned, 0.2692 on held-out, 0.0000 on cross-check — so
+every title depended on a model session that could omit `Chief Financial Officer`
+(`hb-025`) with nothing to fall back on.
+
+Nine positional families now read a title from the place the page puts it:
+labelled line (`TITLE:`, `Role:`), parenthetical after a name (`Name (Title)`),
+comma after a name (`Name, Title`), em dash in either direction, prose before a
+name (`the company secretary, Alison Reyes`), copula or `as` (`is a Title at`,
+`as Data Engineer,`), signature line after a name line (`R. K. Iyer` /
+`Company Secretary`), title-before-name (`Programme Chair: Helena Vasquez`), and
+a designated role after `the` (`the Admissions Officer`). Every family requires
+a role head noun, so an organization, an address or an employment-history clause
+cannot become a title; every candidate passes the instruction-context guard; and
+confidence stays at 0.88–0.90, below the short-circuit, so the model is still
+asked and merges rather than being skipped.
+
+Zero-token floor, all four corpora (zero false positives on all four):
+
+| Corpus | Before | After | Δ | `job_title` F1 before → after |
+| --- | ---: | ---: | ---: | ---: |
+| tuned (24) | 0.6907 | **0.7610** | **+0.0703** | 0.1429 → 0.9600 |
+| held-out (50) | 0.5926 | **0.6961** | **+0.1035** | 0.2692 → 0.9024 |
+| cross-check (30) | 0.6039 | **0.6863** | **+0.0824** | 0.0000 → 0.8000 |
+| adversarial (8) | 0.7222 | **0.7895** | **+0.0673** | 0.3333 → 1.0000 |
+
+Replay of the previous run's recorded replies: tuned weak 0.9760 → **0.9801**
+(+0.0041, `doc-014` title), held-out weak 0.9923 → **0.9962** (+0.0038: `hb-025`
+`Chief Financial Officer`, `hb-011` `Quality Lead`, `hb-001` order only),
+adversarial both tiers unchanged at 1.0000.
+
+Fresh push run (`f3688a1`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | 0.7610 | 0.9873 | 0.6190 | 0.6765 | 0.1250 | 0 | 0.000000 | 1 |
+| tuned (24) | **weak (shipped)** | **0.9801** | 0.9840 | 0.9762 | 0.9830 | 0.8333 | 601.0 | 0.002819 | 1,093 |
+| tuned (24) | strong (reasoner) | 0.9641 | 0.9680 | 0.9603 | 0.9645 | 0.7083 | 1,947.1 | 0.014864 | 6,144 |
+| held-out (50) | deterministic | 0.6961 | 0.9726 | 0.5420 | 0.5979 | 0.0200 | 0 | 0.000000 | 1 |
+| held-out (50) | **weak (shipped)** | **0.9943** | 0.9962 | 0.9924 | 0.9950 | 0.9400 | 565.4 | 0.005579 | 935 |
+
+The strong tier rose from 0.9469 to 0.9641 but still trails weak by 1.6 points
+at 3.2× tokens and 5.3× cost; fresh error lists are four tuned organization
+values (`doc-015` carrier, `doc-017` legal suffix, `doc-021` missing derived
+organization, `doc-024` missing addressee) and three held-out names (`hb-011`
+role-parenthesised name, `hb-019` narrative patient, `hb-046` SMS sender). The
+strong run also exposed a real verifier gap: bare `小周` passed
+`looksLikeRoleNickname`, which required a three-character role prefix.
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents

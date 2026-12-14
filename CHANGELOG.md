@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A job title is a phrase the page has already marked — 2026-12-14
+
+#### Added
+
+- English and Latin-script job titles now have a deterministic pattern layer:
+  labelled lines (`TITLE:`, `Role:`), parenthetical after a name, comma after a
+  name, em dash in either direction, prose before a name, copula/`as`, signature
+  line after a name line, title-before-name, and a designated role after `the`.
+  Each family requires a role head noun, rejects sentence fragments and
+  instructions, and stays below the 0.9 short-circuit so the model still answers
+  and merges.
+
+#### Fixed
+
+- The standalone signature-line offset started at zero instead of the start of
+  the second line; the parenthetical offset included a leading possessive
+  (`our facilities lead`); `match.index ?? 0` added an unreachable branch on
+  every pattern. All three were caught by tests before a run.
+
+#### Measured
+
+- Deterministic floor (zero tokens, zero false positives): tuned 0.6907 →
+  **0.7610**, held-out 0.5926 → **0.6961**, cross-check 0.6039 → **0.6863**,
+  adversarial 0.7222 → **0.7895**; `job_title` F1 tuned 0.1429 → 0.9600,
+  held-out 0.2692 → 0.9024, cross-check 0.0000 → 0.8000.
+- Replay of the previous recorded replies: tuned weak 0.9760 → **0.9801**,
+  held-out weak 0.9923 → **0.9962**, adversarial unchanged at 1.0000.
+- Fresh run on `f3688a1`: tuned weak **0.9801** (601 tokens/doc, exact 0.8333),
+  strong 0.9641 (1,947 tokens/doc); held-out weak **0.9943** (565 tokens/doc);
+  adversarial weak and strong 1.0000.
+
 ### The edge of a name and a title — 2026-12-14
 
 #### Fixed

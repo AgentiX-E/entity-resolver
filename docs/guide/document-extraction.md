@@ -187,6 +187,18 @@ rather than the title of the contact beside it. A title written as `职务：…
 parentheses after a labelled name (`联系人：李文博（客服主管）`) is a deterministic
 candidate too, so a model that omits it does not lose the field.
 
+English and other Latin-script pages are read from the position a title occupies:
+a labelled line (`TITLE:Head of Data Platform`, `Role: Senior Lecturer`), a
+parenthetical after a name (`Duncan Achebe (Category Manager)`), a comma after a
+name (`Tomas Beck, Paralegal`), an em dash in either direction, prose before a
+name (`the company secretary, Alison Reyes`), a copula (`is a principal research
+scientist at`), a signature line after a name line (`R. K. Iyer` / `Company
+Secretary`), a title before a name (`Programme Chair: Helena Vasquez`) and a
+designated role after `the` (`write to the Admissions Officer`). A candidate must
+carry a role head noun and must sit outside an instruction; its confidence stays
+below the resolved-field short-circuit, so the model is still consulted and its
+answer merges with the pattern.
+
 The fall-back is a statement about the **document**, so both sides of a
 transaction have to be readable. A label table that knows `收件人` and not
 `寄件人` leaves a courier label with a recipient and no sender, and the fall-back
