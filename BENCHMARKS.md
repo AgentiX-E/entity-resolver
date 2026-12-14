@@ -1263,6 +1263,68 @@ corpus are: `hb-006` (a name boundary inside a sentence, `招生官陈静女士`
 two lines with a sentence between them), and the boundary cases above. None of
 them is a matcher problem, and two of them are one document each.
 
+## The edge of a name
+
+Iteration 20 closed with a P0: write the `full_name` convention and align the
+three outliers. Writing it down is recorded in
+[ADR-008](https://github.com/AgentiX-E/entity-resolver-docs/blob/main/ADRs/ADR-008-full-name-boundary.md):
+under the field description the corpora carry, `doc-014` is the single label
+that disagrees, and it is left untouched rather than relabelled to match a rule.
+
+The iteration then spent its budget on eight defects that do not touch a label.
+All eight are at a boundary — the edge of a name, a title, a quote, a party:
+
+| # | Defect | Document | What it did | Fix |
+| --- | --- | --- | --- | --- |
+| 1 | Honorific took the three characters before `女士` | `hb-006` | `招生官陈静女士` → `官陈静` | surname-frequency split; compound first, common over rare |
+| 2 | Meeting labels missing | `hb-022` | `参会：许敏` invisible | `主持`/`参会`/`出席`/`请假`/`签署人`/`签字人`/`咨询` |
+| 3 | Job titles had no pattern layer | `hb-022`, `hb-031` | parenthetical roles lost | `findJobTitles`; `招聘` is counterparty |
+| 4 | CJK name touching its label | `doc-002` | `原联系人王海涛（…@…）` missing | name + parenthesised email |
+| 5 | Paraphrased quote refused the field | `doc-012` | located `陈思远` answered `unaligned` | located value at unquoted weight 0.765 |
+| 6 | Nickname as full name | `doc-012` | `客服小周` accepted | role word + 小/老/阿 refused |
+| 7 | Bilingual letterhead on two lines | `hb-006` | both scripts kept | adjacent line-start pair, first kept |
+| 8 | Collapse read candidate order | found by test for #7 | earlier-written value could be deleted | positions decide which half is second |
+
+Defect 8 was not in any error list. Pattern candidates precede model answers in
+the array, which is not document order; when the later half came first,
+`text.slice(end, start)` was an empty string, `isScriptJoin('')` was true, and
+the value written earlier was the one deleted. The test for #7 exposed it.
+
+### Replay of identical replies
+
+| Corpus | Recorded | Replayed | Δ | Fields changed |
+| --- | ---: | ---: | ---: | ---: |
+| tuned (24) | 0.9719 | **0.9801** | **+0.0082** | 2 |
+| held-out (50) | 0.9829 | **0.9943** | **+0.0114** | 5 |
+| cross-check (30) | 0.9883 | 0.9883 | 0.0000 | 0 |
+
+The cross-check corpus changed no document. The deterministic floor — zero
+tokens — moved with the pattern-layer fixes: tuned 0.6771 → 0.6907, held-out
+0.5450 → 0.5926, cross-check 0.6039 unchanged.
+
+### The fresh run
+
+One push run on a new session (`6c893c7`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | 0.6907 | 0.9853 | 0.5317 | 0.5403 | 0.0833 | 0 | 0.000000 | 0 |
+| tuned (24) | **weak (shipped)** | **0.9760** | 0.9839 | 0.9683 | 0.9763 | 0.7917 | 602.6 | 0.003512 | 1,394 |
+| tuned (24) | strong (reasoner) | 0.9469 | 0.9748 | 0.9206 | 0.9471 | 0.6667 | 1,815.6 | 0.014310 | 6,130 |
+| held-out (50) | deterministic | 0.5926 | 0.9655 | 0.4275 | 0.4923 | 0.0200 | 0 | 0.000000 | 1 |
+| held-out (50) | **weak (shipped)** | **0.9923** | 0.9962 | 0.9885 | 0.9929 | 0.9400 | 564.6 | 0.007044 | 1,037 |
+
+The fresh run moves in the same direction as the replay and is inside the
+±0.008 session band on tuned (0.9760 against the replay's 0.9801) while matching
+on held-out (0.9923 against 0.9943). The strong tier is 2.9 points behind at
+3.0× the tokens. Fresh error lists: tuned 5 field errors (`doc-014` title,
+`doc-015` carrier organization, `doc-017` legal suffix, `doc-021` organization
+omitted by the session, `doc-024` organization omitted), held-out 4 (`hb-011`
+name and title omitted by the session, `hb-019` patient, `hb-025` title). None
+is one of the eight defects. The narrative boundary of ADR-008 accounts for
+`hb-019`, `hb-025`, and `doc-014`.
+
+
 
 ## Documents that argue back
 

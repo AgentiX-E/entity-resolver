@@ -137,7 +137,11 @@ Verification rules, in order:
 4. a value that appears nowhere in the document is dropped.
 
 Rule 3 exists because reasoning models routinely return one quote for three
-values. Without it, a correct answer is discarded over a citation style.
+values. Without it, a correct answer is discarded over a citation style. The
+same rule applies when *no* quote anchors at all — a paraphrased sentence is a
+bad quotation, not necessarily a bad value — and a located value is then accepted
+at the unquoted weight (0.9 × 0.85 = 0.765). A value the document never wrote
+stays `unaligned`; the quote was the model's chance to show provenance.
 
 **What counts as "occurs".** A value is located in the text if it appears there
 once case, width, whitespace and separator punctuation are set aside: the comma
@@ -176,6 +180,13 @@ the sender's name is the same organization. `Chair` and `Contact` stay values �
 only the labels the module deletes on are listed, and a string that is also a
 job title is not a column heading. Set `scope: false` to keep everything.
 
+The label table covers meeting records as well as contact blocks: `主持`,
+`参会`, `出席`, `签署人` and `签字人` name the document's own side, while `请假`
+names a person who is not there, and `招聘` names the vacancy a page advertises
+rather than the title of the contact beside it. A title written as `职务：…` or in
+parentheses after a labelled name (`联系人：李文博（客服主管）`) is a deterministic
+candidate too, so a model that omits it does not lose the field.
+
 The fall-back is a statement about the **document**, so both sides of a
 transaction have to be readable. A label table that knows `收件人` and not
 `寄件人` leaves a courier label with a recipient and no sender, and the fall-back
@@ -212,6 +223,24 @@ parentheses, because the bracket already says which part is the name.
 **A masked number is not a number.** `138****1234` is the document saying that
 four digits are unknown. The field is reported absent rather than as `1381234`,
 which is the digits that survived and not a number anyone can dial.
+
+**Where a Chinese name ends.** `招生官陈静女士` contains two readings that both
+start with a character that occurs as a surname: `官陈静` and `陈静`. A membership
+test cannot separate them; frequency can. The honorific rule prefers a compound
+surname when one is written, then a common surname over a rare one, and treats a
+particle as part of the sentence when it is attached to a word (`本次由李四先生`)
+and part of the name after punctuation (`。由张三先生`). Chinese labels and
+parenthetical titles are read the same way in the pattern layer.
+
+**A desk nickname is not a full name.** `客服小周` is how a colleague is
+addressed in a chat log, not the full name the field asks for; a role word
+followed by 小/老/阿 and one character is refused by the person-name verifier.
+
+**A letterhead on two lines is one letterhead.** When a bilingual notice prints
+the English name at the start of one line and the Chinese name at the start of
+the next, the two halves are one organization and the value is the half written
+first. Two labelled parties and a paragraph break stay two organizations. The
+collapse compares positions in the document, never candidate order.
 
 ## Providers, weak and strong models
 

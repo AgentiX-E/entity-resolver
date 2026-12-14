@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The edge of a name and a title — 2026-12-14
+
+#### Fixed
+
+- The honorific rule took the three characters before `女士`, so
+  `招生官陈静女士` answered `官陈静` (`hb-006`). Both readings start with a
+  character that occurs as a surname, so frequency decides: compound surname
+  first, then a common surname over a rare one, and a particle is part of the
+  sentence when attached (`本次由李四先生`) and part of the name after
+  punctuation (`。由张三先生`).
+- The Chinese label table knew the contact block and not the meeting record:
+  `主持`, `参会`, `出席`, `请假`, `签署人`, `签字人` and `咨询` join it, so
+  `参会：许敏（测试负责人）` is visible to the pattern layer (`hb-022`).
+- Job titles had no pattern layer. A role in parentheses after a labelled person
+  (`联系人：李文博（客服主管）`, `主持：郑晓东（产品经理）`) or under `职务：` is a
+  job-title candidate, and `招聘：` is a counterparty label, so an advert's
+  `课程顾问` is dropped beside the contact's `人事专员` (`hb-031`).
+- `原联系人王海涛（wanghaitao@…）` has no separator between the label and the
+  name; the address in parentheses is the boundary evidence (`doc-002`).
+- When every quote was paraphrased, the field was refused outright even when the
+  values occurred verbatim. A located value is now accepted at the unquoted
+  weight (0.765) and a value the document never wrote stays `unaligned`
+  (`doc-012`).
+- A workplace nickname (`客服小周`) is refused by the person-name verifier as
+  not a full name (`doc-012`).
+- A bilingual letterhead printed on two consecutive lines is one organization,
+  and the half written first is kept (`hb-006`). The collapse previously trusted
+  candidate-array order, so when the array held the later half first the value
+  written earlier in the document was the one deleted; positions now decide.
+
+#### Measured
+
+- Replay of the previous run's recorded replies: tuned 0.9719 → **0.9801**
+  (+0.0082), held-out 0.9829 → **0.9943** (+0.0114), cross-check 0.9883 →
+  0.9883 (zero documents changed).
+- Deterministic floor: tuned 0.6771 → 0.6907, held-out 0.5450 → 0.5926,
+  cross-check 0.6039 unchanged.
+
 ### The other half of the label table — 2026-12-14
 
 #### Added
