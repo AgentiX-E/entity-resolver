@@ -431,9 +431,9 @@ contract itself, so the contract was rebuilt:
   turn holding nothing but the text. The prefix is now identical for every
   document in a run, which is what makes it cacheable — a provider that bills
   cached input at a fraction of the miss rate charges for the contract once per
-  run rather than once per document. (This repository does not yet record the
-  provider's cache-hit counter, so the saving is stated as a property of the
-  request, not as a measured bill.)
+  run rather than once per document. That is now a measurement rather than a
+  property of the request: the provider reports the split, and **56–57% of every
+  prompt token in a run is billed at the cache rate** (`64a98ee`).
 - **The per-field flag line shrank** from 54 characters (`[optional, array: list
   every distinct value in the text]`) to 16 (`[optional, many]`), which on a
   six-field contract was a third of the field block spent repeating one rule.
@@ -463,12 +463,46 @@ and two later runs of the shipped path reproduced it: 0.9412 at 589 tokens per
 document (`3dee2c0`) and 0.9412 at 591 (`9a89686`), with the held-out corpus at
 0.9529 both times.
 
-**`lean` was wrong.** Dropping the question about a field the pattern layer
-already answered saves 11 tokens per document and costs 0.0039 F1 on the corpus
-that suggested it and 0.0114 on the one that did not: the model finds second email
-addresses the pattern does not, and eleven tokens is a cheap price for a value the
-candidate layer missed. The option stays, its default does not move, and the row
-stays in the table as the record of a hypothesis that lost.
+**`lean` was wrong, and smaller than it looked.** Dropping the question about a
+field the pattern layer already answered saves 12 tokens per document; on the
+corpus that suggested it the score is now identical (0.9453 against 0.9453) and on
+the one that did not it is 0.9551 against 0.9588 — one slot, which is the size of
+a rerun. The option stays, its default does not move, and reading the code says
+why the row is so thin: only a multi-valued email field takes the branch it
+switches, because every other confident single-hit field is already answered
+without a model turn. The published saving of 0.0039 and 0.0114 was that same
+effect measured on a different day; it has not survived.
+
+**The quote is not the bill.** With the split measured, the next question was
+where the money actually goes, and the answer is not the part that felt
+expensive. A `terse` row — same weights, same pipeline, no quote requested — is
+in the table below:
+
+| Corpus   | Mode   | Micro F1 | Precision | Recall | Tokens/doc | Cache |     USD | ms/doc |
+| -------- | ------ | -------: | --------: | -----: | ---------: | ----: | ------: | -----: |
+| tuned    | `weak` |   0.9453 |    0.9308 | 0.9603 |        592 |   56% |  0.0028 |    768 |
+| tuned    | `lean` |   0.9453 |    0.9308 | 0.9603 |        579 |   56% |  0.0027 |    746 |
+| tuned    | `terse`|   0.9328 |    0.9291 | 0.9365 |        518 |   54% |  0.0023 |    662 |
+| held-out | `weak` |   0.9588 |    0.9412 | 0.9771 |        565 |   57% |  0.0055 |    726 |
+| held-out | `lean` |   0.9551 |    0.9375 | 0.9733 |        562 |   57% |  0.0054 |    726 |
+| held-out | `terse`|   0.9531 |    0.9373 | 0.9695 |        492 |   56% |  0.0044 |    653 |
+
+`weak` is the shipped path at `64a98ee`; the other two rows are the same commit's
+ablation artifact. The quote costs **74 tokens per document and 1.25 F1 points on the tuned corpus**
+(0.9453 → 0.9328), and 0.57 on the held-out one. A receipt that is worth a point
+is not a receipt worth deleting: `askEvidence` stays, its default stays true, and
+the row stays as the measurement of what the verifier's strongest provenance is
+worth in tokens and in score. It also says the <500-token target is one step
+closer but not reached on the corpus that matters — 492 on held-out is under the
+line with 0.9531, which is 0.0057 behind the shipping path.
+
+**What the bill is, per document.** With the split priced, a tuned-corpus
+document costs **$0.000115** (¥0.00082) at the `weak` tier, and a held-out one
+$0.000110. Pricing the same run without the split charges $0.000182 and
+$0.000175 — **1.59× the bill, on both corpora** — because it charges the input
+rate for a prefix the provider had already cached. Every figure this repository
+published before this iteration was that number, and the correction is not a
+rounding.
 
 Two numbers that keep the table honest:
 
