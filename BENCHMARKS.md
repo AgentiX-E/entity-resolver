@@ -1946,6 +1946,80 @@ weak 66.5%, adversarial weak 50.2%, adversarial strong 54.6%. Total run cost
 $0.027804 ≈ ¥0.20; the hard tier costs $0.004271 ≈ ¥0.031 for 24 documents
 ($0.000178 per document).
 
+## An address is a shape, not a model call
+
+With the shipped weak tier at 1.0000 on all five corpora, the largest hole left
+in the deterministic floor was the `address` field: **F1 0.0000 on every
+board**, because no pattern produced a postal-address candidate. Addresses were
+the last field the model was paid to transcribe.
+
+A postal address is not a vocabulary item but a multi-line shape whose grammar
+changes by country. The rule set is therefore shape-based and selected by field
+naming (`string` fields such as `address`, `shipping_address`,
+`billing_address`, `postal_address`, `地址`, `Adresse`, `주소`), never by
+template or corpus:
+
+| # | Rule | Example | Code |
+| --- | --- | --- | --- |
+| 1 | Address selection is a field-naming contract on `string` fields; no new `FieldType` | `shipping_address` / `billing_address` / `delivery_address` / `地址` / `住址` / `Anschrift` / `dirección` / `endereço` / `주소` trigger; `location` does not | `candidates.ts` `looksLikeAddressField` |
+| 2 | CJK and Korean postal grammar: province → city → district → street, `〒` Japanese postcodes, Korean `도로`/`길` | `〒150-0001 東京都渋谷区神宮前1-2-3`, `서울특별시 강남구 테헤란로 152` | `candidates.ts` `findAddresses` |
+| 3 | vCard `ADR` lines split on semicolons, keeping street/city/region/postal | `ADR;TYPE=work:;;88 Binney Street;Cambridge;MA;02142;USA` | `candidates.ts` `findAddresses` |
+| 4 | Multi-country postcode shapes: UK/Eircode/AU/US/PL `dd-ddd`/SE-FR `ddd dd`, numeric postcode + city, city + postcode with unit/level exclusions | `14 Long Walk, Galway H91 X2Y3`, `Hafenstraße 27, 20359 Hamburg`, `Dublin 22` | `candidates.ts` `latinPostcodeCandidates` |
+| 5 | Street-word and number-first Latin lines with no postcode, multilingual heads and prefixes | `Rue de la Paix`, `Ul. Marszałkowska 10`, `4200 Rue Saint-Denis`, `Calle 93 # 15-20, Bogotá`, `Skeppsbron 20` | `candidates.ts` `latinNoPostcodeCandidates` |
+| 6 | Split address + locality lines join with `, `; contact-row city/state is read | `14 rue des Lilas` + `750 20 Paris` → one value; `email \\| +1 … \\| Seattle, WA` | `candidates.ts` `findAddresses` |
+| 7 | Strip form labels, two-column gutters, OCR prefixes; refuse instruction context; existing scope drops counterparty addresses | `ADDRESS ......`, `Delivery address:`, `Caretaker:`; `Consignee:` / `Rechnungsempfänger:` blocks | `candidates.ts`, `scope.ts` |
+| 8 | Normalise horizontal whitespace and comma spacing at verification | `14 Long Walk , Galway` → `14 Long Walk, Galway` | `extract-document.ts` `verifyValue`, `candidates.ts` `normalizeAddressValue` |
+| 9 | Address-only merge key folds case, width, whitespace, line breaks and commas but preserves hyphens | `1-3 Main St` ≠ `13 Main St`; `14 rue des Lilas\n750 20 Paris` = `14 rue des Lilas, 750 20 Paris` | `normalize.ts` `addressDedupeKey`, `extract-document.ts` `finalizeMulti` |
+
+The merge key came from a replay regression, not from speculation: without it,
+merging the new pattern values with the recorded model answers duplicated every
+address the model printed across two lines and dropped tuned weak 1.0000 →
+0.9444 and held-out weak 1.0000 → 0.9870. With it, all six recorded replays
+(tuned weak/strong, hard weak, held-out weak, adversarial weak/strong) remain
+1.0000 with zero changed fields.
+
+Deterministic floor (fresh push run `9a0f3b1` deterministic artifacts; tuned and
+cross-check measured by the same scorer locally):
+
+| Corpus | Before (round 31) | After | P | R | Macro F1 | Exact | Address F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | 0.8000 | **0.8899** | 1.0000 | 0.8016 | 0.8844 | 0.3750 | **1.0000** |
+| held-out (50) | 0.7260 | **0.8326** | 0.9844 | 0.7214 | 0.8052 | 0.2000 | **1.0000** |
+| cross-check (30) | 0.6966 | **0.8123** | 0.9835 | 0.6919 | 0.7614 | 0.0333 | **1.0000** |
+| adversarial (8) | 0.8052 | **0.8780** | 1.0000 | 0.7826 | 0.8524 | 0.2500 | **1.0000** |
+| hard (24) | 0.7647 | **0.8476** | 1.0000 | 0.7354 | 0.8161 | 0.1250 | **1.0000** |
+
+Other fields did not regress: the hard board's four shared fields remain
+patterns **0.8500** against Presidio **0.5438**, and every corpus kept its
+precision (zero new false positives).
+
+Fresh push run (`9a0f3b1`, run `49326411050`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | 0.8899 | 1.0000 | 0.8016 | 0.8844 | 0.3750 | 0 | 0.000000 | 1 |
+| tuned (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 568.8 | 0.003079 | 933 |
+| tuned (24) | strong (reasoner) | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1,760.9 | 0.013719 | 7,225 |
+| held-out (50) | deterministic | 0.8326 | 0.9844 | 0.7214 | 0.8052 | 0.2000 | 0 | 0.000000 | 1 |
+| held-out (50) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 506.5 | 0.005714 | 837 |
+| hard (24) | deterministic | 0.8476 | 1.0000 | 0.7354 | 0.8161 | 0.1250 | 0 | 0.000000 | 2 |
+| hard (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 922.5 | 0.005391 | 1,333 |
+| adversarial (8) | deterministic | 0.8780 | 1.0000 | 0.7826 | 0.8524 | 0.2500 | 0 | 0.000000 | 3 |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 449.5 | 0.000871 | 843 |
+| adversarial (8) | strong | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 745.9 | 0.001714 | 1,792 |
+
+Weak-tier tokens per document fell on every corpus (tuned 599.5 → 568.8,
+held-out 564.0 → 506.5, hard 981.8 → 922.5, adversarial 515.8 → 449.5) because
+an address resolved by patterns no longer enters the per-document field list in
+the system turn. The bill did not follow: cache hit rates fell to tuned weak
+39.1% (was 57.3%), strong 53.0% (63.2%), held-out weak 39.0% (57.2%), hard weak
+31.7% (66.5%), adversarial weak 30.4% (50.2%) and strong 45.0% (54.6%), so the
+fresh run cost $0.030488 ≈ ¥0.22 against $0.027804 in round 31 (+9.7%). The
+mechanism is visible in the prompt: the field list varies per document, and
+resolving an address shrinks it earlier in the system turn. Whether
+`askAllFields` (pin the whole contract so every system turn shares its prefix)
+pays for itself is now a pricing measurement, not a default change.
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents

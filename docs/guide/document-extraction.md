@@ -70,6 +70,16 @@ const fields = [
 | `enumValues` | closed set, enforced by schema validation |
 | `examples` | shown to the model in the prompt |
 
+**Address fields.** A `string` field whose **name** identifies a postal address
+(`address`, `postal_address`, `shipping_address`, `billing_address`,
+`delivery_address`, `home_address`, `office_address`, `street_address`,
+`地址`, `住址`, `住所`, `所在地`, `Anschrift`, `Adresse`, `dirección`,
+`endereço`, `주소`) is read deterministically from the document's postal shape
+before the model is asked: CJK district/street grammar, vCard `ADR` lines,
+multi-country postcodes and localities, multilingual street words and split
+address lines. No template is required; field naming is the selection contract.
+A non-address `string` field is never given address candidates.
+
 ## How a document is processed
 
 ```
@@ -308,6 +318,23 @@ table column that holds its suffix instead of the whole row. Generic fragments
 such as `帮助中心` or an address clause ending in `…号园区服务中心` are refused
 as organization names.
 
+**An address is a shape, and its spelling is not the value.** An address field
+is found by shape rather than by template: CJK province/city/district/street
+lines, Japanese `〒` and Korean `도로`/`길` forms, vCard `ADR` semicolon fields,
+UK/Eircode/AU/US/PL/SE/FR postcodes with or without a locality, multilingual
+street words (`Rue`, `Quai`, `Straße`, `Av.`, `Calle`, `Carrera`, `Ul.`,
+`Caddesi`, `Skeppsbron`, …), a street line followed by a locality line, and
+contact rows (`email | phone | Seattle, WA`). Form labels, OCR debris and a
+two-column gutter are stripped before the value is chosen. Verification
+normalises horizontal whitespace and spaces around commas
+(`14 Long Walk , Galway` → `14 Long Walk, Galway`). When a pattern value and a
+model value are merged, address deduplication folds case, width, whitespace,
+line breaks and commas but **keeps hyphens**, so `1-3 Main St` and `13 Main St`
+stay two addresses while `14 rue des Lilas\n750 20 Paris` and
+`14 rue des Lilas, 750 20 Paris` are one. A value under a counterparty label
+(`Consignee:`, `Rechnungsempfänger:`) is dropped by the same scope rule as any
+other field when the page names the sender's own address.
+
 **A masked number is not a number.** `138****1234` is the document saying that
 four digits are unknown. The field is reported absent rather than as `1381234`,
 which is the digits that survived and not a number anyone can dial.
@@ -435,8 +462,9 @@ holds nothing but the text. On the same 24 documents the older layout cost 757
 tokens per document for the same score.
 
 Email extraction is essentially free: patterns reach F1 0.98 and the model is
-never asked. The tokens are spent on names, titles, organizations and
-addresses, which no pattern finds reliably.
+never asked. Postal addresses are read from their shape as well, at F1 1.0000
+across all five labelled corpora with zero tokens. The tokens are spent on
+names, titles and organizations.
 
 The reasoning model does **not** separate from the chat model here, at 3.5× the
 tokens and 7× the wall clock. Four measurements on the same task, and it has not
@@ -582,8 +610,14 @@ Known weaknesses, measured rather than assumed:
   pipeline reports the field as absent, which is correct for compliance work and
   surprising if you expected the mask returned verbatim. The verifier refuses to
   assemble a number from digits that the mask kept apart.
-- **Addresses.** No pattern finds a postal address; they come from the model or
-  not at all.
+- **Addresses by shape.** Postal addresses are extracted deterministically
+  (F1 1.0000 on all five labelled corpora), but only for a `string` field whose
+  name names an address, and only when the text carries a shape the grammar
+  recognises: a street word, a postcode, a CJK/Korean address clause, a vCard
+  `ADR` line, or a street line followed by a locality. A bare building name
+  with no street word, postcode or locality cue is still left to the model, and
+  a field named `location` or `destination` needs the `description` to carry
+  the address wording the model can act on.
 - **Reasoning models cite once.** See [evidence](#evidence-and-multiple-values).
 - **Documents that argue back.** A document can contain instructions addressed to
   the extractor. Values inside such an instruction — including an email address,

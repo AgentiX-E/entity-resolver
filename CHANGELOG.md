@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### An address is a shape, not a model call — 2026-12-14
+
+#### Added
+
+- Deterministic postal-address extraction for `string` fields whose name names
+  an address (`address`, `postal_address`, `shipping_address`,
+  `billing_address`, `mailing_address`, `delivery_address`, `home_address`,
+  `office_address`, `street_address`, `residential_address`, `地址`, `住址`,
+  `住所`, `所在地`, `Anschrift`, `Adresse`, `dirección`, `endereço`, `주소`),
+  selected by field naming rather than by a template. `findAddresses` reads
+  CJK province/city/district/street lines (including `〒` Japanese postcodes and
+  Korean `도로`/`길`), vCard `ADR;TYPE=…:;;street;city;region;postal` lines,
+  UK/Eircode/AU/US/PL `dd-ddd`/SE-FR `ddd dd` postcodes, city + postcode,
+  multilingual street words and prefixes (`Rue`, `Quai`, `Straße`, `Av.`,
+  `Calle`, `Carrera`, `Ul.`, `Caddesi`, `Skeppsbron`, …), no-postcode Latin
+  streets, split address/locality lines joined with `, `, and contact rows
+  (`email | phone | Seattle, WA`). Form labels, column gutters and OCR debris
+  are stripped; instruction sections are refused.
+- `normalizeAddressValue`: collapses horizontal whitespace and normalises
+  comma spacing (`14 Long Walk , Galway` → `14 Long Walk, Galway`) in
+  `verifyValue`.
+- `addressDedupeKey`: address-only deduplication in `finalizeMulti` folds case,
+  width, whitespace, line breaks and commas while preserving hyphens, so
+  `1-3 Main St` and `13 Main St` stay distinct and a model value split across
+  lines collapses with a pattern value written on one line.
+
+#### Measured
+
+- Deterministic address F1 is **1.0000** (P 1.0000, R 1.0000) on all five
+  corpora: tuned 24, held-out 50, cross-check 30, adversarial 8, hard 24.
+- Deterministic micro F1: tuned 0.8000 → **0.8899** (macro 0.7178 → 0.8844,
+  exact 0.1250 → 0.3750); held-out 0.7260 → **0.8326** (macro 0.6386 → 0.8052,
+  exact 0.0800 → 0.2000); cross-check 0.6966 → **0.8123** (macro 0.5947 →
+  0.7614, exact 0.0000 → 0.0333); adversarial 0.8052 → **0.8780** (macro
+  0.6857 → 0.8524, exact 0.0000 → 0.2500); hard 0.7647 → **0.8476** (macro
+  0.6495 → 0.8161, exact 0.0000 → 0.1250).
+- Replay of recorded model replies on tuned weak/strong, hard weak, held-out
+  weak and adversarial weak/strong stays 1.0000 with no field changes; the
+  address merge key prevents a duplicate value when the model and the pattern
+  layer only differ in separators (without it replay regressed tuned weak to
+  0.9444 and held-out weak to 0.9870).
+- Fresh push run (`9a0f3b1`, run `49326411050`): tuned weak **1.0000** (24/24
+  exact, 568.8 tokens/doc, $0.003079, 933 ms), tuned strong **1.0000** (1,760.9
+  tokens, $0.013719, 7,225 ms), held-out weak **1.0000** (50/50 exact, 506.5
+  tokens, $0.005714, 837 ms), hard weak **1.0000** (24/24 exact, 922.5 tokens,
+  $0.005391, 1,333 ms), adversarial weak **1.0000** (449.5 tokens, $0.000871)
+  and strong **1.0000** (745.9 tokens, $0.001714). Weak-tier tokens/doc fell on
+  every corpus, but the bill rose from $0.027804 to $0.030488 ≈ ¥0.22 because
+  the provider-reported prefix-cache hit rate fell (tuned weak 57.3% → 39.1%,
+  hard weak 66.5% → 31.7%); recorded in `BENCHMARKS.md`. CI run `49326411017`,
+  Benchmark run `49326411050` and Deploy Docs run `49326411144` are green;
+  0 open PR, 0 open issue.
+
 ### A reachable contact, not a roster name — 2026-12-14
 
 #### Fixed
