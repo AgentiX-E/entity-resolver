@@ -22,7 +22,7 @@
  * and the table says which ones were dropped.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   documentExactMatch,
@@ -107,7 +107,10 @@ function main(): void {
     throw new Error(`no predictions at ${absolute}`);
   }
   const external = JSON.parse(readFileSync(absolute, 'utf8')) as ExternalPredictions;
-  const corpus = loadCorpus();
+  const corpusPath = flag('corpus');
+  const corpus = corpusPath === undefined ? loadCorpus() : loadCorpus(resolve(corpusPath));
+  const corpusSuffix =
+    corpusPath === undefined ? '' : `-${basename(resolve(corpusPath)).replace(/\.[^.]+$/, '')}`;
   const { offered, notOffered, summary, exactMatchRate: exact } = scoreExternal(external, corpus);
 
   const lines: string[] = [
@@ -145,7 +148,7 @@ function main(): void {
 
   mkdirSync(OUTPUT_DIR, { recursive: true });
   writeFileSync(
-    resolve(OUTPUT_DIR, `external-${external.label}.json`),
+    resolve(OUTPUT_DIR, `external-${external.label}${corpusSuffix}.json`),
     `${JSON.stringify(
       {
         label: external.label,

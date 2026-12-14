@@ -199,7 +199,28 @@ export function scopeAt(text: string, offset: number): LineScope | null {
   if (!Number.isInteger(offset) || offset < 0 || offset >= text.length) return null;
   const start = text.lastIndexOf('\n', offset - 1) + 1;
   const end = text.indexOf('\n', offset);
-  return lineScope(text.slice(start, end < 0 ? text.length : end));
+  const line = text.slice(start, end < 0 ? text.length : end);
+  const own = lineScope(line);
+  if (own !== null) return own;
+  // A line that opens its own colon label (`电话：`, `Subject:`) is a separate
+  // field with its own meaning, even when that meaning is not in the table;
+  // it does not continue the block above it.
+  if (LABEL_LINE.test(line)) return null;
+  // An unlabelled line inside a labelled block belongs to that block: a
+  // consignee or recipient block prints its contact lines under the label,
+  // not beside it. A blank line closes the block, so prose after an envelope
+  // header stays the subject's, and a later label overrides the one above.
+  let cursor = start - 1;
+  while (cursor >= 0) {
+    const prevStart = text.lastIndexOf('\n', cursor - 1) + 1;
+    const prevLine = text.slice(prevStart, cursor);
+    if (prevLine.trim() === '') return null;
+    const inherited = lineScope(prevLine);
+    if (inherited !== null) return inherited;
+    if (prevStart === 0) break;
+    cursor = prevStart - 1;
+  }
+  return null;
 }
 
 /** True when `value` is one of the role labels rather than an entry beside one. */

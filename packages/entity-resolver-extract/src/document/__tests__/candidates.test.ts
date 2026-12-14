@@ -97,6 +97,27 @@ describe('findPhones', () => {
     expect(found[0]?.raw).toBe('+1 (415) 555-0142');
     expect(found[0]?.raw.replace(/\D/g, '')).toBe('14155550142');
   });
+
+  it('ignores a Japanese postal code marked with the postal sign', () => {
+    const found = findPhones('〒541-0053 大阪府大阪市中央区本町2-4-9\nTEL 06-6262-0194');
+    expect(found.map((entry) => entry.value)).toEqual(['06-6262-0194']);
+  });
+
+  it('ignores a year-prefixed document reference', () => {
+    expect(findPhones('COMMERCIAL INVOICE 2026-3381')).toEqual([]);
+    expect(findPhones('RECHNUNG Nr. 2026-1187')).toEqual([]);
+  });
+
+  it('ignores a number on a non-phone identifier line', () => {
+    expect(findPhones('OAKFIELD YOUTH CLUB          Registered charity 1189402')).toEqual([]);
+    expect(findPhones('Registered charity number: 1189402')).toEqual([]);
+  });
+
+  it('captures a spaced OCR number beyond the normal separator budget', () => {
+    const found = findPhones('电 话：0 5 1 2 - 6 6 7 7 2 0 8 9');
+    expect(found).toHaveLength(1);
+    expect(found[0]?.value.replace(/\D/g, '')).toBe('051266772089');
+  });
 });
 
 describe('findIdentifiers', () => {
@@ -971,5 +992,35 @@ describe('findOrganizations — the addressee of an opening salutation', () => {
   it('leaves a plain addressee line and a short name alone', () => {
     expect(findOrganizations('To the team at A,')).toEqual([]);
     expect(findOrganizations('To: production desk')).toEqual([]);
+  });
+});
+
+describe('findPersonNames — a column gap ends a name', () => {
+  it('stops a Latin honorific name before the next column', () => {
+    const found = findPersonNames('Dr. Helen Ashby              Principal Dentist');
+    expect(found.map((entry) => entry.value)).toContain('Helen Ashby');
+    expect(found.map((entry) => entry.value)).not.toContain('Helen Ashby Principal Dentist');
+  });
+
+  it('still joins a name written with single spaces', () => {
+    expect(findPersonNames('Dr. Helen Ashby').map((entry) => entry.value)).toContain('Helen Ashby');
+  });
+});
+
+describe('findOrganizations — OCR layout and prose boundaries', () => {
+  it('takes the organization column of a drifted table row', () => {
+    const text = '梁晓峰   136 2451 7730   广州南穗检测技术有限公司';
+    const values = findOrganizations(text).map((entry) => entry.value);
+    expect(values).toContain('广州南穗检测技术有限公司');
+    expect(values).not.toContain('梁晓峰 136 2451 7730 广州南穗检测技术有限公司');
+  });
+
+  it('does not read a clause before a generic institution suffix as a name', () => {
+    expect(findOrganizations('可提前一个工作日预约到园区服务中心现场办理')).toEqual([]);
+    expect(findOrganizations('年度报告存档于园区服务中心档案室')).toEqual([]);
+    expect(findOrganizations('请查看“帮助中心”栏目')).toEqual([]);
+    expect(
+      findOrganizations('联系地址：苏州市吴中区越溪街道兴吴路 66 号园区服务中心 3 楼'),
+    ).toEqual([]);
   });
 });

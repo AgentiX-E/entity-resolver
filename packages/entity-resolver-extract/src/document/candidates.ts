@@ -45,7 +45,17 @@ const URL_RE = /https?:\/\/[^\s<>"'）)】\]]+/g;
  * text layer is a separate problem, solved by joining lines before extraction
  * rather than by letting this pattern swallow an address.
  */
-const PHONE_RE = /(?:\+|00)?\d[\d \t\u00a0\-().\u3000]{5,20}\d/g;
+const PHONE_RE = /(?:\+|00)?\d[\d \t\u00a0\-().\u3000]{5,40}\d/g;
+/**
+ * Labels that introduce an identifier or a reference, never a telephone.
+ *
+ * A registered charity number, an invoice number and an organisation number
+ * are digit runs that satisfy the telephone grammar. The label that precedes
+ * them on the same line is the document saying what they are, so a number
+ * introduced by one of these labels is not a phone.
+ */
+const NON_PHONE_CONTEXT =
+  /(?:charity|invoice|rechnung|order|reference|org\.?\s*nr|vat|iban|postcode|postal\s+code|zip(?:\s*code)?|注册号|税号|邮编)\s*(?:no\.?|nr\.?|number|#)?\s*[:：#]?\s*$/i;
 const USCC_RE = /\b[0-9A-HJ-NPQRTUWXY]{18}\b/g;
 const CN_ID_RE = /\b\d{17}[\dXx]\b/g;
 
@@ -204,6 +214,15 @@ export function findPhones(text: string): Candidate[] {
     // calendar rather than by shape, because `13800138000` also has eight
     // digits that fit the pattern and is a perfectly good mobile.
     if (isCalendarDate(digits)) continue;
+    // A Japanese postal code carries the postal sign: `〒541-0053` is an
+    // address fragment, not a number to dial.
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    const beforeOnLine = text.slice(lineStart, start);
+    if (/〒\s*$/.test(beforeOnLine)) continue;
+    // A year-prefixed reference (`2026-3381`) is the shape of an invoice or
+    // order number, not of a dialable number.
+    if (/^(?:19|20)\d{2}\s*[-–/]\s*\d{3,5}$/.test(raw)) continue;
+    if (NON_PHONE_CONTEXT.test(beforeOnLine)) continue;
     if (isInstructionContext(text, start, start + raw.length)) continue;
     const labelled = /(?:tel|phone|mobile|contact|电话|手机|联系方式|传真)\s*[:：]?\s*$/i.test(
       text.slice(Math.max(0, start - 14), start),
@@ -428,7 +447,7 @@ const LATIN_NAME_LABEL =
 
 /** A name written after an honorific: "Mr. Tomasz Wisniewski explained". */
 const LATIN_HONORIFIC_NAME =
-  /\b(?:Mr|Mrs|Ms|Dr|Prof|Sir|Madam|Miss)\.?[ \t]+([A-Z][A-Za-z'’.-]+(?:[ \t]+[A-Z][A-Za-z'’.-]+)+)/g;
+  /\b(?:Mr|Mrs|Ms|Dr|Prof|Sir|Madam|Miss)\.?[ \t]+([A-Z][A-Za-z'’.-]+(?: [A-Z][A-Za-z'’.-]+)+)/g;
 
 /**
  * A CJK name written immediately after a role word and before an email.
@@ -831,7 +850,7 @@ const ORG_SUFFIX_ZH =
  * inside real names -- `和` in 和平饭店, `中` in 中国银行 -- and keeps only the
  * ones that make a phrase predicative rather than nominal.
  */
-const CJK_ORG_PARTICLE = /[的了是在请您我你]/;
+const CJK_ORG_PARTICLE = /[的了是在请您我你于到个]/;
 /** Clause openers: a name does not begin with the verb that introduces it. */
 const CJK_ORG_OPENER = /^(?:请|联系|致电|咨询|欢迎|详见|参见|如有|需要|可以|关于)/;
 
@@ -958,10 +977,22 @@ export function findOrganizations(text: string): Candidate[] {
   const out: Candidate[] = [];
 
   for (const match of text.matchAll(ORG_SUFFIX_ZH)) {
-    const raw = match[1]!.trim();
+    // A drifted table row can carry earlier columns on the same line. The
+    // column that holds the suffix is the name; a run of two spaces is the
+    // table's column boundary, the same separator the Latin patterns use.
+    const raw = match[1]!
+      .trim()
+      .split(/[ \t]{2,}/)
+      .pop()!
+      .trim();
     const labelled = raw.replace(/^(?:甲方|乙方|客户|公司名称|单位名称|名称)\s*[:：]?\s*/, '');
     const cleaned = trimCjkClausePrefix(labelled);
     if (cleaned.length < 4) continue;
+    // A bare two-character phrase before `中心` is a generic desk or a UI
+    // label (`帮助中心`), not the name of an organization.
+    if (cleaned.endsWith('中心') && cleaned.length < 6) continue;
+    // An address fragment that happens to end in 号…中心 is not a name.
+    if (/\d+\s*号/.test(cleaned)) continue;
     // A verb phrase still in front of the suffix means the window caught a
     // sentence: `请联系物业客服中心` is not an organization.
     if (CJK_ORG_OPENER.test(cleaned) || CJK_ORG_PARTICLE.test(cleaned)) continue;

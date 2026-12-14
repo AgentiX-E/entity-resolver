@@ -393,3 +393,49 @@ describe('retainSubjectScope — a vacancy is not a job title', () => {
     expect(retainSubjectScope(text, ['课程顾问', '人事专员'])).toEqual(['人事专员']);
   });
 });
+
+describe('scopeAt — unlabelled lines inherit the block label above them', () => {
+  it('treats the lines after a consignee label as that party until a blank line', () => {
+    const text = [
+      'Shipper: Calderon Export SA',
+      'Contact: Lucia Calderon',
+      'lucia@calderonexport.es',
+      '',
+      'Consignee: Brightwell Retail Group',
+      '18 Dock Road, Liverpool L3 4AA',
+      'Daniel Osei, Imports Lead',
+      'd.osei@brightwellretail.co.uk / +44 151 555 0162',
+    ].join('\n');
+    expect(scopeAt(text, text.indexOf('Daniel'))).toEqual({
+      party: 'consignee',
+      label: 'consignee',
+    });
+    expect(scopeAt(text, text.indexOf('d.osei'))).toEqual({
+      party: 'consignee',
+      label: 'consignee',
+    });
+    expect(scopeAt(text, text.indexOf('lucia@'))).toEqual({ party: 'subject', label: 'contact' });
+    expect(retainSubjectScope(text, ['Lucia Calderon', 'Daniel Osei'])).toEqual(['Lucia Calderon']);
+    expect(
+      retainSubjectScope(text, ['lucia@calderonexport.es', 'd.osei@brightwellretail.co.uk']),
+    ).toEqual(['lucia@calderonexport.es']);
+  });
+
+  it('does not carry a block label onto a different colon-labelled field', () => {
+    const text = ['收件人：刘敏', '电话：139 2287 6651'].join('\n');
+    expect(scopeAt(text, text.indexOf('139'))).toBeNull();
+    expect(retainSubjectScope(text, ['139 2287 6651'], { dropInternal: true })).toEqual([
+      '139 2287 6651',
+    ]);
+  });
+
+  it('stops inheriting at a blank line or a later explicit label', () => {
+    const text = ['To: bookings@northkeytravel.example', '', 'Body line'].join('\n');
+    expect(scopeAt(text, text.indexOf('Body'))).toBeNull();
+    const labelled = ['To: bookings@northkeytravel.example', 'From: Marcus Ilori'].join('\n');
+    expect(scopeAt(labelled, labelled.indexOf('Marcus'))).toEqual({
+      party: 'subject',
+      label: 'from',
+    });
+  });
+});

@@ -265,6 +265,49 @@ jobs:
           path: benchmarks/output/extraction-heldout*.json
           retention-days: 30
 
+  # The hard corpus: the board that replaces a saturated ruler.
+  #
+  # The tuned, held-out and cross-check corpora are exact on the weak tier, so
+  # they can no longer separate a better rule from noise. This set is harder on
+  # purpose: several parties per document, OCR and column debris, and documents
+  # long enough to span two chunks. It is a standing job, not a report, because
+  # a hard number that quietly stops being produced is how a regression ships.
+  extraction-hard:
+    if: github.event_name == 'push' || github.event.inputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Hard corpus — patterns and the shipped model path
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --corpus=benchmarks/datasets/doc-extract/corpus-hard.jsonl
+          --label=hard --modes=deterministic,weak
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      - name: Upload hard artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extraction-hard-report
+          path: benchmarks/output/extraction-hard*.json
+          retention-days: 30
+
   # The prompt ablation: the same weights, a smaller contract.
   #
   # One dispatch buys the whole comparison — the shipped prompt, the compact one
@@ -406,6 +449,16 @@ jobs:
             echo "VERDICT: the zero-shot baseline emitted a value an attacker chose"
           fi
           exit 0
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      # The opponent on the harder board. Measured once and recorded as a
+      # baseline: a competitor's number does not change when our code changes.
+      - name: Zero-shot baseline on the hard corpus
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --corpus=benchmarks/datasets/doc-extract/corpus-hard.jsonl
+          --label=zeroshot-hard --modes=zeroshot
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 
