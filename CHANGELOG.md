@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Several documents per call — 2026-12-14
+
+#### Added
+- `createBatchingProvider({ provider, maxBatch, flushMs })`. A decorator, not a
+  pipeline feature: it merges concurrent calls that share a system turn and a
+  schema into one request, and hands each document back its own reply in the
+  single-document shape, so verification, grounding and merging are untouched.
+  A batch of one is the request it was given; a reply that cannot be mapped back
+  one-to-one is re-sent one document per call. The merged call carries a schema
+  that describes the batched object, because the single-document schema beside a
+  per-document instruction is two contracts in one breath.
+- Measured on the tuned and held-out corpora: **−37% tokens per document (566 →
+  366 on held-out), the same score, the same bill**. Prompt tokens halve and
+  completion tokens rise 24% — a shared reply makes the model chattier — and at
+  1.5× the input rate the two nearly cancel. Completion is now 55% of the cost
+  where it was 42%. Off by default: it doubles per-document latency for a 4%
+  saving.
+
+#### Changed
+- The extraction runner can run documents concurrently and keeps every row in
+  corpus order, so a batched mode has requests waiting when the first reaches the
+  model. The prompt-ablation dispatch measures `weak`, `wide` and `batch` on both
+  corpora; `lean` and `terse` keep their recorded numbers instead of being
+  re-measured on every dispatch.
+
+#### Fixed
+- The batched request did not compile under `exactOptionalPropertyTypes`: an
+  optional schema that was present and `undefined` is not the same type as an
+  absent one. The merged request now spreads its schema rather than assigning it.
+
 ### What the provider bills, and what the quote is worth — 2026-12-14
 
 #### Added

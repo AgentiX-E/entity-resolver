@@ -252,6 +252,44 @@ Knobs, in the order that matters:
 | `embeddingProvider` | none | semantic chunk ranking when lexical ranking is not enough |
 | `defaultCountry` | none | ISO 3166-1 alpha-2 region assumed for phone numbers written without a country code |
 
+### Many documents, one contract
+
+The contract is most of a request and it is the same for every document, so a run
+of many documents pays for it many times. `createBatchingProvider` wraps any
+provider and answers several documents in one call:
+
+```ts
+import { extractDocument, createBatchingProvider, createLLMProvider } from '@agentix-e/entity-resolver-extract';
+
+const provider = createBatchingProvider({
+  provider: createLLMProvider({ kind: 'deepseek', model: 'deepseek-chat', apiKey }),
+  maxBatch: 4,
+});
+
+// Ask all the documents at once: the decorator needs several requests waiting.
+const results = await Promise.all(
+  documents.map((text) => extractDocument(text, { fields, provider, askAllFields: true })),
+);
+```
+
+Three properties make it safe to wrap around anything:
+
+- requests merge only when they share a system turn and a schema, so a batch is
+  never a call you would not have paid for;
+- a batch of one is the request it was given, byte for byte;
+- a reply that cannot be mapped back one-to-one is re-sent one document per call,
+  so the worst case is one wasted call rather than four lost documents.
+
+Measured on the 50-document held-out corpus: **366 tokens per document against
+565**, the same score (0.9606 against 0.9588, inside the noise), and the same
+bill — the four documents share one reply, and a longer reply costs what the
+shorter prompt saved. Use it when tokens are the budget; do not expect it to cut
+the invoice.
+
+`askAllFields` is what makes a batch possible: a request naming only the fields
+the pattern layer could not answer names a different set per document, and two
+requests that differ in the system turn never merge.
+
 `cost` on the result reports calls, prompt and completion tokens, and an
 estimated amount in USD from the provider's price table — measured from the
 response where the provider reports usage, estimated from characters otherwise.

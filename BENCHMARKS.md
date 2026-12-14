@@ -520,6 +520,43 @@ third hypothesis this project has measured, shipped a default for, and lost. (Th
 same `weak` config reads 590 tokens here and 592 in the table above: two runs of
 one path, which is the size of the difference a rerun carries.)
 
+**Four documents, one contract.** Batching is the lever the block arithmetic
+actually supports: one call answers four documents, so the contract is written
+once per batch instead of once per document. `createBatchingProvider` wraps any
+provider, merges only requests that share a system turn and a schema, and hands
+each document back its own reply in the single-document shape — verification,
+grounding and merging never learn that a call was shared.
+
+| Corpus | Mode | Micro F1 | Exact | Tokens/doc | Prompt | Completion | Cache | Calls | $/doc | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned | `weak` | 0.9412 | 0.58 | 589 | 11,358 | 2,774 | 56% | 24 | 0.000114 | 852 |
+| tuned | `wide` | 0.9453 | 0.62 | 642 | 11,925 | 3,488 | 60% | 24 | 0.000125 | 857 |
+| tuned | `batch` | 0.9478 | 0.54 | **370** | 5,421 | 3,453 | 26% | **6** | 0.000109 | 1,715 |
+| held-out | `weak` | 0.9588 | 0.76 | 565 | 22,529 | 5,743 | 57% | 50 | 0.000110 | 849 |
+| held-out | `wide` | 0.9664 | 0.78 | 631 | 24,067 | 7,474 | 58% | 50 | 0.000127 | 933 |
+| held-out | `batch` | 0.9606 | 0.74 | **366** | 10,749 | 7,531 | 31% | **13** | 0.000107 | 1,795 |
+
+The contract is halved — 226 prompt tokens per document instead of 473 — and the
+target this repository has been chasing for three iterations is met: **366 tokens
+per document, under 400, with the score unchanged** (0.9606 against 0.9588 on the
+held-out corpus, which is inside the ±0.007 a rerun carries).
+
+The money barely moves, and the reason is the interesting part. Prompt tokens
+fell 52% and **completion tokens rose 24%**: answering four documents in one
+reply makes the model chattier, by about 40 tokens per document. Completion is
+billed at 1.5× the input rate, so the saving and the extra nearly cancel —
+completion is now **55% of the bill** where it was 42%. Batching buys tokens, not
+money, and the next lever is the answer rather than the question.
+
+Cache hit rate falls with batching (57% → 31%) without the bill rising: the same
+400-token prefix now sits in front of a 1,400-token prompt instead of a 590-token
+one, so it is a smaller share of a request that is paid for four times less
+often. A hit *rate* is not a saving; the absolute number of fresh tokens is.
+
+`batch` stays off by default. It is a tie on score and money, a win on tokens,
+and a loss on per-document latency, and a product that ships a 2× slower default
+for a 4% saving has not understood its own numbers.
+
 **What the bill is, per document.** With the split priced, a tuned-corpus
 document costs **$0.000115** (¥0.00082) at the `weak` tier, and a held-out one
 $0.000110. Pricing the same run without the split charges $0.000182 and
