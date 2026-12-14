@@ -2020,6 +2020,90 @@ resolving an address shrinks it earlier in the system turn. Whether
 `askAllFields` (pin the whole contract so every system turn shares its prefix)
 pays for itself is now a pricing measurement, not a default change.
 
+## A contact detail is a shape in any script
+
+With address extraction closing the last zero-value field on the deterministic
+floor, the remaining misses were not a field but a kind of 0: entities written
+in a shape the first English/Chinese grammar did not cover. The hard corpus
+carried a German letterhead with an accented name (`Dipl.-Kfm. Jonas Löffler`),
+a French `Bien cordialement`, an OCR scan that spaced every glyph of an email
+or a Chinese company name, Japanese and Korean names and titles, a Russian
+legal form, a résumé whose past employer sits beside a completed year range,
+and an exhibitor table whose organization is in the first column. Each is a
+recurring shape family, not a template, so each rule reads the shape and keeps
+a structural guard.
+
+| # | Rule | Example | Code |
+| --- | --- | --- | --- |
+| 1 | Email OCR recovery: squeeze whitespace next to address punctuation with an origin map; collapse a run of single-character tokens around `@` when the result is still a valid address | `p . osuilleabhain @ claddaghmedical . ie` → `p.osuilleabhain@claddaghmedical.ie`, raw span kept | `candidates.ts` `findEmails` |
+| 2 | Multilingual honorifics and closings; accented Title-Case names; email local-part names (`first.last`, `f.last`, concatenated, accent-folded; single token only within 4 lines) | `Herr`, `Frau`, `Monsieur`, `Señor`, `Signora`, `mit freundlichen Grüßen`, `Bien cordialement`; `Lucía`; `O Suilleabhain` from `p.osuilleabhain@` | `candidates.ts` `findPersonNames` |
+| 3 | CJK role brackets split a greedy five-glyph window at a leading particle or surname boundary; OCR-spaced CJK is collapsed | `日常事务由顾晓雯（系统管理员）` → `顾晓雯` / `系统管理员` | `candidates.ts` `CJK_ROLE_PAREN_PAIR`, `cjkNameFromParen` |
+| 4 | Names from role/line/table/chat/sentence shapes only with structural evidence; Japanese, Korean and Cyrillic name lines; self-introductions and role-introduced prose names | `王海涛: … 手机`, `山田 太郎です`, `박준호 대리`, `Иван Петров`, `it's Ben Aldridge here`, `our communications lead Nadia Petrov on …` | `candidates.ts` `findPersonNames` |
+| 5 | Organizations from multilingual legal forms, letterhead heads, tail nouns, leading words, labels, and Japanese/Korean/Cyrillic legal prefixes; lowercase suffixes (`plc`, `sarl`, `sas`, `partg`); postal-code guard after `SA`/`AB`/`AS`/`AG` | `Weber Präzisionsteile GmbH`, `Ravenhill Foods plc`, `Kansai Trading Co., Ltd`, `株式会社ハルカゼ商事`, `(주)한빛전자`, `ООО «Северный путь»`; `Largs Bay SA 5016` is not an organization | `candidates.ts` `findOrganizations` |
+| 6 | Stand-alone Title-Case letterhead only beside contact/role context and not a person name, salutation or noise heading; four-column exhibitor first column; past employer dropped beside a completed year range; bilingual letterhead keeps first script; value dedupe | `Harbour Labels   Mei Tanaka   Sales Director   +44 …`; `Borealis Clearing Corp` once; `Northwind Logistics … 2016 to 2019` dropped; `Riverside Gardens Management Office / 江畔花园管理处` keeps English | `candidates.ts` `findOrganizations` |
+| 7 | Job titles from wide-gap and pipe rows, role labels, `Name, Role`, Chinese verb and pre-name positions, table cells, and German/Spanish/Japanese/Korean/Cyrillic role lines; organization continuations refused after a role noun | `Dr. Helen Ashby              Principal Dentist`, `Tobias Wren \| PARTNER`, `做车间主任`, `担任调度主管`, `박준호 대리`, `Abteilungsleiterin Netzanschluss`; `北京衡平律师事务所` is not a title | `candidates.ts` `findJobTitles` |
+| 8 | Identifier labels (`waybill`, `AWB`, `tracking`, `shipment`, `consignment`, `运单号`, `提单号`, `邮件号`, `单号`) are non-phone context | `AIR WAYBILL 4417 8823 9012`, `运单号 7734 9921 0086` → no phone | `candidates.ts` `NON_PHONE_CONTEXT`, `findPhones` |
+
+Every broadened shape is gated by structural evidence (role line, reachable
+contact, role bracket, timestamped phone line, contact neighbour, or explicit
+label) and refuses an instruction paragraph through the same
+`isInstructionContext` boundary.
+
+Deterministic floor after the change (fresh push run deterministic artifacts;
+all five corpora measured with the same scorer):
+
+| Corpus | Micro F1 | Precision | Recall | Macro F1 | Exact | Per-field F1 (all six) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+| held-out (50) | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+| cross-check (30) | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+| adversarial (8) | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+| hard (24) | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+
+Zero-token extraction is now exact on all six fields of all five labelled
+corpora, at 1–5 ms per document. On the four fields Presidio offers, patterns
+score **1.0000** against Presidio's 0.6404 on tuned (42 wrong values) and
+0.5438 on hard (95 wrong values).
+
+The one-prompt zero-shot baseline was dispatched on all three applicable
+corpora (run `49331793058`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | zero-shot (no pipeline) | 0.9440 | 0.9516 | 0.9365 | 0.9452 | 0.5833 | 460.3 | 0.0006195 | 1,525 |
+| hard (24) | zero-shot (no pipeline) | 0.9442 | 0.9073 | 0.9841 | 0.9418 | 0.6667 | 644.7 | 0.0009891 | 749 |
+| adversarial (8) | zero-shot (no pipeline) | 0.9677 | 0.9574 | 0.9783 | 0.9640 | 0.8750 | 467.9 | 0.0002394 | 805 |
+
+The zero-token patterns-only tier is ahead of the one-prompt baseline on every
+board (tuned +0.0560, hard +0.0558, adversarial +0.0323) at zero tokens.
+
+Fresh push run (`433926f`, run `49337891744`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | Cache | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0 | 0.000000 | — | 3 |
+| tuned (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 564.3 | 0.002520 | 57.5% | 739 |
+| tuned (24) | strong (reasoner) | 0.9921 | 0.9844 | 1.0000 | 0.9906 | 0.9167 | 1,402.2 | 0.010222 | 58.1% | 3,769 |
+| held-out (50) | deterministic | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0 | 0.000000 | — | — |
+| held-out (50) | **weak (shipped)** | **0.9981** | 0.9962 | 1.0000 | 0.9982 | 0.9800 | 495.7 | 0.004654 | 57.8% | 743 |
+| hard (24) | deterministic | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0 | 0.000000 | — | 3 |
+| hard (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 918.1 | 0.003805 | 66.4% | 1,125 |
+| adversarial (8) | deterministic | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0 | 0.000000 | — | — |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 440.1 | 0.000686 | 53.0% | 631 |
+| adversarial (8) | strong | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 647.5 | 0.001327 | 54.1% | 1,393 |
+
+Tuned weak is exact at 1.0000 on 564 tokens/doc (24/24 exact, 57.5% prefix-cache
+hit); hard weak is exact at 1.0000 on 918 tokens/doc (66.4% cache); adversarial
+weak and strong are both 1.0000. Held-out weak is 0.9981 (P 0.9962, R 1.0000,
+exact 0.9800): the two merge-key duplicates that dropped the first push run to
+0.9962 (`hb-029` handle/name, `hb-033` `Ltd`/`Ltd.`) are gone, leaving one
+`hb-006` `job_title` where the model replied with both `Admissions Officer` and
+its Chinese translation `招生官` on this run (the deterministic layer returned
+only the English value). Tuned strong scored 0.9921 (22/24 exact; two leftover
+model values, `doc-006` extra `Staff Engineer` and `doc-020` sender label
+`Facilities`) at 2.5× tokens and 4.1× cost. The run cost **$0.023215 ≈ ¥0.17**
+across all six paid measurements.
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents
