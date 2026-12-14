@@ -192,6 +192,16 @@ carrier line still keeps its value. A title written as `职务：…` or in
 parentheses after a labelled name (`联系人：李文博（客服主管）`) is a deterministic
 candidate too, so a model that omits it does not lose the field.
 
+A heading that names the matter is a mention, not a contact: in
+`Referral — Ms. H. Duarte, left knee` the person named is the patient the
+letter is about, while the signatory at the foot is the contact. A line that
+opens with `Referral`, `Re:`, `Regarding:` or `Concerning:` followed by a colon
+or dash is read as the other side, so a name or address on it is dropped when
+the same field has a value from the document's own side and kept when it is the
+only value. `Subject:` stays unclassified — an email header is metadata, not a
+party line — and prose that merely starts with the same word (`Regarding the
+invoice from Acme`) is not a heading.
+
 Two more name positions are read from the page itself: a name followed by its
 role in brackets (`Sofia Marchetti (Quality Lead)` — the bracket must carry a
 role head noun, so an attendance note or a contact block is not a name), and the

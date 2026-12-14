@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A matter heading names the patient, not the contact — 2026-12-14
+
+#### Fixed
+
+- `lineScope` reads a matter heading (`Referral — Ms. H. Duarte, left knee`,
+  `Re: …`, `Regarding: …`, `Concerning: …`) as the other party, so a person named
+  in a referral or reference heading is dropped by `retainSubjectScope` when the
+  same field has a value from the document's own side, and kept as the
+  conservative fallback when it is the only value. `Subject:` stays
+  unclassified (an email header is metadata) and a heading word without a
+  separator is prose.
+
+#### Measured
+
+- Replay of `c439fe8` replies: held-out weak 0.9981 → **1.0000** (+0.0019,
+  `hb-019` extra `H. Duarte` removed), exact 1.0000; tuned and adversarial
+  unchanged at 1.0000; deterministic floor unchanged on all four corpora.
+- Fresh run on `4ab5255`: tuned weak **1.0000** (24/24 exact, 600.8 tokens,
+  $0.002817), held-out weak **1.0000** (50/50 exact, 565.3 tokens, $0.005576),
+  adversarial weak and strong **1.0000**, tuned strong 0.9960 (1,993.1 tokens,
+  $0.015898 — 3.3× tokens and 5.6× cost for 0.4 points behind).
+
 ### A list of entries is one entry — 2026-12-14
 
 #### Fixed

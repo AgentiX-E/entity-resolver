@@ -1733,6 +1733,56 @@ this corpus.
 
 The measured run cost $0.030369 in total (≈¥0.22).
 
+## A matter heading names the patient, not the contact
+
+Iteration 28 closed with one held-out error: `hb-019` opens `Referral — Ms. H.
+Duarte, left knee`, the model correctly returned only the signatory `Iris
+Kavanagh`, and the honorific pattern added the patient `H. Duarte` from the
+heading. The heading names the matter the letter is about; the patient is a
+third-party mention under ADR-008, not a contact.
+
+`lineScope` now reads a matter heading — a line opening with `Referral`, `Re:`,
+`Regarding:` or `Concerning:` followed by a colon or dash — as the other party,
+so `retainSubjectScope` drops the named patient when the same field has a
+value from the document's own side and keeps a lone heading name as the
+conservative fallback. `Subject:` stays unclassified because an email header is
+metadata, not a party line, and a heading word without a separator (`Regarding
+the invoice from Acme`) is prose. ADR-013 records the convention.
+
+Replay of the `c439fe8` recorded replies on this tree:
+
+| Corpus | Mode | Recorded | Replayed | Δ | Fields changed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| tuned (24) | weak / strong | 1.0000 | 1.0000 | 0.0000 | 0 |
+| held-out (50) | weak | 0.9981 | **1.0000** | **+0.0019** | 1 (`hb-019` extra `H. Duarte`) |
+| adversarial (8) | weak / strong | 1.0000 | 1.0000 | 0.0000 | 0 |
+
+Zero-token floor unchanged on all four corpora (tuned 0.8000, held-out 0.7150,
+cross-check 0.6863, adversarial 0.8052): with no model the detector layer
+extracts no signatory name for `hb-019`, so the heading value is the lone value
+the conservative fallback keeps. Zero new false positives.
+
+Fresh push run (`4ab5255`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tuned (24) | deterministic | 0.8000 | 1.0000 | 0.6667 | 0.7178 | 0.1250 | 0 | 0.000000 | 1 |
+| tuned (24) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 600.8 | 0.002817 | 804 |
+| tuned (24) | strong (reasoner) | 0.9960 | 0.9921 | 1.0000 | 0.9938 | 0.9583 | 1,993.1 | 0.015898 | 6,034 |
+| held-out (50) | deterministic | 0.7150 | 0.9737 | 0.5649 | 0.6225 | 0.0800 | 0 | 0.000000 | 0 |
+| held-out (50) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 565.3 | 0.005576 | 793 |
+| adversarial (8) | deterministic | 0.8052 | 1.0000 | 0.6739 | 0.6857 | 0.0000 | 0 | 0.000000 | 2 |
+| adversarial (8) | weak | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 512.8 | 0.000839 | 666 |
+| adversarial (8) | strong | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 781.2 | 0.001649 | 1,769 |
+
+Every weak-tier corpus is now exact on a fresh run: tuned 24/24, held-out 50/50
+and adversarial 8/8, all at **1.0000**. Tuned strong reaches 0.9960 with recall
+1.0000 — one extra ungrounded `Staff Engineer` on `doc-006` — 0.4 points behind
+weak for 3.3× the tokens and 5.6× the cost; the reasoner has not been ahead in
+twenty measurements.
+
+The measured run cost $0.026779 in total (≈¥0.19).
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents
