@@ -496,6 +496,28 @@ worth in tokens and in score. It also says the <500-token target is one step
 closer but not reached on the corpus that matters — 492 on held-out is under the
 line with 0.9531, which is 0.0057 behind the shipping path.
 
+**The field block was not what broke the cache.** The obvious next lever was
+the one the hit rate pointed at: the field list names only the fields the
+candidate layer could not answer, so it changes per document and the prefix ends
+there. Sending the whole contract every call (`askAllFields`) makes the system
+turn byte-identical for the run. It moved the hit rate by 4 points (56% → 60%),
+cost 52 more tokens per document and 9% more money on the tuned corpus, and
+scored 0.0046 worse; on the held-out corpus it scored 0.0038 better for 16% more
+money. The hypothesis was that raw tokens at the cache rate beat fresh ones — the
+provider's block granularity says otherwise: a cached prefix is counted in
+64-token blocks, so an extra hundred tokens of field list lands partly in a
+block that is not reused, and the bill goes up.
+
+| Corpus | Mode | Micro F1 | Tokens/doc | Cache | USD/doc |
+| --- | --- | ---: | ---: | ---: | ---: |
+| tuned | `weak` | 0.9453 | 590 | 56% | 0.0001145 |
+| tuned | `wide` | 0.9407 | 642 | 60% | 0.0001248 |
+| held-out | `weak` | 0.9607 | 566 | 57% | 0.0001101 |
+| held-out | `wide` | 0.9645 | 631 | 57% | 0.0001278 |
+
+`askAllFields` stays as an option and off by default, and the row stays as the
+third hypothesis this project has measured, shipped a default for, and lost.
+
 **What the bill is, per document.** With the split priced, a tuned-corpus
 document costs **$0.000115** (¥0.00082) at the `weak` tier, and a held-out one
 $0.000110. Pricing the same run without the split charges $0.000182 and

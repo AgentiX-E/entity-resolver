@@ -284,7 +284,8 @@ describe('the contract without quotes', () => {
   });
 });
 
-describe('who answers a field', () => {  /**
+describe('who answers a field', () => {
+  /**
    * The cheap path, pinned.
    *
    * A labelled document is answered entirely by the candidate layer: no model
