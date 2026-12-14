@@ -192,6 +192,12 @@ carrier line still keeps its value. A title written as `职务：…` or in
 parentheses after a labelled name (`联系人：李文博（客服主管）`) is a deterministic
 candidate too, so a model that omits it does not lose the field.
 
+The label also covers the contact block printed under it: an unlabelled line
+after `Consignee:` (a street line, a contact name, an email) belongs to the
+consignee until a blank line, a later label, or a line that opens its own colon
+field (`电话：`, `Subject:`). That is how a multi-line counterparty block is
+scoped without asking the model to classify every line.
+
 A heading that names the matter is a mention, not a contact: in
 `Referral — Ms. H. Duarte, left knee` the person named is the patient the
 letter is about, while the signatory at the foot is the contact. A line that
@@ -264,6 +270,17 @@ parentheses, because the bracket already says which part is the name.
 (values collected, quotes concatenated, lowest confidence kept) when every item
 is a valid entry, so a format choice does not discard correct fields; an item
 with an unknown key or a non-object still fails schema validation.
+
+**A scan is not a new grammar.** OCR and column layouts stretch the same rules
+rather than adding template-specific ones. A Japanese postal code marked `〒`, a
+year-prefixed reference (`2026-3381`), and a number introduced by an identifier
+label (`Registered charity 1189402`, `发票号`, `邮编`) are not telephone numbers;
+a number whose digits are spaced apart (`0 5 1 2 - 6 6 7 7 2 0 8 9`) is read
+whole. A wide gap of two or more spaces is a column boundary: a Latin name after
+an honorific stops before the next column, and a Chinese organization takes the
+table column that holds its suffix instead of the whole row. Generic fragments
+such as `帮助中心` or an address clause ending in `…号园区服务中心` are refused
+as organization names.
 
 **A masked number is not a number.** `138****1234` is the document saying that
 four digits are unknown. The field is reported absent rather than as `1381234`,

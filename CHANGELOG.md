@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A harder board, and a scan is not a new grammar — 2026-12-14
+
+#### Added
+
+- `benchmarks/datasets/doc-extract/corpus-hard.jsonl`: 24 documents the three
+  saturated corpora never covered — 8 multi-party letters and notices, 8
+  OCR/column layouts (two-column cards, spaced digits, dotted forms, drifting
+  tables, fax covers) and 8 long documents over one chunk (en/zh/de/ja/zh-en).
+  A permanent `extraction-hard` workflow job scores it at the deterministic and
+  weak tiers on every push; the dispatched `zeroshot` job gains the same corpus
+  as a baseline step.
+- `benchmarks/__tests__/hard-corpus.test.ts` verifies the board: size and
+  uniqueness, disjointness from the four existing corpora, gold spans that
+  locate in the source text, at least four empty slots, multiple contacts and
+  cross-chunk documents. `benchmarks/external.ts` gains `--corpus` so an
+  opponent can be scored on any board.
+
+#### Fixed
+
+- `findPhones` rejects a postal code marked `〒`, a year-prefixed reference
+  (`2026-3381`), and a number introduced by a non-phone identifier label
+  (`Registered charity 1189402`, `invoice`, `order`, `reference`, `vat`, `iban`,
+  `postcode`, `注册号`, `税号`, `邮编`). Its separator budget rises from 20 to 40
+  characters so a spaced OCR number (`0 5 1 2 - 6 6 7 7 2 0 8 9`) is read whole.
+- `LATIN_HONORIFIC_NAME` joins name tokens by a single space only: two or more
+  spaces are a column boundary, not part of the name (`Helen Ashby Principal
+  Dentist` from a two-column card), and `ORG_SUFFIX_ZH` keeps the column that
+  holds the suffix — refusing generic two-character prefixes before `中心`,
+  address fragments ending in `号…中心`, and candidates containing `于`/`到`/
+  `个`/pronouns/particles.
+- `scopeAt` inherits the nearest role label above an unlabelled line in the same
+  block (`Consignee:`, `Rechnungsempfänger:`, `To:`) and stops at a blank line,
+  a line that opens its own colon label (`电话：`, `Subject:`), or a later
+  labelled line. `lineScope` itself is unchanged.
+
+#### Measured
+
+- Hard corpus deterministic micro F1 0.6667 → **0.7195** (precision 0.8217 →
+  **0.9561**, recall 0.5608 → 0.5767), 17 false-positive values reduced to 4;
+  held-out deterministic 0.7150 → **0.7167**, cross-check 0.6863 → **0.6966**,
+  tuned 0.8000 and adversarial 0.8052 unchanged.
+- Fresh push run (`0677d9d`): hard weak **0.9538** (precision 0.9254, recall
+  0.9841, macro 0.9509, exact 0.6667, 965.7 tokens/doc, $0.005545, mean 1,333
+  ms); held-out weak **1.0000** (50/50 exact, 564.3 tokens/doc, $0.005556, mean
+  930 ms); hard deterministic 0.7195 and held-out deterministic 0.7167.
+- First opponent on the hard board, scored by the same `scoreFields` on the four
+  fields both tools claim (email, full_name, organization, phone): Presidio
+  `en_core_web_sm` **0.5438** (P 0.4780, R 0.6304, 95 FP, 0 exact; 0.5644 on
+  the 14 English documents) against entity-resolver patterns **0.8085** (P
+  0.9794, R 0.6884, 2 FP) and weak **0.9645** (P 0.9444, R 0.9855, 8 FP).
+
 ### A matter heading names the patient, not the contact — 2026-12-14
 
 #### Fixed

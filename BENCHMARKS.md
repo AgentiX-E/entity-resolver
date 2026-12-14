@@ -1783,6 +1783,102 @@ twenty measurements.
 
 The measured run cost $0.026779 in total (≈¥0.19).
 
+## A harder board
+
+The three existing corpora were saturated on the weak tier — tuned 24/24,
+held-out 50/50, adversarial 8/8 exact — so they could no longer tell a better
+rule from a rerun. `benchmarks/datasets/doc-extract/corpus-hard.jsonl` is the
+replacement ruler: 24 documents in three families the earlier boards averaged
+away, across five languages.
+
+| Family | Ids | Documents |
+| --- | --- | --- |
+| Multi-party | `hd-001`–`hd-008` | Two-counterparty letters, notices with a cced third party, bilingual announcements, procurement orders, meeting minutes |
+| OCR and layout | `hd-009`–`hd-016` | Two-column cards, spaced OCR digits, dotted forms, tables with drifting columns, fax covers |
+| Long | `hd-017`–`hd-024` | Letters, Chinese notices, mail threads, powers of attorney, reports, résumés, a German invoice, agendas — all over one chunk |
+
+The gold is 139 filled slots and 5 explicit empties; `hard-corpus.test.ts` (at
+`benchmarks/__tests__/hard-corpus.test.ts`) asserts disjointness from the four
+earlier corpora, gold spans that locate in the source, and the cross-chunk
+coverage. The workflow scores it on every push (`extraction-hard-report`) at the
+zero-token and weak tiers.
+
+Its first deterministic run exposed four layout defects the old boards never
+reached:
+
+| Defect | Before | After |
+| --- | --- | --- |
+| Postal code `〒541-0053`, reference `2026-3381`, charity `1189402` accepted as phones | 3 false positives | rejected by sign / shape / label |
+| Spaced OCR number `0 5 1 2 - 6 6 7 7 2 0 8 9` truncated at the 20-char separator budget | `0512667720` | read whole |
+| Two-column card joined across the gap | `Helen Ashby Principal Dentist` | column gap ends the name |
+| Chinese suffix match swept the table row and prose | `梁晓峰 136 2451 7730 广州南穗检测技术有限公司`, `帮助中心` | suffix column only, generic/address/particle refused |
+| Consignee block contact lines stayed in the subject's scope | recipient values survived | unlabelled lines inherit the block label above them |
+
+Deterministic floor on `0677d9d`:
+
+| Corpus | Micro F1 | P | R | Macro F1 | Exact | FP before → after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| hard (24) | **0.7195** | 0.9561 | 0.5767 | 0.5943 | 0.0000 | 17 → 4 |
+| held-out (50) | 0.7167 | 0.9801 | 0.5649 | 0.6245 | 0.0800 | — |
+| adversarial (8) | 0.8052 | 1.0000 | 0.6739 | 0.6857 | 0.0000 | — |
+
+Before the fixes the hard floor was 0.6667 (P 0.8217, R 0.5608). Held-out rose
+from 0.7150 and cross-check from 0.6863; tuned (0.8000) did not move.
+
+Fresh push run (`0677d9d`):
+
+| Corpus | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | $/run | ms/doc |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| hard (24) | deterministic | 0.7195 | 0.9561 | 0.5767 | 0.5943 | 0.0000 | 0 | 0.000000 | 1 |
+| hard (24) | **weak (shipped)** | **0.9538** | 0.9254 | 0.9841 | 0.9509 | 0.6667 | 965.7 | 0.005545 | 1,333 |
+| held-out (50) | deterministic | 0.7167 | 0.9801 | 0.5649 | 0.6245 | 0.0800 | 0 | 0.000000 | 1 |
+| held-out (50) | **weak (shipped)** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 564.3 | 0.005556 | 930 |
+| adversarial (8) | deterministic | 0.8052 | 1.0000 | 0.6739 | 0.6857 | 0.0000 | 0 | 0.000000 | 2 |
+
+Held-out weak stays perfect with all 50 documents exact. Hard weak scores
+0.9538 with recall 0.9841 and precision 0.9254: **8 of 24 documents exact, 10
+with a leftover value, 6 with a missing one.** The weak tier's errors on the
+hard board, read back from the recorded replies:
+
+- **Three are phone spellings** (`hd-002`, `hd-006`, `hd-013`): the model
+  returned the local spelling and the document's own literal, which E.164
+  canonicalisation cannot equate without a default country. A contract issue,
+  not a detection issue.
+- **Two are third-party extras** (`hd-005`, `hd-014`): an unreached person cced
+  in a notice and a club lead named in prose were emitted as contacts.
+- **Two are generic mentions** (`hd-017`, `hd-021`): `Trust` from "the Trust
+  would like…" and `园区环保办` / `环保办数据负责人` from body prose, neither a
+  named contact party.
+- **Two are recipient-side values** (`hd-019`, `hd-023`): the signature block
+  of a cced recipient and a `Rechnungsempfänger:` address.
+- **One is a name guessed from a mail domain** (`hd-024`): `Regional Transport
+  Forum` became `York Transport Forum`; the value is grounded as a quote only
+  through the domain-derived candidate, not the sender's text.
+- **One is a missed field** (`hd-007`): both signatory names kept, the title
+  `调度经理` dropped.
+
+### The same four fields, against Presidio
+
+The opponent from above ran on the hard corpus too, scored through one
+implementation on the fields both tools claim:
+
+| Engine | Micro F1 | P | R | TP | FP | Exact | ms/doc |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Presidio `en_core_web_sm` (24) | 0.5438 | 0.4780 | 0.6304 | 87 | 95 | 0.0000 | 33.2 |
+| entity-resolver, patterns (24) | **0.8085** | 0.9794 | 0.6884 | 95 | 2 | 0.0417 | 1 |
+| entity-resolver, `weak` (24) | **0.9645** | 0.9444 | 0.9855 | 136 | 8 | 0.7083 | 1,333 |
+| Presidio `en_core_web_sm` (14 English) | 0.5644 | 0.4750 | 0.6951 | 57 | 63 | 0.0000 | 33.2 |
+| entity-resolver, patterns (14 English) | **0.7914** | 0.9649 | 0.6707 | 55 | 2 | 0.0000 | 1 |
+| entity-resolver, `weak` (14 English) | **0.9529** | 0.9205 | 0.9878 | 81 | 7 | 0.8571 | 1,333 |
+
+Presidio's failures on scans and tables are the same ones the deterministic
+fixes targeted: cross-column NER spans (`Mei Tanaka        Sales`,
+`VANE & LINDQVIST ARCHITECTS` with the postcode line merged), fragment names
+(`Okonjo`, `KX`), and almost no organizations (0.100 precision at 0.192 recall
+over the full board). The entity-resolver pattern layer, which costs no tokens
+at all, is 26.5 points ahead on micro F1 because it refuses to guess: 2 false
+positives against 95.
+
 ## Documents that argue back
 
 `benchmarks/datasets/doc-extract/corpus-adversarial.jsonl` holds eight documents
