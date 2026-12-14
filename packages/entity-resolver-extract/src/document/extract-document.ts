@@ -627,7 +627,7 @@ function parseModelResponse(
   content: string,
   fields: readonly FieldSpec[],
   doc: DocumentIR,
-  chunk: Chunk,
+  _chunk: Chunk,
 ): ParsedModelResponse {
   const payload = parseJsonObject(content);
   if (!payload) {
@@ -764,9 +764,9 @@ function parseModelResponse(
       status: supportedItems.length > 0 ? 'ok' : 'unaligned',
     });
   }
-  // Keep chunk provenance discoverable for debugging without leaking it into
-  // the result: the verifier re-derives offsets from evidence.
-  void chunk;
+  // The chunk is not read here: the verifier re-derives offsets from the
+  // evidence against the whole document, so chunk-local positions would leak a
+  // second coordinate system into the result. Named `_chunk` to say so.
   // A required field that the model reports as absent is not a contract
   // violation, and re-asking for it would burn tokens for nothing. Only
   // structural problems justify a repair round.
