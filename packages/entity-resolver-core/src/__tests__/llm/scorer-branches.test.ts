@@ -1,7 +1,7 @@
 /**
  * Branch coverage for the LLM scorer's operational paths: circuit-breaker
  * cooldown, explicit resets, logger plumbing, pairs that carry no
- * `probability`, token-cost reporting and the two-stage hybrid filter.
+ * `probability` and token-cost reporting.
  *
  * `fetch` is replaced per test — it is the only process boundary involved.
  */
@@ -10,7 +10,6 @@ import {
   calibrateThreshold,
   estimateLLMCost,
   scoreWithLLM,
-  scoreWithLLMHybrid,
   resetCircuitBreaker,
 } from '../../llm/scorer.js';
 import type { ScoredPair } from '../../types/core.js';
@@ -143,46 +142,6 @@ describe('pair scoring details', () => {
   });
 });
 
-describe('hybrid scoring', () => {
-  const hybrid = { ...CONFIG, topK: 1, minCandidateScore: 0.4 };
-  const pairs: ScoredPair[] = [
-    { leftId: 0, rightId: 1, score: 0.6, probability: 0.6 },
-    { leftId: 1, rightId: 0, score: 0.45, probability: 0.45 },
-    { leftId: 0, rightId: 0, score: 0.1, probability: 0.1 },
-  ];
-
-  it('sends only the top-K qualifying pairs to the model', async () => {
-    alwaysSucceed();
-    const scored = await scoreWithLLMHybrid(pairs, RECORDS, hybrid);
-    // Every input pair is returned; only the reranked one carries an LLM score.
-    expect(scored).toHaveLength(pairs.length);
-    expect(scored.filter((s) => s.llmScore === 0.9)).toHaveLength(1);
-  });
-
-  it('keeps pairs below the candidate floor untouched', async () => {
-    alwaysSucceed();
-    const scored = await scoreWithLLMHybrid(pairs, RECORDS, { ...hybrid, topK: 10 });
-    const untouched = scored.find((s) => s.leftId === 0 && s.rightId === 0);
-    if (untouched) expect(untouched.llmScore).toBe(untouched.originalScore);
-  });
-
-  it('returns neutral verdicts when the breaker is open', async () => {
-    alwaysFail();
-    const logger = collector();
-    await scoreWithLLMHybrid(pairs, RECORDS, hybrid, logger);
-    const scored = await scoreWithLLMHybrid(pairs, RECORDS, hybrid, logger);
-    // The rerank candidate degrades to a neutral verdict instead of a score.
-    expect(scored.some((s) => s.llmScore === 0.5)).toBe(true);
-    expect(logger.warnings.length).toBeGreaterThan(0);
-  });
-
-  it('rejects a missing api key', async () => {
-    await expect(scoreWithLLMHybrid(pairs, RECORDS, { ...hybrid, apiKey: '' })).rejects.toThrow(
-      /apiKey/,
-    );
-  });
-});
-
 describe('provider response handling', () => {
   function stubBody(body: unknown, status = 200): void {
     vi.stubGlobal('fetch', () => new Response(JSON.stringify(body), { status }));
@@ -193,6 +152,88 @@ describe('provider response handling', () => {
     const scored = await scoreWithLLM(boundary, RECORDS, CONFIG);
     expect(scored[0]!.llmScore).toBe(0.5);
     expect(scored[0]!.reasoning).toBe('no response');
+  });
+
+  it('treats a reply with no numeric score as unparseable, not as a rejection', async () => {
+    stubBody({ choices: [{ message: { content: '{"reasoning":"looks similar"}' } }] });
+    const scored = await scoreWithLLM(boundary, RECORDS, CONFIG);
+    // Coercing a missing score yields NaN; every `>= threshold` test is false
+    // for NaN, so the pair would be dropped by a model that never answered.
+    expect(scored[0]!.llmScore).toBe(0.5);
+    expect(scored[0]!.reasoning).toContain('failed to parse');
+  });
+
+  it('treats a string score as unparseable rather than coercing it', async () => {
+    stubBody({ choices: [{ message: { content: '{"score":"0.9","reasoning":"same"}' } }] });
+    const scored = await scoreWithLLM(boundary, RECORDS, CONFIG);
+    expect(scored[0]!.llmScore).toBe(0.5);
+    expect(scored[0]!.reasoning).toContain('failed to parse');
+  });
+
+  it('reads no more pairs at once than the configured batch size', async () => {
+    const peakConcurrency = async (batchSize: number): Promise<number> => {
+      let inFlight = 0;
+      let peak = 0;
+      vi.stubGlobal('fetch', async () => {
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await Promise.resolve();
+        inFlight--;
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"score":0.9,"reasoning":"same"}' } }],
+          }),
+          { status: 200 },
+        );
+      });
+      const many: ScoredPair[] = Array.from({ length: 6 }, (_, i) => ({
+        leftId: i,
+        rightId: i + 1,
+        score: 0.5,
+        probability: 0.5,
+      }));
+      await scoreWithLLM(many, RECORDS, { ...CONFIG, batchSize, maxRetries: 0 });
+      return peak;
+    };
+
+    // The setting is the concurrency window: a documented knob that nothing
+    // reads is worse than no knob, because it looks like back-pressure.
+    expect(await peakConcurrency(2)).toBe(2);
+    expect(await peakConcurrency(4)).toBe(4);
+  });
+
+  it('states why a verdict is neutral instead of leaving it to the prose', async () => {
+    // The cause travels as a field: a caller that gates on verdicts has to tell
+    // a truncated reply from an open circuit from a failed request, and matching
+    // on message text makes a reworded message a behaviour change.
+    // Its own breaker key, so the failures below cannot be decided by another
+    // test's state — the breaker is keyed by base URL and model.
+    const scoped = { ...CONFIG, apiBaseUrl: 'https://neutral-cause.invalid/v1' };
+
+    stubBody({ choices: [{ message: { content: 'not json' } }] });
+    const unparseable = await scoreWithLLM(boundary, RECORDS, scoped);
+    expect(unparseable[0]!.neutralCause).toBe('unparseable');
+
+    stubBody({ choices: [{ message: { content: '{"reasoning":"no score"}' } }] });
+    const noScore = await scoreWithLLM(boundary, RECORDS, scoped);
+    expect(noScore[0]!.neutralCause).toBe('unparseable');
+
+    alwaysFail();
+    const failed = await scoreWithLLM(boundary, RECORDS, scoped);
+    expect(failed[0]!.neutralCause).toBe('requestFailed');
+    // The second failure reaches the threshold, so the third call finds the
+    // breaker open before it ever builds a request.
+    await scoreWithLLM(boundary, RECORDS, scoped);
+    const opened = await scoreWithLLM(boundary, RECORDS, scoped);
+    expect(opened[0]!.neutralCause).toBe('circuitOpen');
+
+    alwaysSucceed('{"score":0.5,"reasoning":"genuinely unsure"}');
+    resetCircuitBreaker();
+    const declined = await scoreWithLLM(boundary, RECORDS, scoped);
+    // A model that answers 0.5 has not failed; it declined, and the field says
+    // nothing, which is how the gate reads "the model's own neutral".
+    expect(declined[0]!.neutralCause).toBeUndefined();
+    expect(declined[0]!.llmScore).toBe(0.5);
   });
 
   it('accepts a JSON body without a reasoning field', async () => {
@@ -290,20 +331,6 @@ describe('batching across the circuit breaker', () => {
   });
 });
 
-describe('hybrid defaults', () => {
-  it('applies the default top-K and floor, returning originals when nothing qualifies', async () => {
-    alwaysSucceed();
-    const weak: ScoredPair[] = [
-      { leftId: 0, rightId: 1, score: 0.05 },
-      { leftId: 1, rightId: 0, score: 0.1, probability: 0.1 },
-    ];
-    const scored = await scoreWithLLMHybrid(weak, RECORDS, CONFIG);
-    expect(scored).toHaveLength(2);
-    expect(scored.every((s) => s.reasoning.includes('no candidates qualified'))).toBe(true);
-    expect(scored[0]!.originalScore).toBe(0.05);
-  });
-});
-
 describe('calibrateThreshold', () => {
   const scores = [
     { leftId: 0, rightId: 1, originalScore: 0.9, llmScore: 0.9, reasoning: 'x' },
@@ -347,17 +374,5 @@ describe('pairs without a probability', () => {
     const verdict = await scoreWithLLM(noProb, RECORDS, CONFIG);
     expect(verdict[0]!.originalScore).toBe(0.5);
     expect(verdict[0]!.reasoning).toMatch(/circuit breaker/);
-  });
-
-  it('keeps the raw score for hybrid pairs left below the floor', async () => {
-    alwaysSucceed();
-    const mixed: ScoredPair[] = [
-      { leftId: 0, rightId: 1, score: 0.6, probability: 0.6 },
-      { leftId: 1, rightId: 0, score: 0.05 },
-    ];
-    const scored = await scoreWithLLMHybrid(mixed, RECORDS, { ...CONFIG, topK: 1 });
-    const below = scored.find((s) => s.rightId === 0);
-    expect(below?.originalScore).toBe(0.05);
-    expect(below?.llmScore).toBe(0.05);
   });
 });

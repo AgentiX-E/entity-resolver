@@ -231,46 +231,54 @@ console.log(`PPRL similarity: ${dice.toFixed(3)}`);
 
 The async functions use Web Crypto `subtle.digest('SHA-256')` with Node.js fallback.
 
-## 8. "LLM scorer not working" — scoreWithLLM returns errors
+## 8. "The gate never calls the model" — or it calls it and nothing changes
 
-**Symptoms:** `LLMError: DeepSeek API key not configured` or 401/403 HTTP responses.
+**Symptoms:** a run with `boundaryGate` configured reports `evaluated: 0`, or it
+reads pairs but `rejected: 0`.
 
-**Fix: Set the DEEPSEEK_API_KEY environment variable.**
-
-```bash
-# Linux/macOS
-export DEEPSEEK_API_KEY=sk-your-actual-api-key
-
-# Windows PowerShell
-$env:DEEPSEEK_API_KEY="sk-your-actual-api-key"
-
-# Docker
-docker run -e DEEPSEEK_API_KEY=sk-your-key ... entity-resolver:latest
-```
-
-**Usage in code:**
+**Cause 1 — no key.** The library never reads the environment for you. Pass the
+key in:
 
 ```typescript
-import { scoreWithLLM } from '@agentix-e/entity-resolver-core';
+import { runPipeline } from '@agentix-e/entity-resolver-core';
 
-const result = await scoreWithLLM(
-  'Apple iPhone 14 Pro 256GB',
-  'iPhone 14 Pro 256GB Space Black',
-  {
-    model: 'deepseek-chat',
-    temperature: 0.0,
-    maxTokens: 100,
+const result = await runPipeline(records, {
+  ...config,
+  boundaryGate: {
+    apiKey: process.env['DEEPSEEK_API_KEY']!, // your choice where it comes from
+    pairsPerRun: 100,
   },
-);
+});
+console.log(result.boundaryGate);
+```
 
-if (result.error) {
-  console.error(`LLM error: ${result.error}`);
-} else {
-  console.log(`LLM score: ${result.score} (confidence: ${result.confidence})`);
+**Cause 2 — no pairs.** `evaluated: 0` with pairs present means `pairsPerRun` is
+0, or blocking produced no candidates.
+
+**Cause 3 — the model is not answering.** Read the four neutral columns of the
+report rather than the message text:
+
+```typescript
+const report = result.boundaryGate!;
+if (report.neutral === report.evaluated && report.evaluated > 0) {
+  if (report.unparseable > 0) {
+    // Replies were truncated. A reasoning model needs room:
+    console.warn('raise maxTokensPerPair');
+  }
+  if (report.circuitOpen > 0) {
+    // The provider is failing; the breaker paused the run.
+    console.warn('provider unavailable');
+  }
 }
 ```
 
-The LLM scorer uses circuit breaker pattern — after 5 consecutive failures, it stops attempting for 30 seconds. Reset manually:
+**Unparseable replies** are the common one with a reasoning model: at
+`maxTokensPerPair: 200`, 56% of `deepseek-reasoner` replies were cut off mid-JSON.
+The default is 900.
+
+**Circuit breaker.** After `circuitBreakerThreshold` consecutive failures (default
+5) the breaker opens and verdicts come back neutral — which keeps the pair, so
+recall is unaffected. Reset it if the provider recovered:
 
 ```typescript
 import { resetCircuitBreaker } from '@agentix-e/entity-resolver-core';

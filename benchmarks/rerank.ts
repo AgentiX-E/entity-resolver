@@ -55,6 +55,14 @@ interface Args {
   readonly mode: 'top' | 'around';
   /** Stop after selection: proves the plumbing without spending tokens. */
   readonly dryRun: boolean;
+  /**
+   * Ask the question through the product instead of through this script:
+   * `runSqlLinkage` with a `boundaryGate` attached. The script's own path exists
+   * because it can report the same-size re-cut control, which needs the verdicts
+   * separately; this path exists because a number the product cannot reproduce is
+   * not a product number.
+   */
+  readonly viaProduct: boolean;
 }
 
 function parseArgs(argv: readonly string[]): Args {
@@ -81,6 +89,7 @@ function parseArgs(argv: readonly string[]): Args {
     maxTokens: Number(flags.get('max-tokens') ?? 200),
     mode,
     dryRun: flags.get('dry-run') === 'true',
+    viaProduct: flags.get('via-product') === 'true',
   };
 }
 
@@ -220,6 +229,24 @@ async function main(): Promise<void> {
     throw new Error(
       'DEEPSEEK_API_KEY is required: a reranking run without a model measures nothing',
     );
+  }
+
+  if (args.viaProduct) {
+    const product = await measureThroughProduct(args, apiKey, {
+      leftRecords,
+      rightRecords,
+      leftIds,
+      rightIds,
+      truth,
+      baseline,
+      pipelineMs,
+      ranked,
+    });
+    console.log(JSON.stringify(product, null, 2));
+    if (args.out !== undefined) {
+      fs.writeFileSync(args.out, JSON.stringify(product, null, 2));
+    }
+    return;
   }
 
   const promptPairs = selected.map((entry) => ({
@@ -388,6 +415,77 @@ function project(record: Record<string, string>, datasetName: string): Record<st
     }
   }
   return out;
+}
+
+/**
+ * Measure the gate the way a user gets it: one `runSqlLinkage` call with a
+ * `boundaryGate` on the config.
+ *
+ * The script's own path has to keep the verdicts separate to compute the
+ * same-size re-cut control; the product path cannot, and does not need to. What
+ * it can do is answer whether the shipped arithmetic reproduces the measured
+ * one — if it does not, the number belongs to the script.
+ */
+async function measureThroughProduct(
+  args: Args,
+  apiKey: string,
+  context: {
+    readonly leftRecords: Record<string, string>[];
+    readonly rightRecords: Record<string, string>[];
+    readonly leftIds: readonly string[];
+    readonly rightIds: readonly string[];
+    readonly truth: Set<string>;
+    readonly baseline: { readonly metrics: ClassificationMetrics; readonly threshold: number };
+    readonly pipelineMs: number;
+    readonly ranked: readonly RankedPair[];
+  },
+): Promise<Record<string, unknown>> {
+  const config = getDatasetPipelineConfig(args.dataset);
+  const backend = new NodeDuckDBBackend(':memory:');
+  const started = performance.now();
+  const result = await runSqlLinkage(
+    context.leftRecords,
+    context.rightRecords,
+    {
+      ...config,
+      boundaryGate: {
+        apiKey,
+        pairsPerRun: args.top,
+        maxTokensPerPair: args.maxTokens,
+        maxRetries: 2,
+        ...(args.model === undefined ? {} : { model: args.model }),
+      },
+    },
+    backend,
+  );
+  const elapsed = Math.round(performance.now() - started);
+  await backend.close();
+
+  const gatedPairs: RankedPair[] = result.pairs.map((pair) => ({
+    key: normalizePair(context.leftIds[pair.leftId]!, context.rightIds[pair.rightId]!),
+    score: pair.probability ?? pair.score,
+  }));
+  const gated = bestKeyedPoint(gatedPairs, context.truth, zeroMetrics(), 0.5);
+
+  return {
+    dataset: args.dataset,
+    generatedAt: new Date().toISOString(),
+    path: 'runSqlLinkage + boundaryGate',
+    model: args.model ?? 'deepseek default',
+    pairsPerRun: args.top,
+    maxTokensPerPair: args.maxTokens,
+    configuredThreshold: config.matchThreshold,
+    pairsBeforeGate: context.ranked.length,
+    pairsAfterGate: gatedPairs.length,
+    baseline: context.baseline.metrics,
+    baselineThreshold: context.baseline.threshold,
+    gated: gated.metrics,
+    gatedThreshold: gated.threshold,
+    deltaGated: gated.metrics.f1 - context.baseline.metrics.f1,
+    gate: result.boundaryGate,
+    productMs: elapsed,
+    pipelineMs: context.pipelineMs,
+  };
 }
 
 await main();

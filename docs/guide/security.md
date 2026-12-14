@@ -22,15 +22,18 @@ API keys are NEVER stored in code or committed to version control.
 
 ```typescript
 // CORRECT: API key injected via configuration object
-const result = await scoreWithLLM(pairs, records, {
-  apiKey: process.env.DEEPSEEK_API_KEY, // Read from environment at runtime
-  candidateLo: 0.3,
-  candidateHi: 0.7,
+const result = await runPipeline(records, {
+  ...config,
+  boundaryGate: {
+    apiKey: process.env['DEEPSEEK_API_KEY']!, // read from the environment at runtime
+    pairsPerRun: 100,
+  },
 });
 
 // WRONG: Never hardcode API keys
-// const result = await scoreWithLLM(pairs, records, {
-//   apiKey: 'sk-xxxx', // DO NOT DO THIS
+// const result = await runPipeline(records, {
+//   ...config,
+//   boundaryGate: { apiKey: 'sk-xxxx' }, // DO NOT DO THIS
 // });
 ```
 

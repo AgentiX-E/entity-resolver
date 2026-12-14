@@ -371,8 +371,23 @@ Reading it:
   score buried below the cut, and it only sees 600 of 15,163 pairs. The ceiling
   reported here is a floor on what a boundary gate is worth.
 
-Wiring the gate into the pipeline as an option — with the token budget as a
-first-class setting — is the next iteration; these numbers say it is worth doing.
+The gate now ships: `boundaryGate` on `PipelineConfig`, for both the in-memory
+pipeline and the SQL paths, with `pairsPerRun` and `tokenBudget` as explicit
+settings and the run's counts and token spend on `result.boundaryGate`. The
+benchmark above is the same arithmetic the product runs — `selectBoundaryPairs`
+picks the boundary, `applyGate` applies the verdicts, and the product adds only
+the budget stop and the failure attribution.
+
+What changed when it moved into the pipeline, all of it forced by the numbers:
+
+| Before | After | Why |
+| --- | --- | --- |
+| Fixed score band `[0.3, 0.7]` | Pairs nearest the decision threshold | Bimodal posteriors: the band selects nothing on Abt-Buy |
+| Top-K by score | Same selection | Asking about the most confident pairs buys +0.0034 F1 — noise |
+| Model score replaces the pair's score | Model score only gates | Replacement lost to the same-size re-cut |
+| Neutral 0.5 counted as a verdict | Neutral counted as `unparseable` / `circuitOpen` / `requestFailed` / `declined` | A truncated reply was reading as an abstention |
+| `maxTokens: 200` | `maxTokensPerPair: 900` | 56% of reasoner replies were truncated at 200 |
+| Default model `deepseek-v4-pro` | `deepseek-chat` | The former is not a model the API accepts |
 
 ---
 

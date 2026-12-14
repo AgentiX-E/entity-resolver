@@ -31,7 +31,7 @@ const result = await runPipeline(records, config);
 - **8 pruning methods**: WEP, CEP, CNP, RCNP, WNP, BLAST, RWNP, CP
 - **Streaming**: IDataSource interface with AsyncIterable
 - **Privacy**: PPRL Bloom filter encoding
-- **LLM scorer**: Optional DeepSeek/OpenAI boundary-pair resolution with circuit breaker, exponential backoff retry, and batch processing
+- **Boundary gate**: Optional model read of the pairs nearest the decision threshold. Gates only (a rejection removes a pair; a confirmation keeps the calibrated score), with `pairsPerRun` and `tokenBudget` as explicit settings and per-run cost on `result.boundaryGate`. Provider-agnostic: DeepSeek, OpenAI, Anthropic, Ollama, any OpenAI-compatible endpoint.
 - **Active learning**: Uncertainty sampling + logistic classifier
 - **Golden record**: Field-level survivorship (most_popular, longest, source_priority)
 - **Pipeline optimization**: maxPairs candidate capping + maxEmPairs training sampling for large datasets

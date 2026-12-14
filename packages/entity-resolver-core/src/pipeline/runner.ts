@@ -15,7 +15,8 @@ import type { ComparisonSpec, ComparisonVector } from '../matching/comparison.js
 import type { ScoredPair } from '../types/core.js';
 import type { ClusteringResult } from '../clustering/algorithms.js';
 import type { ILogger } from '../interfaces/ILogger.js';
-import type { LLMScorerConfig } from '../llm/scorer.js';
+import { runBoundaryGate } from './boundary-gate.js';
+import type { BoundaryGateConfig, BoundaryGateReport } from './boundary-gate.js';
 import type { ISqlBackend } from '../interfaces/ISqlBackend.js';
 import { NoopLogger } from '../interfaces/ILogger.js';
 import { ValidationError } from '../errors/hierarchy.js';
@@ -51,32 +52,12 @@ export interface PipelineConfig {
   /** Whether to run auto-configure (simplified in I5). */
   readonly autoConfigure?: boolean;
   /**
-   * I43: LLM re-ranking configuration.
-   * When set, ambiguous boundary pairs are sent to an LLM for
-   * semantic judgment, improving precision on hard cases.
+   * The boundary gate: an optional model read of the pairs nearest the decision
+   * threshold. Gating only — rejected pairs are dropped, survivors keep their
+   * calibrated score. See `boundary-gate.ts` for what measurement kept and what
+   * it retired.
    */
-  readonly llmRerank?: LLMRerankConfig;
-}
-
-/** I43: Configuration for LLM-based pair re-ranking. */
-export interface LLMRerankConfig {
-  /** API key for the LLM provider. MUST be injected, never hardcoded. */
-  readonly apiKey: string;
-  /** LLM provider (default: deepseek). */
-  readonly provider?: 'deepseek' | 'openai' | 'custom';
-  /** Model name (provider-dependent default). */
-  readonly model?: string;
-  /** API base URL. */
-  readonly apiBaseUrl?: string;
-  /** Top-K boundary pairs to send to LLM (default: 20). */
-  readonly topK?: number;
-  /** Minimum string-similarity score to qualify for LLM review (default: 0.3). */
-  readonly minCandidateScore?: number;
-  /** Score band [lo, hi] — pairs with scores in this range are boundary. */
-  readonly candidateLo?: number;
-  readonly candidateHi?: number;
-  /** Use ComEM-style selecting instead of binary matching (default: true). */
-  readonly useSelecting?: boolean;
+  readonly boundaryGate?: BoundaryGateConfig;
 }
 
 /** Pipeline execution options. */
@@ -293,7 +274,7 @@ export async function runPipeline(
     tfLookup = new TFAdjustmentLookup(freqs);
   }
 
-  const scoredPairs = computeScoredPairs(
+  let scoredPairs = computeScoredPairs(
     cleaned,
     candidates,
     config.comparisons,
@@ -302,22 +283,19 @@ export async function runPipeline(
     pairVectors,
   );
 
-  // I43: LLM re-ranking of boundary pairs
-  if (config.llmRerank?.apiKey) {
-    const llmScored = await rerankWithLLM(
+  // Stage 3d: the boundary gate, when configured. Fail-open — the report says
+  // what it read and what it decided, so precision bought here is auditable.
+  let gateReport: BoundaryGateReport | undefined;
+  if (config.boundaryGate !== undefined) {
+    const gated = await runBoundaryGate(
       scoredPairs,
-      cleaned.map((r) => r as Record<string, unknown>),
-      config.llmRerank,
+      { left: cleaned.map((r) => r as Record<string, unknown>) },
+      config.boundaryGate,
+      config.matchThreshold,
       logger,
     );
-    // Merge LLM scores back into scoredPairs
-    for (const pair of scoredPairs) {
-      const llmResult = llmScored.get(`${pair.leftId}:${pair.rightId}`);
-      if (llmResult !== undefined) {
-        (pair as { probability: number; score: number }).probability = llmResult;
-        (pair as { probability: number; score: number }).score = llmResult;
-      }
-    }
+    scoredPairs = [...gated.pairs];
+    gateReport = gated.report;
   }
 
   // Stage 4: Clustering
@@ -340,6 +318,7 @@ export async function runPipeline(
   const result: PipelineResult = {
     clusters: clustering.clusters,
     scoredPairs,
+    ...(gateReport === undefined ? {} : { boundaryGate: gateReport }),
     singletons: clustering.singletons,
     statistics,
     diagnostics,
@@ -557,69 +536,4 @@ function buildDiagnostics(
     matchWeightDistribution: weightBins,
     unlinkableCount: 0,
   };
-}
-
-// ═══════════════════════════════════════════════════════════════
-// I43: LLM re-ranking boundary pairs
-// ═══════════════════════════════════════════════════════════════
-
-async function rerankWithLLM(
-  scoredPairs: ScoredPair[],
-  records: Record<string, unknown>[],
-  config: LLMRerankConfig,
-  logger?: ILogger,
-): Promise<Map<string, number>> {
-  const result = new Map<string, number>();
-
-  try {
-    const llm = await import('../llm/scorer.js');
-    const { scoreWithLLM } = llm;
-
-    const lo = config.candidateLo ?? 0.3;
-    const hi = config.candidateHi ?? 0.7;
-    const topK = config.topK ?? 20;
-    const minScore = config.minCandidateScore ?? 0.3;
-
-    const boundary = scoredPairs
-      // Every scored pair leaves `computeScoredPairs` with a probability.
-      .map((p) => ({ pair: p, score: p.probability! }))
-      .filter((s) => s.score >= minScore)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, topK);
-
-    if (boundary.length === 0) return result;
-
-    logger?.info('LLM rerank: selected boundary pairs', {
-      operation: 'rerankWithLLM',
-      totalPairs: scoredPairs.length,
-      boundaryPairs: boundary.length,
-    });
-
-    const llmConfig: LLMScorerConfig = {
-      apiKey: config.apiKey,
-      candidateLo: lo,
-      candidateHi: hi,
-      ...(config.provider ? { provider: config.provider } : {}),
-      ...(config.model ? { model: config.model } : {}),
-      ...(config.apiBaseUrl ? { apiBaseUrl: config.apiBaseUrl } : {}),
-    };
-
-    const llmResults = await scoreWithLLM(
-      boundary.map((b) => b.pair),
-      records,
-      llmConfig,
-      logger,
-    );
-
-    for (const r of llmResults) {
-      result.set(`${r.leftId}:${r.rightId}`, r.llmScore);
-    }
-  } catch (err: unknown) {
-    logger?.warn('LLM rerank failed, returning original scores', {
-      operation: 'rerankWithLLM',
-      cause: err instanceof Error ? err.message : String(err),
-    });
-  }
-
-  return result;
 }

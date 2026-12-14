@@ -217,16 +217,17 @@ describe('SOP → pipeline config', () => {
     expect(specs[0]!.levels).toHaveLength(2);
   });
 
-  it('builds a pipeline config and attaches the LLM rerank block on request', () => {
+  it('builds a pipeline config and attaches the boundary gate on request', () => {
     const plan = buildPipelineConfig(SOP, { email: 'email' }, { useLLM: true, llmApiKey: 'k' });
     expect(plan.comparisons.length).toBeGreaterThan(0);
     expect(plan.blocking.passes).toHaveLength(3);
-    expect((plan as unknown as Record<string, unknown>).llmRerank).toBeDefined();
+    expect(plan.boundaryGate?.apiKey).toBe('k');
+    expect(plan.boundaryGate?.pairsPerRun).toBe(100);
   });
 
-  it('omits the LLM rerank block without a key', () => {
+  it('omits the boundary gate without a key', () => {
     const plan = buildPipelineConfig(SOP, { email: 'email' }, { useLLM: true });
-    expect((plan as unknown as Record<string, unknown>).llmRerank).toBeUndefined();
+    expect(plan.boundaryGate).toBeUndefined();
   });
 
   it('detects CJK content in the sampled rows', () => {

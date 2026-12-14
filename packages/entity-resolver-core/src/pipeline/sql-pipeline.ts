@@ -22,6 +22,9 @@
  * meaningless.
  */
 import type { PipelineConfig } from './runner.js';
+import { runBoundaryGate } from './boundary-gate.js';
+import { pairKey } from '../matching/sql-comparison.js';
+import type { BoundaryGateReport, GatePools } from './boundary-gate.js';
 import type { BlockingConfig, BlockingPass, TokenVocabulary } from '../blocking/types.js';
 import type { ComparisonLevel, ComparisonSpec } from '../matching/comparison.js';
 import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
@@ -53,6 +56,8 @@ export interface SqlPipelineResult {
   }[];
   timing: { blockingMs: number; comparisonMs: number; emMs: number };
   stats: { inputRows: number; blockedPairs: number; scoredPairs: number };
+  /** Present only when a boundary gate ran, and what it cost to run. */
+  boundaryGate?: BoundaryGateReport;
 }
 
 /**
@@ -110,7 +115,7 @@ export async function runSqlPipeline(
     cols,
   );
 
-  return blockCompareScore({
+  const result = await blockCompareScore({
     backend,
     passes,
     comparisons: activeComps,
@@ -123,6 +128,8 @@ export async function runSqlPipeline(
     lineage: 'dedupe',
     ...(config.tfFields === undefined ? {} : { tfFields: config.tfFields }),
   });
+
+  return gateSqlResult(result, config, { left: records });
 }
 
 /**
@@ -177,7 +184,40 @@ export async function runSqlLinkage(
     ...(config.tfFields === undefined ? {} : { tfFields: config.tfFields }),
   });
 
-  return result;
+  return gateSqlResult(result, config, { left: leftRecords, right: rightRecords });
+}
+
+/**
+ * Apply the boundary gate to a scored run, keeping the rows the gate kept.
+ *
+ * The rows carry `weight`, which `ScoredPair` does not, so the survivors are
+ * selected by key rather than replaced: gating decides membership, not shape.
+ */
+async function gateSqlResult(
+  result: SqlPipelineResult,
+  config: PipelineConfig,
+  pools: GatePools,
+): Promise<SqlPipelineResult> {
+  if (config.boundaryGate === undefined) return result;
+
+  const gated = await runBoundaryGate(
+    result.pairs.map((p) => ({
+      leftId: p.leftId,
+      rightId: p.rightId,
+      score: p.score,
+      probability: p.probability,
+    })),
+    pools,
+    config.boundaryGate,
+    config.matchThreshold,
+  );
+
+  const kept = new Set(gated.pairs.map((p) => pairKey(p.leftId, p.rightId)));
+  return {
+    ...result,
+    pairs: result.pairs.filter((p) => kept.has(`${p.leftId}:${p.rightId}`)),
+    boundaryGate: gated.report,
+  };
 }
 
 // ─── Shared pipeline ──────────────────────────────────────────────
@@ -219,6 +259,16 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
   }
 
   try {
+    // No usable blocking pass means no candidate can exist. Returning here keeps
+    // `streamKeyTable` from producing a table that is never created.
+    if (passes.length === 0) {
+      return {
+        pairs: [],
+        timing: { blockingMs: 0, comparisonMs: 0, emMs: 0 },
+        stats: { inputRows: args.inputRows, blockedPairs: 0, scoredPairs: 0 },
+      };
+    }
+
     // ── Stage 1: blocking keys ──
     const t0 = performance.now();
     const vocabularies = buildVocabularies(args.leftRecords, args.rightRecords, passes);
@@ -984,7 +1034,18 @@ function selectBlockingPasses(
   stringFields: readonly string[],
   cols: readonly string[],
 ): readonly BlockingPass[] {
-  if (blocking?.passes !== undefined && blocking.passes.length > 0) return blocking.passes;
+  const declared = blocking?.passes ?? [];
+  // A pass that names a column neither pool has cannot produce a key. Empty keys
+  // mean an empty key table, and an empty table is never created — the next
+  // statement then fails with "table does not exist" instead of returning the
+  // no-candidates result the in-memory path returns for the same config. The
+  // declared-but-unusable case therefore resolves to "no passes", not to a
+  // crash and not to a silent fallback that ignores what the caller asked for.
+  const unusable = (p: BlockingPass): boolean =>
+    p.fields.length === 0 || !p.fields.every((f) => cols.includes(f));
+  const usable = declared.filter((p) => !unusable(p));
+  if (usable.length > 0) return usable;
+  if (declared.length > 0) return [];
   if (stringFields.length > 0) {
     return stringFields.map((f) => ({ fields: [f], transforms: ['lowercase'] as const }));
   }

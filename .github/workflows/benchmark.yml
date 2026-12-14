@@ -13,6 +13,11 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      rerank_product:
+        description: 'Reproduce the gate through runSqlLinkage + boundaryGate (costs API tokens)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
 
 permissions:
   contents: read
@@ -180,6 +185,18 @@ jobs:
           node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --around --top 600 --model deepseek-chat
           node --import tsx benchmarks/rerank.ts --dataset Amazon-Google --around --top 600 --model deepseek-chat
           node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --around --top 600 --model deepseek-reasoner --max-tokens 900 --out benchmarks/output/rerank-Abt-Buy-reasoner.json
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      # The script measures the model with a control the product cannot compute;
+      # the product measures what a user actually gets. A shipped number the
+      # product cannot reproduce belongs to the script, so this step exists to
+      # make that failure visible rather than to produce a second opinion.
+      - name: Reproduce the gate through the product path
+        if: github.event.inputs.rerank_product == 'true'
+        run: |
+          node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --via-product --top 600 --max-tokens 900 --model deepseek-chat --out benchmarks/output/rerank-product-Abt-Buy.json
+          node --import tsx benchmarks/rerank.ts --dataset Amazon-Google --via-product --top 600 --max-tokens 900 --model deepseek-chat --out benchmarks/output/rerank-product-Amazon-Google.json
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 

@@ -399,7 +399,23 @@ export type {
 export { trainTestSplit, crossValidate } from './evaluation/cross-validate.js';
 
 // Pipeline
-export type { PipelineConfig, PipelineOptions, LLMRerankConfig } from './pipeline/runner.js';
+export type { PipelineConfig, PipelineOptions } from './pipeline/runner.js';
+export {
+  runBoundaryGate,
+  selectBoundaryPairs,
+  applyGate,
+  pairScore,
+  GATE_THRESHOLD,
+  DEFAULT_PAIRS_PER_RUN,
+  DEFAULT_MAX_TOKENS_PER_PAIR,
+} from './pipeline/boundary-gate.js';
+export type {
+  BoundaryGateConfig,
+  BoundaryGateReport,
+  BoundaryGateOutcome,
+  GateMode,
+  GateVerdict,
+} from './pipeline/boundary-gate.js';
 export { runPipeline, runPipelineFromSource } from './pipeline/runner.js';
 export type { SqlPipelineConfig } from './pipeline/sql-runner.js';
 export { runPipelineFromSqlSource } from './pipeline/sql-runner.js';
@@ -469,7 +485,6 @@ export { MemoryConfigStore } from './memory/config-store.js';
 // LLM Scorer
 export {
   scoreWithLLM,
-  scoreWithLLMHybrid,
   estimateLLMCost,
   resetCircuitBreaker,
   buildSchemaPrompt,
@@ -480,8 +495,8 @@ export type {
   LLMProviderKind,
   LLMScorerProviderConfig,
   LLMScorerConfig,
-  LLMHybridConfig,
   LLMScorerResult,
+  NeutralCause,
   LLMCostEstimate,
   LLMCostBreakdown,
   FieldHint,

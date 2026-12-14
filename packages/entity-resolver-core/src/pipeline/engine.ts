@@ -104,11 +104,12 @@ export function buildPipelineConfig(
     matchThreshold: 0.5,
   };
   if (options?.useLLM && options?.llmApiKey) {
-    config.llmRerank = {
+    // The gate reads the pairs nearest the threshold; the count is the budget,
+    // and 100 pairs is the measured cost/return knee for this family of data.
+    config.boundaryGate = {
       apiKey: options.llmApiKey,
       provider: 'deepseek',
-      topK: 20,
-      minCandidateScore: 0.3,
+      pairsPerRun: 100,
     };
   }
   return config as unknown as PipelineConfig;

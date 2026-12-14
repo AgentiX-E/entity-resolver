@@ -1,0 +1,385 @@
+/**
+ * The boundary gate's contract.
+ *
+ * Three of these tests are the measured mistakes written down as assertions: a
+ * fixed band selects nothing on a bimodal posterior, asking about the most
+ * confident pairs is not asking about errors, and substituting the model's score
+ * throws the calibration away. If any of them starts passing for the wrong
+ * reason, the feature has drifted back to a design the numbers rejected.
+ *
+ * `fetch` is the only process boundary; it is replaced per test, and the circuit
+ * breaker is reset because it is module-level state keyed by provider:model.
+ */
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import {
+  applyGate,
+  pairScore,
+  runBoundaryGate,
+  selectBoundaryPairs,
+  GATE_THRESHOLD,
+} from '../../pipeline/boundary-gate.js';
+import type { BoundaryGateConfig } from '../../pipeline/boundary-gate.js';
+import { resetCircuitBreaker } from '../../llm/scorer.js';
+import type { ScoredPair } from '../../types/core.js';
+
+/** A pair with both scores set, which is what the pipeline produces. */
+function pair(leftId: number, rightId: number, score: number): ScoredPair {
+  return { leftId, rightId, score, probability: score };
+}
+
+const RECORDS = [
+  { name: 'Acme Widget', price: '12.99' },
+  { name: 'Acme Widget with stand', price: '19.99' },
+];
+
+/** A provider answer carrying one verdict. */
+function answer(score: number, reasoning = 'stub'): Response {
+  return new Response(
+    JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({ score, reasoning }) } }],
+      usage: { prompt_tokens: 11, completion_tokens: 3 },
+    }),
+    { status: 200 },
+  );
+}
+
+function baseConfig(overrides: Partial<BoundaryGateConfig> = {}): BoundaryGateConfig {
+  return {
+    apiKey: 'test-key',
+    provider: 'deepseek',
+    model: 'stub-model',
+    apiBaseUrl: 'https://gate.invalid/v1',
+    maxRetries: 0,
+    retryBaseMs: 0,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  resetCircuitBreaker();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('selectBoundaryPairs', () => {
+  it('selects by distance to the threshold, where a fixed band selects nothing', () => {
+    // The Abt-Buy posterior: a mass of unrelated pairs near zero and the useful
+    // ones near one. A band of [0.4, 0.8] contains none of either.
+    const pairs = [
+      pair(0, 1, 0.0004),
+      pair(2, 3, 0.0038),
+      pair(4, 5, 0.012),
+      pair(6, 7, 0.9437),
+      pair(8, 9, 0.9681),
+    ];
+    const inBand = pairs.filter((p) => pScore(p) >= 0.4 && pScore(p) <= 0.8);
+    expect(inBand).toHaveLength(0);
+
+    // Around a 0.7 threshold the nearest pair is the 0.9437 one, then 0.9681.
+    const selected = selectBoundaryPairs(pairs, 0.7, 2);
+    expect(selected.map((p) => p.rightId)).toStrictEqual([7, 9]);
+  });
+
+  it('never selects the head of the ranking when the threshold is elsewhere', () => {
+    const pairs = [pair(0, 1, 0.99), pair(2, 3, 0.98), pair(4, 5, 0.52)];
+    const selected = selectBoundaryPairs(pairs, 0.5, 1);
+    // The most confident pair is the one the matcher is already right about.
+    expect(selected[0]?.rightId).toBe(5);
+  });
+
+  it('breaks ties by pair key so a rerun reads the same pairs', () => {
+    const pairs = [pair(9, 9, 0.6), pair(1, 1, 0.4), pair(5, 5, 0.6), pair(2, 2, 0.4)];
+    const first = selectBoundaryPairs(pairs, 0.5, 2).map((p) => `${p.leftId}:${p.rightId}`);
+    const second = selectBoundaryPairs([...pairs].reverse(), 0.5, 2).map(
+      (p) => `${p.leftId}:${p.rightId}`,
+    );
+    expect(first).toStrictEqual(second);
+    expect(first).toStrictEqual(['1:1', '2:2']);
+  });
+
+  it('ranks by the probability when a pair carries both scores', () => {
+    const pairs: ScoredPair[] = [
+      { leftId: 0, rightId: 1, score: 0.99, probability: 0.02 },
+      { leftId: 2, rightId: 3, score: 0.02, probability: 0.99 },
+    ];
+    expect(pairScore(pairs[0]!)).toBe(0.02);
+    // Pairs from the SQL path always carry both, but a bare pair still scores.
+    expect(pairScore({ leftId: 0, rightId: 1, score: 0.4 })).toBe(0.4);
+    expect(selectBoundaryPairs(pairs, 0.5, 1)[0]?.rightId).toBe(1);
+  });
+
+  it('returns nothing for a zero budget and everything for a generous one', () => {
+    const pairs = [pair(0, 1, 0.5), pair(2, 3, 0.6)];
+    expect(selectBoundaryPairs(pairs, 0.5, 0)).toStrictEqual([]);
+    expect(selectBoundaryPairs(pairs, 0.5, 10)).toHaveLength(2);
+    expect(selectBoundaryPairs([], 0.5, 10)).toStrictEqual([]);
+  });
+});
+
+/** Local band helper, so the test states its own predicate. */
+function pScore(p: ScoredPair): number {
+  return p.probability ?? p.score;
+}
+
+describe('applyGate', () => {
+  const pairs = [pair(0, 1, 0.9), pair(2, 3, 0.6), pair(4, 5, 0.2)];
+
+  it('drops rejected pairs and keeps survivors at their own score', () => {
+    const gated = applyGate(pairs, [
+      { key: '0:1', score: 0.95 },
+      { key: '2:3', score: 0.9 },
+      { key: '4:5', score: 0.1 },
+    ]);
+    expect(gated.map((p) => p.rightId)).toStrictEqual([1, 3]);
+    // The survivor's 0.6 is the calibrated score, not the model's 0.9.
+    expect(gated[1]?.probability).toBe(0.6);
+  });
+
+  it('keeps pairs no verdict was given for', () => {
+    const gated = applyGate(pairs, [{ key: '4:5', score: 0.1 }]);
+    expect(gated.map((p) => p.rightId)).toStrictEqual([1, 3]);
+  });
+
+  it('keeps a neutral verdict even when the gate asks for more confidence', () => {
+    const gated = applyGate(pairs, [{ key: '2:3', score: GATE_THRESHOLD }], 'gate', 0.95);
+    // A non-answer is not a rejection: dropping it would spend recall on a
+    // failure the model never expressed an opinion about.
+    expect(gated.map((p) => p.rightId)).toContain(3);
+  });
+
+  it('writes the model score into the pair in replace mode', () => {
+    const gated = applyGate(pairs, [{ key: '2:3', score: 0.9 }], 'replace');
+    expect(gated.map((p) => p.rightId)).toStrictEqual([1, 3, 5]);
+    const replaced = gated.find((p) => p.rightId === 3);
+    expect(replaced?.score).toBe(0.9);
+    expect(replaced?.probability).toBe(0.9);
+  });
+});
+
+describe('runBoundaryGate', () => {
+  it('requires a key rather than treating "no key" as "no gate"', async () => {
+    await expect(
+      runBoundaryGate([pair(0, 1, 0.5)], { left: RECORDS }, baseConfig({ apiKey: '' }), 0.5),
+    ).rejects.toThrow(/apiKey/);
+  });
+
+  it('has nothing to select when there are no pairs', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const outcome = await runBoundaryGate([], { left: RECORDS }, baseConfig(), 0.5);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(outcome.pairs).toStrictEqual([]);
+    expect(outcome.report.evaluated).toBe(0);
+  });
+
+  it('does nothing, and calls no provider, when the budget is zero', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const outcome = await runBoundaryGate(
+      [pair(0, 1, 0.5)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 0 }),
+      0.5,
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(outcome.pairs).toHaveLength(1);
+    expect(outcome.report.evaluated).toBe(0);
+  });
+
+  it('reports the cost the provider billed', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.9)));
+
+    const outcome = await runBoundaryGate(
+      [pair(0, 1, 0.6)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 5 }),
+      0.5,
+    );
+    expect(outcome.report.evaluated).toBe(1);
+    expect(outcome.report.accepted).toBe(1);
+    expect(outcome.report.promptTokens).toBe(11);
+    expect(outcome.report.completionTokens).toBe(3);
+    expect(outcome.report.costUSD).toBeGreaterThan(0);
+  });
+
+  it('stops at the token budget and leaves the unread pairs alone', async () => {
+    // Six pairs, five per window. One window bills 5 × (11 + 3) = 70 tokens, so
+    // a 70-token budget stops before the sixth pair is read.
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.9)));
+    const pairs = Array.from({ length: 6 }, (_, i) => pair(i, i + 1, 0.5));
+
+    const outcome = await runBoundaryGate(
+      pairs,
+      { left: Array.from({ length: 8 }, (_, i) => ({ name: `r${i}` })) },
+      baseConfig({ pairsPerRun: 6, tokenBudget: 70 }),
+      0.5,
+    );
+
+    expect(outcome.report.stoppedForBudget).toBe(true);
+    expect(outcome.report.evaluated).toBe(5);
+    // The sixth pair was never read, so it keeps its lexical score and survives.
+    expect(outcome.pairs).toHaveLength(6);
+  });
+
+  it('fails open when the provider errors, keeping every pair', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('boom', { status: 500 })));
+    const pairs = [pair(0, 1, 0.5), pair(1, 2, 0.55)];
+
+    const outcome = await runBoundaryGate(
+      pairs,
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 2, circuitBreakerThreshold: 1 }),
+      0.5,
+    );
+
+    expect(outcome.pairs).toHaveLength(2);
+    expect(outcome.report.requestFailed).toBe(2);
+    expect(outcome.report.rejected).toBe(0);
+  });
+
+  it('counts a truncated reply as unparseable, not as a rejection', async () => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"score":0.9,"reason' } }],
+            usage: { prompt_tokens: 11, completion_tokens: 3 },
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+
+    const outcome = await runBoundaryGate(
+      [pair(0, 1, 0.5)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1 }),
+      0.5,
+    );
+
+    expect(outcome.report.unparseable).toBe(1);
+    expect(outcome.report.neutral).toBe(1);
+    expect(outcome.report.rejected).toBe(0);
+    expect(outcome.pairs).toHaveLength(1);
+  });
+
+  it('counts a model that declines to commit as declined', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.5, 'the records are ambiguous')));
+
+    const outcome = await runBoundaryGate(
+      [pair(0, 1, 0.5)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1 }),
+      0.5,
+    );
+    expect(outcome.report.declined).toBe(1);
+    expect(outcome.pairs).toHaveLength(1);
+  });
+
+  it('reads the right-hand pool and maps its ids back', async () => {
+    // Two pools of one record each: the left id is 0, the right id is 0. The
+    // appended pool shifts the right id to 1, so a rebase that is forgotten
+    // would prompt the left record against itself and answer "same".
+    const left = [{ name: 'Acme Widget', price: '12.99' }];
+    const right = [{ name: 'Zenith Bracket', price: '4.50' }];
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as {
+        messages: { content: string }[];
+      };
+      prompts.push(body.messages.map((m) => m.content).join('\n'));
+      return Promise.resolve(answer(0.1));
+    });
+
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.5)],
+      { left, right },
+      baseConfig({ pairsPerRun: 1 }),
+      0.5,
+    );
+
+    expect(prompts[0]).toContain('Zenith Bracket');
+    expect(outcome.report.rejected).toBe(1);
+    // The verdict landed on the caller's id space, so the pair is gone.
+    expect(outcome.pairs).toStrictEqual([]);
+  });
+
+  it('names a documented model when the caller names none', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    // `deepseek-v4-pro` was the default here and is not a model the API
+    // accepts, so every caller that omitted `model` got a 400.
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      return Promise.resolve(answer(0.9));
+    });
+
+    await runBoundaryGate([pair(0, 1, 0.6)], { left: RECORDS }, { apiKey: 'k' }, 0.5);
+    expect(bodies[0]?.model).toBe('deepseek-chat');
+  });
+
+  it('logs a provider failure when a logger is attached', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('boom', { status: 500 })));
+    const warnings: string[] = [];
+    const logger = {
+      debug: () => undefined,
+      info: () => undefined,
+      warn: (message: string) => warnings.push(message),
+      error: () => undefined,
+    };
+
+    // An unknown provider resolves no defaults, so the failure happens before
+    // any request — the case a URL override cannot paper over.
+    await runBoundaryGate(
+      [pair(0, 1, 0.5)],
+      { left: RECORDS },
+      { apiKey: 'k', provider: 'nope' as unknown as 'custom', pairsPerRun: 1 },
+      0.5,
+      logger,
+    );
+    expect(warnings).toContain('Boundary gate stopped on a provider error');
+  });
+
+  it('attributes a later window to the breaker once it trips', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('boom', { status: 500 })));
+    const pairs = Array.from({ length: 6 }, (_, i) => pair(i, i + 1, 0.5));
+
+    const outcome = await runBoundaryGate(
+      pairs,
+      { left: Array.from({ length: 8 }, (_, i) => ({ name: `r${i}` })) },
+      baseConfig({ pairsPerRun: 6, circuitBreakerThreshold: 1 }),
+      0.5,
+    );
+
+    // The first window's failures open the breaker; the sixth pair is then
+    // answered without a request, and that verdict is a broken run — not an
+    // abstention and not a rejection.
+    expect(outcome.report.requestFailed).toBe(5);
+    expect(outcome.report.circuitOpen).toBe(1);
+    expect(outcome.report.rejected).toBe(0);
+    expect(outcome.pairs).toHaveLength(6);
+  });
+
+  it('sends the configured model and token ceiling to the provider', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      return Promise.resolve(answer(0.9));
+    });
+
+    await runBoundaryGate(
+      [pair(0, 1, 0.6)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1, model: 'deepseek-reasoner', maxTokensPerPair: 900 }),
+      0.5,
+    );
+
+    // A reasoning model needs room to think before its JSON; 200 tokens was
+    // measured truncating 56% of replies.
+    expect(bodies[0]?.model).toBe('deepseek-reasoner');
+    expect(bodies[0]?.max_tokens).toBe(900);
+  });
+});

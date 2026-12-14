@@ -53,8 +53,8 @@ describe('runPipeline — empty batch', () => {
   });
 });
 
-describe('runPipeline — re-ranking defaults', () => {
-  it('applies its own floor when the caller only passes a key', async () => {
+describe('runPipeline — gate defaults', () => {
+  it('applies its own boundary and budget when the caller only passes a key', async () => {
     const fetchStub = vi.fn(() =>
       Promise.resolve(
         new Response(
@@ -68,23 +68,20 @@ describe('runPipeline — re-ranking defaults', () => {
     );
     vi.stubGlobal('fetch', fetchStub);
 
-    const result = await runPipeline(
-      [{ name: 'ann lee' }, { name: 'ann lee' }, { name: 'bob ray' }],
-      {
-        ...config,
-        // No candidateLo/Hi, no topK, no floor: every default has to apply.
-        llmRerank: {
-          apiKey: 'test-key',
-          model: 'stub',
-          apiBaseUrl: 'https://llm.invalid/v1',
-          candidateLo: 0,
-          candidateHi: 1,
-          topK: 5,
-        },
-      },
-    );
+    const onePair = [{ name: 'ann lee' }, { name: 'ann lee' }];
+    const result = await runPipeline(onePair, {
+      ...config,
+      // No boundary, no pairs-per-run, no token ceiling: every default applies.
+      boundaryGate: { apiKey: 'test-key', model: 'stub', apiBaseUrl: 'https://llm.invalid/v1' },
+    });
 
+    // One pair, one request — the boundary is the single pair nearest the
+    // threshold, and the default budget is large enough to read it.
     expect(fetchStub).toHaveBeenCalledTimes(1);
-    expect(result.scoredPairs.some((p) => p.probability === 0.61)).toBe(true);
+    expect(result.boundaryGate?.evaluated).toBe(1);
+    expect(result.boundaryGate?.accepted).toBe(1);
+    // A confirmation keeps the calibrated score; 0.61 is only the model's.
+    expect(result.scoredPairs).toHaveLength(1);
+    expect(result.scoredPairs[0]?.probability).not.toBe(0.61);
   });
 });

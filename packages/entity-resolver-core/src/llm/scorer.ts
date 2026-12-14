@@ -34,7 +34,9 @@ interface ProviderDefaults {
 const PROVIDER_DEFAULTS: Readonly<Record<LLMProviderKind, ProviderDefaults>> = {
   deepseek: {
     baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-v4-pro',
+    // The documented chat model. `deepseek-v4-pro` was here and is not a model
+    // the API accepts — every caller that relied on the default got a 400.
+    model: 'deepseek-chat',
     inputPricePer1M: 0.14,
     outputPricePer1M: 0.28,
   },
@@ -58,7 +60,7 @@ const PROVIDER_DEFAULTS: Readonly<Record<LLMProviderKind, ProviderDefaults>> = {
   },
   custom: {
     baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-v4-pro',
+    model: 'deepseek-chat',
     inputPricePer1M: 0.14,
     outputPricePer1M: 0.28,
   },
@@ -76,7 +78,12 @@ export interface LLMScorerProviderConfig {
   readonly apiKey: string;
   /** Max tokens for LLM response. */
   readonly maxTokens?: number;
-  /** Maximum pairs to batch in a single API call. Default: 5. */
+  /**
+   * Pairs read concurrently — one request each, issued together. Default: 5.
+   *
+   * Not a multi-pair prompt: requests carry one pair, so a failure costs one
+   * verdict rather than a whole batch's answers.
+   */
   readonly batchSize?: number;
   /** Maximum retry attempts on transient failures. Default: 3. */
   readonly maxRetries?: number;
@@ -90,18 +97,17 @@ export interface LLMScorerProviderConfig {
 
 /** LLM scorer configuration. */
 export interface LLMScorerConfig extends LLMScorerProviderConfig {
-  /** Minimum score threshold to consider for LLM review. */
-  readonly candidateLo: number;
-  /** Maximum score threshold. Pairs in [lo, hi] are sent to LLM. */
-  readonly candidateHi: number;
-}
-
-/** LLM hybrid (two-stage) configuration. */
-export interface LLMHybridConfig extends LLMScorerConfig {
-  /** Top-K pairs to send to LLM for reranking. Default: 20. */
-  readonly topK?: number;
-  /** Minimum original score to qualify for LLM review. Default: 0.3. */
-  readonly minCandidateScore?: number;
+  /**
+   * Lower bound of a score band to score. Omitted: no lower bound.
+   *
+   * A band is the caller's choice, not this function's: which scores are
+   * "boundary" depends on the posterior, and on Abt-Buy a fixed `[0.3, 0.7]`
+   * selects no pair at all. Callers that want a boundary should pick it from the
+   * distribution — see `selectBoundaryPairs`.
+   */
+  readonly candidateLo?: number;
+  /** Upper bound of the score band. Omitted: no upper bound. */
+  readonly candidateHi?: number;
 }
 
 /** Cost estimation for an LLM scoring run. */
@@ -118,6 +124,17 @@ export interface LLMCostBreakdown {
   readonly costUSD: number;
 }
 
+/**
+ * Why a verdict is neutral (0.5).
+ *
+ * The scorer returns 0.5 for four different situations, and they mean different
+ * things: a truncated reply, an open circuit, a failed request, or a model that
+ * genuinely declined. Callers that gate on verdicts must not fold a broken run
+ * into a rejection, so the cause travels as a field rather than as prose the
+ * caller has to pattern-match.
+ */
+export type NeutralCause = 'unparseable' | 'circuitOpen' | 'requestFailed' | 'declined';
+
 /** Result from LLM scoring a record pair. */
 export interface LLMScorerResult {
   readonly leftId: number;
@@ -125,6 +142,8 @@ export interface LLMScorerResult {
   readonly originalScore: number;
   readonly llmScore: number;
   readonly reasoning: string;
+  /** Present only when `llmScore` is the neutral 0.5. */
+  readonly neutralCause?: NeutralCause;
   /** Cost breakdown for this specific pair (if token usage was reported). */
   readonly cost?: LLMCostBreakdown;
 }
@@ -133,6 +152,7 @@ export interface LLMScorerResult {
 interface LLMResponse {
   score: number;
   reasoning: string;
+  neutralCause?: NeutralCause;
   usage?: { promptTokens: number; completionTokens: number };
 }
 
@@ -281,10 +301,13 @@ export async function scoreWithLLM(
   const cbThreshold = config.circuitBreakerThreshold ?? 5;
   const cbCooldownMs = config.circuitBreakerCooldownMs ?? 60000;
 
-  // Filter to boundary pairs only
+  // Score the pairs the caller selected. A band, when given, is applied here
+  // and nowhere else, so "no band" means "score exactly what I passed".
+  const lo = config.candidateLo ?? -Infinity;
+  const hi = config.candidateHi ?? Infinity;
   const boundaryPairs = pairs.filter((p) => {
     const score = p.probability ?? p.score;
-    return score >= config.candidateLo && score <= config.candidateHi;
+    return score >= lo && score <= hi;
   });
 
   if (boundaryPairs.length === 0) return [];
@@ -305,6 +328,7 @@ export async function scoreWithLLM(
       originalScore: pair.probability ?? pair.score,
       llmScore: 0.5,
       reasoning: 'circuit breaker open — LLM unavailable',
+      neutralCause: 'circuitOpen' as const,
     }));
   }
 
@@ -314,6 +338,7 @@ export async function scoreWithLLM(
     model,
     provider,
     maxTokens: config.maxTokens ?? 200,
+    batchSize: config.batchSize ?? 5,
     maxRetries,
     retryBaseMs,
     circuit,
@@ -323,83 +348,6 @@ export async function scoreWithLLM(
   };
 
   return processBatches(boundaryPairs, records, sharedState);
-}
-
-/**
- * Two-stage hybrid LLM scoring for cost-optimal entity resolution.
- *
- * Stage 1 (cheap): Sort pairs by existing string similarity, keep top-K.
- * Stage 2 (LLM): Send only the top-K boundary pairs to LLM for semantic reranking.
- *
- * This reduces LLM API costs by 10-100x compared to sending all pairs,
- * while maintaining high accuracy on the most ambiguous cases.
- *
- * Pairs below minCandidateScore receive their original score unchanged.
- */
-export async function scoreWithLLMHybrid(
-  pairs: readonly ScoredPair[],
-  records: readonly Record<string, unknown>[],
-  config: LLMHybridConfig,
-  logger?: ILogger,
-): Promise<LLMScorerResult[]> {
-  if (!config.apiKey) {
-    throw new LLMError('LLMHybridConfig.apiKey is required for LLM hybrid scoring');
-  }
-
-  const topK = config.topK ?? 20;
-  const minScore = config.minCandidateScore ?? 0.3;
-
-  // Stage 1: Sort by original score, keep top-K candidates
-  const scoredWithIndex = pairs.map((p, i) => ({
-    pair: p,
-    idx: i,
-    score: p.probability ?? p.score,
-  }));
-  scoredWithIndex.sort((a, b) => b.score - a.score);
-
-  const candidates = scoredWithIndex.filter((s) => s.score >= minScore).slice(0, topK);
-
-  if (candidates.length === 0) {
-    // No candidates qualify — return original pairs unchanged
-    return pairs.map((pair) => ({
-      leftId: pair.leftId,
-      rightId: pair.rightId,
-      originalScore: pair.probability ?? pair.score,
-      llmScore: pair.probability ?? pair.score,
-      reasoning: 'no candidates qualified for LLM review',
-    }));
-  }
-
-  logger?.info('LLM hybrid: selected top-K candidates for reranking', {
-    operation: 'scoreWithLLMHybrid',
-    totalPairs: pairs.length,
-    candidates: candidates.length,
-    topK,
-    minScore,
-  });
-
-  // Stage 2: Send candidates to LLM
-  const candidatePairs = candidates.map((c) => c.pair);
-  const llmResults = await scoreWithLLM(candidatePairs, records, config, logger);
-
-  // Merge: LLM-scored pairs get LLM results, rest get original scores
-  const llmMap = new Map<string, LLMScorerResult>();
-  for (const r of llmResults) {
-    llmMap.set(`${r.leftId}:${r.rightId}`, r);
-  }
-
-  return pairs.map((pair) => {
-    const key = `${pair.leftId}:${pair.rightId}`;
-    const llmResult = llmMap.get(key);
-    if (llmResult) return llmResult;
-    return {
-      leftId: pair.leftId,
-      rightId: pair.rightId,
-      originalScore: pair.probability ?? pair.score,
-      llmScore: pair.probability ?? pair.score,
-      reasoning: 'below LLM review threshold',
-    };
-  });
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -412,7 +360,7 @@ async function processBatches(
   state: SharedState,
 ): Promise<LLMScorerResult[]> {
   const results: LLMScorerResult[] = [];
-  const batches = chunkArray(boundaryPairs, 5);
+  const batches = chunkArray(boundaryPairs, Math.max(1, state.batchSize));
 
   for (const batch of batches) {
     if (isCircuitOpen(state.circuit, state.cbCooldownMs)) {
@@ -423,6 +371,7 @@ async function processBatches(
           originalScore: pair.probability ?? pair.score,
           llmScore: 0.5,
           reasoning: 'circuit breaker opened during processing',
+          neutralCause: 'circuitOpen',
         });
       }
       continue;
@@ -449,6 +398,7 @@ async function processBatches(
           originalScore: pair.probability ?? pair.score,
           llmScore: llmResult.score,
           reasoning: llmResult.reasoning,
+          ...(llmResult.neutralCause === undefined ? {} : { neutralCause: llmResult.neutralCause }),
           ...(llmResult.usage && {
             cost: {
               promptTokens: llmResult.usage.promptTokens,
@@ -480,6 +430,7 @@ async function processBatches(
           llmScore: 0.5,
           // `callLLMWithRetry` always rejects with an Error.
           reasoning: `LLM error: ${(settled.reason as Error).message}`,
+          neutralCause: 'requestFailed',
         });
       }
     }
@@ -498,6 +449,7 @@ interface SharedState {
   model: string;
   provider: LLMProviderKind;
   maxTokens: number;
+  batchSize: number;
   maxRetries: number;
   retryBaseMs: number;
   circuit: CircuitState;
@@ -640,17 +592,33 @@ async function callLLM(
       .replace(/```json\n?/g, '')
       .replace(/```\n?/g, '')
       .trim();
-    const parsed = JSON.parse(jsonStr) as { score: number; reasoning: string };
+    const parsed = JSON.parse(jsonStr) as { score?: unknown; reasoning?: unknown };
+    // A reply that parses but carries no usable score is not a verdict. Coercing
+    // it would put NaN on the score axis, where every comparison is false — the
+    // pair would be silently rejected by a model that never answered.
+    if (typeof parsed.score !== 'number' || !Number.isFinite(parsed.score)) {
+      return {
+        score: 0.5,
+        reasoning: 'failed to parse LLM response: no numeric score',
+        neutralCause: 'unparseable',
+        ...(usage && { usage }),
+      };
+    }
     return {
       score: Math.max(0, Math.min(1, parsed.score)),
-      reasoning: parsed.reasoning ?? 'no reasoning provided',
+      reasoning: typeof parsed.reasoning === 'string' ? parsed.reasoning : 'no reasoning provided',
       ...(usage && { usage }),
     };
   } catch {
     logger?.warn(
       'LLM JSON response parse failed — returning neutral score as graceful degradation',
     );
-    return { score: 0.5, reasoning: 'failed to parse LLM response', ...(usage && { usage }) };
+    return {
+      score: 0.5,
+      reasoning: 'failed to parse LLM response',
+      neutralCause: 'unparseable',
+      ...(usage && { usage }),
+    };
   }
 }
 

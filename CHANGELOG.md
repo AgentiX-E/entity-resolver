@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Boundary gate in the pipeline — 2026-12-14
+
+#### Added
+- `boundaryGate` on `PipelineConfig`, wired into `runPipeline`, `runSqlPipeline`
+  and `runSqlLinkage`. The model reads the pairs nearest `matchThreshold` and
+  only removes: a rejected pair is dropped, a confirmed pair keeps its calibrated
+  score. The run's decisions and token spend are on `result.boundaryGate`.
+- `tokenBudget` as a hard stop, checked between round trips; unread pairs keep
+  their lexical scores and `stoppedForBudget` reports the cut.
+- `neutralCause` on `LLMScorerResult` (`unparseable` | `circuitOpen` |
+  `requestFailed` | `declined`), so a caller can tell a broken run from a model
+  that declined without matching message text.
+- `selectBoundaryPairs`, `applyGate`, `runBoundaryGate`, `pairScore` exported for
+  callers that select or merge their own boundary.
+
+#### Changed
+- `scoreWithLLM` applies a score band only when one is given; omitted bounds mean
+  "score exactly the pairs passed in".
+- `batchSize` is honoured — it was documented and never read.
+- DeepSeek's default model is `deepseek-chat`. The previous default,
+  `deepseek-v4-pro`, is not a model the API accepts, so every caller that relied
+  on it received a 400.
+- Default reply ceiling for the gate is 900 tokens: at 200, 56% of
+  `deepseek-reasoner` replies were truncated.
+
+#### Fixed
+- A reply that parses but carries no numeric score is now `unparseable` instead
+  of `NaN`. `NaN` compares false against every threshold, so such a pair was
+  being silently rejected by a model that never answered.
+- A blocking rule that names a column the data does not have now yields no
+  candidates. The SQL path used to fail with a catalog error on a key table that
+  was never created, while the in-memory path returned an empty result.
+
+#### Removed
+- `LLMRerankConfig` (`config.llmRerank`) and the fixed-band, top-K, score-
+  replacing reranker behind it. Measured against a same-size re-cut of the base
+  ranking, it lost; `boundaryGate` supersedes it.
+- `scoreWithLLMHybrid` and `LLMHybridConfig`. The top-K-by-score selection it
+  encoded is the design the benchmark rejected.
+
 ### O1-O5: Enterprise Hardening — 2026-07-25
 
 #### O5: Error Hierarchy Completion

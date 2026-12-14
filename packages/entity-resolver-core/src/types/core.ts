@@ -1,6 +1,8 @@
 // Core type definitions for entity-resolver.
 // These types form the foundation of the stateless computation engine.
 
+import type { BoundaryGateReport } from '../pipeline/boundary-gate.js';
+
 /** Unique identifier for a record within a dataset. */
 export type RecordId = number;
 
@@ -72,6 +74,8 @@ export interface PipelineResult {
   readonly singletons: readonly RecordId[];
   readonly statistics: PipelineStatistics;
   readonly diagnostics: DiagnosticData;
+  /** Present only when a boundary gate ran, and what it cost to run. */
+  readonly boundaryGate?: BoundaryGateReport;
 }
 
 /** Summary statistics for a pipeline run. */

@@ -113,6 +113,35 @@ Two consequences are deliberate:
   corpus is passed together. This is the honest definition for an unsupervised
   engine and it is what makes a run reproducible.
 
+### Boundary Gate (optional, last stage before clustering)
+
+The one place a model participates in matching. It runs between scoring and
+clustering, reads the pairs nearest the decision threshold, and **only removes**:
+a rejected pair is dropped, a confirmed pair keeps the score the Fellegi-Sunter
+model gave it. The step is fail-open — an unanswered pair stays.
+
+Three designs were measured before this one shipped, and each is documented where
+its code is (`pipeline/boundary-gate.ts`), because every one of them looks
+reasonable until the numbers are in:
+
+| Design | Why it lost |
+| --- | --- |
+| Fixed score band `[0.3, 0.7]` | The posterior is bimodal, not bell-shaped: on Abt-Buy a `[0.4, 0.8]` band holds 0 of 400 pairs, so the feature is off while looking on |
+| Top-K most confident pairs | Spends the budget where the lexical matcher is already right: +0.0034 F1, inside the noise |
+| Substitute the model's score | Discards the calibrated posterior; the gain was a same-size re-cut in disguise |
+
+Selection is by distance to `matchThreshold` — the caller's own operating point —
+so no distributional assumption is needed. Cost is bounded by two explicit
+settings, `pairsPerRun` and `tokenBudget`, and the run reports what it read, what
+it decided and what it spent on `result.boundaryGate`. The four neutral causes
+(`unparseable`, `circuitOpen`, `requestFailed`, `declined`) are a field on each
+verdict rather than text for the caller to pattern-match, so a broken run cannot
+be read as a confident one.
+
+Linkage rebases the right-hand pool's ids before prompting and maps the verdicts
+back, which is the same arithmetic the benchmark used to measure every linkage
+number.
+
 ## Scorers (19)
 
 `exact`, `levenshtein`, `damerauLevenshtein`, `jaro`, `jaroWinkler`, `dice`, `jaccard`, `overlap`, `lcs`, `soundex`, `doubleMetaphone`, `tokenSort`, `tfidfCosine`, `qgramTfIdf`, `ensemble`, `numericDiff`, `dateDiff`, `booleanMatch`, `radial`

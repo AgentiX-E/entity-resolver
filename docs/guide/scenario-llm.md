@@ -1,67 +1,39 @@
 # LLM-Assisted Entity Resolution
 
-When traditional string similarity scorers hit their limits, entity-resolver lets you bring in an LLM (Large Language Model) for the hardest boundary cases. This guide covers when and how to use LLM scoring, from basic setup to production hardening.
+String scorers measure how two strings look. They cannot tell a product from its
+accessory: `Acme Widget` and `Acme Widget with stand` share almost every token
+and are different things, while `IBM` and `International Business Machines` share
+almost none and are the same. A model can read the pair and decide.
 
-## When to Use LLM Scoring
+This guide covers the shipped path for that — the **boundary gate** — and the
+lower-level scoring primitive underneath it. It also says what does *not* work,
+because three plausible designs were measured and rejected, and the numbers are
+the reason this page looks the way it does.
 
-String-based scorers like Jaro-Winkler and Levenshtein work well for typos and minor variations. But they fail when the semantic meaning differs dramatically from the surface form:
+## What the model is worth
 
-```typescript
-// String similarity says "very similar" — LLM knows they're different
-const recordA = { name: "Apple Inc.", industry: "Technology" };
-const recordB = { name: "Apple Farm LLC", industry: "Agriculture" };
+On the standard linkage benchmarks, with DeepSeek as the model:
 
-// String similarity says "very different" — LLM knows they're the same
-const recordC = { name: "IBM", city: "Armonk" };
-const recordD = { name: "International Business Machines", city: "Armonk, NY" };
-```
+| Dataset | Pipeline alone | With the gate | Net of a same-size re-cut | Tokens | Cost |
+|---|---|---|---|---|---|
+| Abt-Buy (`deepseek-chat`) | 0.5603 | **0.6343** | +9.89 pts | 145K | ¥0.18 |
+| Abt-Buy (`deepseek-reasoner`) | 0.5603 | **0.6412** | +12.58 pts | 234K | ¥0.34 |
+| Amazon-Google (`deepseek-chat`) | 0.5343 | **0.5673** | +3.71 pts | 144K | ¥0.18 |
 
-These boundary cases typically land in the fuzzy middle of your match probability distribution — scores between 0.3 and 0.7 — where neither "definite match" nor "definite non-match" applies.
+The "same-size re-cut" column is the honest one. Dropping pairs always raises
+precision, so the gate's gain only counts if it beats discarding the *same
+number* of pairs by score alone. That control is what the last column measures.
 
-## Configuration
+The reasoning model buys 0.0069 F1 for 61% more tokens: real, but not the
+default. Start with `deepseek-chat`.
 
-entity-resolver uses DeepSeek as the default LLM provider. The API key is **never read from environment variables or code** — you must pass it explicitly in the configuration object.
-
-```typescript
-import { scoreWithLLM } from '@agentix-e/entity-resolver-core';
-import type { LLMScorerConfig } from '@agentix-e/entity-resolver-core';
-
-const llmConfig: LLMScorerConfig = {
-  // Provider setup
-  apiKey: process.env['DEEPSEEK_API_KEY']!, // You control where it comes from
-  model: 'deepseek-v4-pro',                 // Default model
-  apiBaseUrl: 'https://api.deepseek.com/v1', // Default endpoint
-
-  // Scoring thresholds — only pairs in [lo, hi] are sent to LLM
-  candidateLo: 0.3,
-  candidateHi: 0.7,
-
-  // Optional tuning
-  batchSize: 5,        // Pairs per API call (default: 5)
-  maxTokens: 200,      // Max LLM response tokens (default: 200)
-  maxRetries: 3,       // Retry count for transient failures (default: 3)
-};
-```
-
-## Basic Usage
-
-The `scoreWithLLM` function takes the pipeline's scored pairs, the original records, and the LLM configuration. It returns boundary-pair judgments with reasoning.
+## The gate
 
 ```typescript
-import { runPipeline, scoreWithLLM } from '@agentix-e/entity-resolver-core';
-import type { LLMScorerResult } from '@agentix-e/entity-resolver-core';
-
-// Step 1: Run the traditional pipeline
-const records = [
-  { id: '1', name: 'John Smith', city: 'New York' },
-  { id: '2', name: 'Jon Smyth', city: 'New York' },
-  { id: '3', name: 'John Smith', city: 'Los Angeles' },
-];
+import { runPipeline } from '@agentix-e/entity-resolver-core';
 
 const result = await runPipeline(records, {
-  blocking: {
-    passes: [{ fields: ['city'], transforms: ['lowercase'] }],
-  },
+  blocking: { passes: [{ fields: ['city'], transforms: ['lowercase'] }] },
   comparisons: [
     {
       field: 'name',
@@ -74,197 +46,203 @@ const result = await runPipeline(records, {
     },
   ],
   matchThreshold: 0.7,
-});
 
-// Step 2: Send boundary pairs to the LLM
-const llmResults: LLMScorerResult[] = await scoreWithLLM(
-  result.scoredPairs,
-  records,
-  {
+  // The gate. The key is injected — it is never read from the environment.
+  boundaryGate: {
     apiKey: process.env['DEEPSEEK_API_KEY']!,
-    candidateLo: 0.5,
-    candidateHi: 0.8,
+    pairsPerRun: 100, // the cost dial
   },
+});
+
+console.log(result.boundaryGate);
+```
+
+What it does:
+
+1. Selects the `pairsPerRun` pairs whose score sits **closest to
+   `matchThreshold`** — the pairs a verdict can actually move across the line.
+2. Asks the model about each one.
+3. Drops the pairs the model rejects. Keeps the rest **at their original
+   score**.
+4. Reports what it read, what it decided, and what it cost.
+
+It never re-ranks. The Fellegi-Sunter score is calibrated; a model's 1–10
+enthusiasm is not, and mixing the two scales loses more than it gains.
+
+### The report
+
+```typescript
+interface BoundaryGateReport {
+  mode: 'gate' | 'replace';
+  threshold: number; // the decision boundary the run was drawn around
+  pairsPerRun: number;
+  evaluated: number; // pairs actually sent
+  accepted: number; // verdicts that confirmed
+  rejected: number; // verdicts that removed a pair
+  neutral: number; // verdicts that decided nothing
+  unparseable: number; //   …because the reply had no usable score
+  circuitOpen: number; //   …because the breaker was open
+  requestFailed: number; //   …because the request failed
+  declined: number; //   …because the model would not commit
+  promptTokens: number;
+  completionTokens: number;
+  costUSD: number;
+  stoppedForBudget: boolean;
+}
+```
+
+The four neutral columns exist so a broken run cannot read as a confident one.
+A gate that reports `rejected: 0, neutral: 140, unparseable: 140` did not improve
+precision — it failed, loudly, and left every pair where the lexical matcher put
+it.
+
+## Why not a score band
+
+The obvious design is "send pairs scoring between 0.3 and 0.7". It is wrong for a
+reason that only shows up on real data: the posterior is **bimodal**, not
+bell-shaped. On Abt-Buy the median pair scores 0.0038 and the F1-optimal cut sits
+at 0.9437 — the 90th percentile. A `[0.4, 0.8]` band selects *zero* of 400 pairs,
+and the feature silently does nothing while looking enabled.
+
+Selecting by distance to the threshold needs no knowledge of the distribution,
+because the threshold is already the operating point.
+
+## Why not let the model re-score
+
+Substituting the model's score for the pipeline's was measured against the same
+re-cut control and **lost**: the apparent gain was re-thresholding in disguise.
+Gating asks one question — does this pair belong at all — and leaves the ranking
+of survivors alone. `mode: 'replace'` exists for ablation; it is not recommended.
+
+## Cost control
+
+Cost is linear in `pairsPerRun` and the F1 return is concave, so the right value
+is found by measuring, not by maximising. Three settings bound it:
+
+```typescript
+boundaryGate: {
+  apiKey,
+  pairsPerRun: 50,          // pairs read per run
+  maxTokensPerPair: 900,    // reply ceiling — see below
+  tokenBudget: 200_000,     // hard stop for the whole run
+}
+```
+
+`tokenBudget` is checked between round trips, so the overshoot is at most one
+batch of five. When it stops, the unread pairs keep their lexical scores and
+`stoppedForBudget` says so.
+
+`maxTokensPerPair` defaults to 900 because a reasoning model needs room to think
+before it emits its JSON. At 200 tokens, 56% of `deepseek-reasoner` replies were
+truncated — and a truncated reply is not an abstention, which is exactly why the
+neutral causes are counted separately now.
+
+### Failure behaviour
+
+The gate is fail-open by construction:
+
+- A provider error stops the run; unread pairs keep their scores.
+- An open circuit breaker produces neutral verdicts; those pairs are kept.
+- A reply with no usable score is `unparseable`; the pair is kept.
+
+Recall is never spent on a failure the model did not express an opinion about.
+
+## The scoring primitive
+
+`scoreWithLLM` is the layer under the gate. Use it when you want to own the merge
+step — a custom rule, a different cut, an audit report.
+
+```typescript
+import { scoreWithLLM } from '@agentix-e/entity-resolver-core';
+
+const verdicts = await scoreWithLLM(pairs, records, {
+  apiKey: process.env['DEEPSEEK_API_KEY']!,
+  model: 'deepseek-chat',
+  maxTokens: 900,
+  // No band: score exactly the pairs passed in. A band, when you give one, is
+  // applied here and nowhere else.
+});
+
+for (const v of verdicts) {
+  console.log(v.leftId, v.rightId, v.llmScore, v.neutralCause ?? 'answered', v.reasoning);
+}
+```
+
+Each verdict carries:
+
+- `originalScore` — what the pipeline said.
+- `llmScore` — the model's answer, or `0.5` when it did not answer.
+- `neutralCause` — `unparseable` | `circuitOpen` | `requestFailed` | `declined`,
+  present only on a neutral verdict. Read this field rather than matching the
+  message text: the cause is part of the contract, the wording is not.
+
+### Choosing the pairs yourself
+
+If you select your own boundary, use the same rule the gate uses:
+
+```typescript
+import { selectBoundaryPairs, applyGate } from '@agentix-e/entity-resolver-core';
+
+const boundary = selectBoundaryPairs(result.scoredPairs, 0.7, 50);
+const verdicts = await scoreWithLLM(boundary, records, { apiKey, model: 'deepseek-chat' });
+const gated = applyGate(
+  result.scoredPairs,
+  verdicts.map((v) => ({
+    key: `${v.leftId}:${v.rightId}`,
+    score: v.llmScore,
+    cause: v.neutralCause,
+  })),
 );
+```
 
-for (const r of llmResults) {
-  console.log(
-    `Pair (${r.leftId}, ${r.rightId}): ` +
-    `original=${r.originalScore.toFixed(3)}, ` +
-    `llm=${r.llmScore.toFixed(3)} - ${r.reasoning}`,
-  );
+## Linkage (two sources)
+
+Each side's ids are pool-local, so the gate rebases the right-hand ids internally
+and maps the verdicts back. Nothing changes in the call:
+
+```typescript
+import { runSqlLinkage } from '@agentix-e/entity-resolver-core';
+
+const linked = await runSqlLinkage(leftRecords, rightRecords, config, backend);
+// linked.pairs — filtered by the gate
+// linked.boundaryGate — what it cost
+```
+
+## Providers
+
+The gate is provider-agnostic: `deepseek` (default), `openai`, `anthropic`,
+`ollama`, or any OpenAI-compatible endpoint via `provider: 'custom'` plus
+`apiBaseUrl`.
+
+```typescript
+// A local model: no per-token cost, no data leaves the machine.
+boundaryGate: {
+  apiKey: 'ollama',
+  provider: 'ollama',
+  model: 'llama3.1:8b',
+  apiBaseUrl: 'http://localhost:11434/v1',
 }
 ```
 
-## Hybrid Approach
+The API key is always passed in. It is never read from the environment by the
+library, so where it comes from — and whether it exists at all — stays your
+decision.
 
-For production workloads, run the traditional scorer on all pairs and only invoke the LLM for the uncertain ones. This keeps costs low while improving accuracy at the boundary.
+## Operational notes
 
-```typescript
-import {
-  runPipeline,
-  scoreWithLLM,
-  connectedComponents,
-} from '@agentix-e/entity-resolver-core';
+- **Concurrency.** `batchSize` (default 5) is the number of requests in flight;
+  each request carries one pair, so a failure costs one verdict, not a batch.
+- **Retries.** Transient failures (429, 500, 502, 503) back off exponentially.
+  Authentication failures (401, 403) are never retried.
+- **Circuit breaker.** After `circuitBreakerThreshold` consecutive failures the
+  breaker opens and verdicts come back neutral. `resetCircuitBreaker()` clears it.
+- **Determinism.** Pair selection is deterministic — ties break on pair key — so
+  two runs over the same pairs read the same pairs. The model's answers are not
+  deterministic; expect a few points of run-to-run spread in the F1 delta.
 
-async function hybridResolve(
-  records: Record<string, unknown>[],
-  config: {
-    blocking: { passes: { fields: string[]; transforms: string[] }[] };
-    comparisons: { field: string; scorerName: string; levels: { label: string; threshold: number }[] }[];
-    matchThreshold: number;
-  },
-  llmConfig: { apiKey: string; candidateLo: number; candidateHi: number },
-) {
-  // Phase 1: Traditional scoring on all pairs (cheap)
-  const traditional = await runPipeline(records, config);
-
-  // Phase 2: LLM refinement on boundary pairs only (expensive)
-  const llmResults = await scoreWithLLM(
-    traditional.scoredPairs,
-    records,
-    {
-      apiKey: llmConfig.apiKey,
-      candidateLo: 0.3,
-      candidateHi: 0.7,
-    },
-  );
-
-  // Phase 3: Merge results — LLM scores override traditional for boundary pairs
-  const llmMap = new Map<string, number>();
-  for (const r of llmResults) {
-    llmMap.set(`${r.leftId}:${r.rightId}`, r.llmScore);
-  }
-
-  const mergedPairs = traditional.scoredPairs.map((p) => {
-    const key = `${p.leftId}:${p.rightId}`;
-    const llmScore = llmMap.get(key);
-    if (llmScore !== undefined) {
-      return { ...p, score: llmScore, probability: llmScore };
-    }
-    return p;
-  });
-
-  // Phase 4: Re-cluster with merged scores
-  const clustering = connectedComponents(
-    mergedPairs,
-    records.length,
-    config.matchThreshold,
-  );
-
-  return {
-    clusters: clustering.clusters,
-    totalLLMChecks: llmResults.length,
-    pairs: mergedPairs,
-  };
-}
-```
-
-## Cost Optimization
-
-The LLM scorer includes built-in safeguards to prevent runaway costs.
-
-### Circuit Breaker
-
-After N consecutive failures (default: 5), the circuit opens and returns neutral scores (0.5) for all pairs. This prevents hammering a failing API.
+## Logging
 
 ```typescript
-import { scoreWithLLM, resetCircuitBreaker } from '@agentix-e/entity-resolver-core';
-
-// Tune the circuit breaker for your tolerance
-const results = await scoreWithLLM(pairs, records, {
-  apiKey: process.env['DEEPSEEK_API_KEY']!,
-  candidateLo: 0.3,
-  candidateHi: 0.7,
-  circuitBreakerThreshold: 5,      // Max consecutive failures
-  circuitBreakerCooldownMs: 60000,  // 60-second cooldown
-});
-
-// Reset if the circuit opened due to a transient issue
-resetCircuitBreaker();
-```
-
-### Exponential Backoff
-
-Transient errors (HTTP 429, 500, 503) are retried with exponential backoff:
-
-```typescript
-const results = await scoreWithLLM(pairs, records, {
-  apiKey: process.env['DEEPSEEK_API_KEY']!,
-  candidateLo: 0.3,
-  candidateHi: 0.7,
-  maxRetries: 3,     // Retry up to 3 times
-  retryBaseMs: 1000,  // Start at 1s, then 2s, 4s
-});
-```
-
-Authentication errors (401, 403) are **never retried** — they indicate a configuration problem.
-
-### Batch Processing
-
-Pairs are sent in configurable batch sizes for parallelism:
-
-```typescript
-const results = await scoreWithLLM(pairs, records, {
-  apiKey: process.env['DEEPSEEK_API_KEY']!,
-  candidateLo: 0.3,
-  candidateHi: 0.7,
-  batchSize: 5,  // Process 5 pairs per batch (default)
-});
-```
-
-## Production Considerations
-
-### Rate Limits
-
-DeepSeek API enforces rate limits. Tune `candidateLo` and `candidateHi` to send fewer pairs, or increase `batchSize` to reduce total HTTP calls:
-
-```typescript
-// Conservative — only send truly ambiguous pairs
-const narrow: LLMScorerConfig = {
-  apiKey: process.env['DEEPSEEK_API_KEY']!,
-  candidateLo: 0.4,
-  candidateHi: 0.6,
-};
-
-// Aggressive — send more pairs for LLM review
-const wide: LLMScorerConfig = {
-  apiKey: process.env['DEEPSEEK_API_KEY']!,
-  candidateLo: 0.2,
-  candidateHi: 0.8,
-};
-```
-
-### Fallback to Traditional Scoring
-
-When the circuit breaker opens, `scoreWithLLM` returns neutral scores (0.5) with a reasoning message. Your code should treat these as "no LLM judgment available" and fall back to the traditional score:
-
-```typescript
-function resolveScore(pair: ScoredPair, llmResult?: LLMScorerResult): number {
-  if (!llmResult) return pair.score;
-
-  // Circuit breaker open — use traditional score
-  if (llmResult.reasoning?.includes('circuit breaker')) {
-    return pair.score;
-  }
-
-  // LLM parsed incorrectly — use traditional score
-  if (llmResult.llmScore === 0.5 && llmResult.reasoning?.includes('failed to parse')) {
-    return pair.score;
-  }
-
-  return llmResult.llmScore;
-}
-```
-
-### Logging
-
-Pass an `ILogger` to track LLM behavior:
-
-```typescript
-import { NoopLogger } from '@agentix-e/entity-resolver-core';
-import type { ILogger } from '@agentix-e/entity-resolver-core';
-
 const logger: ILogger = {
   info: (msg, ctx) => console.log(`[INFO] ${msg}`, ctx),
   warn: (msg, ctx) => console.warn(`[WARN] ${msg}`, ctx),
@@ -272,126 +250,9 @@ const logger: ILogger = {
   debug: (msg, ctx) => console.debug(`[DEBUG] ${msg}`, ctx),
 };
 
-const results = await scoreWithLLM(pairs, records, config, logger);
+await runPipeline(records, { ...config, boundaryGate: { apiKey, pairsPerRun: 50 } }, { logger });
 ```
 
-## Complete Runnable Example
-
-This example demonstrates the full hybrid workflow on realistic customer records:
-
-```typescript
-import {
-  runPipeline,
-  scoreWithLLM,
-  connectedComponents,
-  blockOn,
-} from '@agentix-e/entity-resolver-core';
-
-async function main() {
-  // Realistic customer records with variations
-  const customers = [
-    { id: '1', name: 'Maria Garcia',    email: 'maria.garcia@email.com',  city: 'Barcelona' },
-    { id: '2', name: 'Maria G. Garcia', email: 'maria.garcia@gmail.com',  city: 'Barcelona' },
-    { id: '3', name: 'Mario Garcia',    email: 'mario.garcia@email.com',  city: 'Barcelona' },
-    { id: '4', name: 'Maria Garcia',    email: 'maria.garcia@email.com',  city: 'Madrid' },
-    { id: '5', name: 'Maria G. Garcia', email: 'maria.g.garcia@email.com', city: 'Barcelona' },
-    { id: '6', name: 'John Doe',        email: 'john.doe@email.com',      city: 'New York' },
-    { id: '7', name: 'Jonh Doe',        email: 'johndoe@gmail.com',       city: 'New York' },
-  ];
-
-  // ── Traditional scoring ──
-  const config = {
-    blocking: {
-      passes: [blockOn('city')],
-    },
-    comparisons: [
-      {
-        field: 'name',
-        scorerName: 'jaro_winkler',
-        levels: [
-          { label: 'exact_match', threshold: 0.99 },
-          { label: 'strong_match', threshold: 0.85 },
-          { label: 'moderate_match', threshold: 0.7 },
-        ],
-      },
-      {
-        field: 'email',
-        scorerName: 'jaro_winkler',
-        levels: [
-          { label: 'exact_match', threshold: 0.99 },
-          { label: 'similar', threshold: 0.80 },
-        ],
-      },
-    ],
-    matchThreshold: 0.7,
-  };
-
-  const traditional = await runPipeline(customers, config);
-  console.log(`Traditional: ${traditional.statistics.totalClusters} clusters`);
-
-  // ── LLM refinement on boundary pairs ──
-  const boundaryPairs = traditional.scoredPairs.filter((p) => {
-    const s = p.probability ?? p.score;
-    return s >= 0.3 && s <= 0.7;
-  });
-  console.log(`Boundary pairs to review: ${boundaryPairs.length}`);
-
-  if (boundaryPairs.length > 0 && process.env['DEEPSEEK_API_KEY']) {
-    const llmResults = await scoreWithLLM(
-      boundaryPairs,
-      customers,
-      {
-        apiKey: process.env['DEEPSEEK_API_KEY'],
-        candidateLo: 0.3,
-        candidateHi: 0.7,
-        batchSize: 3,
-        circuitBreakerThreshold: 3,
-      },
-    );
-
-    // Print LLM reasoning for each pair
-    for (const r of llmResults) {
-      const a = customers[r.leftId];
-      const b = customers[r.rightId];
-      console.log(`\n${a?.['name']} ↔ ${b?.['name']}`);
-      console.log(`  Original: ${r.originalScore.toFixed(3)} → LLM: ${r.llmScore.toFixed(3)}`);
-      console.log(`  Reasoning: ${r.reasoning}`);
-    }
-
-    // Merge LLM results with traditional scores
-    const llmMap = new Map<string, number>();
-    for (const r of llmResults) {
-      llmMap.set(`${r.leftId}:${r.rightId}`, r.llmScore);
-    }
-
-    const merged = traditional.scoredPairs.map((p) => {
-      const key = `${p.leftId}:${p.rightId}`;
-      return llmMap.has(key)
-        ? { ...p, score: llmMap.get(key)!, probability: llmMap.get(key)! }
-        : p;
-    });
-
-    const final = connectedComponents(merged, customers.length, 0.7);
-    console.log(`\nFinal: ${final.metadata.numClusters} clusters after LLM`);
-  }
-}
-
-main().catch(console.error);
-```
-
-Expected output (with `DEEPSEEK_API_KEY` set):
-
-```
-Traditional: 4 clusters
-Boundary pairs to review: 3
-
-Maria Garcia ↔ Maria G. Garcia
-  Original: 0.895 → LLM: 0.950
-  Reasoning: same person, middle initial and email provider variation
-
-Maria Garcia ↔ Mario Garcia
-  Original: 0.620 → LLM: 0.150
-  Reasoning: different first name, different person
-
-Final: 4 clusters after LLM
-```
+A completed run logs one `Boundary gate complete` line with the counts and the
+token spend; a stopped run logs `Boundary gate stopped on a provider error` with
+how many pairs had been read.

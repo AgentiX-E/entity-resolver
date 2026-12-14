@@ -1,0 +1,432 @@
+/**
+ * The boundary gate: the one part of LLM reranking that measurement kept.
+ *
+ * Everything here is the survivor of three measured mistakes, and the comments
+ * say which, because each one looked reasonable at the time.
+ *
+ * 1. **A fixed score band selects nothing.** The obvious design sends pairs to
+ *    the model when their score falls in `[lo, hi]`. On Abt-Buy the posterior is
+ *    bimodal — median 0.0038, the F1-optimal cut at 0.9437 — so a band of
+ *    `[0.4, 0.8]` contains 0 of 400 pairs and the feature silently does nothing.
+ *    The gate therefore selects the `pairsPerRun` pairs *closest to the decision
+ *    threshold*, which is where a verdict can change the clustering.
+ *
+ * 2. **Asking about the most confident pairs is not asking about errors.**
+ *    Sorting by score and taking the head spends the budget where the lexical
+ *    matcher is already right: measured +0.0034 F1, inside the noise.
+ *
+ * 3. **Substituting the model's score discards the calibrated one.** Gating
+ *    ("does this pair belong at all") keeps the ranking of what survives;
+ *    replacing puts a different scale on the same axis. Measured against a
+ *    same-size re-cut of the base ranking, gating won by +9.9 / +12.6 / +3.7
+ *    points on three runs; replacing lost to it.
+ *
+ * The asymmetry that makes this safe: a pair the model does not answer for is
+ * *kept*. Neutral is 0.5, the gate threshold is 0.5, so an unparseable reply,
+ * an open circuit or a provider failure never turns into a silent precision
+ * claim. Precision is bought only where the model actually spoke.
+ */
+
+import type { ScoredPair } from '../types/core.js';
+import type { ILogger } from '../interfaces/ILogger.js';
+import { LLMError } from '../errors/hierarchy.js';
+import { pairKey } from '../matching/sql-comparison.js';
+import { scoreWithLLM } from '../llm/scorer.js';
+import type { LLMProviderKind, LLMScorerResult, NeutralCause } from '../llm/scorer.js';
+
+// ═══════════════════════════════════════════════════════════════
+// Configuration
+// ═══════════════════════════════════════════════════════════════
+
+/** A verdict at or above this confirms a pair. */
+export const GATE_THRESHOLD = 0.5;
+
+/** How many boundary pairs one run reads by default. */
+export const DEFAULT_PAIRS_PER_RUN = 100;
+
+/**
+ * Room for a reasoning model to think and still emit its JSON.
+ *
+ * 200 tokens truncated `deepseek-reasoner` in 56% of replies, and a truncated
+ * reply is not an abstention — it was being counted as one until the neutral
+ * reasons were separated.
+ */
+export const DEFAULT_MAX_TOKENS_PER_PAIR = 900;
+
+/**
+ * Pairs per round trip. Five concurrent requests, then the next five: enough
+ * parallelism to keep the connection busy, few enough to stay inside provider
+ * rate limits without a retry storm.
+ */
+const REQUESTS_PER_BATCH = 5;
+
+/** How the model's verdicts are applied to the base ranking. */
+export type GateMode = 'gate' | 'replace';
+
+/** What the gate needs, and nothing it can infer badly. */
+export interface BoundaryGateConfig {
+  /** API key for the provider. MUST be injected — never read from the environment. */
+  readonly apiKey: string;
+  /** Provider (default: the scorer's DeepSeek default). */
+  readonly provider?: LLMProviderKind;
+  /** Model name (default: the provider's chat model). */
+  readonly model?: string;
+  /** Base URL override for OpenAI-compatible gateways. */
+  readonly apiBaseUrl?: string;
+  /**
+   * Boundary pairs to read per run (default: 100).
+   *
+   * This is the cost dial. Cost is linear in it — 100 Abt-Buy pairs measured
+   * about 145K tokens for 600 read — and the F1 return is concave, so the right
+   * value is found by measuring, not by maximising.
+   */
+  readonly pairsPerRun?: number;
+  /** Token ceiling per request (default: 900). */
+  readonly maxTokensPerPair?: number;
+  /**
+   * Hard ceiling on total tokens (prompt + completion) for the whole run.
+   *
+   * When a batch would exceed it, the run stops and the remaining pairs keep
+   * their lexical scores. A budget that is only a hope is not a budget; this one
+   * is checked between round trips, so the overshoot is at most one batch.
+   */
+  readonly tokenBudget?: number;
+  /** How to apply verdicts (default: 'gate'). */
+  readonly mode?: GateMode;
+  /** Verdict at or above this confirms a pair (default: 0.5). */
+  readonly gateThreshold?: number;
+  /** Retries per pair on a transient failure (default: the scorer's 3). */
+  readonly maxRetries?: number;
+  /** Base backoff in ms (default: the scorer's 1000). */
+  readonly retryBaseMs?: number;
+  /**
+   * Consecutive failures that open the breaker (default: the scorer's 5).
+   *
+   * Lower values fail faster, which is what a budgeted run wants: a provider
+   * outage should end the gate, not spend the budget on 429s.
+   */
+  readonly circuitBreakerThreshold?: number;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Report — the run's cost and its decisions, in one object
+// ═══════════════════════════════════════════════════════════════
+
+/** What one gate run cost and decided. Mirrors the benchmark's accounting. */
+export interface BoundaryGateReport {
+  readonly mode: GateMode;
+  /** Decision threshold the boundary was drawn around. */
+  readonly threshold: number;
+  /** Pairs requested per run. */
+  readonly pairsPerRun: number;
+  /** Pairs actually sent to the model. */
+  readonly evaluated: number;
+  /** Verdicts confirming a pair. */
+  readonly accepted: number;
+  /** Verdicts rejecting a pair — the only source of precision here. */
+  readonly rejected: number;
+  /** Verdicts that decided nothing; these pairs were kept. */
+  readonly neutral: number;
+  readonly unparseable: number;
+  readonly circuitOpen: number;
+  readonly requestFailed: number;
+  readonly declined: number;
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+  readonly costUSD: number;
+  /** True when `tokenBudget` stopped the run before the boundary was exhausted. */
+  readonly stoppedForBudget: boolean;
+}
+
+/** The pairs after the gate, and the run that decided them. */
+export interface BoundaryGateOutcome {
+  readonly pairs: readonly ScoredPair[];
+  readonly report: BoundaryGateReport;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Selection — the boundary is where the decision is
+// ═══════════════════════════════════════════════════════════════
+
+/** The score a pair is ranked by: the calibrated posterior when present. */
+export function pairScore(pair: ScoredPair): number {
+  return pair.probability ?? pair.score;
+}
+
+/** Stable identity of a pair, for joining verdicts back to scores. */
+function keyOf(pair: ScoredPair): string {
+  return pairKey(pair.leftId, pair.rightId);
+}
+
+/**
+ * The `pairsPerRun` pairs whose score sits closest to `threshold`.
+ *
+ * Distance, not membership in a band: the band depends on the score
+ * distribution, which is per dataset, which the caller does not know. Ties are
+ * broken by pair key so two runs over the same pairs select the same set —
+ * without that, a rerun costing real tokens could not be compared to the last.
+ */
+export function selectBoundaryPairs(
+  pairs: readonly ScoredPair[],
+  threshold: number,
+  pairsPerRun: number,
+): ScoredPair[] {
+  if (pairsPerRun <= 0) return [];
+  const byDistance = [...pairs].sort((a, b) => {
+    const delta = Math.abs(pairScore(a) - threshold) - Math.abs(pairScore(b) - threshold);
+    if (delta !== 0) return delta;
+    const ka = keyOf(a);
+    const kb = keyOf(b);
+    // Spaceship without a third arm: `ka` and `kb` are unique, so an explicit
+    // "equal" case would be a branch no input can reach.
+    return (ka > kb ? 1 : 0) - (ka < kb ? 1 : 0);
+  });
+  return byDistance.slice(0, pairsPerRun);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Applying verdicts
+// ═══════════════════════════════════════════════════════════════
+
+/** A pair and what the model said about it. */
+export interface GateVerdict {
+  readonly key: string;
+  readonly score: number;
+  /** Present only on a neutral verdict — why the model did not answer. */
+  readonly cause?: NeutralCause;
+}
+
+/** A verdict this module produced, which always knows its own cause. */
+interface CountedVerdict extends GateVerdict {
+  readonly cause: NeutralCause;
+}
+
+/**
+ * Apply verdicts to the ranking.
+ *
+ * `gate` drops pairs the model rejected and leaves every survivor's score
+ * untouched, so the ordering the Fellegi-Sunter model produced survives the
+ * gate. `replace` writes the model's score into the pair; it is kept for
+ * ablation, not recommended — it discards the calibration and the measured
+ * gain it appears to produce is re-thresholding in disguise.
+ *
+ * A pair with no verdict — outside the boundary, or skipped for budget — is
+ * returned unchanged in both modes.
+ *
+ * A neutral verdict (exactly `GATE_THRESHOLD`, the scorer's abstention) is kept
+ * even when `gateThreshold` is set higher: the model did not reject the pair, it
+ * failed to answer, and an unanswered pair must not silently lose recall.
+ */
+export function applyGate(
+  pairs: readonly ScoredPair[],
+  verdicts: readonly GateVerdict[],
+  mode: GateMode = 'gate',
+  gateThreshold: number = GATE_THRESHOLD,
+): ScoredPair[] {
+  const byKey = new Map<string, number>();
+  for (const verdict of verdicts) byKey.set(verdict.key, verdict.score);
+
+  const out: ScoredPair[] = [];
+  for (const pair of pairs) {
+    const verdict = byKey.get(keyOf(pair));
+    if (verdict === undefined) {
+      out.push(pair);
+      continue;
+    }
+    if (mode === 'replace') {
+      out.push({ ...pair, score: verdict, probability: verdict });
+      continue;
+    }
+    if (verdict >= gateThreshold || verdict === GATE_THRESHOLD) out.push(pair);
+  }
+  return out;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Attribution — a failure is not an abstention
+// ═══════════════════════════════════════════════════════════════
+
+// ═══════════════════════════════════════════════════════════════
+// The run
+// ═══════════════════════════════════════════════════════════════
+
+function emptyReport(config: BoundaryGateConfig, threshold: number): BoundaryGateReport {
+  return {
+    mode: config.mode ?? 'gate',
+    threshold,
+    pairsPerRun: config.pairsPerRun ?? DEFAULT_PAIRS_PER_RUN,
+    evaluated: 0,
+    accepted: 0,
+    rejected: 0,
+    neutral: 0,
+    unparseable: 0,
+    circuitOpen: 0,
+    requestFailed: 0,
+    declined: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    costUSD: 0,
+    stoppedForBudget: false,
+  };
+}
+
+/**
+ * The record pools a gate reads.
+ *
+ * Deduplication has one pool and both ids index it. Linkage has two, and each
+ * side's ids are pool-local — the scorer indexes records with `records[id]`, so
+ * the right pool is appended and its ids rebased before prompting, then mapped
+ * back. That rebase is the one piece of arithmetic the benchmark used to measure
+ * every linkage number, so it lives here rather than in each caller.
+ */
+export interface GatePools {
+  readonly left: readonly Record<string, unknown>[];
+  /** Omitted for dedupe, where the right side is the left side. */
+  readonly right?: readonly Record<string, unknown>[];
+}
+
+/**
+ * Read the boundary and apply the verdicts.
+ *
+ * The run is fail-open by construction: a provider error stops the loop and the
+ * pairs that were not read keep their lexical scores. A gate that can abort a
+ * pipeline is not worth the precision it buys.
+ */
+export async function runBoundaryGate(
+  pairs: readonly ScoredPair[],
+  pools: GatePools,
+  config: BoundaryGateConfig,
+  threshold: number,
+  logger?: ILogger,
+): Promise<BoundaryGateOutcome> {
+  const mode = config.mode ?? 'gate';
+  const gateThreshold = config.gateThreshold ?? GATE_THRESHOLD;
+  const pairsPerRun = config.pairsPerRun ?? DEFAULT_PAIRS_PER_RUN;
+  const empty = emptyReport(config, threshold);
+
+  if (!config.apiKey) {
+    throw new LLMError('BoundaryGateConfig.apiKey is required for boundary gating');
+  }
+  if (pairsPerRun <= 0) return { pairs, report: empty };
+
+  const selected = selectBoundaryPairs(pairs, threshold, pairsPerRun);
+  if (selected.length === 0) return { pairs, report: empty };
+
+  const right = pools.right;
+  const offset = right === undefined ? 0 : pools.left.length;
+  const promptRecords = right === undefined ? pools.left : [...pools.left, ...right];
+  // Right-hand ids are shifted into the appended pool; the shift is undone on
+  // the way back so verdicts land on the caller's own id space.
+  const promptPairs =
+    offset === 0 ? selected : selected.map((pair) => ({ ...pair, rightId: pair.rightId + offset }));
+
+  const verdicts: CountedVerdict[] = [];
+  let promptTokens = 0;
+  let completionTokens = 0;
+  let costUSD = 0;
+  let evaluated = 0;
+  let stoppedForBudget = false;
+
+  const scorerConfig = {
+    apiKey: config.apiKey,
+    maxTokens: config.maxTokensPerPair ?? DEFAULT_MAX_TOKENS_PER_PAIR,
+    ...(config.provider === undefined ? {} : { provider: config.provider }),
+    ...(config.model === undefined ? {} : { model: config.model }),
+    ...(config.apiBaseUrl === undefined ? {} : { apiBaseUrl: config.apiBaseUrl }),
+    ...(config.maxRetries === undefined ? {} : { maxRetries: config.maxRetries }),
+    ...(config.retryBaseMs === undefined ? {} : { retryBaseMs: config.retryBaseMs }),
+    ...(config.circuitBreakerThreshold === undefined
+      ? {}
+      : { circuitBreakerThreshold: config.circuitBreakerThreshold }),
+  };
+
+  for (let start = 0; start < promptPairs.length; start += REQUESTS_PER_BATCH) {
+    if (config.tokenBudget !== undefined && promptTokens + completionTokens >= config.tokenBudget) {
+      stoppedForBudget = true;
+      break;
+    }
+
+    const batch = promptPairs.slice(start, start + REQUESTS_PER_BATCH);
+    let results: LLMScorerResult[];
+    try {
+      results = await scoreWithLLM(batch, promptRecords, scorerConfig, logger);
+    } catch (err: unknown) {
+      // A misconfigured provider or a missing key throws before the first
+      // request; stopping here leaves every unread pair at its lexical score.
+      logger?.warn('Boundary gate stopped on a provider error', {
+        operation: 'runBoundaryGate',
+        readSoFar: evaluated,
+        // `String` rather than a type test: the gate only reaches this for
+        // errors it did not construct, and a log field need not be typed.
+        cause: String(err),
+      });
+      break;
+    }
+
+    for (const result of results) {
+      verdicts.push({
+        key: `${result.leftId}:${result.rightId - offset}`,
+        score: result.llmScore,
+        // The scorer states the cause; a neutral verdict with no cause is the
+        // model's own answer of 0.5, which is a decline and nothing else.
+        cause: result.neutralCause ?? 'declined',
+      });
+      if (result.cost !== undefined) {
+        promptTokens += result.cost.promptTokens;
+        completionTokens += result.cost.completionTokens;
+        costUSD += result.cost.costUSD;
+      }
+    }
+    evaluated += results.length;
+  }
+
+  const report = { ...empty, evaluated, promptTokens, completionTokens, costUSD, stoppedForBudget };
+  const withVerdicts = applyGate(pairs, verdicts, mode, gateThreshold);
+  const counts = countVerdicts(verdicts, gateThreshold);
+  const complete: BoundaryGateReport = { ...report, ...counts };
+
+  logger?.info('Boundary gate complete', {
+    operation: 'runBoundaryGate',
+    mode,
+    evaluated: complete.evaluated,
+    accepted: complete.accepted,
+    rejected: complete.rejected,
+    neutral: complete.neutral,
+    promptTokens: complete.promptTokens,
+    completionTokens: complete.completionTokens,
+    stoppedForBudget,
+  });
+
+  return { pairs: withVerdicts, report: complete };
+}
+
+/** Tally verdicts into the report's decision and failure columns. */
+function countVerdicts(
+  verdicts: readonly CountedVerdict[],
+  gateThreshold: number,
+): Pick<
+  BoundaryGateReport,
+  'accepted' | 'rejected' | 'neutral' | 'unparseable' | 'circuitOpen' | 'requestFailed' | 'declined'
+> {
+  let accepted = 0;
+  let rejected = 0;
+  let neutral = 0;
+  let unparseable = 0;
+  let circuitOpen = 0;
+  let requestFailed = 0;
+  let declined = 0;
+
+  for (const verdict of verdicts) {
+    if (verdict.score === GATE_THRESHOLD) {
+      neutral++;
+      const cause = verdict.cause;
+      if (cause === 'unparseable') unparseable++;
+      else if (cause === 'circuitOpen') circuitOpen++;
+      else if (cause === 'requestFailed') requestFailed++;
+      else declined++;
+    } else if (verdict.score >= gateThreshold) accepted++;
+    else rejected++;
+  }
+
+  return { accepted, rejected, neutral, unparseable, circuitOpen, requestFailed, declined };
+}

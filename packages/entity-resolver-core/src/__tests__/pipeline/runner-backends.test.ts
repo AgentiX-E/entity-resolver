@@ -1,12 +1,13 @@
 /**
  * Pipeline runner integration points that the default in-memory path never
  * reaches: the SQL-pushdown backend, the candidate-pair sampler floor, the
- * streaming source adapter and I43 LLM re-ranking (including its failure
+ * streaming source adapter and the boundary gate (including its failure
  * containment).
  */
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import type { ISqlBackend, SqlRow } from '../../interfaces/ISqlBackend.js';
 import { runPipeline, runPipelineFromSource } from '../../pipeline/runner.js';
+import { resetCircuitBreaker } from '../../llm/scorer.js';
 import type { PipelineConfig, RawRecord } from '../../index.js';
 
 const config: PipelineConfig = {
@@ -143,76 +144,107 @@ describe('runPipelineFromSource', () => {
   });
 });
 
-describe('runPipeline — LLM re-ranking', () => {
+describe('runPipeline — boundary gate', () => {
+  beforeEach(() => {
+    // The breaker is module-level state shared across runs, keyed by
+    // provider:model, so a previous test's failures must not decide this one.
+    resetCircuitBreaker();
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  const llmConfig: PipelineConfig = {
-    ...config,
-    llmRerank: {
-      apiKey: 'test-key',
-      model: 'stub-model-rerank',
-      apiBaseUrl: 'https://llm.invalid/v1',
-      candidateLo: 0,
-      candidateHi: 1,
-      minCandidateScore: 0,
-      topK: 5,
-    },
-  };
+  const corpus: RawRecord[] = [{ name: 'ann lee' }, { name: 'ann lee' }, { name: 'bob ray' }];
 
-  it('overwrites pair scores with the LLM verdict', async () => {
+  function gate(): PipelineConfig {
+    return {
+      ...config,
+      matchThreshold: 0.5,
+      boundaryGate: {
+        apiKey: 'test-key',
+        model: 'stub-model-gate',
+        apiBaseUrl: 'https://llm.invalid/v1',
+        pairsPerRun: 10,
+      },
+    };
+  }
+
+  function stubVerdict(score: number): void {
     vi.stubGlobal('fetch', () =>
       Promise.resolve(
         new Response(
           JSON.stringify({
-            choices: [{ message: { content: '{"score":0.42,"reasoning":"stub verdict"}' } }],
+            choices: [
+              { message: { content: JSON.stringify({ score, reasoning: 'stub verdict' }) } },
+            ],
             usage: { prompt_tokens: 12, completion_tokens: 4 },
           }),
           { status: 200 },
         ),
       ),
     );
+  }
 
-    const result = await runPipeline(
-      [{ name: 'ann lee' }, { name: 'ann lee' }, { name: 'bob ray' }],
-      llmConfig,
+  it('drops the pairs the model rejects and reports what it read', async () => {
+    stubVerdict(0.05);
+    const result = await runPipeline(corpus, gate());
+
+    expect(result.scoredPairs).toStrictEqual([]);
+    expect(result.boundaryGate?.rejected).toBeGreaterThan(0);
+    expect(result.boundaryGate?.accepted).toBe(0);
+    // Every pair the gate kept is gone; the ran-but-rejected count is the evidence.
+    expect(result.boundaryGate?.evaluated).toBe(result.boundaryGate?.rejected);
+  });
+
+  it('keeps the calibrated score of the pairs the model confirms', async () => {
+    const baseline = await runPipeline(corpus, config);
+    stubVerdict(0.95);
+    const gated = await runPipeline(corpus, gate());
+
+    expect(gated.scoredPairs).toHaveLength(baseline.scoredPairs.length);
+    // Gating decides membership, not ranking: the score must survive untouched
+    // even though the model answered 0.95.
+    expect(gated.scoredPairs.map((p) => p.probability)).toStrictEqual(
+      baseline.scoredPairs.map((p) => p.probability),
     );
-    expect(result.scoredPairs.length).toBeGreaterThan(0);
-    for (const pair of result.scoredPairs) {
-      expect(pair.probability).toBe(0.42);
-      expect(pair.score).toBe(0.42);
-    }
+    expect(gated.boundaryGate?.accepted).toBeGreaterThan(0);
   });
 
-  it('skips the call when no pair clears the candidate floor', async () => {
+  it('never calls the provider when the run is budgeted to zero pairs', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
+    const baseline = await runPipeline(corpus, config);
 
-    const result = await runPipeline([{ name: 'ann lee' }, { name: 'ann lee' }], {
+    const result = await runPipeline(corpus, {
       ...config,
-      llmRerank: { apiKey: 'test-key', minCandidateScore: 2 },
+      boundaryGate: { apiKey: 'test-key', pairsPerRun: 0 },
     });
+
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(result.scoredPairs.every((p) => p.probability !== 0.42)).toBe(true);
+    expect(result.scoredPairs).toHaveLength(baseline.scoredPairs.length);
+    expect(result.boundaryGate?.evaluated).toBe(0);
   });
 
-  it('contains a provider failure and keeps the Fellegi-Sunter scores', async () => {
+  it('contains a provider failure and keeps the Fellegi-Sunter ranking', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
+    const baseline = await runPipeline(corpus, config);
 
     // An unknown provider has no defaults entry, so provider resolution throws
     // before any request is issued; the pipeline must degrade, not abort.
-    const result = await runPipeline([{ name: 'ann lee' }, { name: 'ann lee' }], {
+    const result = await runPipeline(corpus, {
       ...config,
-      llmRerank: {
+      boundaryGate: {
         apiKey: 'test-key',
         provider: 'unknown-provider' as unknown as 'custom',
-        minCandidateScore: 0,
+        pairsPerRun: 10,
       },
     });
+
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(result.statistics.totalRecords).toBe(2);
-    expect(result.scoredPairs.every((p) => p.probability !== 0.42)).toBe(true);
+    expect(result.statistics.totalRecords).toBe(corpus.length);
+    expect(result.scoredPairs).toHaveLength(baseline.scoredPairs.length);
+    expect(result.boundaryGate?.evaluated).toBe(0);
   });
 });
