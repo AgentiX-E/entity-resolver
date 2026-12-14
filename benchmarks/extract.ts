@@ -24,6 +24,7 @@ import {
   type ExtractionMode,
   type ExtractionModeResult,
 } from './suites/extraction.js';
+import { zeroShotExtract, type ZeroShotOptions } from './suites/zeroshot.js';
 
 const OUTPUT_DIR = resolve(new URL('.', import.meta.url).pathname, 'output');
 
@@ -86,7 +87,15 @@ async function main(): Promise<void> {
   const missing: ExtractionMode[] = [];
   for (const mode of modes) {
     console.log(`▶ ${mode.id} — ${mode.label}`);
-    const result = await runExtractionMode(mode, documents, extractDocument);
+    // The baseline and the pipeline are both `extract(text, options)` functions,
+    // so the scoring, the token accounting and the per-document rows are shared
+    // rather than reimplemented for the opponent.
+    const extract =
+      mode.engine === 'prompt'
+        ? (text: string, options: Record<string, unknown>) =>
+            zeroShotExtract(text, options as unknown as ZeroShotOptions)
+        : extractDocument;
+    const result = await runExtractionMode(mode, documents, extract);
     if (result === null) {
       missing.push(mode);
       continue;

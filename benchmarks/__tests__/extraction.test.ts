@@ -184,10 +184,20 @@ describe('scoreMode', () => {
 });
 
 describe('modes', () => {
-  it('runs the deterministic floor first and both model tiers after it', () => {
-    expect(EXTRACTION_MODES.map((m) => m.id)).toEqual(['deterministic', 'weak', 'strong']);
+  it('runs the deterministic floor first, then the baseline, then the pipeline tiers', () => {
+    expect(EXTRACTION_MODES.map((m) => m.id)).toEqual([
+      'deterministic',
+      'zeroshot',
+      'weak',
+      'strong',
+    ]);
     expect(EXTRACTION_MODES[0]!.apiKeyEnv).toBeUndefined();
-    expect(EXTRACTION_MODES[1]!.model).not.toBe(EXTRACTION_MODES[2]!.model);
+    expect(EXTRACTION_MODES[2]!.model).not.toBe(EXTRACTION_MODES[3]!.model);
+    // The baseline and the pipeline's cheap tier are the same model on purpose:
+    // the difference between them must be the scaffolding, not the weights.
+    expect(EXTRACTION_MODES[1]!.model).toBe(EXTRACTION_MODES[2]!.model);
+    expect(EXTRACTION_MODES[1]!.engine).toBe('prompt');
+    expect(EXTRACTION_MODES[2]!.engine).toBeUndefined();
   });
 
   it('renders a table with one row per mode', () => {

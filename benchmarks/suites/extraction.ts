@@ -108,15 +108,28 @@ export const BENCHMARK_FIELDS = [
 
 /** A mode's model configuration. */
 export interface ExtractionMode {
-  readonly id: 'deterministic' | 'weak' | 'strong';
+  readonly id: 'deterministic' | 'zeroshot' | 'weak' | 'strong';
   readonly label: string;
   /** Environment variable holding the key. Undefined for the deterministic mode. */
   readonly apiKeyEnv?: string;
   readonly model?: string;
+  /**
+   * Which engine runs. `pipeline` is the shipped `extractDocument`; `prompt` is
+   * one call with the document and the schema, which is the baseline the
+   * pipeline has to beat to be worth its tokens.
+   */
+  readonly engine?: 'pipeline' | 'prompt';
 }
 
 export const EXTRACTION_MODES: readonly ExtractionMode[] = [
   { id: 'deterministic', label: 'patterns only (0 tokens)' },
+  {
+    id: 'zeroshot',
+    label: 'deepseek-chat, one prompt, no pipeline',
+    apiKeyEnv: 'DEEPSEEK_API_KEY',
+    model: 'deepseek-chat',
+    engine: 'prompt',
+  },
   {
     id: 'weak',
     label: 'deepseek-chat (non-reasoning)',

@@ -28,6 +28,11 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      zeroshot:
+        description: 'Run the zero-shot LLM baseline (one call per document, no pipeline)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
 
 permissions:
   contents: read
@@ -175,6 +180,50 @@ jobs:
           name: extraction-report
           path: benchmarks/output/extraction-*.json
           retention-days: 7
+
+  # The opponent the pipeline has to beat to be worth its tokens.
+  #
+  # Everything else on the extraction board compares the pipeline against *no
+  # model*, which measures the model and says nothing about the scaffolding. This
+  # job asks the cheapest question that could embarrass it: document, schema, one
+  # instruction, one call. Same corpus, same scorer, same token accounting, no
+  # chunking, no candidates, no verification.
+  #
+  # Not on every push, for the reason the standing instructions give: a competitor
+  # is measured until it produces a number, and then that number is the baseline.
+  # Re-buying it on every commit would pay for the same answer.
+  zeroshot:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.zeroshot == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Zero-shot baseline
+        run: node --import tsx benchmarks/extract.ts --modes=zeroshot --label=zeroshot
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      - name: Upload baseline artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: zeroshot-report
+          path: benchmarks/output/extraction-zeroshot*.json
+          retention-days: 30
 
   # Reading a pair instead of counting its tokens.
   #
