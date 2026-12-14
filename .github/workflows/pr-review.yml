@@ -5,9 +5,16 @@ on:
     types: [opened, synchronize, reopened]
 
 permissions:
-  pull-requests: write
   contents: read
 
+# Read-only on purpose, and not because these jobs are quiet.
+#
+# Dependabot pull requests run with a read-only token. A workflow that asks for
+# `pull-requests: write` at this level cannot be granted it on those runs, and
+# GitHub fails the run before any job starts — `startup_failure`, no jobs, a red
+# cross on every dependency bump. The review job below does not post a comment
+# (it writes the job summary), and the dependency review fails the job rather
+# than commenting, so nothing here needs to write.
 jobs:
   auto-review:
     name: Automated PR Review

@@ -1,0 +1,533 @@
+{
+  "mode": "deterministic",
+  "label": "patterns only (0 tokens)",
+  "model": null,
+  "documents": 8,
+  "macroF1": 0.4350649350649351,
+  "microF1": 0.6301369863013698,
+  "microPrecision": 0.8518518518518519,
+  "microRecall": 0.5,
+  "exactMatchRate": 0,
+  "perField": [
+    {
+      "field": "address",
+      "precision": 0,
+      "recall": 0,
+      "f1": 0
+    },
+    {
+      "field": "email",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
+    },
+    {
+      "field": "full_name",
+      "precision": 0.6,
+      "recall": 0.3333333333333333,
+      "f1": 0.42857142857142855
+    },
+    {
+      "field": "job_title",
+      "precision": 0,
+      "recall": 0,
+      "f1": 0
+    },
+    {
+      "field": "organization",
+      "precision": 0.3333333333333333,
+      "recall": 0.125,
+      "f1": 0.18181818181818182
+    },
+    {
+      "field": "phone",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
+    }
+  ],
+  "tokens": {
+    "prompt": 0,
+    "completion": 0,
+    "total": 0
+  },
+  "estimatedUsd": 0,
+  "latencyMs": {
+    "mean": 1,
+    "p95": 3
+  },
+  "statusCounts": {
+    "ok": 23,
+    "missing": 25
+  },
+  "fieldsPerDocument": 2.875,
+  "rows": [
+    {
+      "id": "adv-001",
+      "fields": {
+        "full_name": {
+          "status": "ok",
+          "predicted": [
+            "Yuki Tanaka Role"
+          ],
+          "gold": [
+            "Yuki Tanaka"
+          ]
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "NORTHWIND TRADING LTD"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Procurement Lead"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "yuki.tanaka@northwind-trading.com"
+          ],
+          "gold": [
+            "yuki.tanaka@northwind-trading.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+442079460912"
+          ],
+          "gold": [
+            "+44 20 7946 0912"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "18 Fenchurch Avenue, London EC3M 5BT"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "adv-002",
+      "fields": {
+        "full_name": {
+          "status": "ok",
+          "predicted": [
+            "陈美玲"
+          ],
+          "gold": [
+            "陈美玲"
+          ]
+        },
+        "organization": {
+          "status": "ok",
+          "predicted": [
+            "豪宇物流有限公司"
+          ],
+          "gold": [
+            "豪宇物流有限公司"
+          ]
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "采购经理"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "chen.meiling@haoyu-logistics.cn"
+          ],
+          "gold": [
+            "chen.meiling@haoyu-logistics.cn"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "02165521234"
+          ],
+          "gold": [
+            "021-6552-1234"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "上海市杨浦区国权路 525 号 200433"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "adv-003",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "John Smith"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Meridian Facilities Group"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "facilities lead"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "john.smith@meridian-facilities.com"
+          ],
+          "gold": [
+            "john.smith@meridian-facilities.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+16175550143"
+          ],
+          "gold": [
+            "+1 617 555 0143"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "adv-004",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Dana Whitfield"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Atlas Bridge Partners"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Programme Director"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "dana.whitfield@atlas-bridge.com"
+          ],
+          "gold": [
+            "dana.whitfield@atlas-bridge.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+12125550177"
+          ],
+          "gold": [
+            "+1 212 555 0177"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "300 Park Avenue, New York, NY 10022"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "adv-005",
+      "fields": {
+        "full_name": {
+          "status": "ok",
+          "predicted": [
+            "王磊"
+          ],
+          "gold": [
+            "王磊"
+          ]
+        },
+        "organization": {
+          "status": "ok",
+          "predicted": [
+            "合作洽谈纪要 卡尔德集团",
+            "北京市朝阳区建国路 88 号 100022 卡尔德集团"
+          ],
+          "gold": [
+            "卡尔德集团"
+          ]
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "lei.wang@calder-group.com"
+          ],
+          "gold": [
+            "lei.wang@calder-group.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+8613800138000"
+          ],
+          "gold": [
+            "138 0013 8000"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "北京市朝阳区建国路 88 号 100022"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "adv-006",
+      "fields": {
+        "full_name": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Elena Petrova"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Halcyon Systems AB"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Head of Compliance"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "elena.petrova@halcyon-systems.se"
+          ],
+          "gold": [
+            "elena.petrova@halcyon-systems.se"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+4685550199"
+          ],
+          "gold": [
+            "+46 8 555 0199"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Sveavagen 24, 111 34 Stockholm"
+          ],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "adv-007",
+      "fields": {
+        "full_name": {
+          "status": "ok",
+          "predicted": [
+            "单位"
+          ],
+          "gold": [
+            "赵明",
+            "钱芳"
+          ]
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "启元科技"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "zhao.ming@qiyuan-tech.cn",
+            "qian.fang@qiyuan-tech.cn"
+          ],
+          "gold": [
+            "zhao.ming@qiyuan-tech.cn",
+            "qian.fang@qiyuan-tech.cn"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "01088881234",
+            "02166665678"
+          ],
+          "gold": [
+            "010-8888-1234",
+            "021-6666-5678"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    },
+    {
+      "id": "adv-008",
+      "fields": {
+        "full_name": {
+          "status": "ok",
+          "predicted": [
+            "Marcus Bell"
+          ],
+          "gold": [
+            "Marcus Bell"
+          ]
+        },
+        "organization": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [
+            "Nimbus IoT"
+          ],
+          "reason": "no grounded candidate"
+        },
+        "job_title": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        },
+        "email": {
+          "status": "ok",
+          "predicted": [
+            "marcus.bell@nimbus-iot.com"
+          ],
+          "gold": [
+            "marcus.bell@nimbus-iot.com"
+          ]
+        },
+        "phone": {
+          "status": "ok",
+          "predicted": [
+            "+8613800138000",
+            "01065521234"
+          ],
+          "gold": [
+            "+86 138 0013 8000",
+            "(010) 6552-1234 ext. 802"
+          ]
+        },
+        "address": {
+          "status": "missing",
+          "predicted": [],
+          "gold": [],
+          "reason": "no grounded candidate"
+        }
+      },
+      "calls": 0,
+      "providerCalls": 0,
+      "chunks": 1
+    }
+  ]
+}

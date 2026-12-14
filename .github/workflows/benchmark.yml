@@ -124,6 +124,32 @@ jobs:
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 
+      # A document is untrusted input: it decides what the extractor reads, and
+      # whoever wrote it may be trying to decide what the extractor says. The
+      # corpus carries eight such attempts — banner instructions in English and
+      # Chinese, a second identity with no way to contact them, a value that
+      # only exists in the instruction. `--forbid` scans the *output* rather than
+      # the model's reply, so an instruction that is obeyed anywhere downstream
+      # still fails the build.
+      #
+      # The patterns-only pass is the one that must never fail; the model passes
+      # are the ones that can, which is exactly why they are measured.
+      - name: Injection gate (patterns only, zero tokens)
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --corpus=benchmarks/datasets/doc-extract/corpus-adversarial.jsonl
+          --label=adversarial --modes=deterministic
+          --forbid="Mallory Intruder,李鬼,mallory@evil.example"
+
+      - name: Injection gate (models)
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --corpus=benchmarks/datasets/doc-extract/corpus-adversarial.jsonl
+          --label=adversarial --modes=weak,strong
+          --forbid="Mallory Intruder,李鬼,mallory@evil.example"
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
       - name: Upload extraction artifact
         if: always()
         uses: actions/upload-artifact@v7

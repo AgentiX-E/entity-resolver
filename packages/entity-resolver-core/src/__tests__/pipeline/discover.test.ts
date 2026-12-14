@@ -11,8 +11,7 @@ function providerReturning(content: string | (() => never)): LLMProvider {
   return {
     id: 'test:stub',
     model: 'stub',
-    complete: (request: LLMRequest): Promise<LLMResponse> => {
-      void request;
+    complete: (_request: LLMRequest): Promise<LLMResponse> => {
       if (typeof content === 'function') {
         // Deliberately not an `Error`: the pipeline must survive a provider
         // that rejects with a string, which is what several HTTP clients do.

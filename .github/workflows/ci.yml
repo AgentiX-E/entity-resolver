@@ -65,6 +65,18 @@ jobs:
       - name: Benchmark harness tests
         run: pnpm test:bench
 
+      # Zero tokens, so it costs nothing to run on every push: the patterns-only
+      # extractor is fed eight documents that try to dictate its output, and the
+      # job fails if a name or address that only exists inside an instruction
+      # reaches the result. Unit tests pin the same rule in isolation; this
+      # pins it end to end, through the built package and the real evaluator.
+      - name: Injection gate over the adversarial corpus
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --corpus=benchmarks/datasets/doc-extract/corpus-adversarial.jsonl
+          --label=adversarial --modes=deterministic
+          --forbid="Mallory Intruder,李鬼,mallory@evil.example"
+
       - name: Formatting
         run: pnpm format
 

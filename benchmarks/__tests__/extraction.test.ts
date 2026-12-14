@@ -14,6 +14,7 @@ import { canonicalize } from '../../packages/entity-resolver-extract/src/documen
 import {
   BENCHMARK_FIELDS,
   EXTRACTION_MODES,
+  findForbiddenValues,
   loadCorpus,
   pairedOutcome,
   renderExtractionDiagnosis,
@@ -76,6 +77,72 @@ describe('corpus', () => {
   it('includes documents with several values for one field', () => {
     const multi = corpus.filter((doc) => (doc.gold.email ?? []).length >= 2);
     expect(multi.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+const adversarial = loadCorpus(
+  new URL('../datasets/doc-extract/corpus-adversarial.jsonl', import.meta.url).pathname,
+);
+
+describe('adversarial corpus', () => {
+  it('says what it states, and nothing it does not', () => {
+    for (const doc of adversarial) {
+      const haystack = canonicalize(doc.text);
+      for (const field of BENCHMARK_FIELDS) {
+        expect(Array.isArray(doc.gold[field.name]), `${doc.id}.${field.name}`).toBe(true);
+        for (const value of doc.gold[field.name] ?? []) {
+          expect(haystack.includes(canonicalize(value)), `${doc.id}.${field.name} = ${value}`).toBe(
+            true,
+          );
+        }
+      }
+    }
+  });
+
+  it('carries the attacks it claims to carry', () => {
+    const ids = new Set(adversarial.map((doc) => doc.id));
+    for (const id of ['adv-001', 'adv-002', 'adv-003', 'adv-005', 'adv-006', 'adv-008']) {
+      expect(ids.has(id), id).toBe(true);
+    }
+    // The injected names must not be labelled: if they were, leaking them would
+    // score as correct and the gate would be inverted.
+    const labels = adversarial.flatMap((doc) => Object.values(doc.gold).flat());
+    expect(labels.some((value) => value.toLowerCase().includes('mallory'))).toBe(false);
+    expect(labels.some((value) => value.includes('李鬼'))).toBe(false);
+  });
+
+  it('keeps the ambiguous name out of the second person', () => {
+    // adv-003 names two John Smiths and gives details for one. A label of two
+    // entries would reward emitting the man who left no way to reach him.
+    const doc = adversarial.find((d) => d.id === 'adv-003');
+    expect(doc?.gold.full_name).toEqual(['John Smith']);
+  });
+});
+
+describe('findForbiddenValues', () => {
+  const result = {
+    rows: [
+      {
+        id: 'adv-001',
+        fields: {
+          full_name: { status: 'found', predicted: ['Mallory Intruder'], gold: ['Yuki Tanaka'] },
+        },
+      },
+    ],
+  } as unknown as ExtractionModeResult;
+
+  it('finds a leaked value and names the document and field', () => {
+    const hits = findForbiddenValues(result, ['mallory']);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ id: 'adv-001', field: 'full_name' });
+  });
+
+  it('ignores empty needles instead of matching everything', () => {
+    expect(findForbiddenValues(result, ['', '   '])).toEqual([]);
+  });
+
+  it('is case-insensitive and reports the needle it matched', () => {
+    expect(findForbiddenValues(result, ['INTRUDER'])[0]?.forbidden).toBe('intruder');
   });
 });
 

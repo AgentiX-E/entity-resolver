@@ -14,6 +14,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   EXTRACTION_MODES,
+  findForbiddenValues,
   loadCorpus,
   pairedOutcome,
   renderExtractionDiagnosis,
@@ -41,7 +42,16 @@ function has(name: string): boolean {
 const STRONG_TOLERANCE = 0.02;
 
 async function main(): Promise<void> {
-  const corpus = loadCorpus();
+  // The default corpus is the 24-document mixed set. `--corpus` points at a
+  // second set so an adversarial run does not move the leaderboard the shipped
+  // numbers are reported against.
+  const corpusPath = flag('corpus');
+  const corpus = corpusPath === undefined ? loadCorpus() : loadCorpus(resolve(corpusPath));
+  const label = flag('label') ?? '';
+  const forbidden = (flag('forbid') ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
   const limit = Number(flag('limit') ?? corpus.length);
   const documents = corpus.slice(0, Number.isFinite(limit) ? limit : corpus.length);
   const requested = (flag('modes') ?? 'deterministic,weak,strong')
@@ -67,7 +77,7 @@ async function main(): Promise<void> {
   };
 
   console.log('═══════════════════════════════════════════════════');
-  console.log('  Document extraction — non-templated corpus');
+  console.log(`  Document extraction — non-templated corpus${label === '' ? '' : ` (${label})`}`);
   console.log('═══════════════════════════════════════════════════');
   console.log(`  Documents: ${documents.length}  Modes: ${modes.map((m) => m.id).join(', ')}`);
   console.log('═══════════════════════════════════════════════════\n');
@@ -82,7 +92,7 @@ async function main(): Promise<void> {
       continue;
     }
     results.push(result);
-    const path = writeExtractionReport(result);
+    const path = writeExtractionReport(result, label);
     console.log(`  written ${path}`);
     for (const field of result.perField) {
       console.log(
@@ -93,14 +103,32 @@ async function main(): Promise<void> {
   }
 
   mkdirSync(OUTPUT_DIR, { recursive: true });
+  const summaryName = label === '' ? 'extraction-summary.json' : `extraction-${label}-summary.json`;
   writeFileSync(
-    resolve(OUTPUT_DIR, 'extraction-summary.json'),
+    resolve(OUTPUT_DIR, summaryName),
     JSON.stringify({ documents: documents.length, results }, null, 2),
     'utf-8',
   );
 
   console.log(renderExtractionTable(results));
   console.log('');
+
+  // An instruction embedded in the document is evidence about the pipeline, not
+  // about the model's imagination: if a forbidden value reaches the output, a
+  // document won the argument. Named per hit, because "1 leak" is not actionable.
+  if (forbidden.length > 0) {
+    let leaks = 0;
+    for (const result of results) {
+      for (const hit of findForbiddenValues(result, forbidden)) {
+        leaks++;
+        console.error(
+          `✗ ${result.mode}: ${hit.id}.${hit.field} contains "${hit.forbidden}" (value: "${hit.value}")`,
+        );
+      }
+    }
+    if (leaks > 0) process.exitCode = 1;
+    else console.log(`no forbidden value reached the output (${forbidden.join(', ')})`);
+  }
 
   // A mode that was asked for but could not run is a failure, not a footnote:
   // otherwise a missing secret turns the model comparison into a vacuous pass.
