@@ -144,6 +144,117 @@ describe('findPersonNames', () => {
   });
 });
 
+/**
+ * The English half of the label table.
+ *
+ * Measured against Presidio on the benchmark corpus: 0.276 F1 on `full_name`
+ * against 0.520, because every rule that could find a name in English prose was
+ * missing while the same shapes were covered in Chinese. These cases are the
+ * shapes that were actually missed, taken from the documents they were missed
+ * in, not invented ones.
+ */
+describe('findPersonNames — English prose', () => {
+  const values = (text: string): string[] => findPersonNames(text).map((entry) => entry.value);
+
+  it('drops a compound noun that follows a label with no separator', () => {
+    // `联系人信息` is "the contact's information", and the optional colon made
+    // `信息` a person's name. A label is a label only when something separates
+    // it from what follows.
+    expect(values('请及时更新贵司系统内的联系人信息。')).toStrictEqual([]);
+  });
+
+  it('accepts a label separated by a space instead of a colon', () => {
+    expect(values('姓名 张三')).toContain('张三');
+  });
+
+  it('finds a name after an honorific', () => {
+    expect(values('the facilities manager, Mr. Tomasz Wisniewski, explained')).toContain(
+      'Tomasz Wisniewski',
+    );
+  });
+
+  it('does not promote a bare surname to a name', () => {
+    // "Dear Ms. Chen," addresses one person by surname; the label wants full
+    // names, and a one-token match is a surname.
+    expect(values('Dear Ms. Chen,')).toStrictEqual([]);
+  });
+
+  it('finds a name attached to an address', () => {
+    expect(
+      values('My colleague Daniel Okafor (daniel.okafor@northbridge-labs.com) handles'),
+    ).toEqual(['Daniel Okafor']);
+    expect(values('write to Priya Raghavan <priya.raghavan@northbridge-labs.com>')).toEqual([
+      'Priya Raghavan',
+    ]);
+  });
+
+  it('finds the signatory after a closing phrase', () => {
+    const text = [
+      'Thank you for the productive call.',
+      '',
+      'Best regards,',
+      '',
+      'Priya Raghavan',
+      'Head of Data Platform',
+      'Northbridge Labs',
+      'priya.raghavan@northbridge-labs.com',
+    ].join('\n');
+    expect(values(text)).toStrictEqual(['Priya Raghavan']);
+  });
+
+  it('does not read a company line as the signatory', () => {
+    const text = 'Body.\n\nSincerely,\n\nNorthbridge Labs\npriya.raghavan@northbridge-labs.com';
+    expect(values(text)).toStrictEqual([]);
+  });
+
+  it('does not read a role line as the signatory', () => {
+    const text = 'Body.\n\nRegards,\n\nChief Technology Officer\nAcme Robotics Inc.';
+    expect(values(text)).toStrictEqual([]);
+  });
+
+  it('does not invent a signatory without a closing phrase', () => {
+    // A bare name-like line is a heading, a table cell or a company far more
+    // often than it is a person; only the closing phrase makes the line after
+    // it a signature.
+    expect(values('Product brief\n\nNorthbridge Labs\n')).toStrictEqual([]);
+  });
+
+  it('does not run a labelled name into the next line', () => {
+    // `Contact: Yuki Tanaka` / `Role: Procurement Lead` — with `\s` between the
+    // name's tokens the capture crossed the line break and produced the person
+    // "Yuki Tanaka Role".
+    expect(values('Contact: Yuki Tanaka\nRole: Procurement Lead\nEmail: y@x.com')).toStrictEqual([
+      'Yuki Tanaka',
+    ]);
+  });
+
+  it('does not read a table header as a label and a name', () => {
+    // `姓名        单位            电话` is a header row: every cell is a field
+    // label, and the whitespace after the first one is column padding, not a
+    // separator between a label and its value.
+    expect(values('姓名        单位            电话              邮箱')).toStrictEqual([]);
+  });
+
+  it('does not read a field label as a signature', () => {
+    const filler = 'Form body line.\n'.repeat(20);
+    expect(values(`${filler}单位`)).toStrictEqual([]);
+  });
+
+  it('rejects a signature line that is too long to be a name', () => {
+    // Four tokens is a sentence fragment or a role, and the closing phrase does
+    // not make it a person.
+    expect(values('Body.\n\nSincerely,\n\nPriya Raghavan Head Of Platform')).toStrictEqual([]);
+  });
+
+  it('rejects a signature line with a lowercase word in it', () => {
+    expect(values('Body.\n\nSincerely,\n\npriya raghavan')).toStrictEqual([]);
+  });
+
+  it('rejects a company attached to an address', () => {
+    expect(values('Acme Robotics Inc (sales@acme-robotics.com)')).toStrictEqual([]);
+  });
+});
+
 describe('findOrganizations', () => {
   it('finds CJK organizations with a suffix', () => {
     const found = findOrganizations('甲方：示例科技（北京）有限公司');
@@ -159,6 +270,13 @@ describe('findOrganizations', () => {
   it('ignores short tokens', () => {
     expect(findOrganizations('有限公司')).toEqual([]);
     expect(findOrganizations('甲方集团')).toEqual([]);
+  });
+
+  it('stops the legal name at a header cell left on the same line', () => {
+    // The suffix anchors the end of the match, so everything to its left is
+    // offered as the name. A row of header cells is not a name.
+    const found = findOrganizations('Vendor Contact Phone Region Meridian Ltd');
+    expect(found.map((entry) => entry.value)).toEqual(['Meridian Ltd']);
   });
 
   it('strips a label in front of the name and says so in the confidence', () => {

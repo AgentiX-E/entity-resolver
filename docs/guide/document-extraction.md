@@ -279,6 +279,15 @@ specs and the chunk budget. Numbers live in the `Benchmark` workflow artifact
 as `extraction-summary.json`; the corpus and the protocol are described in
 [BENCHMARKS.md](https://github.com/AgentiX-E/entity-resolver/blob/master/BENCHMARKS.md).
 
+The zero-token mode is measured against an engine that is not this one:
+[Presidio](https://microsoft.github.io/presidio/) (MIT, no training) is scored by
+the same function, from a predictions file it writes
+(`benchmarks/presidio_extract.py` + `benchmarks/external.ts`). On the four fields
+both engines claim, the pattern layer reaches 0.79 micro F1 against Presidio's
+0.64 with the same recall — the difference is 3 wrong values against 42. That
+comparison is what the English name rules are for: before them the same field
+read 0.28 and Presidio led it.
+
 Known weaknesses, measured rather than assumed:
 
 - **Organizations named only through a mail domain.** `alison.reyes@calder-group.com`

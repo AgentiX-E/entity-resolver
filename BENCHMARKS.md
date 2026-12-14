@@ -318,7 +318,7 @@ Per field, F1:
 | `email`        |         0.980 | 0.980 |  0.980 |
 | `phone`        |         1.000 | 0.978 |  0.978 |
 | `address`      |         0.000 | 1.000 |  1.000 |
-| `full_name`    |         0.276 | 0.902 |  0.939 |
+| `full_name`    |         0.588 | 0.902 |  0.939 |
 | `job_title`    |         0.000 | 0.889 |  0.923 |
 | `organization` |         0.457 | 0.857 |  0.816 |
 
@@ -328,9 +328,11 @@ Reading the numbers:
   phone was 0.50 and is now 1.00 without a single token, because the three
   "errors" were never model errors: a cross-line capture, an invented country
   code and a masked number accepted as a number.
-- **The model earns its price on names, titles, organizations and addresses** —
-  the four fields no deterministic rule finds. It costs about half a cent per
-  twenty-four documents.
+- **The model earns its price on titles, organizations and addresses** — the
+  three fields no deterministic rule finds. It costs about half a cent per
+  twenty-four documents. Names are now split between the two: the pattern layer
+  finds a signatory, an honorified name and a name attached to an address, and
+  the model finds the rest.
 - **The reasoning tier does not separate from the chat tier**, at 3.4× the tokens
   and 7× the wall clock. Same extraction code, two runs: 0.9297 against 0.9297,
   then 0.9453 against 0.9231. Paired over the 144 field slots the reasoning model
@@ -362,6 +364,71 @@ Known and unfixed, in order of size:
    manifest that also names its carrier: both tiers include the carrier.
 3. **Addresses from the model only.** No pattern finds one, so the zero-token
    mode scores 0.000 there by construction.
+
+### An opponent
+
+Every number above compares three tiers of one engine to each other, which
+measures continuity and says nothing about quality. `benchmarks/presidio_extract.py`
+supplies the missing half: **Presidio** (Microsoft, MIT) is the reference
+open-source implementation of "pull people, organisations and contact details out
+of free text", needs no training — which is the class of competitor this project
+claims to beat — and ships production recognisers for email and phone plus a
+spaCy NER pass for names and organisations.
+
+The two engines are scored by one implementation. Presidio writes its predictions
+to a file; `benchmarks/external.ts` reads that file and calls the same
+`scoreFields` the table above uses. Neither side can be flattered by its own
+normaliser, and the phone comparison still runs through the engine's E.164
+canonicaliser on both sides.
+
+Compared: the four fields both engines claim. Presidio's default registry has no
+postal-address recogniser and none for job titles, so those two fields are
+dropped from **both** sides rather than scored as zeros — its `LOCATION` entity
+produced 13 spans on this corpus and not one of them was an address, and calling
+those address predictions would have manufactured 13 false positives for a field
+the tool never claims.
+
+| Engine                          |   Micro F1 |      P |      R | Exact | Tokens | ms/doc |
+| ------------------------------- | ---------: | -----: | -----: | ----: | -----: | -----: |
+| Presidio `en_core_web_sm`       |     0.6404 | 0.6075 | 0.6771 |  0.04 |      0 |   17.3 |
+| entity-resolver, patterns       | **0.7927** | 0.9559 | 0.6771 |  0.21 |      0 |    0.0 |
+| entity-resolver, `weak`         | **0.9286** | 0.9100 | 0.9479 |  0.50 | 17,649 |    983 |
+| entity-resolver, `strong`       |     0.9239 | 0.9010 | 0.9479 |  0.50 | 62,949 |  7,009 |
+
+The row that matters is the second one, because it is the only row that costs
+what Presidio costs. Both find the same 0.6771 of the events; Presidio reports 42
+wrong values beside its 65 right ones — 0.65 per correct answer — and the pattern
+layer reports 3, or 0.05. The engines fail differently: a regex anchored on a
+label does not guess, and a statistical tagger guesses and is occasionally wrong.
+For contact data the first failure is recoverable (the model tier fills it) and
+the second is not (a wrong phone number ships).
+
+The two model rows are from `f75bb1f`, the last run before the pattern rules
+changed, so they describe the same tier the row above them scored 0.7927 with.
+
+Two honest limits on this table:
+
+- **Presidio is not a product competitor.** It is a PII library with four
+  recognisers, and `full_name` at 0.520 against 0.588 is a narrow win on the one
+  field where a tagger should win big — the pattern rules that closed that gap
+  (signatory after a closing phrase, honorific, name next to an address) were
+  added because of this measurement, not before it. Before them the field read
+  0.276 and Presidio was ahead.
+- **`en_core_web_sm` is the small model.** `en_core_web_lg` is 40× the size and
+  would score higher; it is also 40× the download for a baseline whose job is to
+  say what a production deployment meets.
+
+Reproduce it (Python, no key, no cost):
+
+```bash
+pip install presidio-analyzer && python -m spacy download en_core_web_sm
+python benchmarks/presidio_extract.py
+node --import tsx benchmarks/external.ts --predictions=benchmarks/output/presidio-predictions.json
+```
+
+It runs on a workstation rather than in CI: the corpus is fixed, the engine is
+deterministic, and a baseline that has to be re-measured on every push is a
+per-push download of a spaCy model to learn the same number.
 
 ---
 

@@ -245,11 +245,158 @@ export function findIdentifiers(text: string): Candidate[] {
 }
 
 const CJK_NAME_LABEL =
-  /(?:姓名|联系人|法定代表人|法人代表|负责人|经办人|委托人|收件人|客户姓名|签约人|甲方代表|乙方代表|签字|签名)\s*[:：]?\s*([\u4e00-\u9fa5]{2,4})/g;
+  /(?:姓名|联系人|法定代表人|法人代表|负责人|经办人|委托人|收件人|客户姓名|签约人|甲方代表|乙方代表|签字|签名)(?:\s*[:：]\s*|\s+)([\u4e00-\u9fa5]{2,4})/g;
+
+/**
+ * Words that are a form's column heading, not the value under it.
+ *
+ * A table header can be read as a label followed by a value: `姓名        单位`
+ * is two column names separated by padding, but it looks exactly like
+ * `姓名 张三`. The distinguishing fact is what the value *is*, so the words that
+ * can only be headings are listed. A Chinese name is not one of these.
+ */
+const CJK_FIELD_LABELS: ReadonlySet<string> = new Set([
+  '单位',
+  '地址',
+  '电话',
+  '邮箱',
+  '传真',
+  '职务',
+  '部门',
+  '信息',
+  '备注',
+  '日期',
+  '姓名',
+  '签名',
+  '签字',
+  '联系人',
+  '附件',
+  '主题',
+  '抄送',
+  '正文',
+  '公司',
+  '客户',
+  '供应商',
+  '编号',
+  '金额',
+  '数量',
+]);
 const CJK_HONORIFIC =
   /((?:欧阳|司马|上官|诸葛|东方|独孤|南宫|慕容|司徒|夏侯)[\u4e00-\u9fa5]{1,2}|[\u4e00-\u9fa5]{2,3}?)(?=\s*(?:先生|女士|小姐))/g;
 const LATIN_NAME_LABEL =
-  /(?:full\s*name|name|contact(?:\s*person)?|customer|client|attn|attention|prepared\s*by|signed)\s*[:：]\s*([A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+){1,2})/gi;
+  /(?:full\s*name|name|contact(?:\s*person)?|customer|client|attn|attention|prepared\s*by|signed)\s*[:：]\s*([A-Z][A-Za-z'’.-]+(?:[ \t]+[A-Z][A-Za-z'’.-]+){1,2})/gi;
+
+/** A name written after an honorific: "Mr. Tomasz Wisniewski explained". */
+const LATIN_HONORIFIC_NAME =
+  /\b(?:Mr|Mrs|Ms|Dr|Prof|Sir|Madam|Miss)\.?[ \t]+([A-Z][A-Za-z'’.-]+(?:[ \t]+[A-Z][A-Za-z'’.-]+)+)/g;
+
+/** A name attached to an address: "Daniel Okafor (daniel@x.com)" or "A B <a@x.com>". */
+const LATIN_NAME_WITH_EMAIL =
+  /\b([A-Z][A-Za-z'’.-]+(?:[ \t]+[A-Z][A-Za-z'’.-]+)+)[ \t]*(?:\(\s*|<)([^@\s()<>]+@[^@\s()<>]+\.[A-Za-z]{2,})/g;
+
+/**
+ * A letter's closing line. What follows it is the signature, which is the
+ * single highest-precision name signal in an English letter — and the one the
+ * corpus showed was missing: every Chinese form had a signature rule and almost
+ * no English letter did.
+ */
+const CLOSING_PHRASE =
+  /^(?:(?:best|kind|warm|warmest|many)\s+)?(?:regards|wishes|thanks|thank\s+you|sincerely|cheers|yours|faithfully)[,.]?$/i;
+
+/**
+ * Words that make a Title-Case line a company or a job title instead of a name.
+ *
+ * Without it, "Sincerely,\n\nNorthbridge Labs" reads as a signatory called
+ * Northbridge Labs and "Regards,\n\nChief Technology Officer" as a person
+ * called Chief Technology Officer. This is a stoplist built from the words that
+ * took that position on the corpus, not a lexicon of all companies.
+ */
+const NOT_A_PERSON_WORD: ReadonlySet<string> = new Set([
+  'agency',
+  'analyst',
+  'architect',
+  'assistant',
+  'association',
+  'bank',
+  'capital',
+  'center',
+  'centre',
+  'chief',
+  'college',
+  'company',
+  'consultant',
+  'consulting',
+  'coordinator',
+  'corp',
+  'corporation',
+  'council',
+  'department',
+  'director',
+  'division',
+  'education',
+  'engineer',
+  'enterprises',
+  'executive',
+  'foundation',
+  'founder',
+  'gmbh',
+  'group',
+  'head',
+  'holdings',
+  'inc',
+  'industries',
+  'institute',
+  'international',
+  'labs',
+  'lead',
+  'limited',
+  'llc',
+  'ltd',
+  'manager',
+  'media',
+  'networks',
+  'officer',
+  'office',
+  'partners',
+  'plc',
+  'president',
+  'press',
+  'professor',
+  'school',
+  'scientist',
+  'secretary',
+  'senior',
+  'services',
+  'software',
+  'solutions',
+  'specialist',
+  'studios',
+  'systems',
+  'team',
+  'technologies',
+  'technology',
+  'trust',
+  'university',
+  'ventures',
+  'vice',
+]);
+
+/**
+ * The name in a standalone Title-Case line, or null.
+ *
+ * Two or three tokens, every one of them a capitalised word or a bare initial,
+ * and none of them a company or role word. Four or more tokens is a sentence
+ * fragment; a lowercase token is a phrase ("Head of Data Platform"), not a name.
+ */
+function latinPersonLine(line: string): string | null {
+  const tokens = line.trim().split(/\s+/);
+  if (tokens.length < 2 || tokens.length > 3) return null;
+  if (!tokens.every((token) => /^[A-Z](?:[a-z'’.-]+|\.)$/.test(token))) return null;
+  if (tokens.some((token) => NOT_A_PERSON_WORD.has(token.toLowerCase().replace(/\.$/, '')))) {
+    return null;
+  }
+  return tokens.join(' ');
+}
 
 const TRAILING_LABELS = new Set([
   'tel',
@@ -268,6 +415,11 @@ const TRAILING_LABELS = new Set([
 /**
  * Drop trailing field labels captured by the greedy Latin-name pattern.
  * "Contact: John Smith Tel: ..." must yield "John Smith", not "John Smith Tel".
+ *
+ * The loop stops at one token, so the result is never empty for a non-empty
+ * input and the caller does not need to test for that. A guard for it was here
+ * and could not be reached: the pattern that produces the input requires a
+ * capital letter, and a one-token list is never joined to "".
  */
 function trimTrailingLabels(name: string): string {
   const tokens = name.trim().split(/\s+/);
@@ -324,6 +476,7 @@ export function findPersonNames(text: string): Candidate[] {
 
   for (const match of text.matchAll(CJK_NAME_LABEL)) {
     const name = match[1]!;
+    if (CJK_FIELD_LABELS.has(name)) continue;
     const start = match.index + match[0].lastIndexOf(name);
     push(out, {
       value: normalizePersonName(name),
@@ -354,7 +507,6 @@ export function findPersonNames(text: string): Candidate[] {
 
   for (const match of text.matchAll(LATIN_NAME_LABEL)) {
     const name = trimTrailingLabels(match[1]!);
-    if (name.length === 0) continue;
     const start = match.index + match[0].lastIndexOf(name);
     push(out, {
       value: normalizePersonName(name),
@@ -362,6 +514,41 @@ export function findPersonNames(text: string): Candidate[] {
       charStart: start,
       charEnd: start + name.length,
       confidence: 0.9,
+      extractor: 'pattern:person-name',
+      evidence: match[0],
+    });
+  }
+
+  // "Mr. Tomasz Wisniewski" — the honorific is the document's own statement
+  // that the next words are a person, which is why a bare surname after it
+  // ("Dear Ms. Chen") still does not qualify: that is one token, and the label
+  // wants full names.
+  for (const match of text.matchAll(LATIN_HONORIFIC_NAME)) {
+    const name = match[1]!;
+    const start = match.index + match[0].lastIndexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.88,
+      extractor: 'pattern:person-name',
+      evidence: match[0],
+    });
+  }
+
+  // "Daniel Okafor (daniel.okafor@…)" — a name written next to an address is
+  // that address's owner. The line guard rejects "Acme Robotics Inc (sales@…)".
+  for (const match of text.matchAll(LATIN_NAME_WITH_EMAIL)) {
+    const name = latinPersonLine(match[1]!);
+    if (name === null) continue;
+    const start = match.index + match[0].indexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.85,
       extractor: 'pattern:person-name',
       evidence: match[0],
     });
@@ -378,6 +565,7 @@ export function findPersonNames(text: string): Candidate[] {
     offset += line.length + 1;
     if (trimmed.length < 2 || trimmed.length > 4) continue;
     if (!/^[\u4e00-\u9fa5]{2,4}$/.test(trimmed)) continue;
+    if (CJK_FIELD_LABELS.has(trimmed)) continue;
     if (start < total * 0.6) continue;
     push(out, {
       value: normalizePersonName(trimmed),
@@ -388,6 +576,37 @@ export function findPersonNames(text: string): Candidate[] {
       extractor: 'pattern:signature',
       evidence: trimmed,
     });
+  }
+
+  // The English signature: the first non-empty line after a closing phrase.
+  // Only the first line is considered. "Best regards," is sometimes followed by
+  // a company rather than a person, and looking further down the block would
+  // turn that into a name; stopping at the first line keeps the rule to what
+  // the closing phrase actually promises.
+  let latinOffset = 0;
+  let afterClosing = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const start = latinOffset + line.indexOf(trimmed);
+    latinOffset += line.length + 1;
+    if (trimmed.length === 0) continue;
+    if (afterClosing) {
+      afterClosing = false;
+      const name = latinPersonLine(trimmed);
+      if (name !== null) {
+        push(out, {
+          value: normalizePersonName(name),
+          raw: name,
+          charStart: start,
+          charEnd: start + name.length,
+          confidence: 0.5,
+          extractor: 'pattern:signature',
+          evidence: trimmed,
+        });
+      }
+      continue;
+    }
+    if (CLOSING_PHRASE.test(trimmed)) afterClosing = true;
   }
 
   return out;

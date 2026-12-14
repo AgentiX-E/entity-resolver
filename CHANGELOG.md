@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The extraction board gets an opponent — 2026-12-14
+
+#### Added
+- `benchmarks/presidio_extract.py` and `benchmarks/external.ts`. Presidio
+  (Microsoft, MIT) — the reference open-source implementation of contact
+  extraction, needing no training — writes predictions to a file, and
+  `external.ts` scores that file with the same `scoreFields` the shipped numbers
+  use. Measured on the 24-document corpus over the four fields both engines
+  claim: Presidio 0.6404 micro F1 (P 0.6075, R 0.6771, 17.3 ms/document), the
+  zero-token tier 0.7927 (P 0.9559, R 0.6771). Same recall, one seventh the false
+  positives.
+- English name rules, added because that comparison put the same field at 0.276
+  against Presidio's 0.520: a signatory after a closing phrase, a name after an
+  honorific, and a name attached to an address. `full_name` 0.276 → 0.588 at
+  precision 1.000; the zero-token mode 0.6243 → 0.6701 micro F1.
+
+#### Fixed
+- `姓名`/`联系人` took a value with no separator, so `联系人信息` ("the contact's
+  information") produced a person called `信息`. The label needs a colon or a
+  space. A table header row (`姓名  单位  电话`) is not a label and a value.
+- The labelled Latin-name pattern separated a name's tokens with `\s`, which
+  matches a newline: `Contact: Yuki Tanaka` followed by `Role: Procurement Lead`
+  produced the person "Yuki Tanaka Role".
+- `trimTrailingLabels` carried a guard for an empty result that its own loop
+  cannot produce; removed rather than covered.
+
 ### Toolchain majors — 2026-12-14
 
 #### Changed
