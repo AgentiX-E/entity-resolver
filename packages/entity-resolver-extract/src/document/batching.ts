@@ -106,14 +106,15 @@ function splitReply(content: string, count: number): string[] | null {
   } catch {
     return null;
   }
-  const entries = Array.isArray(parsed)
-    ? parsed
-    : parsed !== null &&
-        typeof parsed === 'object' &&
-        Array.isArray((parsed as { documents?: unknown }).documents)
-      ? ((parsed as { documents: unknown[] }).documents as unknown[])
-      : null;
-  if (entries === null || entries.length !== count) return null;
+  if (Array.isArray(parsed)) return splitEntries(parsed, count);
+  const listed = (parsed as { documents?: unknown } | null)?.documents;
+  if (Array.isArray(listed)) return splitEntries(listed, count);
+  return null;
+}
+
+/** Place each entry where its number says it belongs, or refuse the reply. */
+function splitEntries(entries: readonly unknown[], count: number): string[] | null {
+  if (entries.length !== count) return null;
 
   // Index by the number the model was asked to write when every entry carries
   // one; fall back to position when they do not, which is what a model that
@@ -126,7 +127,7 @@ function splitReply(content: string, count: number): string[] | null {
   );
   const ordered: unknown[] = Array.from({ length: count }, () => undefined);
   entries.forEach((entry, index) => {
-    const target = numbered ? Number((entry as { document: number }).document) - 1 : index;
+    const target = numbered ? (entry as { document: number }).document - 1 : index;
     if (target >= 0 && target < count) ordered[target] = entry;
   });
   if (ordered.some((entry) => entry === undefined)) return null;
@@ -188,12 +189,15 @@ function mergeRequest(group: readonly Queued[]): LLMRequest {
   const temperatures = group
     .map((entry) => entry.request.temperature)
     .filter((value): value is number => value !== undefined);
+  // Spread rather than assign: an optional property that is present and
+  // undefined is not the same request as one that is absent, and the repository
+  // compiles with `exactOptionalPropertyTypes`.
+  const declared = group[0]!.request.jsonSchema;
+  const jsonSchema = declared === undefined ? undefined : batchSchema(declared);
   return {
     system,
     user,
-    ...(group[0]!.request.jsonSchema === undefined
-      ? {}
-      : { jsonSchema: batchSchema(group[0]!.request.jsonSchema) }),
+    ...(jsonSchema === undefined ? {} : { jsonSchema }),
     ...(caps.length === 0 ? {} : { maxTokens: Math.max(...caps) }),
     ...(temperatures.length === 0 ? {} : { temperature: temperatures[0]! }),
   };

@@ -19,7 +19,12 @@ interface RecordedCall {
  */
 function scripted(
   replies: readonly (string | Error)[],
-  usage: { promptTokens: number; completionTokens: number; cacheHitTokens?: number } = {
+  usage: {
+    promptTokens: number;
+    completionTokens: number;
+    cacheHitTokens?: number;
+    cacheMissTokens?: number;
+  } = {
     promptTokens: 100,
     completionTokens: 40,
   },
@@ -429,10 +434,8 @@ describe('the edges of a batch', () => {
     ]);
     const batched4 = createBatchingProvider({ provider, maxBatch: 4 });
 
-    await Promise.all([
-      batched4.complete({ ...request('a'), jsonSchema: undefined }),
-      batched4.complete({ ...request('b'), jsonSchema: undefined }),
-    ]);
+    const bare = (body: string) => ({ system: CONTRACT, user: `TEXT:\n"""\n${body}\n"""` });
+    await Promise.all([batched4.complete(bare('a')), batched4.complete(bare('b'))]);
 
     expect(calls).toHaveLength(1);
     expect(calls[0]!.jsonSchema).toBeUndefined();
@@ -490,7 +493,7 @@ describe('a batch that cannot be trusted', () => {
       batched4.complete(request('B body')),
     ]);
 
-    expect(replies[0]!.status).toBe('rejected');
-    expect(replies[1]!.status).toBe('fulfilled');
+    expect(replies[0].status).toBe('rejected');
+    expect(replies[1].status).toBe('fulfilled');
   });
 });
