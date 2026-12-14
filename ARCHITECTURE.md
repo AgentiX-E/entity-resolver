@@ -130,8 +130,11 @@ reasonable until the numbers are in:
 | Top-K most confident pairs | Spends the budget where the lexical matcher is already right: +0.0034 F1, inside the noise |
 | Substitute the model's score | Discards the calibrated posterior; the gain was a same-size re-cut in disguise |
 
-Selection is by distance to `matchThreshold` — the caller's own operating point —
-so no distributional assumption is needed. Cost is bounded by two explicit
+Selection is one-sided: the `pairsPerRun` weakest pairs at or above
+`matchThreshold`, the caller's own operating point. One-sided because the gate can
+only remove — a verdict about a pair the cut already rejected cannot change the
+clustering — and one-sided because a band, or a symmetric window, needs a
+distribution the caller does not have. Cost is bounded by two explicit
 settings, `pairsPerRun` and `tokenBudget`, and the run reports what it read, what
 it decided and what it spent on `result.boundaryGate`. The four neutral causes
 (`unparseable`, `circuitOpen`, `requestFailed`, `declined`) are a field on each

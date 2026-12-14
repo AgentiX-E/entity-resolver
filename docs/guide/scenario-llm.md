@@ -59,8 +59,10 @@ console.log(result.boundaryGate);
 
 What it does:
 
-1. Selects the `pairsPerRun` pairs whose score sits **closest to
-   `matchThreshold`** — the pairs a verdict can actually move across the line.
+1. Selects the `pairsPerRun` **weakest pairs at or above `matchThreshold`** — the
+   margin of the decision, where a rejection can actually change the result. A
+   pair below the threshold is already not a match; a verdict about it would be a
+   no-op.
 2. Asks the model about each one.
 3. Drops the pairs the model rejects. Keeps the rest **at their original
    score**.
@@ -104,8 +106,10 @@ bell-shaped. On Abt-Buy the median pair scores 0.0038 and the F1-optimal cut sit
 at 0.9437 — the 90th percentile. A `[0.4, 0.8]` band selects *zero* of 400 pairs,
 and the feature silently does nothing while looking enabled.
 
-Selecting by distance to the threshold needs no knowledge of the distribution,
-because the threshold is already the operating point.
+Selecting from the accepted margin needs no knowledge of the distribution,
+because the threshold is already the operating point — and being one-sided is not
+a refinement, it is the difference between spending a budget on decisions and
+spending it on no-ops.
 
 ## Why not let the model re-score
 

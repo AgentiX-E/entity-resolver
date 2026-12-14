@@ -90,13 +90,28 @@ describe('selectBoundaryPairs', () => {
   });
 
   it('breaks ties by pair key so a rerun reads the same pairs', () => {
-    const pairs = [pair(9, 9, 0.6), pair(1, 1, 0.4), pair(5, 5, 0.6), pair(2, 2, 0.4)];
+    const pairs = [pair(9, 9, 0.6), pair(1, 1, 0.6), pair(5, 5, 0.6), pair(7, 7, 0.7)];
     const first = selectBoundaryPairs(pairs, 0.5, 2).map((p) => `${p.leftId}:${p.rightId}`);
     const second = selectBoundaryPairs([...pairs].reverse(), 0.5, 2).map(
       (p) => `${p.leftId}:${p.rightId}`,
     );
     expect(first).toStrictEqual(second);
-    expect(first).toStrictEqual(['1:1', '2:2']);
+    expect(first).toStrictEqual(['1:1', '5:5']);
+  });
+
+  it('never spends the budget on pairs the cut already rejected', () => {
+    // The gate can only remove, so a verdict about a below-threshold pair is a
+    // no-op. Two-sided selection spent half of every run there; on
+    // Amazon-Google that was 455 verdicts and a byte-identical result.
+    const pairs = [
+      pair(0, 1, 0.49),
+      pair(2, 3, 0.4),
+      pair(4, 5, 0.1),
+      pair(6, 7, 0.51),
+      pair(8, 9, 0.9),
+    ];
+    const selected = selectBoundaryPairs(pairs, 0.5, 5).map((p) => `${p.leftId}:${p.rightId}`);
+    expect(selected).toStrictEqual(['6:7', '8:9']);
   });
 
   it('ranks by the probability when a pair carries both scores', () => {
@@ -107,7 +122,8 @@ describe('selectBoundaryPairs', () => {
     expect(pairScore(pairs[0]!)).toBe(0.02);
     // Pairs from the SQL path always carry both, but a bare pair still scores.
     expect(pairScore({ leftId: 0, rightId: 1, score: 0.4 })).toBe(0.4);
-    expect(selectBoundaryPairs(pairs, 0.5, 1)[0]?.rightId).toBe(1);
+    // The calibrated probability decides membership, not the raw score.
+    expect(selectBoundaryPairs(pairs, 0.5, 1)[0]?.rightId).toBe(3);
   });
 
   it('returns nothing for a zero budget and everything for a generous one', () => {

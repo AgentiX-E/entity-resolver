@@ -8,8 +8,8 @@
  *    the model when their score falls in `[lo, hi]`. On Abt-Buy the posterior is
  *    bimodal — median 0.0038, the F1-optimal cut at 0.9437 — so a band of
  *    `[0.4, 0.8]` contains 0 of 400 pairs and the feature silently does nothing.
- *    The gate therefore selects the `pairsPerRun` pairs *closest to the decision
- *    threshold*, which is where a verdict can change the clustering.
+ *    The gate therefore selects the `pairsPerRun` weakest pairs *at or above* the
+ *    decision threshold — the margin of the decision.
  *
  * 2. **Asking about the most confident pairs is not asking about errors.**
  *    Sorting by score and taking the head spends the budget where the lexical
@@ -159,12 +159,20 @@ function keyOf(pair: ScoredPair): string {
 }
 
 /**
- * The `pairsPerRun` pairs whose score sits closest to `threshold`.
+ * The `pairsPerRun` weakest pairs at or above `threshold` — the margin of the
+ * decision.
  *
- * Distance, not membership in a band: the band depends on the score
- * distribution, which is per dataset, which the caller does not know. Ties are
- * broken by pair key so two runs over the same pairs select the same set —
- * without that, a rerun costing real tokens could not be compared to the last.
+ * One-sided, and the asymmetry is the point. The gate can only remove, and a
+ * pair below the threshold is already not a match, so a verdict about it cannot
+ * change the clustering. Spending half the budget there is spending it on
+ * no-ops: on Amazon-Google the two-sided rule removed 455 pairs below the
+ * operator's cut and left the result byte-identical.
+ *
+ * Distance to the threshold, not membership in a band: the band depends on the
+ * score distribution, which is per dataset and which the caller does not know.
+ * Ties break on the pair key so two runs over the same pairs read the same
+ * pairs — without that, a rerun costing real tokens could not be compared to the
+ * last one.
  */
 export function selectBoundaryPairs(
   pairs: readonly ScoredPair[],
@@ -172,8 +180,9 @@ export function selectBoundaryPairs(
   pairsPerRun: number,
 ): ScoredPair[] {
   if (pairsPerRun <= 0) return [];
-  const byDistance = [...pairs].sort((a, b) => {
-    const delta = Math.abs(pairScore(a) - threshold) - Math.abs(pairScore(b) - threshold);
+  const accepted = pairs.filter((pair) => pairScore(pair) >= threshold);
+  const byMargin = [...accepted].sort((a, b) => {
+    const delta = pairScore(a) - pairScore(b);
     if (delta !== 0) return delta;
     const ka = keyOf(a);
     const kb = keyOf(b);
@@ -181,7 +190,7 @@ export function selectBoundaryPairs(
     // "equal" case would be a branch no input can reach.
     return (ka > kb ? 1 : 0) - (ka < kb ? 1 : 0);
   });
-  return byDistance.slice(0, pairsPerRun);
+  return byMargin.slice(0, pairsPerRun);
 }
 
 // ═══════════════════════════════════════════════════════════════

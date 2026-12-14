@@ -382,7 +382,7 @@ What changed when it moved into the pipeline, all of it forced by the numbers:
 
 | Before | After | Why |
 | --- | --- | --- |
-| Fixed score band `[0.3, 0.7]` | Pairs nearest the decision threshold | Bimodal posteriors: the band selects nothing on Abt-Buy |
+| Fixed score band `[0.3, 0.7]` | Weakest accepted pairs at the threshold | Bimodal posteriors: the band selects nothing on Abt-Buy |
 | Top-K by score | Same selection | Asking about the most confident pairs buys +0.0034 F1 — noise |
 | Model score replaces the pair's score | Model score only gates | Replacement lost to the same-size re-cut |
 | Neutral 0.5 counted as a verdict | Neutral counted as `unparseable` / `circuitOpen` / `requestFailed` / `declined` | A truncated reply was reading as an abstention |
