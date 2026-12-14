@@ -454,6 +454,31 @@ function keepFirstScript(value: string): string {
   return value;
 }
 
+/** True when two values are one name written in two scripts. */
+export function isScriptPair(a: string, b: string): boolean {
+  const left = scriptOf(a);
+  const right = scriptOf(b);
+  return (left === 'cjk' && right === 'latin') || (left === 'latin' && right === 'cjk');
+}
+
+/** True when the text between them is nothing but the characters that join them. */
+export function isScriptJoin(text: string): boolean {
+  return SCRIPT_JOIN.test(text);
+}
+
+/** Which writing system a value is written in. */
+function scriptOf(value: string): 'cjk' | 'latin' | 'mixed' | 'none' {
+  let cjk = false;
+  let latin = false;
+  for (const char of value) {
+    if (CJK_CHAR.test(char)) cjk = true;
+    else if (LATIN_CHAR.test(char)) latin = true;
+  }
+  if (cjk && latin) return 'mixed';
+  if (cjk) return 'cjk';
+  return latin ? 'latin' : 'none';
+}
+
 /**
  * True when the document wrote only part of a number.
  *

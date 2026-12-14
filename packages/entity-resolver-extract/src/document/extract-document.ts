@@ -38,6 +38,8 @@ import {
   isValidCnId,
   isValidUscc,
   looksLikeMailDomain,
+  isScriptJoin,
+  isScriptPair,
   looksMasked,
   normalizeDateValue,
   normalizeEmailValue,
@@ -1296,6 +1298,42 @@ function buildResult(
   };
 }
 
+/**
+ * Drop the second half of a name the document wrote twice on one line.
+ *
+ * A bilingual letterhead names one organization in two scripts, and a model
+ * asked for the organization answers with both, because both are on the page.
+ * The evidence is the line itself: when two values are separated by nothing but
+ * a slash or a space and each is written in a different script, they are one
+ * name, and the value is the half the document wrote first.
+ *
+ * Two values on two lines are two organizations until something says
+ * otherwise. `Acme Robotics` above `Northwind Ltd` is a list, and the collapse
+ * deliberately does not reach across a line break that carries words.
+ */
+function dropEchoScript(text: string, values: readonly string[]): readonly string[] {
+  if (values.length < 2) return values;
+  const located = values.map((value) => {
+    const alignment = alignEvidence(text, value);
+    return alignment.status === 'ok' ? alignment : null;
+  });
+  const dropped = new Set<number>();
+  for (let i = 0; i < values.length; i++) {
+    if (dropped.has(i)) continue;
+    for (let j = i + 1; j < values.length; j++) {
+      if (dropped.has(j)) continue;
+      const left = located[i];
+      const right = located[j];
+      if (!left || !right) continue;
+      if (!isScriptPair(values[i]!, values[j]!)) continue;
+      const between = text.slice(left.charEnd, right.charStart);
+      if (!isScriptJoin(between)) continue;
+      dropped.add(j);
+    }
+  }
+  return dropped.size === 0 ? values : values.filter((_, index) => !dropped.has(index));
+}
+
 function finalizeMulti(
   doc: DocumentIR,
   field: FieldSpec,
@@ -1410,7 +1448,12 @@ function finalizeMulti(
     extractor = 'llm';
   }
 
-  if (values.length === 0) {
+  // One bilingual letterhead, one organization: a model reading
+  // `Riverside Gardens Management Office / 江畔花园管理处` answers with two
+  // values, because the line holds two. They are the same name written twice.
+  const retained = field.type === 'organization' ? dropEchoScript(doc.text, values) : values;
+
+  if (retained.length === 0) {
     // Surface a schema violation instead of flattening it into "missing";
     // callers must be able to tell a bad answer from an absent value.
     if (schemaRejected) {
@@ -1457,7 +1500,7 @@ function finalizeMulti(
     };
   }
   return {
-    value: values,
+    value: retained,
     confidence,
     status: 'ok',
     extractor,

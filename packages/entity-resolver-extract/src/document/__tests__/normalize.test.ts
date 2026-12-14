@@ -3,6 +3,8 @@ import {
   canonicalForm,
   dedupeKey,
   isMailDomainInDocument,
+  isScriptJoin,
+  isScriptPair,
   isValueSeparator,
   isValidCnId,
   isValidUscc,
@@ -304,6 +306,41 @@ describe('normalizeOrganization', () => {
     // `A 中国银行` has no name in front of the Chinese one: cutting at the
     // script change would leave a single letter where a value belongs.
     expect(normalizeOrganization('A 中国银行')).toBe('A 中国银行');
+  });
+});
+
+describe('isScriptPair', () => {
+  it('recognises one name written in two scripts', () => {
+    expect(isScriptPair('Westgate International School', '上海西华国际学校')).toBe(true);
+    expect(isScriptPair('江畔花园管理处', 'Riverside Gardens Management Office')).toBe(true);
+  });
+
+  it('does not pair a value with itself, a number or a mixed name', () => {
+    expect(isScriptPair('Acme Robotics', 'Northwind Ltd')).toBe(false);
+    expect(isScriptPair('Acme Robotics', 'Acme Robotics')).toBe(false);
+    expect(isScriptPair('123', 'Acme Robots')).toBe(false);
+    // A value that already holds both scripts is one value; pairing it with
+    // either half would delete a name that was written once.
+    expect(isScriptPair('前海衡远资本 HENGYUAN CAPITAL', '中国银行')).toBe(false);
+  });
+});
+
+describe('isScriptJoin', () => {
+  it('accepts the characters that join two halves of a name', () => {
+    expect(isScriptJoin(' / ')).toBe(true);
+    expect(isScriptJoin('  ')).toBe(true);
+    expect(isScriptJoin(' — ')).toBe(true);
+  });
+
+  it('accepts a line break, which joins two halves on consecutive lines', () => {
+    // `Westgate International School` above `上海西华国际学校` is one name on two
+    // lines; nothing was written between them, so nothing separates them.
+    expect(isScriptJoin('\n')).toBe(true);
+  });
+
+  it('rejects text, which is what separates two organizations', () => {
+    expect(isScriptJoin(' invites families to visit our campus')).toBe(false);
+    expect(isScriptJoin('，')).toBe(false);
   });
 });
 

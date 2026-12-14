@@ -321,7 +321,7 @@ Knobs, in the order that matters:
 | `promptStyle` | `compact` | `compact` puts rules and fields in the system turn, `explicit` repeats them in the user turn; measured at 564 vs 757 tokens per document for the same score |
 | `askEvidence` | `true` | whether every value carries a verbatim quote. `false` removes the quote from the prompt, the shape and the schema, and adds one instruction: copy the value character for character. The verifier then accepts a value it can locate in the text at 0.765 instead of 0.9 |
 | `askResolvedFields` | `true` | the pattern layer answers a confident, unambiguous field without asking the model; `false` also settles email when several were found, and measured slightly worse, so leave it on |
-| `scope` | `{}` (on) | drop values a document assigns to someone other than its subject; `false` disables, `{ dropInternal: false }` also keeps the workflow roles of an invoice |
+| `scope` | `{}` (on) | drop values a document assigns to someone other than its subject; `false` disables the party rule, `{ dropInternal: false }` keeps the workflow roles of an invoice |
 | `minConfidence` | 0.5 | fields below this abstain instead of guessing |
 | `reaskOnInvalid` | `true` | one repair round when the payload breaks the schema |
 | `embeddingProvider` | none | semantic chunk ranking when lexical ranking is not enough |

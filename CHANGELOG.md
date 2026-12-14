@@ -75,8 +75,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   On the cross-check corpus the two pairs gave
   +0.0088 and −0.0058 — three false positives is not enough for a sign, and the
   report says so.
-- `DocumentExtractOptions.scope` turns the rule off (`false`) or extends it to
-  the workflow roles of an invoice (`{ dropInternal: true }`).
+- `DocumentExtractOptions.scope` turns the rule off (`false`) or keeps the
+  workflow roles of an invoice (`{ dropInternal: false }`, which is the
+  non-default half of a default that changed below).
 
 #### Changed
 

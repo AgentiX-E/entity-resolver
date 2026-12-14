@@ -1286,6 +1286,64 @@ describe('extractDocument — field scope', () => {
     expect(result.fields.company?.value).toEqual(['前海衡远资本']);
   });
 
+  it('keeps one of two values when they are the two scripts of one name', async () => {
+    // A model reading `Riverside Gardens Management Office / 江畔花园管理处`
+    // answered with two values, because the line contains two. They are one
+    // organization: the halves are separated by nothing but a slash, and the
+    // corpus labels the half written first.
+    const text = [
+      'Riverside Gardens Management Office / 江畔花园管理处',
+      'Lift maintenance notice',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: {
+          value: ['Riverside Gardens Management Office', '江畔花园管理处'],
+          evidence: 'Riverside Gardens Management Office / 江畔花园管理处',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'company', type: 'organization', description: 'org', multi: true }],
+      provider,
+    });
+    expect(result.fields.company?.value).toEqual(['Riverside Gardens Management Office']);
+  });
+
+  it('keeps the script the document wrote first', async () => {
+    const text = ['江畔花园管理处 / Riverside Gardens Management Office', 'Notice'].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: {
+          value: ['江畔花园管理处', 'Riverside Gardens Management Office'],
+          evidence: '江畔花园管理处 / Riverside Gardens Management Office',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'company', type: 'organization', description: 'org', multi: true }],
+      provider,
+    });
+    expect(result.fields.company?.value).toEqual(['江畔花园管理处']);
+  });
+
+  it('keeps two organizations that are not separated by a slash', async () => {
+    // Two names on two lines are two organizations until something says
+    // otherwise. The collapse is about one line, not about two scripts.
+    const text = ['Acme Robotics', 'Northwind Ltd'].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        company: { value: ['Acme Robotics', 'Northwind Ltd'], evidence: 'Acme Robotics' },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'company', type: 'organization', description: 'org', multi: true }],
+      provider,
+    });
+    const values = (result.fields.company?.value ?? []) as readonly string[];
+    expect([...values].sort()).toEqual(['Acme Robotics', 'Northwind Ltd']);
+  });
+
   it('reports the head of a bilingual organization joined by a slash', async () => {
     const text = [
       'Riverside Gardens Management Office / 江畔花园管理处',
