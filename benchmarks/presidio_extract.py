@@ -7,6 +7,11 @@ It is a fair baseline rather than a straw man: it ships production recognisers
 for email and phone numbers and a spaCy NER pass for names and organisations,
 and it is what most services actually deploy.
 
+The spaCy model is an argument rather than a constant. The default is the small
+model a deployment meets; `--model en_core_web_lg` answers the same question
+with the large model, so a reader can see how much of Presidio's score is the
+NER weights rather than the recognisers around them.
+
 The script only *produces predictions*. Scoring happens in TypeScript against
 the same `scoreFields` the entity-resolver numbers use, so the two engines are
 measured with one ruler and neither can be flattered by its own normaliser.
@@ -14,6 +19,11 @@ measured with one ruler and neither can be flattered by its own normaliser.
     python benchmarks/presidio_extract.py \
         --corpus=benchmarks/datasets/doc-extract/corpus.jsonl \
         --out=benchmarks/output/presidio-predictions.json
+
+    python benchmarks/presidio_extract.py \
+        --model=en_core_web_lg --label=presidio-lg \
+        --corpus=benchmarks/datasets/doc-extract/corpus-hard.jsonl \
+        --out=benchmarks/output/presidio-lg-hard-predictions.json
 """
 
 from __future__ import annotations
@@ -46,16 +56,16 @@ ENTITY_TO_FIELD = {
 SUPPORTED_FIELDS = sorted(set(ENTITY_TO_FIELD.values()))
 
 
-def build_engine() -> AnalyzerEngine:
-    """Smallest usable English pipeline.
+def build_engine(model_name: str = "en_core_web_sm") -> AnalyzerEngine:
+    """Build Presidio over a named spaCy model.
 
-    `en_core_web_sm` rather than the default `en_core_web_lg`: the large model
-    is 40x the size for a few points of NER accuracy, and a baseline that only
-    works on a workstation is not the baseline a deployment meets.
+    The model is named by the caller so the small and large baselines differ in
+    exactly one variable: the weights behind the NER pass. Presidio's regex
+    recognisers for email and phone are identical in both runs.
     """
     configuration = {
         "nlp_engine_name": "spacy",
-        "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
+        "models": [{"lang_code": "en", "model_name": model_name}],
     }
     provider = NlpEngineProvider(nlp_configuration=configuration)
     return AnalyzerEngine(nlp_engine=provider.create_engine(), supported_languages=["en"])
@@ -92,10 +102,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--corpus", default="benchmarks/datasets/doc-extract/corpus.jsonl")
     parser.add_argument("--out", default="benchmarks/output/presidio-predictions.json")
+    parser.add_argument("--model", default="en_core_web_sm")
+    parser.add_argument("--label", default="presidio")
     args = parser.parse_args()
 
     documents = [json.loads(line) for line in Path(args.corpus).read_text().splitlines() if line]
-    engine = build_engine()
+    engine = build_engine(args.model)
 
     predictions: dict[str, dict[str, list[str]]] = {}
     latencies: list[float] = []
@@ -115,8 +127,8 @@ def main() -> None:
 
     latencies.sort()
     payload = {
-        "label": "presidio",
-        "tool": "Presidio (en_core_web_sm)",
+        "label": args.label,
+        "tool": f"Presidio ({args.model})",
         "version": "presidio-analyzer",
         "supportedFields": SUPPORTED_FIELDS,
         "corpus": args.corpus,

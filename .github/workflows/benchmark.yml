@@ -53,6 +53,16 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      schemas:
+        description: 'Measure the whole contract against the per-document field list under the current cache split (costs API tokens)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
+      opponents:
+        description: 'Run the open-source extraction opponents (Presidio sm/lg, spaCy lg, GLiNER) — no API tokens'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
 
 permissions:
   contents: read
@@ -370,6 +380,137 @@ jobs:
         with:
           name: extraction-frontier-report
           path: benchmarks/output/extraction-frontier*.json
+          retention-days: 30
+
+  # The open-source opponents at full size.
+  #
+  # Presidio's small model was the first opponent because it is what a
+  # deployment meets, not because it is the strongest open-source model. This
+  # job answers the other half of the question: the same four-field Presidio
+  # pipeline over `en_core_web_lg`, spaCy's large NER tagger on its own, and
+  # GLiNER — a training-free zero-shot span decoder that maps arbitrary labels
+  # to spans in one encoder pass. All four are scored by the same
+  # `benchmarks/external.ts` function over the tuned, hard and frontier boards,
+  # so the competitor numbers cannot be flattered by their own normaliser.
+  #
+  # Dispatch-only: the models are large, the corpora are fixed and a competitor
+  # number does not change when our code changes. Once measured it is recorded
+  # as a baseline rather than re-bought on every push.
+  extraction-opponents:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.opponents == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install opponent models
+        run: |
+          pip install presidio-analyzer gliner
+          python -m spacy download en_core_web_sm
+          python -m spacy download en_core_web_lg
+
+      - name: Run open-source opponents on tuned, hard and frontier
+        run: |
+          set -euo pipefail
+          mkdir -p benchmarks/output
+          : > benchmarks/output/opponents-results.md
+          for pair in \
+            "tuned:benchmarks/datasets/doc-extract/corpus.jsonl" \
+            "hard:benchmarks/datasets/doc-extract/corpus-hard.jsonl" \
+            "frontier:benchmarks/datasets/doc-extract/corpus-frontier.jsonl"; do
+            name="${pair%%:*}"
+            corpus="${pair#*:}"
+            python benchmarks/presidio_extract.py --corpus "$corpus" --model en_core_web_sm \
+              --label presidio-sm --out "benchmarks/output/presidio-sm-${name}-predictions.json"
+            python benchmarks/presidio_extract.py --corpus "$corpus" --model en_core_web_lg \
+              --label presidio-lg --out "benchmarks/output/presidio-lg-${name}-predictions.json"
+            python benchmarks/spacy_extract.py --corpus "$corpus" --model en_core_web_lg \
+              --label spacy-lg --out "benchmarks/output/spacy-lg-${name}-predictions.json"
+            python benchmarks/gliner_extract.py --corpus "$corpus" --label gliner \
+              --out "benchmarks/output/gliner-${name}-predictions.json"
+            for tool in presidio-sm presidio-lg spacy-lg gliner; do
+              echo "## ${tool} on ${name}" >> benchmarks/output/opponents-results.md
+              node --import tsx benchmarks/external.ts \
+                --predictions="benchmarks/output/${tool}-${name}-predictions.json" \
+                --corpus="$corpus" | tee -a benchmarks/output/opponents-results.md
+            done
+          done
+
+      - name: Upload opponents artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extraction-opponents-report
+          path: |
+            benchmarks/output/opponents-results.md
+            benchmarks/output/external-*.json
+            benchmarks/output/*-predictions.json
+          retention-days: 30
+
+  # The field-list contract under the cache split.
+  #
+  # `askAllFields` pins the whole contract into every call so the system turn is
+  # byte-identical and can be served from the provider's prefix cache. It was
+  # measured once on an earlier tree and lost: the extra field list cost more
+  # money than the four extra cache points saved. This job re-asks the question
+  # on the current tree, priced with the prefix-cache split, on two boards.
+  contract-cost:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.schemas == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Tuned corpus — per-document field list vs the whole contract
+        run: node --import tsx benchmarks/extract.ts --modes=weak,wide --label=schemas
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      - name: Held-out corpus — per-document field list vs the whole contract
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --corpus=benchmarks/datasets/doc-extract/corpus-heldout.jsonl
+          --modes=weak,wide --label=heldout-schemas
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      - name: Upload schema-cost artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extraction-schemas-report
+          path: benchmarks/output/extraction-*schemas*.json
           retention-days: 30
 
   # The prompt ablation: the same weights, a smaller contract.
