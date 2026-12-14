@@ -439,3 +439,54 @@ export function isValidCnId(value: string): boolean {
   const expected = CN_ID_CHECK[sum % 11];
   return expected !== undefined && code[17] === expected;
 }
+
+/**
+ * Characters that separate the parts of a value without identifying it.
+ *
+ * A document writes `14 rue des Lilas` and `750 20 Paris` on two lines; a model
+ * reports `14 rue des Lilas, 750 20 Paris` on one. One comma apart, and the
+ * pipeline called it an invention while the scorer — which has always erased
+ * these characters before comparing two spellings — called it a match. Two
+ * rulers, two verdicts, and only one of them was ever right: the pipeline's
+ * extraction is graded by the scorer, so the two must agree on what "the same
+ * value" means.
+ *
+ * The set is exactly the scorer's, minus nothing, because a character that one
+ * side erases and the other does not is a disagreement about identity.
+ */
+const SEPARATOR_RUN = /[\s\u3000.,;:：；，。、()（）[\]【】"'`\-–—_/\\]+/g;
+const SEPARATOR_CHAR = /^[\s\u3000.,;:：；，。、()（）[\]【】"'`\-–—_/\\]$/;
+
+/** True for a character that groups or separates, and never identifies. */
+export function isValueSeparator(ch: string): boolean {
+  return SEPARATOR_CHAR.test(ch);
+}
+
+/**
+ * Identity form of a value: what two spellings of it have in common.
+ *
+ * Case, width and separators are erased; no other character is. A wrong digit
+ * or a wrong letter still separates two values, which is what keeps this from
+ * being a fuzzy match.
+ */
+export function canonicalForm(value: string): string {
+  return value.normalize('NFKC').toLowerCase().replace(SEPARATOR_RUN, '');
+}
+
+/**
+ * Key used to collapse duplicates, and the reason it is narrower than
+ * {@link canonicalForm}.
+ *
+ * Collapsing *deletes* a value, so the equivalence it relies on has to be one
+ * the document cannot disagree about: case, width and spacing. `1-3 Main St`
+ * and `13 Main St` are two addresses that `canonicalForm` happens to make
+ * equal, and deleting one of them because of a hyphen would lose a real
+ * address. Admitting a value and deleting a value are not the same act, so
+ * they do not use the same key.
+ */
+export function dedupeKey(value: string): string {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\u3000]+/g, '');
+}

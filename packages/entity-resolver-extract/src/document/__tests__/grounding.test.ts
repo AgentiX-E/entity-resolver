@@ -27,6 +27,12 @@ describe('alignEvidence', () => {
     expect(alignEvidence(SOURCE, '   ').status).toBe('empty');
   });
 
+  it('reports separator-only evidence as empty', () => {
+    // A model that answers `"evidence": ", "` said nothing; reporting it as a
+    // hallucination would blame it for an absence.
+    expect(alignEvidence(SOURCE, ' , ').status).toBe('empty');
+  });
+
   it('rejects paraphrased evidence', () => {
     expect(alignEvidence(SOURCE, 'Zhang San is the contact').status).toBe('unaligned');
   });
@@ -48,6 +54,36 @@ describe('alignEvidence', () => {
     const alignment = alignEvidence('A     B     C', 'B C');
     expect(alignment.status).toBe('ok');
     expect('A     B     C'.slice(alignment.charStart, alignment.charEnd)).toBe('B     C');
+  });
+
+  /**
+   * The document breaks an address across two lines; the model writes it on
+   * one. Nothing about the value changed — one comma appeared — and the old
+   * grounder called it an invention while the scorer called it a match.
+   */
+  it('aligns a value that differs only in the punctuation between its parts', () => {
+    const source = 'Studio Lumen\n14 rue des Lilas\n750 20 Paris';
+    const alignment = alignEvidence(source, '14 rue des Lilas, 750 20 Paris');
+    expect(alignment.status).toBe('ok');
+    expect(source.slice(alignment.charStart, alignment.charEnd)).toBe(
+      '14 rue des Lilas\n750 20 Paris',
+    );
+  });
+
+  it('aligns across full-width and half-width separators', () => {
+    const source = '地址：上海市浦东新区世纪大道１００号';
+    expect(alignEvidence(source, '上海市浦东新区世纪大道100号').status).toBe('ok');
+    expect(alignEvidence('西湖区，文三路 100 号', '西湖区, 文三路100号').status).toBe('ok');
+  });
+
+  it('rejects a value whose letters differ from the source', () => {
+    expect(
+      alignEvidence('14 rue des Lilas, 750 20 Paris', '14 rue des Lils, 750 20 Paris').status,
+    ).toBe('unaligned');
+  });
+
+  it('rejects a value whose digits differ', () => {
+    expect(alignEvidence('Order 4821 shipped', 'Order 4822 shipped').status).toBe('unaligned');
   });
 });
 
@@ -88,5 +124,33 @@ describe('evidenceSupportsValue', () => {
     const source = `Northbridge Labs\n+1 (415) 555-0142\n1200 Folsom Street\n${SOURCE}`;
     expect(evidenceSupportsValue(source, '+1 (415) 555-0142', '14155550142')).toBe(true);
     expect(evidenceSupportsValue(source, '电话：+86 138 0013 8000', '8613800138000')).toBe(true);
+  });
+
+  it('accepts a value the quote separates differently from the document', () => {
+    const source = 'Unit 7, Kingsway Business Park\nBristol BS1 6QH';
+    expect(
+      evidenceSupportsValue(
+        source,
+        'Unit 7 Kingsway Business Park Bristol BS1 6QH',
+        'Unit 7, Kingsway Business Park, Bristol BS1 6QH',
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects a value made only of separators', () => {
+    expect(evidenceSupportsValue(SOURCE, '电话：+86 138 0013 8000', ' , ')).toBe(false);
+  });
+
+  it('does not accept a value that a separator deletion would manufacture', () => {
+    // Erasing separators must not turn two distinct values into one: the
+    // characters still have to be there, in order.
+    const source = 'Unit 7a, Kingsway Business Park, Bristol BS1 6QH';
+    expect(
+      evidenceSupportsValue(
+        source,
+        'Unit 7a, Kingsway Business Park',
+        'Unit 7 Kingsway Business Park',
+      ),
+    ).toBe(false);
   });
 });

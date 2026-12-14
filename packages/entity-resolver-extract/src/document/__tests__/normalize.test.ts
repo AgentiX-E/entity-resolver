@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canonicalForm,
+  dedupeKey,
   isMailDomainInDocument,
+  isValueSeparator,
   isValidCnId,
   isValidUscc,
   normalizeDateValue,
@@ -398,5 +401,53 @@ describe('isMailDomainInDocument', () => {
 
   it('does not treat a prefix of the domain as the domain', () => {
     expect(isMailDomainInDocument('brightlamp.design', 'a@brightlamp.design.example')).toBe(false);
+  });
+});
+
+describe('canonicalForm', () => {
+  it('erases case, width, spacing and separator punctuation', () => {
+    expect(canonicalForm('Unit 7, Kingsway Business Park')).toBe('unit7kingswaybusinesspark');
+    expect(canonicalForm('ＵＮＩＴ　７，Kingsway')).toBe('unit7kingsway');
+  });
+
+  it('keeps characters that identify a value', () => {
+    // A separator is not content; a mask, a letter or a digit is.
+    expect(canonicalForm('138****1234')).toBe('138****1234');
+    expect(canonicalForm('O’Brien')).not.toBe(canonicalForm('O Brien'));
+  });
+
+  /**
+   * The documented hazard, asserted rather than left implicit: erasing
+   * separators makes these two addresses equal, which is why a value is never
+   * *deleted* on this key — see `dedupeKey`.
+   */
+  it('cannot tell a hyphenated number range from a joined one', () => {
+    expect(canonicalForm('1-3 Main St')).toBe(canonicalForm('13 Main St'));
+  });
+});
+
+describe('dedupeKey', () => {
+  it('collapses spellings that differ only in case and spacing', () => {
+    expect(dedupeKey('HARWOOD & FENN LLP')).toBe(dedupeKey('Harwood & Fenn  LLP'));
+    expect(dedupeKey('Cedar Park Diagnostics')).toBe(dedupeKey('CEDAR PARK DIAGNOSTICS'));
+  });
+
+  it('keeps values that differ in punctuation apart', () => {
+    expect(dedupeKey('1-3 Main St')).not.toBe(dedupeKey('13 Main St'));
+    expect(dedupeKey('Zhang Wei')).not.toBe(dedupeKey('ZhangWei,'));
+  });
+});
+
+describe('isValueSeparator', () => {
+  it('classifies punctuation and whitespace as separators', () => {
+    for (const ch of [' ', '\u3000', ',', '，', '、', '.', ':', '(', ')', '-', '/', '—']) {
+      expect(isValueSeparator(ch)).toBe(true);
+    }
+  });
+
+  it('does not classify a mask or a letter as a separator', () => {
+    for (const ch of ['*', 'x', '5', '@', '+', 'ß']) {
+      expect(isValueSeparator(ch)).toBe(false);
+    }
   });
 });

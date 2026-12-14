@@ -15,7 +15,7 @@
  * ignored, but characters are not deleted. A wrong digit is a wrong answer.
  */
 
-import { normalizePhoneValue } from './normalize.js';
+import { canonicalForm, normalizePhoneValue } from './normalize.js';
 
 export type FieldGold = Readonly<Record<string, readonly string[]>>;
 
@@ -42,11 +42,7 @@ export interface ScoreSummary {
 
 /** Canonical form used for exact comparison after normalization. */
 export function canonicalize(value: string): string {
-  return value
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s\u3000]+/g, '')
-    .replace(/[.,;:：；，。、()（）[\]【】"'`\-–—_/\\]/g, '');
+  return canonicalForm(value);
 }
 
 /**

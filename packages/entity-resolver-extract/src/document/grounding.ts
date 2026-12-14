@@ -7,11 +7,14 @@
  * text; this module verifies that and converts the local match into global
  * character offsets.
  *
- * Matching is whitespace-insensitive and case-insensitive, and it tolerates
- * full-width/half-width variation, because OCR and PDF text layers both
- * introduce those differences. It is never fuzzy at the character level: a
- * paraphrase is not evidence.
+ * Matching is insensitive to case, width, whitespace and the separator
+ * punctuation that groups a value's parts — the same class
+ * {@link canonicalForm} erases, because the scorer and the grounder must agree
+ * on what "the same value" means. It is never fuzzy at the character level: a
+ * paraphrase is not evidence, and a wrong digit is a wrong answer.
  */
+
+import { canonicalForm, isValueSeparator } from './normalize.js';
 
 export type AlignmentStatus = 'ok' | 'unaligned' | 'empty';
 
@@ -33,18 +36,23 @@ interface NormalizedText {
  * Normalize text for evidence matching while retaining an index map back to
  * the original string.
  *
- * All whitespace is removed rather than collapsed: line breaks in a PDF text
- * layer and in a model response rarely agree, and a one-space difference must
- * not turn a true quote into a hallucination.
+ * Separators are removed rather than collapsed, and they are removed on both
+ * sides of the comparison. Line breaks in a PDF text layer, a comma a model
+ * added between two address lines and a missing space are all spellings of the
+ * same separation; a one-character difference must not turn a true quote into a
+ * hallucination.
  */
 function normalizeWithMap(source: string): NormalizedText {
   const chars: string[] = [];
   const origin: number[] = [];
   for (let i = 0; i < source.length; i++) {
-    const ch = source[i]!;
-    if (/\s/.test(ch)) continue;
-    const folded = ch.normalize('NFKC').toLowerCase();
+    // Fold first, then classify: a full-width `．` is a separator, and it only
+    // becomes one after NFKC. Classifying the raw character would keep it in
+    // the index while the needle's `.` was erased, which turned a full-width
+    // address into an unaligned one.
+    const folded = source[i]!.normalize('NFKC').toLowerCase();
     for (const piece of folded) {
+      if (isValueSeparator(piece)) continue;
       chars.push(piece);
       origin.push(i);
     }
@@ -70,7 +78,7 @@ export function alignEvidence(source: string, evidence: string | null): Alignmen
   }
 
   const normalizedSource = normalizeWithMap(source);
-  const normalizedNeedle = normalizeWithMap(needle).text.trim();
+  const normalizedNeedle = normalizeWithMap(needle).text;
   if (normalizedNeedle.length === 0) return { status: 'empty', charStart: -1, charEnd: -1 };
 
   const index = normalizedSource.text.indexOf(normalizedNeedle);
@@ -87,20 +95,23 @@ export function alignEvidence(source: string, evidence: string | null): Alignmen
  * Verify that a value occurs at the reported evidence offsets.
  *
  * Guards against a model that returns correct evidence for a different value.
+ * The comparison uses the identity form, so a span and a value that differ only
+ * in how their parts are separated agree, while a span that lacks a character
+ * the value has does not.
  */
 export function evidenceSupportsValue(source: string, evidence: string, value: string): boolean {
   const alignment = alignEvidence(source, evidence);
   if (alignment.status !== 'ok') return false;
   const span = source.slice(alignment.charStart, alignment.charEnd);
-  const foldedSpan = span.normalize('NFKC').toLowerCase();
-  const foldedValue = value.normalize('NFKC').toLowerCase();
+  const foldedValue = canonicalForm(value);
+  if (foldedValue.length === 0) return false;
   if (/^\d+$/.test(foldedValue) && foldedValue.length < 6) {
     // A short numeric fragment must be the complete number in the evidence,
     // otherwise "138" would be accepted for "+86 138 0013 8000".
     return groupedDigits(span) === foldedValue;
   }
   const minimumLength = /^[\x00-\x7F]+$/.test(foldedValue) ? 2 : 1;
-  if (foldedValue.length >= minimumLength && foldedSpan.includes(foldedValue)) return true;
+  if (foldedValue.length >= minimumLength && canonicalForm(span).includes(foldedValue)) return true;
   // Values are frequently normalized by the model (e.g. "+86 138" -> "138").
   // The digits may only be joined across grouping punctuation: deleting a mask
   // or a word between two digit groups would otherwise manufacture a number.
@@ -124,7 +135,10 @@ const GROUPING_ONLY = /^[\s\u3000+\-–—.·()/\\]*$/;
  */
 function groupedDigits(span: string): string {
   let out = '';
-  for (const part of span.match(/\d+|\D+/g) ?? []) {
+  // `split` on a capturing group always yields an array, empty string included;
+  // an empty part tests as grouping-only and contributes nothing. The previous
+  // form handled a `null` from `match` that no caller could produce.
+  for (const part of span.split(/(\d+)/)) {
     if (/^\d+$/.test(part)) out += part;
     else if (!GROUPING_ONLY.test(part)) out += '|';
   }
