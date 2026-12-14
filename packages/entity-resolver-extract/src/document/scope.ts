@@ -88,6 +88,11 @@ const COUNTERPARTY: ReadonlySet<string> = new Set([
   // buyer's, not the issuer's.
   'rechnungsempfänger',
   'rechnungsempfaenger',
+  // Dutch, Spanish and French headers and invoice blocks.
+  'aan',
+  'para',
+  'facturéà',
+  'facturea',
 ]);
 
 /**
@@ -190,11 +195,21 @@ const QUOTED_START =
  */
 const MATTER_HEADING = /^\s*(referral|re|regarding|concerning)\s*(?:[:：]|[—–]|\s-\s)/i;
 
+/**
+ * An addressee salutation that introduces the other party's block without a
+ * colon: the Italian `Spett.le <company>` opens the letter and its address.
+ */
+const ADDRESSEE_HEADING = /^\s*(spett\.?\s*le)\b/i;
+
 /** Classify a single line by the role label it opens with. */
 export function lineScope(line: string): LineScope | null {
   const heading = MATTER_HEADING.exec(line);
   if (heading !== null) {
     return { party: 'counterparty', label: heading[1]!.toLowerCase() };
+  }
+  const addressee = ADDRESSEE_HEADING.exec(line);
+  if (addressee !== null) {
+    return { party: 'counterparty', label: addressee[1]!.toLowerCase() };
   }
   const match = LABEL_LINE.exec(line);
   if (match === null) return null;

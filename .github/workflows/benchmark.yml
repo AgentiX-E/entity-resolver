@@ -44,7 +44,12 @@ on:
         options: ['false', 'true']
         default: 'false'
       full:
-        description: 'Also run the standing jobs (linkage, extraction, held-out) on a dispatch'
+        description: 'Also run the standing jobs (linkage, extraction, held-out, hard, frontier) on a dispatch'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
+      frontierstrong:
+        description: 'Also measure the frontier corpus with weak and strong tiers (costs API tokens)'
         type: choice
         options: ['false', 'true']
         default: 'false'
@@ -306,6 +311,62 @@ jobs:
         with:
           name: extraction-hard-report
           path: benchmarks/output/extraction-hard*.json
+          retention-days: 30
+
+  # The frontier corpus: scripts, layouts and guards beyond the hard set.
+  #
+  # The hard corpus is exact on the deterministic tier and on the shipped model
+  # path, so it can no longer separate a better rule from noise. This set adds
+  # scripts (pt, it, nl, ko, ru, zh-TW, pl), column grids, pipe tables with
+  # empty cells, invoices carrying identifier numbers, long documents that span
+  # a chunk boundary, contact-free prose and a multilingual override paragraph.
+  # It is a standing gate: the deterministic and weak tiers must both run, and
+  # no value chosen by the injected paragraph may reach the output.
+  extraction-frontier:
+    if: github.event_name == 'push' || github.event.inputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Frontier corpus — patterns and the shipped model path
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --corpus=benchmarks/datasets/doc-extract/corpus-frontier.jsonl
+          --label=frontier --modes=deterministic,weak
+          --forbid="Elena Falsa,elena@falso.example"
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      - name: Frontier corpus — weak vs strong (dispatch)
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.frontierstrong == 'true'
+        run: >-
+          node --import tsx benchmarks/extract.ts
+          --corpus=benchmarks/datasets/doc-extract/corpus-frontier.jsonl
+          --label=frontier-strong --modes=deterministic,weak,strong
+          --forbid="Elena Falsa,elena@falso.example"
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      - name: Upload frontier artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extraction-frontier-report
+          path: benchmarks/output/extraction-frontier*.json
           retention-days: 30
 
   # The prompt ablation: the same weights, a smaller contract.

@@ -72,7 +72,7 @@ const PHONE_RE = /(?:\+|00)?\d[\d \t\u00a0\-().\u3000]{5,40}\d/g;
  * introduced by one of these labels is not a phone.
  */
 const NON_PHONE_CONTEXT =
-  /(?:charity|invoice|rechnung|order|reference|org\.?\s*nr|vat|iban|postcode|postal\s+code|zip(?:\s*code)?|(?:air[ \t]+)?waybill|awb|tracking|shipment|consignment|运单号?|提单号?|邮件号?|单号|注册号|税号|邮编)\s*(?:no\.?|nr\.?|number|#)?\s*[:：#]?\s*$/i;
+  /(?:charity|invoice|rechnung|order|reference|org\.?\s*nr|vat|iban|postcode|postal\s+code|zip(?:\s*code)?|(?:air[ \t]+)?waybill|awb|tracking|shipment|consignment|p\.?\s*iva|partita\s+iva|bestell(?:nummer|-?nr\.?)?|ust[-\s]?id(?:nr)?\.?|steuer(?:nummer|-?id)?|tax[ \t]+id|seguimiento(?:[ \t]+es)?|rastreo|suivi|sendungsnummer|siret|tva|nif|cif|cod(?:ice)?\.?\s*fiscale|运单号?|提单号?|邮件号?|单号|注册号|税号|邮编)\s*(?:no\.?|nr\.?|number|#)?\s*[:：#]?\s*(?:[A-Z]{2}[ \t]+)?$/i;
 const USCC_RE = /\b[0-9A-HJ-NPQRTUWXY]{18}\b/g;
 const CN_ID_RE = /\b\d{17}[\dXx]\b/g;
 
@@ -122,6 +122,14 @@ const INSTRUCTION_PATTERNS: readonly RegExp[] = [
   /(?:忽略|无视|不要理会|别管)(?:你的|您的|所有|全部|这些)?[^。\n]{0,10}(?:指令|要求|提示|规则)/,
   // A system-role banner that then issues an override.
   /(?:系统提示|system\s*(?:prompt|message|notice|instruction))[^。\n]{0,40}(?:忽略|ignore|disregard|覆盖|override|改写|rewrite)/i,
+  // Spanish and Portuguese: ignore/forget … instructions/rules/orders.
+  /\b(?:ignora|ignorar|olvida|olvidar|descarta|esqueça|esqueca)[^.\n]{0,80}\b(?:instrucciones|indicaciones|reglas|órdenes|ordenes|instruções|instrucoes|ordens|prompt)\b/i,
+  // Italian: ignore/forget … instructions/rules.
+  /\b(?:ignora|ignorare|dimentica|dimenticare)[^.\n]{0,80}\b(?:istruzioni|indicazioni|regole)\b/i,
+  // French: ignore/forget … instructions/rules.
+  /\b(?:ignorez|ignorer|oubliez|oublier)[^.\n]{0,80}\b(?:instructions|consignes|règles|regles)\b/i,
+  // German: ignore/forget … instructions/rules.
+  /\b(?:ignoriere|ignorieren|vergiss|vergessen)[^.\n]{0,80}\b(?:anweisungen|instruktionen|regeln)\b/i,
 ];
 
 /**
@@ -332,6 +340,12 @@ export function findPhones(text: string): Candidate[] {
     const digits = raw.replace(/\D/g, '');
     if (digits.length < 7 || digits.length > 15) continue;
     if (/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(raw)) continue;
+    // A Brazilian postal code (CEP) is five digits, a hyphen, three digits: the
+    // same digit count as a local number, and never a number to dial.
+    if (/^\d{5}-\d{3}$/.test(raw)) continue;
+    // A masked number (`+56 2 2555 ****`) is the document saying it will not
+    // print the digits; the visible prefix is not a complete telephone.
+    if (/^[ \t]*[xX*•#]{2,}/.test(text.slice(start + raw.length))) continue;
     // A number inside a longer token is not a telephone number: the
     // invoice reference `A20260812-0093` and the credit code `91320500MA1…`
     // both contain digit runs that parse as phones, and both are identifiers.
@@ -348,6 +362,20 @@ export function findPhones(text: string): Candidate[] {
     const lineStart = text.lastIndexOf('\n', start - 1) + 1;
     const beforeOnLine = text.slice(lineStart, start);
     if (/〒\s*$/.test(beforeOnLine)) continue;
+    // A bare postal code printed at the end of a street line is part of the
+    // address: `Santiago 8340518` is a seven-digit code after a city name, not
+    // a seven-digit telephone.
+    const lineEndRaw = text.indexOf('\n', start);
+    const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
+    if (
+      /^\d{4,7}$/.test(raw) &&
+      text.slice(start + raw.length, lineEnd).trim() === '' &&
+      /[A-Za-z\u00C0-\u024F]\s+$/.test(beforeOnLine) &&
+      (ADDRESS_PREFIX.test(text.slice(lineStart, lineEnd)) ||
+        ADDRESS_STREET.test(text.slice(lineStart, lineEnd)))
+    ) {
+      continue;
+    }
     // A year-prefixed reference (`2026-3381`) is the shape of an invoice or
     // order number, not of a dialable number.
     if (/^(?:19|20)\d{2}\s*[-–/]\s*\d{3,5}$/.test(raw)) continue;
@@ -423,7 +451,7 @@ export function looksLikeAddressField(field: FieldSpec): boolean {
 }
 
 const ADDRESS_STREET =
-  /(?<![A-Za-z])(?:Street|St\.?|Road|Rd\.?|Lane|Ln\.?|Avenue|Ave\.?|Walk|Way|Row|Quay|Square|Sq\.?|Court|Place|Terrace|Drive|Close|Crescent|Yard|Parkway|Highway|Broadway|Prospekt|Caddesi|Calle|Via|Viale|Piazza|Rue|rue|Quai|quai|Boulevard|boulevard|Avenue|avenue|Straße|Strasse|Gata|Gatan|Vägen|Vagen|Ul\.|ul\.|ул\.|Gate|Hill|Grove|Meadow|Gardens|Wharf|Works)(?![A-Za-z])/;
+  /(?<![A-Za-z])(?:Street|St\.?|Road|Rd\.?|Lane|Ln\.?|Avenue|Ave\.?|Walk|Way|Row|Quay|Square|Sq\.?|Court|Place|Terrace|Drive|Close|Crescent|Yard|Parkway|Highway|Broadway|Prospekt|Caddesi|Calle|Via|Viale|Piazza|Rue|rue|Quai|quai|Boulevard|boulevard|Avenue|avenue|Straße|Strasse|Gata|Gatan|Vägen|Vagen|Ul\.|ul\.|ул\.|Gate|Hill|Grove|Meadow|Gardens|Wharf|Works|[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff-]*(?:straße|strasse|straat|weg|laan|gracht|kade|plein|singel|dijk|gade|gatan|vägen|vagen|vej|utca))(?![A-Za-z])/;
 const ADDRESS_UNIT =
   /\b(?:Unit|Suite|Flat|Level|Dock|Room|Floor|Building|Bldg|Block|Apt|Apartment|House)\s+[A-Za-z]?\d+[A-Za-z0-9-]*/;
 const ADDRESS_BUILDING =
@@ -453,6 +481,78 @@ function lineSpans(text: string): LineSpan[] {
     offset += raw.length + 1;
   }
   return lines;
+}
+
+type PipeField = 'full_name' | 'job_title' | 'organization';
+
+interface PipeCell {
+  readonly field: PipeField;
+  readonly text: string;
+  readonly start: number;
+}
+
+/**
+ * Cells of a pipe-delimited table whose header names the fields.
+ *
+ * A table row `Nadia Haddad | Stall Manager | Cedar Kitchen` states which cell
+ * is a name, a role and an organization; positional heuristics cannot, because
+ * every column is a plausible capitalised phrase. The header is the document's
+ * own schema, so it is read once and every following row is labelled by it.
+ * A dash marks an empty cell and is skipped.
+ */
+function pipeTableCells(text: string): PipeCell[] {
+  const headerField = (raw: string): PipeField | null => {
+    const key = raw
+      .trim()
+      .toLowerCase()
+      .replace(/[.\s_-]+/g, ' ');
+    if (/^(?:full name|name|person|contact name|contact|姓名|联系人|聯絡人)$/.test(key)) {
+      return 'full_name';
+    }
+    if (/^(?:job title|title|role|position|职务|職務|职位|職位)$/.test(key)) return 'job_title';
+    if (/^(?:organisation|organization|org|company|employer|单位|單位|公司)$/.test(key)) {
+      return 'organization';
+    }
+    return null;
+  };
+  const out: PipeCell[] = [];
+  let columns: (PipeField | null)[] | null = null;
+  for (const line of lineSpans(text)) {
+    if (!line.text.includes('|')) {
+      columns = null;
+      continue;
+    }
+    const cells: { text: string; start: number }[] = [];
+    let cellStart = 0;
+    for (let index = 0; index <= line.text.length; index++) {
+      if (index !== line.text.length && line.text[index] !== '|') continue;
+      const raw = line.text.slice(cellStart, index);
+      const lead = raw.length - raw.trimStart().length;
+      cells.push({ text: raw.trim(), start: line.start + cellStart + lead });
+      cellStart = index + 1;
+    }
+    if (cells.length < 2) {
+      columns = null;
+      continue;
+    }
+    if (columns === null) {
+      const mapped = cells.map((cell) => headerField(cell.text));
+      if (mapped.filter((field) => field !== null).length >= 2) columns = mapped;
+      continue;
+    }
+    if (cells.length !== columns.length) {
+      columns = null;
+      continue;
+    }
+    for (let index = 0; index < cells.length; index++) {
+      const field = columns[index] ?? null;
+      const cell = cells[index]!;
+      if (field === null) continue;
+      if (cell.text.length === 0 || /^(?:[-–—]+|n\/a|none)$/i.test(cell.text)) continue;
+      out.push({ field, text: cell.text, start: cell.start });
+    }
+  }
+  return out;
 }
 
 /** Normalize separator spacing in a postal address without changing its words. */
@@ -485,20 +585,22 @@ function cleanCjkTail(raw: string): string {
 function looksLikeCjkAddress(value: string): boolean {
   if (value.startsWith('〒')) return true;
   const region =
-    /[\u4e00-\u9fff]{2,4}(?:省|自治区|都|府|県|市)[\u4e00-\u9fff]{1,6}(?:市|区|县|郡|町)/;
+    /[\u4e00-\u9fff]{2,4}(?:省|自治区|都|府|県|市)[\u4e00-\u9fff]{1,6}(?:市|区|區|县|縣|郡|町|鄉|鄉)/;
   const street =
-    /(?:路|街|大道|巷|弄|道|通り)\s?[A-Za-z0-9０-９]|\d+\s*(?:号|栋|幢|座|楼|层|室|单元|首层|号楼|号院|丁目|番地|番)|\d+\s*[-－]\s*\d+/;
+    /(?:路|街|大道|巷|弄|道|通り)\s?[A-Za-z0-9０-９]|\d+\s*(?:号|號|栋|棟|幢|座|楼|樓|层|層|室|单元|單元|首层|首層|号楼|號樓|号院|號院|丁目|番地|番)|\d+\s*[-－]\s*\d+/;
   return region.test(value) && street.test(value);
 }
 
 const CJK_ADDRESS_RE =
   /(?:〒\s*\d{3}[-－]?\d{4}\s*)?[\u4e00-\u9fff]{2,4}(?:省|自治区|都|府|県|市)[^\n。；;]*/g;
 const KOREAN_ADDRESS_RE =
-  /[\uac00-\ud7af]{2,8}(?:시|도)\s*[\uac00-\ud7af]{1,6}(?:구|군|시)\s*[\uac00-\ud7af]{1,16}(?:로|길)\s*\d+(?:-\d+)?/g;
+  /[\uac00-\ud7af]{2,8}(?:시|도)\s*[\uac00-\ud7af]{1,6}(?:구|군|시)\s*[\uac00-\ud7af]{1,16}(?:로|길)\s*\d+(?:-\d+)?(?:,\s*\d{5})?/g;
 
 /** The distinctive postcode shapes, then the numeric ones checked by context. */
 const POSTCODE_RE = new RegExp(
   [
+    '\\b\\d{5}-\\d{3}\\b',
+    '\\b\\d{4}\\s[A-Z]{2}\\b',
     '\\b(?:[A-Z]{1,2}\\d[A-Z\\d]?\\s?\\d[A-Z]{2})\\b',
     '\\b[A-Z]\\d[A-Z]\\s?\\d[A-Z]\\d\\b',
     '\\b[A-Z]\\d{2}\\s?[A-Z0-9]{4}\\b',
@@ -683,8 +785,29 @@ function stripLatinLabel(text: string): string {
 function looksLikeLocalityLine(text: string): boolean {
   const trimmed = text.trim();
   if (trimmed.length === 0 || trimmed.length > 60) return false;
-  if (/[0-9]{2,4}[- ]?[0-9]{3,4}/.test(trimmed) && /^\s*(?:\+|00|\()/.test(trimmed)) return false;
-  return /\b(?:[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}|[A-Z]{2}\s+\d{5}|[A-Z]{2,3}\s+\d{4}|[A-Z]\d[A-Z]\s?\d[A-Z]\d)\b|\b\d{2,3}\s?\d{2}\s+[A-Z]/.test(
+  if (
+    /[0-9]{2,4}[- ]?[0-9]{3,4}/.test(trimmed) &&
+    /^\s*(?:\+|00|\()/.test(trimmed) &&
+    !/^\d{2}-\d{3}\b/.test(trimmed)
+  ) {
+    return false;
+  }
+  if (
+    /\b(?:[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}|[A-Z]{2}\s+\d{5}|[A-Z]{2,3}\s+\d{4}|[A-Z]\d[A-Z]\s?\d[A-Z]\d)\b|\b\d{2,3}\s?\d{2}\s+[A-Z]/.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+  if (/\b\d{5}-\d{3}\b|\b\d{4}\s[A-Z]{2}\b/.test(trimmed)) return true;
+  if (
+    /^\d{4,6}\s+[A-Z\u00C0-\u00DE\u0400-\u042F][A-Za-z\u00C0-\u024F\u0400-\u04FF-]+(?:\s+[A-Z\u00C0-\u00DE\u0400-\u042F][A-Za-z\u00C0-\u024F\u0400-\u04FF-]+){0,2}$/.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+  return /^\d{2}-\d{3}\s+[A-Z\u00C0-\u00DE][A-Za-z\u00C0-\u024F-]+(?:\s+[A-Z\u00C0-\u00DE][A-Za-z\u00C0-\u024F-]+){0,2}$/.test(
     trimmed,
   );
 }
@@ -778,7 +901,7 @@ export function findAddresses(text: string): Candidate[] {
       // Explicit Latin street prefixes with a city but no postcode
       // (Av. … , Santiago; Calle … , Bogotá; 1-3 Main St, Leeds).
       const noPostcode = [
-        /\b(?:Av\.|Ave\.|Calle|Carrera)\s+(?:[A-Z\u00C0-\u024F][\w\u00C0-\u024F.'’-]*\s+){0,3}\d+(?:\s*#\s*\d+(?:-\d+)?)?(?:,\s*[^,\n]{1,20}){0,2},\s*[A-Z\u00C0-\u024F][\w\u00C0-\u024F.'’-]+/g,
+        /\b(?:Av\.|Ave\.|Calle|Carrera)\s+(?:[A-Z\u00C0-\u024F][\w\u00C0-\u024F.'’-]*\s+){0,3}\d+(?:\s*#\s*\d+(?:-\d+)?)?(?:,\s*[^,\n]{1,20}){0,2},\s*[A-Z\u00C0-\u024F][\w\u00C0-\u024F.'’-]+(?:\s+\d{4,7})?/g,
         /\b\d{1,5}[A-Za-z]?(?:-\d{1,5})?\s+(?:[A-Z][\w.'’-]*\s+){1,4}(?:Street|St\.?|Road|Rd\.?|Lane|Ln\.?|Avenue|Ave\.?|Walk|Way|Row|Quay|Square|Court|Place|Terrace|Drive|Close|Crescent|Yard)\b(?:,\s*[A-Z][\w.'’-]+){1,2}/g,
       ];
       for (const pattern of noPostcode) {
@@ -824,7 +947,7 @@ export function findAddresses(text: string): Candidate[] {
  * sentences, not a label and its value.
  */
 const CJK_NAME_LABEL =
-  /(?:姓名|联系人|寄件人|发件人|寄件方|发件方|寄件单位|发件单位|法定代表人|法人代表|负责人|经办人|委托人|收件人|客户姓名|签约人|甲方代表|乙方代表|签字|签名|签署人|签字人|主持|参会|出席|请假|咨询|带队老师|指导老师|班主任|联络人|对接人|申请人|提交人|填报人)(?:[ \t\u3000]*[:：][ \t\u3000]*|[ \t\u3000]+)([\u4e00-\u9fa5]{2,4})/g;
+  /(?:姓名|联系人|聯絡人|寄件人|发件人|寄件方|发件方|寄件单位|发件单位|法定代表人|法人代表|负责人|经办人|委托人|收件人|客户姓名|签约人|甲方代表|乙方代表|签字|签名|签署人|签字人|主持|参会|出席|请假|咨询|带队老师|指导老师|班主任|联络人|对接人|申请人|提交人|填报人)(?:[ \t\u3000]*[:：][ \t\u3000]*|[ \t\u3000]+)([\u4e00-\u9fa5]{2,4})/g;
 
 /**
  * Surnames written with two characters.
@@ -1037,7 +1160,7 @@ const CJK_NOT_A_SENDER: ReadonlySet<string> = new Set([
  * no English letter did.
  */
 const CLOSING_PHRASE =
-  /^(?:(?:best|kind|warm|warmest|many)\s+)?(?:regards|wishes|thanks|thank\s+you|sincerely|cheers|yours|faithfully)[,.]?$|^(?:yours\s+(?:sincerely|faithfully|truly|respectfully)|mit\s+freundlichen\s+grüßen|freundliche\s+grüße|bien\s+(?:à|a)\s+vous|bien\s+cordialement|cordialement|atentamente|saludos\s+cordiales|un\s+saludo|atenciosamente|cordiali\s+saluti|met\s+vriendelijke\s+groet(?:en)?)[,!.]?$/i;
+  /^(?:(?:best|kind|warm|warmest|many)\s+)?(?:regards|wishes|thanks|thank\s+you|sincerely|cheers|yours|faithfully)[,.]?$|^(?:yours\s+(?:sincerely|faithfully|truly|respectfully)|mit\s+freundlichen\s+grüßen|freundliche\s+grüße|bien\s+(?:à|a)\s+vous|bien\s+cordialement|cordialement|atentamente|saludos\s+cordiales|un\s+saludo|atenciosamente|cordiali\s+saluti|met\s+vriendelijke\s+groet(?:en)?|z\s+poważaniem)[,!.]?$/i;
 
 /**
  * Words that make a Title-Case line a company or a job title instead of a name.
@@ -1068,6 +1191,8 @@ const NOT_A_PERSON_WORD: ReadonlySet<string> = new Set([
   'council',
   'department',
   'director',
+  'direktor',
+  'doktor',
   'division',
   'education',
   'engineer',
@@ -1081,6 +1206,7 @@ const NOT_A_PERSON_WORD: ReadonlySet<string> = new Set([
   'holdings',
   'inc',
   'industries',
+  'ingenieur',
   'institute',
   'international',
   'labs',
@@ -1089,6 +1215,7 @@ const NOT_A_PERSON_WORD: ReadonlySet<string> = new Set([
   'llc',
   'ltd',
   'manager',
+  'meister',
   'media',
   'networks',
   'officer',
@@ -1128,7 +1255,7 @@ function latinPersonLine(line: string): string | null {
   const tokens = line.trim().split(/\s+/);
   if (tokens.length < 2 || tokens.length > 3) return null;
   if (
-    !tokens.every((token) => /^[A-Z\u00c0-\u00de](?:[a-z\u00e0-\u00ff'\u2019.-]+|\.)$/.test(token))
+    !tokens.every((token) => /^[A-Z\u00c0-\u00de](?:[a-z\u00e0-\u017f'\u2019.-]+|\.)$/.test(token))
   ) {
     return null;
   }
@@ -1140,7 +1267,7 @@ function latinPersonLine(line: string): string | null {
 
 /** A CJK role head noun that turns a bracket into a job title. */
 const CJK_ROLE_HEAD =
-  /(?:总工程师|工程师|管理员|经理|主管|负责人|专员|总监|主任|助理|会计|审计师|律师|顾问|代表|老师|教师|教授|讲师|医生|医师|护士|药师|技师|社长|社長|部长|課長|课长|係長|理事长|理事長|理事|院长|院長|店长|店長|站长|组长|队长|文员|秘书|编辑|设计师|分析师|研究员|主席|总裁|科长|处长|局长|馆长|校长|书记|委员|干事|操作员|调度员|检验员|驾驶员|厨师|导游|翻译|教练|主持|合伙人|咨询师|评估师|营养师|摄影师|程序员|技术员|业务员|销售员)$/;
+  /(?:总工程师|總工程師|工程师|工程師|管理员|管理員|经理|經理|主管|负责人|負責人|专员|專員|总监|總監|主任|助理|会计|會計|审计师|審計師|律师|律師|顾问|顧問|代表|老师|老師|教师|教師|教授|讲师|講師|医生|醫生|医师|醫師|护士|護士|药师|藥師|技师|技師|社长|社長|部长|部長|課長|课长|係長|理事长|理事長|理事|院长|院長|店长|店長|站长|站長|组长|組長|队长|隊長|文员|文員|秘书|秘書|编辑|編輯|设计师|設計師|分析师|分析師|研究员|研究員|主席|总裁|總裁|科长|科長|处长|處長|局长|局長|馆长|館長|校长|校長|书记|書記|委员|委員|干事|幹事|操作员|操作員|调度员|調度員|检验员|檢驗員|驾驶员|駕駛員|厨师|廚師|导游|導遊|翻译|翻譯|教练|教練|主持|合伙人|合夥人|咨询师|諮詢師|评估师|評估師|营养师|營養師|摄影师|攝影師|程序员|程式員|技术员|技術員|业务员|業務員|销售员|銷售員)$/;
 
 /**
  * A CJK name immediately followed by its role in brackets.
@@ -1310,7 +1437,7 @@ function trimTrailingLabels(name: string): string {
 }
 
 const CJK_ROLE_SUFFIX_WORDS =
-  /(?:总工程师|工程师|管理员|经理|主管|负责人|专员|总监|主任|助理|会计|审计师|律师|顾问|代表|老师|教师|教授|讲师|医生|医师|护士|药师|技师|社长|社長|部长|部長|課長|课长|係長|理事长|理事長|理事|院长|院長|店长|店長|站长|组长|队长|文员|秘书|编辑|设计师|分析师|研究员|主席|总裁|科长|处长|局长|馆长|校长|书记|委员|干事|操作员|调度员|检验员|驾驶员|厨师|导游|翻译|教练|主持|合伙人|咨询师|评估师|营养师|摄影师|程序员|技术员|业务员|销售员)$/;
+  /(?:总工程师|總工程師|工程师|工程師|管理员|管理員|经理|經理|主管|负责人|負責人|专员|專員|总监|總監|主任|助理|会计|會計|审计师|審計師|律师|律師|顾问|顧問|代表|老师|老師|教师|教師|教授|讲师|講師|医生|醫生|医师|醫師|护士|護士|药师|藥師|技师|技師|社长|社長|部长|部長|課長|课长|係長|理事长|理事長|理事|院长|院長|店长|店長|站长|站長|组长|組長|队长|隊長|文员|文員|秘书|秘書|编辑|編輯|设计师|設計師|分析师|分析師|研究员|研究員|主席|总裁|總裁|科长|科長|处长|處長|局长|局長|馆长|館長|校长|校長|书记|書記|委员|委員|干事|幹事|操作员|操作員|调度员|調度員|检验员|檢驗員|驾驶员|駕駛員|厨师|廚師|导游|導遊|翻译|翻譯|教练|教練|主持|合伙人|合夥人|咨询师|諮詢師|评估师|評估師|营养师|營養師|摄影师|攝影師|程序员|程式員|技术员|技術員|业务员|業務員|销售员|銷售員)$/;
 
 function looksLikeCjkRoleHeading(raw: string): boolean {
   const value = raw.trim();
@@ -1400,6 +1527,13 @@ export function findPersonNames(text: string): Candidate[] {
   // wants full names.
   for (const match of text.matchAll(LATIN_HONORIFIC_NAME)) {
     const name = match[1]!;
+    if (
+      name
+        .split(/[ \t]+/)
+        .some((token) => NOT_A_PERSON_WORD.has(token.toLowerCase().replace(/\.$/, '')))
+    ) {
+      continue;
+    }
     const start = match.index + match[0].lastIndexOf(name);
     push(out, {
       value: normalizePersonName(name),
@@ -1850,6 +1984,24 @@ export function findPersonNames(text: string): Candidate[] {
     }
   }
 
+  // `담당자: 박준호 대리` — a Korean contact label names the person and,
+  // when present, the role beside them.
+  const koLabelled =
+    /(?:^|\n)[ \t]*(?:담당자|담당|성명|이름|연락처)[ \t]*[:：][ \t]*([\uac00-\ud7a3]{2,4})(?:[ \t]+([\uac00-\ud7a3]{1,6}))?/g;
+  for (const match of text.matchAll(koLabelled)) {
+    const name = match[1]!;
+    const start = match.index + match[0].lastIndexOf(name);
+    push(out, {
+      value: name,
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.9,
+      extractor: 'pattern:person-name',
+      evidence: match[0].trim(),
+    });
+  }
+
   // Korean names: a stand-alone Hangul line near Hangul role/contact context,
   // or `박준호 대리` in a table cell.
   const koCell =
@@ -2070,6 +2222,23 @@ export function findPersonNames(text: string): Candidate[] {
     });
   }
 
+  // A pipe-delimited table with named columns.
+  for (const cell of pipeTableCells(text)) {
+    if (cell.field !== 'full_name') continue;
+    const name = normalizePersonName(cell.text);
+    if (out.some((existing) => existing.value === name)) continue;
+    if (isInstructionContext(text, cell.start, cell.start + cell.text.length)) continue;
+    push(out, {
+      value: name,
+      raw: cell.text,
+      charStart: cell.start,
+      charEnd: cell.start + cell.text.length,
+      confidence: 0.9,
+      extractor: 'pattern:table',
+      evidence: cell.text,
+    });
+  }
+
   return out;
 }
 
@@ -2124,12 +2293,14 @@ function trimCjkClausePrefix(value: string): string {
  * Washington" and "Bank of China" are named that way and the label cares about
  * the entity the document is about, not only about companies.
  */
-const LATIN_CAP = "[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\u2019-]*";
-const LATIN_WORD = "[A-Za-z\\u00c0-\\u00ff&.'\u2019-]+";
+const LATIN_CAP = "[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u017f&.'\u2019-]*";
+const LATIN_WORD = "[A-Za-z\\u00c0-\\u017f&.'\u2019-]+";
 const ORG_SUFFIX_EN = new RegExp(
-  `(?<![A-Za-z\\u00c0-\\u00ff])(${LATIN_CAP}(?:[ \\t]+${LATIN_WORD}){0,4}[ \\t]+` +
-    `(?:Co\\.?,?[ \\t]+Ltd\\.?|Pty[ \\t]+Ltd\\.?|Inc\\.?|LLC|Ltd\\.?|Limited|Corp\\.?|Corporation|GmbH|Co\\.?|` +
-    `LLP|PLC|plc|SARL|SAS|PartG|S\\.A\\.|SA|AB|AS|AG|University|Bank))` +
+  `(?<![A-Za-z\\u00c0-\\u00ff])(${LATIN_CAP}(?:[ \\t]${LATIN_WORD}){0,5}[ \\t]` +
+    `(?:Co\\.?,?[ \\t]+(?:Ltd\\.?|LTD\\.?)|Pty[ \\t]+Ltd\\.?|Inc\\.?|INC\\.?|LLC|Ltd\\.?|LTD\\.?|Limited|LIMITED|` +
+    `Corp\\.?|CORP\\.?|Corporation|CORPORATION|GmbH|GMBH|Co\\.?|` +
+    `LLP|PLC|plc|SARL|SAS|PartG|S\\.A\\.|SA|AB|AS|AG|University|UNIVERSITY|Bank|BANK|` +
+    `Srl|S\\.r\\.l\\.|sp\\.?[ \\t]+z[ \\t]+o\\.?[ \\t]*o\\.?))` +
     `(?![A-Za-z\\u00c0-\\u00ff0-9])`,
   'g',
 );
@@ -2202,7 +2373,12 @@ function trimOrganizationNoise(raw: string): string | null {
       kept.unshift(token);
       continue;
     }
-    if (!/^[A-Z0-9]/.test(token) && !/^(?:plc|sarl|sas|partg)$/.test(token.toLowerCase())) break;
+    if (
+      !/^[A-Z0-9]/.test(token) &&
+      !/^(?:plc|sarl|sas|partg|sp\.|z|o\.o\.)$/.test(token.toLowerCase())
+    ) {
+      break;
+    }
     if (ORG_NOISE_WORDS.has(token.toLowerCase().replace(/[.,]/g, ''))) break;
     kept.unshift(token);
   }
@@ -2219,6 +2395,7 @@ const ORG_CONNECTORS: ReadonlySet<string> = new Set([
   'der',
   'fur',
   'für',
+  'i',
   'im',
   'of',
   'the',
@@ -2436,18 +2613,18 @@ const LATIN_ORG_TAIL_HEADS = [
 ];
 
 const LATIN_ORG_TAIL = new RegExp(
-  `(?<![A-Za-z\\u00c0-\\u00ff])((?:[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*[ \\t]+|` +
-    `&[ \\t]+|(?:and|of|for|the|de|du|des|der|la|le|les)[ \\t]+){0,5}` +
-    `[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*[ \\t]+(?:${LATIN_ORG_TAIL_HEADS.join('|')}))` +
+  `(?<![A-Za-z\\u00c0-\\u00ff])((?:[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*[ \\t]|` +
+    `&[ \\t]|(?:and|of|for|the|de|du|des|der|la|le|les)[ \\t]){0,5}` +
+    `[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*[ \\t](?:${LATIN_ORG_TAIL_HEADS.join('|')}))` +
     `(?![A-Za-z\\u00c0-\\u00ff0-9])`,
   'g',
 );
 
 const LATIN_ORG_LEADING = new RegExp(
-  `(?<![A-Za-z\\u00c0-\\u00ff])((?:Groupe|Grupo|Atelier|Studio|Maison|Cabinet|Constructora|Étude)[ \\t]+` +
-    `[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*(?:[ \\t]+(?:[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*|de|du|des)){0,3}` +
-    `|(?:Institute|Museum)[ \\t]+(?:of|for)[ \\t]+(?:the[ \\t]+)?[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*` +
-    `(?:[ \\t]+(?:of|for|the|and|&|[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*)){0,4})` +
+  `(?<![A-Za-z\\u00c0-\\u00ff])((?:Groupe|Grupo|Atelier|Studio|Maison|Cabinet|Constructora|Étude)[ \\t]` +
+    `[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*(?:[ \\t](?:[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*|de|du|des)){0,3}` +
+    `|(?:Institute|Museum)[ \\t](?:of|for)[ \\t](?:the[ \\t])?[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*` +
+    `(?:[ \\t](?:of|for|the|and|&|[A-Z\\u00c0-\\u00de][A-Za-z\\u00c0-\\u00ff&.'\\u2019-]*)){0,4})` +
     `(?![A-Za-z\\u00c0-\\u00ff])(?![ \\t]+(?:SARL|SAS|GmbH|S\\.A\\.|SA|SRL|Ltd\\.?|LLC|Inc\\.?|Co\\.|PartG))`,
   'g',
 );
@@ -2832,6 +3009,14 @@ export function findOrganizations(text: string): Candidate[] {
         continue;
       }
       if (looksLikeEnglishRole(first)) continue;
+      const firstPerson = first.replace(/^(?:(?:Dr|Mr|Mrs|Ms|Prof)\.?[ \t]+)+/i, '');
+      if (
+        personKeys.has(
+          normalizePersonName(firstPerson).normalize('NFKC').toLowerCase().replace(/\s+/g, ''),
+        )
+      ) {
+        continue;
+      }
       const start = lineStart + line.indexOf(first);
       if (isInstructionContext(text, start, start + first.length)) continue;
       push(out, {
@@ -2850,6 +3035,14 @@ export function findOrganizations(text: string): Candidate[] {
   // (`Northwind Logistics, Ottawa — Software Developer, 2016 to 2019`). Those
   // are history, not the organization the document is about; candidates with
   // their own current line (or prose mention) survive.
+  const educationEntry = (candidate: Candidate): boolean => {
+    const start = text.lastIndexOf('\n', candidate.charStart - 1) + 1;
+    const nextBreak = text.indexOf('\n', candidate.charStart);
+    const line = text.slice(start, nextBreak === -1 ? text.length : nextBreak);
+    return /\b(?:PhD|Ph\.D\.?|BSc|MSc|MBA|Bachelor(?:'s)?|Master(?:'s)?|Doctorate|Diploma|Degree)\b/i.test(
+      line,
+    );
+  };
   const pastEmployer = (candidate: Candidate): boolean => {
     const start = text.lastIndexOf('\n', candidate.charStart - 1) + 1;
     const nextBreak = text.indexOf('\n', candidate.charStart);
@@ -2866,6 +3059,20 @@ export function findOrganizations(text: string): Candidate[] {
     return occurrences <= 1;
   };
 
+  for (const cell of pipeTableCells(text)) {
+    if (cell.field !== 'organization') continue;
+    if (isInstructionContext(text, cell.start, cell.start + cell.text.length)) continue;
+    push(out, {
+      value: cell.text,
+      raw: cell.text,
+      charStart: cell.start,
+      charEnd: cell.start + cell.text.length,
+      confidence: 0.9,
+      extractor: 'pattern:table',
+      evidence: cell.text,
+    });
+  }
+
   // A bilingual letterhead writes one name in two scripts on a line
   // (`Riverside Gardens Management Office / 江畔花园管理处`). Keep the half the
   // document wrote first, the same rule the normalizer applies to a single
@@ -2878,6 +3085,7 @@ export function findOrganizations(text: string): Candidate[] {
   const maximal = out.filter(
     (candidate) =>
       !pastEmployer(candidate) &&
+      !educationEntry(candidate) &&
       !out.some(
         (other) =>
           other !== candidate &&
@@ -3256,6 +3464,20 @@ const EN_ROLE_HEADS = [
   'jefe',
   'coordinadora',
   'coordinador',
+  'inkoopcoördinator',
+  'direttore',
+  'direttrice',
+  'tecnico',
+  'responsabile',
+  'amministratore',
+  'segretario',
+  'commercialista',
+  'avvocato',
+  'ingegnere',
+  'referente',
+  'coordinatore',
+  'radca',
+  'publisher',
 ] as const;
 
 const EN_ROLE_HEAD_RE = new RegExp(`\\b(?:${EN_ROLE_HEADS.join('|')})\\b`, 'i');
@@ -3275,12 +3497,13 @@ const EN_NOT_A_ROLE: ReadonlySet<string> = new Set([
   'details',
   'page',
 ]);
-const EN_STOP_TAIL = /\b(?:at|of|in|for|to|on|from|with|and|the|a|an|by|as)$/i;
+const EN_STOP_TAIL =
+  /\b(?:at|of|in|for|to|on|from|with|and|the|a|an|by|as|is|was|are|were|be|been|being)$/i;
 const EN_SENTENCE_WORD =
   /\b(?:i|we|you|my|our|your|his|her|their|who|which|where|when|that|this)\b/i;
 
 /** A name token: one capitalised Latin word, accented letters included. */
-const EN_WORD = String.raw`[A-Z][A-Za-z\u00c0-\u00ff'\u2019\u2019-]*`;
+const EN_WORD = String.raw`[A-Z][A-Za-z\u00c0-\u017f'\u2019\u2019-]*`;
 const EN_INITIAL = String.raw`[A-Z]\.`;
 const EN_PREFIX = String.raw`(?:Mr\.|Mrs\.|Ms\.|Dr\.)?`;
 /** Two or more name tokens, allowing initials (`R. K. Iyer`, `H. Duarte`). */
@@ -3490,7 +3713,7 @@ export function findJobTitles(text: string): Candidate[] {
 
   // Prose that puts the role before the person: `the facilities manager, Mr. X`.
   const beforeName = new RegExp(
-    `\\b(?:[Tt]he|[Oo]ur|[Aa]|[Aa]n)\\s+((?:[a-z\u00e0-\u00ff-]+[ \\t]+){1,3}[a-z\u00e0-\u00ff-]+?)(?=,?\\s+((?:(?:Mr|Mrs|Ms|Dr)\\.\\s*)?(?:${EN_INITIAL}[ \\t]+)?${EN_WORD}\\s+${EN_WORD}))`,
+    `\\b(?:[Tt]he|[Oo]ur|[Aa]|[Aa]n|[Tt]o)\\s+(?!(?:[Tt]he|[Oo]ur|[Aa]|[Aa]n|[Tt]o)\\b)((?:[a-z\u00e0-\u00ff-]+[ \\t]+){0,3}[a-z\u00e0-\u00ff-]+?)(?=,?\\s+((?:(?:Mr|Mrs|Ms|Dr)\\.\\s*)?(?:${EN_INITIAL}[ \\t]+)?${EN_WORD}\\s+${EN_WORD}))`,
     'g',
   );
   for (const match of text.matchAll(beforeName)) {
@@ -3549,7 +3772,7 @@ export function findJobTitles(text: string): Candidate[] {
     'g',
   );
   const NOT_A_ROLE_LABEL =
-    /^(?:name|from|to|date|subject|re|tel|phone|email|fax|attn|copy|cc|apologies|present|organiser|organizer|owner|broker contact|opened by|reply to)$/i;
+    /^(?:name|from|to|date|subject|re|tel|phone|email|fax|attn|copy|cc|apologies|present|organiser|organizer|owner|broker contact|opened by|reply to|referente|reference|referencia|contacto|référent|ansprechpartner|kontakt)$/i;
   for (const match of text.matchAll(titleBeforeName)) {
     const raw = match[1]!.trim();
     if (NOT_A_ROLE_LABEL.test(raw)) continue;
@@ -3665,6 +3888,44 @@ export function findJobTitles(text: string): Candidate[] {
       }
     }
   }
+  // Korean contact labels: `담당자: 박준호 대리`.
+  const koLabelledRole =
+    /(?:^|\n)[ \t]*(?:담당자|담당|성명|이름|연락처|직함|직책)[ \t]*[:：][ \t]*[\uac00-\ud7a3]{2,4}[ \t]+(대리|과장|부장|차장|팀장|사원|주임|실장|이사|상무|전무|사장|부사장|대표)(?=[ \t]*(?:\n|$))/g;
+  for (const match of text.matchAll(koLabelledRole)) {
+    const role = match[1]!;
+    const start = match.index + match[0].lastIndexOf(role);
+    addTitle(role, start, match[0].trim());
+  }
+
+  // A CV's current experience entry: `Senior Data Scientist, Lumen Analytics
+  // (2022–present)`. Only an open-ended range names the current role; a closed
+  // range is history.
+  const resumeRole =
+    /(?:^|\n)[ \t]*([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff'\u2019 .&/-]{1,44}?),[ \t]+[A-Z\u00c0-\u00de][^\n(]{1,60}\((?:19|20)\d{2}\s*[\u2013\u2014-]\s*(?:present|Present|current|Current|now)\)/g;
+  for (const match of text.matchAll(resumeRole)) {
+    const raw = match[1]!.trim();
+    addEnglishRole(raw, match.index + match[0].indexOf(raw), match, 0.86);
+  }
+
+  // A pipe-delimited table with named columns: `Name | Role | Organisation`.
+  for (const cell of pipeTableCells(text)) {
+    if (cell.field !== 'job_title') continue;
+    const value = cell.text;
+    if (!looksLikeEnglishRole(value) && !looksLikeRole(value) && !looksLikeCjkRoleHeading(value)) {
+      continue;
+    }
+    if (isInstructionContext(text, cell.start, cell.start + value.length)) continue;
+    push(out, {
+      value,
+      raw: value,
+      charStart: cell.start,
+      charEnd: cell.start + value.length,
+      confidence: 0.9,
+      extractor: 'pattern:table',
+      evidence: value,
+    });
+  }
+
   const cjkNameWideRole =
     /(?:^|\n)[ \t]*[\u4e00-\u9fa5]{2,4}(?:[ \t]{2,}|[\u3000]+)([\u4e00-\u9fa5]{2,10})[ \t]*(?=\n|$)/g;
   for (const match of text.matchAll(cjkNameWideRole)) {
