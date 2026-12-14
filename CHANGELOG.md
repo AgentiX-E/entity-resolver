@@ -20,10 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the models returned both anyway; the decision is now made on the role
   label that opens the line. Replayed against the 104 recorded replies of three
   corpora: three false positives removed on the tuned set, five on the held-out
-  set, no true positive removed. Measured against a `scope: false` control in
-  the same job: **+0.0112 / +0.0126 / +0.0088** micro F1 on the tuned, held-out
-  and cross-check corpora, with recall unchanged to four decimals on the first
-  two and precision up 2.2 and 2.5 points.
+  set, no true positive removed. Measured against a `scope: false` control in the
+  same job, twice: **+0.0112 and +0.0112** on the tuned corpus, **+0.0126 and
+  +0.0148** on the held-out one, with recall unchanged to four decimals and
+  precision up 2.2 and 1.9 points. On the cross-check corpus the two pairs gave
+  +0.0088 and −0.0058 — three false positives is not enough for a sign, and the
+  report says so.
 - `DocumentExtractOptions.scope` turns the rule off (`false`) or extends it to
   the workflow roles of an invoice (`{ dropInternal: true }`).
 

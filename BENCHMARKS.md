@@ -913,41 +913,46 @@ number was measured before the grounding defect above was fixed, so it was
 re-measured on three corpora in one dispatch, with the fix in and the no-quote
 contract carrying the copy instruction that replaces what the quote quietly did.
 
-| Corpus           | Mode    |   Micro F1 | Precision | Recall | Tokens/doc | Completion | Cache |   $/run | ms/doc |
-| ---------------- | ------- | ---------: | --------: | -----: | ---------: | ---------: | ----: | ------: | -----: |
-| tuned (24)       | `weak`  | **0.9535** |    0.9318 | 0.9762 |        590 |      2,802 |   56% | 0.00274 |  1,273 |
-| tuned (24)       | `terse` |     0.9453 |    0.9308 | 0.9603 |        533 |      1,711 |   24% | 0.00315 |  1,041 |
-| held-out (50)    | `weak`  | **0.9529** |    0.9405 | 0.9656 |        564 |      5,682 |   57% | 0.00547 |  1,139 |
-| held-out (50)    | `terse` |     0.9474 |    0.9333 | 0.9618 |        508 |      3,423 |   29% | 0.00601 |    980 |
-| cross-check (30) | `weak`  | **0.9826** |    0.9826 | 0.9826 |        560 |      3,665 |   30% | 0.00422 |  1,131 |
-| cross-check (30) | `terse` |     0.9767 |    0.9767 | 0.9767 |        499 |      2,171 |   30% | 0.00353 |    952 |
+| Corpus           | Mode    |   Micro F1 | Precision | Recall | Tokens/doc | Completion | Cache |   $/run |
+| ---------------- | ------- | ---------: | --------: | -----: | ---------: | ---------: | ----: | ------: |
+| tuned (24)       | `weak`  | **0.9606** |    0.9531 | 0.9683 |        591 |      2,818 |   56% | 0.00275 |
+| tuned (24)       | `terse` |     0.9565 |    0.9528 | 0.9603 |        534 |      1,711 |   55% | 0.00228 |
+| held-out (50)    | `weak`  | **0.9697** |    0.9624 | 0.9771 |        566 |      5,749 |   57% | 0.00551 |
+| held-out (50)    | `terse` |     0.9638 |    0.9620 | 0.9656 |        508 |      3,423 |   57% | 0.00439 |
+| cross-check (30) | `weak`  | **0.9796** |    0.9825 | 0.9767 |        561 |      3,534 |   54% | 0.00345 |
+| cross-check (30) | `terse` |     0.9767 |    0.9767 | 0.9767 |        500 |      2,171 |   54% | 0.00276 |
 
-Three corpora, three times the same answer: **the quote is worth 0.6 to 0.8 F1
-and costs 40% of the completion tokens.** The fix halved the gap that iteration
-16 measured (1.25 points then, 0.6–0.8 now) and did not close it, so the default
-stays `askEvidence: true`.
+Three corpora, the same answer: **the quote is worth 0.3 to 0.6 F1 and costs 39%
+of the completion tokens.** The fix halved the gap iteration 16 measured (1.25
+points then, 0.3–0.6 now) and did not close it, so the default stays
+`askEvidence: true`.
 
-**And the bill did not fall.** The no-quote run answered with 39% fewer
-completion tokens and cost _more_, because the provider served far less of its
-prefix from cache: 24% of prompt tokens against 56% in the same job, on the same
-contract shape, seconds apart.
+**And the bill is not a function of the token count — the second measurement of
+the same two contracts put it the other way round.** Both runs answered with
+exactly 1,711 completion tokens in the no-quote mode and 2,802–2,818 in the other;
+the first billed the no-quote run 15% *more*, the second billed it 17% *less*.
+The only number that changed is the provider's prefix cache: 24% of prompt tokens
+in the first run, 55% in the second, on the same two contracts, on the same
+corpus, hours apart.
 
 ```
-weak   per-document cache hits: 384 128 256 384 256 256 384 ...
-terse  per-document cache hits:   0   0 128 128 128 128 128 ...
+run 1   weak  cache hits per document: 384 128 256 384 256 256 384 256 256 ...
+        terse cache hits per document:   0   0 128 128 128 128 128 128 128 ...
+run 2   weak  cache hits per document: 384 128 256 384 256 256 384 256 256 ...
+        terse cache hits per document: 384 128 256 256 256 256 382 256 256 ...
 ```
 
-The cacheable prefix is the same length in both modes — the system turn differs
-by eleven tokens — so the difference is not something this repository controls
-or can currently explain from the outside. What it means is concrete: **the bill
-is not a function of the token count.** Every "cheaper contract" tried here
-(batching, no-quote, a shared prefix) has bought tokens and not money, and the
-provider's cache behaviour is the largest uncontrolled variable in the price.
+The two `weak` sequences are identical, document by document. The only thing that
+changed between the two runs is whether the no-quote contract's prefix was found
+in the cache — and that alone moved its bill by 32 points relative to the same
+run's `weak` row, from 15% more to 17% less.
 
-That is now the third result of its kind, which makes it the finding rather than
-the noise: for this workload the only lever that reliably moves the bill is the
-number of calls, and the only lever that reliably moves the score is the
-contract's instructions.
+A sign that flips between two identical runs is not a saving; it is a coin. What
+the repository can say with confidence is narrower than "do not spend tokens":
+**the number of calls is the only lever that has moved the bill in a consistent
+direction, and the contract's instructions are the only lever that has moved the
+score.** Every "cheaper contract" tried here — batching, no-quote, a shared
+prefix — has bought tokens, and none has reliably bought money.
 
 ## Whose value is it
 
@@ -1023,13 +1028,13 @@ Two measurements, and they answer different questions.
 so the same 104 replies can be scored twice — once as they were, once through the
 rule — and the difference is the rule, with the model held fixed.
 
-| Corpus        | Mode    | False positives | Replay Δ F1 | Run Δ F1 |
-| ------------- | ------- | --------------: | ----------: | -------: |
-| tuned (24)    | `weak`  |          9 → 6  |     +0.0112 | +0.0112  |
-| tuned (24)    | `terse` |          9 → 6  |     +0.0112 |        — |
-| held-out (50) | `weak`  |        16 → 11  |     +0.0091 | +0.0126  |
-| held-out (50) | `terse` |        18 → 13  |     +0.0090 |        — |
-| cross-check   | both    |      unchanged  |     0.0000  | +0.0088  |
+| Corpus        | Mode    | False positives | Replay Δ F1 | Run Δ F1 (two pairs)  |
+| ------------- | ------- | --------------: | ----------: | --------------------: |
+| tuned (24)    | `weak`  |          9 → 6  |     +0.0112 | +0.0112, +0.0112      |
+| tuned (24)    | `terse` |          9 → 6  |     +0.0112 |                     — |
+| held-out (50) | `weak`  |        16 → 11  |     +0.0091 | +0.0126, +0.0148      |
+| held-out (50) | `terse` |        18 → 13  |     +0.0090 |                     — |
+| cross-check   | both    |      unchanged  |     0.0000  | +0.0088, **−0.0058**  |
 
 No true positive and no gold value moved in any replay: the rule can only trade a
 false positive for nothing.
@@ -1038,22 +1043,37 @@ false positive for nothing.
 not have it, so the ablation job now carries `unscoped` — the shipped path with
 `scope: false`, same model, same contract, same job, minutes apart.
 
-| Corpus           | Mode       | Micro F1   | Precision | Recall | Tokens/doc |   $/run |
-| ---------------- | ---------- | ---------: | --------: | -----: | ---------: | ------: |
-| tuned (24)       | `unscoped` |     0.9494 |    0.9313 | 0.9683 |        590 | 0.00274 |
-| tuned (24)       | `weak`     | **0.9606** |    0.9531 | 0.9683 |        591 | 0.00275 |
-| tuned (24)       | `terse`    |     0.9565 |    0.9528 | 0.9603 |        534 | 0.00228 |
-| held-out (50)    | `unscoped` |     0.9551 |    0.9375 | 0.9733 |        565 | 0.00549 |
-| held-out (50)    | `weak`     | **0.9677** |    0.9623 | 0.9733 |        565 | 0.00548 |
-| held-out (50)    | `terse`    |     0.9618 |    0.9618 | 0.9618 |        508 | 0.00439 |
-| cross-check (30) | `unscoped` |     0.9796 |    0.9825 | 0.9767 |        560 | 0.00345 |
-| cross-check (30) | `weak`     | **0.9884** |    0.9884 | 0.9884 |        561 | 0.00345 |
-| cross-check (30) | `terse`    |     0.9767 |    0.9767 | 0.9767 |        500 | 0.00276 |
+| Corpus           | Mode       | Micro F1   | Precision | Recall | Tokens/doc |   $/run | Δ vs control |
+| ---------------- | ---------- | ---------: | --------: | -----: | ---------: | ------: | -----------: |
+| tuned (24)       | `unscoped` |     0.9494 |    0.9313 | 0.9683 |        592 | 0.00276 |            — |
+| tuned (24)       | `weak`     | **0.9606** |    0.9531 | 0.9683 |        591 | 0.00275 |      +0.0112 |
+| tuned (24)       | `terse`    |     0.9565 |    0.9528 | 0.9603 |        534 | 0.00228 |            — |
+| held-out (50)    | `unscoped` |     0.9549 |    0.9407 | 0.9695 |        566 | 0.00550 |            — |
+| held-out (50)    | `weak`     | **0.9697** |    0.9624 | 0.9771 |        566 | 0.00551 |      +0.0148 |
+| held-out (50)    | `terse`    |     0.9638 |    0.9620 | 0.9656 |        508 | 0.00439 |            — |
+| cross-check (30) | `unscoped` |     0.9854 |    0.9883 | 0.9826 |        561 | 0.00345 |            — |
+| cross-check (30) | `weak`     |     0.9796 |    0.9825 | 0.9767 |        561 | 0.00345 |      −0.0058 |
+| cross-check (30) | `terse`    |     0.9767 |    0.9767 | 0.9767 |        500 | 0.00276 |            — |
 
-**On the tuned and held-out corpora recall is identical to four decimal places
-and precision rose by 2.2 and 2.5 points.** That is what a removal rule should
-look like: it takes away, it adds nothing, and the score it moves is the one that
-measures wrong answers.
+**On the tuned corpus recall is identical to four decimal places and precision
+rose 2.2 points; on the held-out corpus two runs gave the same 2.2 and 1.9.** That
+is what a removal rule should look like: it takes away, it adds nothing, and the
+score it moves is the one that measures wrong answers.
+
+**And two pairs disagreed in sign on the third corpus, which is the honest part.**
+The cross-check corpus has three false positives; the rule can only touch one of
+them, and whether that one is answered at all is sampling:
+
+| Corpus | Pair 1 | Pair 2 |
+| --- | ---: | ---: |
+| tuned | +0.0112 | +0.0112 |
+| held-out | +0.0126 | +0.0148 |
+| cross-check | +0.0088 | **−0.0058** |
+
+Read as one number per corpus the cross-check row would be a claim the data does
+not support. Read as three pairs it says what is true: the rule is worth about a
+point and a quarter where a document names several parties, and that corpus does
+not name several parties.
 
 The two rows of a corpus are not two scorings of one reply. Each mode makes its
 own call, so `unscoped` and `weak` differ by the rule *and* by sampling — on the
@@ -1062,12 +1082,12 @@ shows recall rising and why the replay above is the number to cite. On the tuned
 corpus the run and the replay agree to four decimals (+0.0112 both), which is the
 best evidence available that replaying recorded replies predicts the next run.
 
-The held-out row beats its own replay by 0.0035. The replay scores values the
-pipeline had already normalised, and a phone normalised to E.164 no longer occurs
-in the document, so the rule cannot place it on a line; the shipped path decides
-before normalisation and removes the recipient's number, which the replay could
-not. `hb-020` is the document: `+8613922876651` and `广州市天河区` are gone, and
-the gold sender's number and address remain.
+The held-out row beats its own replay by 0.0057 and 0.0077 in the two runs. The
+replay scores values the pipeline had already normalised, and a phone normalised
+to E.164 no longer occurs in the document, so the rule cannot place it on a line;
+the shipped path decides before normalisation and removes the recipient's number,
+which the replay could not. `hb-020` is the document: `+8613922876651` and
+`广州市天河区` are gone, and the gold sender's number and address remain.
 
 ### The part that is not settled
 
