@@ -101,9 +101,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Changed
 - `NodeDuckDBBackend.createTempTable` and `streamToTable` load through DuckDB's
   Appender instead of building SQL text. Measured on 4,910 rows × 10 columns:
-  301 ms of `INSERT ... VALUES` against 12 ms. DBLP-ACM linkage 1,654 ms → 1,030
-  ms; the 100K staged run (120,000 records) 3.5 s → 0.9 s. Pair counts and F1 are
-  unchanged on all five datasets.
+  301 ms of `INSERT ... VALUES` against 12 ms. DBLP-ACM linkage 1,691 ms → 1,013
+  ms (median of three, same 59,837 pairs); the 100K staged run (120,000 records)
+  3.5 s → 0.9 s. F1 is unchanged on all five datasets.
 
 #### Fixed
 - Column types no longer depend on the record count. The loader switched to

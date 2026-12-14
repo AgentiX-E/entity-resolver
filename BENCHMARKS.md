@@ -115,15 +115,26 @@ End to end, on the same machine, with the pair counts unchanged:
 
 | Run | Before | After | |
 | --- | ---: | ---: | --- |
-| DBLP-ACM `runSqlLinkage` (59,837 pairs) | 1,654 ms | **1,030 ms** | −38% |
-| Staged 100K, 120,000 records (18,865 pairs) | 3.5 s | **0.9 s** | −74% |
+| DBLP-ACM `runSqlLinkage` (59,837 pairs) | 1,803 / 1,691 / 1,554 ms | 1,067 / 1,013 / 1,002 ms | median −40% |
+| Staged 100K, 120,000 records (18,865 pairs) | 3.5 s | **0.9 s** | single runs, same harness |
 
-The phase split of the DBLP-ACM run moved from `blocking 420 · levels 185 · tf
-360 · estimation 390 · score+map 300` to `blocking 95 · levels 175 · tf 300 ·
-estimation 400 · score+map 55`. Blocking fell because the key table is loaded the
-same way; the two phases that read the input tables fell with it. What is left is
-the estimator (÷2 next, and it is JavaScript rather than SQL) and the term-
-frequency pass.
+Where that time went, per statement (DBLP-ACM, one run each side):
+
+| Statement | Before | After |
+| --- | ---: | ---: |
+| key table (`streamToTable`) | 394 ms | 59 ms |
+| input tables (`createTempTable`) | 325 ms | 71 ms |
+| term-frequency pass | 177 ms | 172 ms |
+| comparison levels | 97 ms | 91 ms |
+| estimator's candidate sample | 66 ms | 63 ms |
+| scoring select | 37 ms | 26 ms |
+| vector/vocabulary tables | ~110 ms | ~72 ms |
+| JavaScript (keys, EM, mapping) | ~390 ms | ~340 ms |
+
+What is left is not SQL. The estimator is JavaScript over 59,837 pairs × 7 levels,
+and the term-frequency pass is the last materialisation that rewrites the level
+table instead of adding a column to it. Both are the next iteration's work; the
+loader is no longer on the list.
 
 Accuracy is identical to four decimals on all five datasets — 0.9560 / 0.5603 /
 0.5343 / 1.0000 / 1.0000 — which is the point: this is a loader, not a model.
