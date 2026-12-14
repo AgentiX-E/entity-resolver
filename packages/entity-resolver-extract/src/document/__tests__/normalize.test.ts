@@ -578,11 +578,18 @@ describe('looksLikeRoleNickname', () => {
     expect(looksLikeRoleNickname('财务老陈')).toBe(true);
   });
 
+  it('recognises a bare 小/老/阿 nickname with no desk prefix', () => {
+    expect(looksLikeRoleNickname('小周')).toBe(true);
+    expect(looksLikeRoleNickname('老陈')).toBe(true);
+    expect(looksLikeRoleNickname('阿明')).toBe(true);
+  });
+
   it('leaves ordinary names and other shapes alone', () => {
     expect(looksLikeRoleNickname('王小明')).toBe(false);
     expect(looksLikeRoleNickname('周')).toBe(false);
     expect(looksLikeRoleNickname('客服部')).toBe(false);
     expect(looksLikeRoleNickname('客服周')).toBe(false);
+    expect(looksLikeRoleNickname('小李子')).toBe(false);
     expect(looksLikeRoleNickname('Zhang San')).toBe(false);
   });
 });

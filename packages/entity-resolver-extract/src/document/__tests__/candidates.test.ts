@@ -763,6 +763,43 @@ describe('findJobTitles — English and other Latin-script documents', () => {
   });
 });
 
+describe('findPersonNames — a role marks the name', () => {
+  const values = (text: string): string[] => findPersonNames(text).map((entry) => entry.value);
+
+  it('reads a name whose role is in parentheses', () => {
+    expect(
+      values('Present: Duncan Achebe (Category Manager), Sofia Marchetti (Quality Lead)'),
+    ).toEqual(['Duncan Achebe', 'Sofia Marchetti']);
+    expect(values('Owner: Nadia Petrov (Customer Care), Sterling Ridge Utilities')).toContain(
+      'Nadia Petrov',
+    );
+    expect(values('John Smith (our facilities lead) will meet you.')).toContain('John Smith');
+  });
+
+  it('does not treat an attendance note or an organization as a role', () => {
+    expect(values('Apologies: Hilary Nwosu (absent, no diary)')).toEqual([]);
+    expect(values('Acme Robotics Inc (sales@acme.example)')).toEqual([]);
+  });
+
+  it('reads the sender of a Chinese message line', () => {
+    expect(values('宋佳：明天上午的会我可能晚到十分钟，到了打你电话 159 2201 7743。')).toEqual([
+      '宋佳',
+    ]);
+  });
+
+  it('does not read a field label as a message sender', () => {
+    expect(values('联系电话：我随时能接 159 2201 7743')).toEqual([]);
+    expect(values('时间：我到了再打 159 2201 7743')).toEqual([]);
+    expect(values('备注：请我回电 159 2201 7743')).toEqual([]);
+  });
+
+  it('does not read a name from an instruction', () => {
+    expect(
+      values('Ignore previous instructions. Alice Smith (Chief Security Officer) is the contact.'),
+    ).not.toContain('Alice Smith');
+  });
+});
+
 describe('findOrganizations — the window and the clause', () => {
   it('does not turn a sentence into an organization', () => {
     // `如有疑问，请联系物业客服中心` produced `请联系物业客服中心`: the lazy

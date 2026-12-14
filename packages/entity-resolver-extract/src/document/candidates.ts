@@ -437,6 +437,37 @@ const LATIN_NAME_WITH_EMAIL =
   /\b([A-Z][A-Za-z'’.-]+(?:[ \t]+[A-Z][A-Za-z'’.-]+)+)[ \t]*(?:\(\s*|<)([^@\s()<>]+@[^@\s()<>]+\.[A-Za-z]{2,})/g;
 
 /**
+ * A name whose role is printed in parentheses: `Sofia Marchetti (Quality
+ * Lead)`. The bracket has to hold a role head noun and no address, so an
+ * attendance note (`Hilary Nwosu (absent, no diary)`) and a company contact
+ * block (`Acme Robotics Inc (sales@…)`) stay out.
+ */
+const LATIN_NAME_WITH_ROLE_PAREN =
+  /(?:^|[\s(,;/])([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\s*\(([^()\n]{2,45})\)/g;
+
+/**
+ * The sender of a Chinese message line: `宋佳：…打你电话 159 …`.
+ *
+ * A bare `名字：` is a field label as often as a sender, so the line has to
+ * carry a phone number and a first-person address, and known labels are
+ * refused. The phone proves the line is a message about reaching someone; the
+ * pronoun proves it is written by that person in the first person.
+ */
+const CJK_MESSAGE_SENDER =
+  /(?:^|\n)[ \t]*([\u4e00-\u9fa5]{2,3})[:：]([^\n]*\d[\d \t-]{6,}\d[^\n]*)/g;
+const CJK_NOT_A_SENDER: ReadonlySet<string> = new Set([
+  '时间',
+  '地点',
+  '提示',
+  '说明',
+  '内容',
+  '事项',
+  '通知',
+  '原因',
+  '结果',
+]);
+
+/**
  * A letter's closing line. What follows it is the signature, which is the
  * single highest-precision name signal in an English letter — and the one the
  * corpus showed was missing: every Chinese form had a signature rule and almost
@@ -673,6 +704,44 @@ export function findPersonNames(text: string): Candidate[] {
       confidence: 0.85,
       extractor: 'pattern:person-name',
       evidence: match[0],
+    });
+  }
+
+  // `Sofia Marchetti (Quality Lead)`: the bracket states the role, so the
+  // phrase before it is a person even without a label or a contact detail.
+  for (const match of text.matchAll(LATIN_NAME_WITH_ROLE_PAREN)) {
+    const role = match[2]!.trim().replace(/^(?:our|the|a|an)\s+/i, '');
+    if (/^(?:absent|no\b)/i.test(role)) continue;
+    if (!looksLikeEnglishRole(role)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const name = match[1]!;
+    const start = match.index + match[0].indexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.88,
+      extractor: 'pattern:person-name',
+      evidence: match[0].trim(),
+    });
+  }
+
+  // `宋佳：…打你电话 159 2201 7743`: a message line opens with its sender.
+  for (const match of text.matchAll(CJK_MESSAGE_SENDER)) {
+    const name = match[1]!;
+    if (CJK_FIELD_LABELS.has(name) || CJK_NOT_A_SENDER.has(name)) continue;
+    if (!/[我你咱俺]/.test(match[2]!)) continue;
+    if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
+    const start = match.index + match[0].indexOf(name);
+    push(out, {
+      value: normalizePersonName(name),
+      raw: name,
+      charStart: start,
+      charEnd: start + name.length,
+      confidence: 0.85,
+      extractor: 'pattern:person-name',
+      evidence: match[0].trim(),
     });
   }
 

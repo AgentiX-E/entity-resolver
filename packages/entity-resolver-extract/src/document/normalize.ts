@@ -502,6 +502,10 @@ const ROLE_NICKNAME_PREFIXES: readonly string[] = [
  * named on a record.
  */
 export function looksLikeRoleNickname(value: string): boolean {
+  // `小周` on its own is the same nickname without the desk word in front; a
+  // two-character Chinese name is otherwise a valid full name, so the prefix
+  // character is the whole signal.
+  if (/^[小老阿][\u4e00-\u9fa5]$/.test(value)) return true;
   if (!/^[\u4e00-\u9fa5]{3,4}$/.test(value)) return false;
   const prefix = ROLE_NICKNAME_PREFIXES.find((word) => value.startsWith(word));
   if (prefix === undefined) return false;
