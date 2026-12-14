@@ -9,7 +9,7 @@
  */
 import type { ISqlBackend, SqlRow, TempTableConfig } from '@agentix-e/entity-resolver-core';
 import type { DuckDBConnection, DuckDBResultReader } from '@duckdb/node-api';
-import { DuckDBInstance } from '@duckdb/node-api';
+import { DOUBLE, DuckDBInstance, DuckDBScalarFunction, VARCHAR } from '@duckdb/node-api';
 
 /**
  * The text a record's value contributes to its column.
@@ -37,6 +37,7 @@ function columnText(value: unknown): string {
 export class NodeDuckDBBackend implements ISqlBackend {
   private instance: DuckDBInstance | null = null;
   private connection: DuckDBConnection | null = null;
+  private scalarFunctions: DuckDBScalarFunction[] = [];
   private _path: string;
 
   constructor(connectionString = ':memory:') {
@@ -178,8 +179,28 @@ export class NodeDuckDBBackend implements ISqlBackend {
    *   2. dl_normalized_similarity — normalized damerau-levenshtein
    *   3. ensemble_similarity — max of all three signals
    */
-  async createFunction(name: string, _fn: (...args: unknown[]) => unknown): Promise<void> {
+  async createFunction(name: string, fn: (...args: unknown[]) => unknown): Promise<void> {
     const conn = await this._conn();
+
+    if (name === 'cjk_pinyin') {
+      const scalar = DuckDBScalarFunction.create({
+        name,
+        returnType: DOUBLE,
+        parameterTypes: [VARCHAR, VARCHAR],
+        mainFunction: (_info, input, output) => {
+          const left = input.getColumnVector(0);
+          const right = input.getColumnVector(1);
+          const rows = input.rowCount;
+          for (let i = 0; i < rows; i++) {
+            output.setItem(i, Number(fn(left.getItem(i), right.getItem(i))));
+          }
+          output.flush();
+        },
+      });
+      conn.registerScalarFunction(scalar);
+      this.scalarFunctions.push(scalar);
+      return;
+    }
 
     if (name === 'ensemble_similarity') {
       // Helper: token_sort via word split → sort → aggregate → jaro_winkler
@@ -212,6 +233,7 @@ export class NodeDuckDBBackend implements ISqlBackend {
 
   // eslint-disable-next-line @typescript-eslint/require-await -- async required by ISqlBackend interface
   async close(): Promise<void> {
+    for (const scalar of this.scalarFunctions.splice(0)) scalar.destroySync();
     if (this.connection) {
       this.connection.closeSync();
       this.connection = null;

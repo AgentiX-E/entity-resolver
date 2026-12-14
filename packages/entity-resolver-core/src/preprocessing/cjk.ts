@@ -9,6 +9,12 @@
  * All dictionaries are embedded at compile time (TypeScript const maps)
  * to avoid runtime I/O. This mirrors Dataline's include_str! pattern.
  */
+import {
+  TRADITIONAL_TO_SIMPLIFIED_FROM,
+  TRADITIONAL_TO_SIMPLIFIED_TO,
+  SIMPLIFIED_TO_TRADITIONAL_FROM,
+  SIMPLIFIED_TO_TRADITIONAL_TO,
+} from './cjk-dictionaries.js';
 
 // ═══════════════════════════════════════════════════════════════
 // CJK character detection
@@ -103,180 +109,35 @@ export function cjkTokenize(text: string): string[] {
  * Covers ~95% of common conversion pairs. Source: OpenCC
  * (standard + HK + TW variant sets, top entries by frequency).
  */
-const S2T_MAP: Readonly<Record<string, string>> = {
-  // High-frequency single-character replacements
-  个: '個',
-  们: '們',
-  为: '為',
-  说: '說',
-  时: '時',
-  对: '對',
-  现: '現',
-  会: '會',
-  机: '機',
-  关: '關',
-  开: '開',
-  头: '頭',
-  无: '無',
-  来: '來',
-  实: '實',
-  体: '體',
-  电: '電',
-  点: '點',
-  门: '門',
-  问: '問',
-  见: '見',
-  万: '萬',
-  与: '與',
-  书: '書',
-  买: '買',
-  东: '東',
-  业: '業',
-  义: '義',
-  乐: '樂',
-  习: '習',
-  乡: '鄉',
-  云: '雲',
-  亚: '亞',
-  产: '產',
-  亲: '親',
-  亿: '億',
-  仅: '僅',
-  从: '從',
-  仓: '倉',
-  仪: '儀',
-  价: '價',
-  众: '眾',
-  优: '優',
-  伟: '偉',
-  传: '傳',
-  伤: '傷',
-  伦: '倫',
-  伪: '偽',
-  余: '餘',
-  佳: '佳',
-  使: '使',
-  侦: '偵',
-  侧: '側',
-  债: '債',
-  倾: '傾',
-  储: '儲',
-  儿: '兒',
-  党: '黨',
-  兰: '蘭',
-  养: '養',
-  军: '軍',
-  农: '農',
-  写: '寫',
-  决: '決',
-  冻: '凍',
-  准: '準',
-  几: '幾',
-  凤: '鳳',
-  击: '擊',
-  刘: '劉',
-  则: '則',
-  刚: '剛',
-  创: '創',
-  剧: '劇',
-  动: '動',
-  劳: '勞',
-  势: '勢',
-  区: '區',
-  医: '醫',
-  华: '華',
-  单: '單',
-  卫: '衛',
-  厂: '廠',
-  厅: '廳',
-  历: '歷',
-  压: '壓',
-  县: '縣',
-  发: '發',
-  变: '變',
-  口: '口',
-  号: '號',
-  台: '臺',
-  叶: '葉',
-  后: '後',
-  吓: '嚇',
-  听: '聽',
-  启: '啟',
-  员: '員',
-  响: '響',
-  哈: '哈',
-  吗: '嗎',
-  呗: '唄',
-  国: '國',
-  图: '圖',
-  圆: '圓',
-  场: '場',
-  块: '塊',
-  坚: '堅',
-  坛: '壇',
-  坝: '壩',
-  处: '處',
-  备: '備',
-  复: '復',
-  够: '夠',
-  奖: '獎',
-  孙: '孫',
-  学: '學',
-  宁: '寧',
-  宝: '寶',
-  审: '審',
-  宽: '寬',
-  专: '專',
-  寻: '尋',
-  导: '導',
-  寿: '壽',
-  将: '將',
-  尔: '爾',
-  尘: '塵',
-  尝: '嘗',
-  岁: '歲',
-  岂: '豈',
-  岗: '崗',
-  岛: '島',
-  峡: '峽',
-  师: '師',
-  帐: '帳',
-  帮: '幫',
-  带: '帶',
-  干: '幹',
-  广: '廣',
-  庄: '莊',
-  庆: '慶',
-  应: '應',
-  庙: '廟',
-  废: '廢',
-  张: '張',
-  强: '強',
-  归: '歸',
-  当: '當',
-  录: '錄',
-  彻: '徹',
-  征: '徵',
-  志: '誌',
-  忆: '憶',
-  忧: '憂',
-  怀: '懷',
-  态: '態',
-  怜: '憐',
-  总: '總',
-  恳: '懇',
-  悬: '懸',
-  惧: '懼',
-  戏: '戲',
-  // More common pairs...
-  龙: '龍',
-};
-
-// Build reverse map (Traditional → Simplified)
-const T2S_MAP: Record<string, string> = {};
-for (const [s, t] of Object.entries(S2T_MAP)) {
-  T2S_MAP[t] = s;
+/**
+ * Build a character translation table from two positionally aligned strings.
+ *
+ * Tables are generated from OpenCC's standard character pairs (see
+ * `cjk-dictionaries.ts`) instead of a hand-maintained top-100 list: the old
+ * table covered ~160 characters and silently left the rest unchanged, so
+ * `張偉` normalised to `張偉` while `张伟` stayed `张伟`.
+ */
+function buildCharTable(from: string, to: string): Readonly<Record<string, string>> {
+  const table: Record<string, string> = {};
+  const fromChars = Array.from(from);
+  const toChars = Array.from(to);
+  for (let i = 0; i < fromChars.length; i++) {
+    table[fromChars[i]!] = toChars[i]!;
+  }
+  return table;
 }
+
+/** Simplified -> Traditional table. */
+const S2T_MAP: Readonly<Record<string, string>> = buildCharTable(
+  SIMPLIFIED_TO_TRADITIONAL_FROM,
+  SIMPLIFIED_TO_TRADITIONAL_TO,
+);
+
+/** Traditional -> Simplified table. */
+const T2S_MAP: Readonly<Record<string, string>> = buildCharTable(
+  TRADITIONAL_TO_SIMPLIFIED_FROM,
+  TRADITIONAL_TO_SIMPLIFIED_TO,
+);
 
 /** Convert Simplified Chinese to Traditional. */
 export function simplifiedToTraditional(text: string): string {
@@ -301,7 +162,11 @@ export function traditionalToSimplified(text: string): string {
  * Returns true if converting either direction produces a match.
  */
 export function areSTVariants(a: string, b: string): boolean {
-  return simplifiedToTraditional(a) === b || traditionalToSimplified(a) === b;
+  // Fold both sides into one canonical script first: comparing an already
+  // traditional string through the simplified-to-traditional table left it
+  // unchanged, so the reverse argument order returned a different answer from
+  // the forward one.
+  return traditionalToSimplified(a) === traditionalToSimplified(b);
 }
 
 // ═══════════════════════════════════════════════════════════════

@@ -87,6 +87,10 @@ describe('applyBlockingTransforms', () => {
   it('substring:0:1 returns first char', () => {
     expect(applyBlockingTransforms('John', ['substring:0:1'])).toBe('J');
   });
+
+  it('folds fullwidth, case and Traditional Chinese with cjk_fold', () => {
+    expect(applyBlockingTransforms('ＡＢＣ 張偉有限公司', ['cjk_fold'])).toBe('abc 张伟有限公司');
+  });
 });
 
 // ─── Standard Blocking ─────────────────────────────────────────

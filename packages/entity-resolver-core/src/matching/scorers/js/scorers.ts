@@ -5,6 +5,7 @@
 import type { IScorer } from '../../../interfaces/IScorer.js';
 import type { FieldMetadata } from '../../../types/core.js';
 import { comparisonTokens } from '../../tokenize.js';
+import { cjkPinyinSimilarity } from '../../../preprocessing/pinyin.js';
 import {
   levenshteinSimilarity,
   damerauLevenshtein,
@@ -210,6 +211,25 @@ export const doubleMetaphoneScorer: IScorer = {
     if (pa === pb) return 1;
     if (pa === altB || altA === pb || altA === altB) return 0.8;
     return 0;
+  },
+};
+
+/**
+ * Pinyin / script-bridging similarity for Chinese names and organisations.
+ *
+ * Hanzi characters are transliterated to pinyin readings (with alternatives
+ * for polyphonic characters) and compared against both Hanzi and Latin
+ * spellings; see `preprocessing/pinyin.ts` for the two comparing keys. This is
+ * a weak field-level signal by design: it links `张伟`, `張偉`, `Zhang Wei` and
+ * `Wei Zhang`, and homophones such as `张玮`, while phone/email/organisation
+ * evidence still separates two genuinely different people with the same
+ * pronunciation.
+ */
+export const cjkPinyinScorer: IScorer = {
+  name: 'cjk_pinyin',
+  kernelized: false,
+  score(a: unknown, b: unknown, _field: FieldMetadata): number {
+    return cjkPinyinSimilarity(a, b);
   },
 };
 
@@ -462,7 +482,7 @@ export const radialScorer: IScorer = {
 /**
  * All built-in scorers in a name-indexed map.
  *
- * 21 entries, 20 distinct measures: `qgram_tfidf` is the legacy name for
+ * 22 entries, 21 distinct measures: `qgram_tfidf` is the legacy name for
  * `qgram_jaccard`. Use {@link IMPLEMENTED_SCORER_COUNT} rather than restating
  * the number.
  */
@@ -480,6 +500,7 @@ export const ALL_SCORERS: Readonly<Record<string, IScorer>> = Object.freeze({
   double_metaphone: doubleMetaphoneScorer,
   token_sort: tokenSortScorer,
   token_set: tokenSetScorer,
+  cjk_pinyin: cjkPinyinScorer,
   tfidf_cosine: tfidfCosineScorer,
   qgram_tfidf: qgramJaccardScorer, // legacy alias — use qgram_jaccard for clarity
   qgram_jaccard: qgramJaccardScorer,

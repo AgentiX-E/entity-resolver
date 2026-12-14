@@ -40,6 +40,13 @@ import {
   trainFromLevels,
 } from '../fellegi-sunter/level-training.js';
 import { buildBlockingKeys, buildTokenVocabulary } from '../blocking/standard.js';
+import {
+  FULLWIDTH_TO_ASCII_FROM,
+  FULLWIDTH_TO_ASCII_TO,
+  TRADITIONAL_TO_SIMPLIFIED_FROM,
+  TRADITIONAL_TO_SIMPLIFIED_TO,
+} from '../preprocessing/cjk-dictionaries.js';
+import { cjkPinyinSimilarity } from '../preprocessing/pinyin.js';
 
 export interface SqlPipelineResult {
   /**
@@ -256,6 +263,21 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
   );
   if (needsMacros && backend.createFunction) {
     await backend.createFunction('ensemble_similarity', () => 0);
+  }
+  const needsPinyin = comparisons.some((c) => c.scorerName === 'cjk_pinyin');
+  if (needsPinyin) {
+    if (!backend.createFunction) {
+      throw new Error(
+        'Scorer "cjk_pinyin" needs a SQL backend with createFunction() support to register its scalar function.',
+      );
+    }
+    await backend.createFunction('cjk_pinyin', (a, b) => cjkPinyinSimilarity(a, b));
+  }
+  const needsTokenizer = comparisons.some(
+    (c) => c.scorerName === 'token_set' || c.scorerName === 'idf_cosine',
+  );
+  if (needsTokenizer) {
+    for (const statement of tokenizerMacroSql()) await backend.exec(statement);
   }
 
   try {
@@ -547,7 +569,15 @@ async function streamKeyTable(
       }
     }
   }
-  await backend.streamToTable(keyRows(), { name: table }, 20_000);
+  // Declaring the columns makes an empty key stream materialise an empty table
+  // instead of leaving the table uncreated; the next statement would otherwise
+  // fail with "table does not exist" when no record yields a usable key (for
+  // example every token was below the length floor).
+  await backend.streamToTable(
+    keyRows(),
+    { name: table, columns: ['__row_id', '__pass', '__key', '__side'] },
+    20_000,
+  );
 }
 
 // ─── Level sampling and rendering ─────────────────────────────────
@@ -711,34 +741,74 @@ function levelEvidence(c: ComparisonSpec): { exact: boolean; null: boolean; simi
 }
 
 /**
- * Normalise a text expression into a space-separated token stream.
+ * Macros that give the SQL engine the same tokenizer as `comparisonTokens`.
+ *
+ * The SQL side cannot call the JavaScript tokenizer, so the tokenizer is
+ * written once as DuckDB macros (`er_fold` + `er_tokens`) and installed at the
+ * start of a run that needs token-level scorers. The pipeline and the mock
+ * engine share the dictionary tables from `cjk-dictionaries.ts`, so a
+ * Traditional character folds and a CJK run bigrams identically on both sides.
  *
  * Punctuation becomes a separator rather than being deleted: "10/100" has to
- * yield the tokens `10` and `100`, not `10100`. Repeated separators collapse so
- * that a stray double space does not create an empty token that inflates every
- * denominator.
- *
- * The character class is `\p{L}\p{N}`, not `a-z0-9`: an ASCII rule deletes CJK
- * text entirely, so a Chinese title compared against itself scored zero while
- * the same comparison in JavaScript scored one. `comparisonTokens` in
- * `matching/tokenize.ts` is the JavaScript half of this rule, and the two are
- * pinned together by a parity test.
+ * yield the tokens `10` and `100`, not `10100`. The compatibility fold turns
+ * fullwidth ASCII (`ＡＢＣ１２３`) into ASCII, `strip_accents` folds `Müller` to
+ * `Muller`, and `translate` folds Traditional Chinese to Simplified.
  */
-function normalisedText(expr: string): string {
-  // `strip_accents` folds `Müller` to `Muller`; the JavaScript side does the
-  // same with NFKD, so the two see the same token for the same name.
-  const cast = `lower(strip_accents(CAST(${expr} AS VARCHAR)))`;
-  return `trim(regexp_replace(${cast}, '[^\\p{L}\\p{N}]+', ' ', 'g'))`;
+function tokenizerMacroSql(): string[] {
+  const sqlLiteral = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+  const baseFold =
+    `lower(strip_accents(translate(CAST(s AS VARCHAR), ` +
+    `${sqlLiteral(FULLWIDTH_TO_ASCII_FROM)}, ${sqlLiteral(FULLWIDTH_TO_ASCII_TO)})))`;
+  // DuckDB's `translate` builds a lookup over its whole mapping per call, and
+  // the OpenCC table holds 3,563 traditional characters: applying it to every
+  // value cost ~175 µs per row (1.7 s on 10k rows) even when the value had no
+  // traditional character at all. Guarding it with a compiled character-class
+  // match keeps the common (Latin/Simplified) path cheap and runs the table
+  // only when a traditional character is actually present.
+  const traditionalChars = `'[${TRADITIONAL_TO_SIMPLIFIED_FROM}]'`;
+  const foldExpr =
+    `CASE WHEN regexp_matches(CAST(s AS VARCHAR), ${traditionalChars}) ` +
+    `THEN translate(${baseFold}, ${sqlLiteral(TRADITIONAL_TO_SIMPLIFIED_FROM)}, ` +
+    `${sqlLiteral(TRADITIONAL_TO_SIMPLIFIED_TO)}) ELSE ${baseFold} END`;
+  const hanClass = '[\\p{Han}\\p{Hiragana}\\p{Katakana}\\p{Hangul}]+';
+  return [
+    `CREATE OR REPLACE MACRO er_fold(s) AS trim(regexp_replace(${foldExpr}, '[^\\p{L}\\p{N}]+', ' ', 'g'))`,
+    // `er_fold` is evaluated once per call by binding it in a one-element list
+    // and transforming that list: inlining it into both `regexp_replace` and
+    // `regexp_extract_all` ran the transliteration and regex twice per value,
+    // which dominated the random-pair pass (16 s on the 240-row CJK corpus).
+    `CREATE OR REPLACE MACRO er_tokens(s) AS
+  CASE WHEN s IS NULL THEN [] ELSE
+  list_transform(
+    [er_fold(s)],
+    f -> list_concat(
+      list_filter(
+        string_split(trim(regexp_replace(f, '${hanClass}', ' ', 'g')), ' '),
+        x -> x <> ''
+      ),
+      COALESCE(flatten(
+        list_transform(
+          regexp_extract_all(f, '${hanClass}', 0),
+          w -> CASE WHEN length(w) = 1 THEN [w] ELSE list_transform(range(1, length(w)), i -> substr(w, i, 2)) END
+        )
+      ), [])
+    )
+  )[1] END`,
+  ];
 }
 
 /** Token-set Jaccard similarity as a SQL expression, in [0, 1]. */
 function tokenJaccard(left: string, right: string): string {
-  const a = `string_split(${normalisedText(left)}, ' ')`;
-  const b = `string_split(${normalisedText(right)}, ' ')`;
-  return (
-    `(len(list_intersect(${a}, ${b}))::DOUBLE ` +
-    `/ NULLIF(len(list_distinct(list_concat(${a}, ${b}))), 0))`
-  );
+  // Bind each side's distinct token list once in a one-element list. Inlining
+  // `er_tokens` into `list_intersect` and `list_concat` tokenised both values
+  // twice per pair, and `er_tokens` parses regexes.
+  return `list_transform(
+    [list_distinct(er_tokens(${left}))],
+    a -> list_transform(
+      [list_distinct(er_tokens(${right}))],
+      b -> len(list_intersect(a, b))::DOUBLE / NULLIF(len(list_distinct(list_concat(a, b))), 0)
+    )[1]
+  )[1]`;
 }
 
 /**
@@ -784,6 +854,9 @@ function renderSimilarity(scorerName: string, left: string, right: string): stri
       return `token_sort_similarity(${a},${b})`;
     case 'ensemble':
       return `ensemble_similarity(${a},${b})`;
+    case 'cjk_pinyin':
+      // Registered as a scalar UDF by the backend from the JavaScript scorer.
+      return `cjk_pinyin(${a},${b})`;
     case 'levenshtein':
     case 'damerau_levenshtein':
     case 'hamming':
@@ -909,7 +982,7 @@ async function buildTokenVectorTables(args: {
       .map(
         (field) => `SELECT ${sqlString(field)} AS f,
          CAST(__row_id AS BIGINT)${offset === 0 ? '' : ` + ${offset}`} AS rid,
-         unnest(string_split(${normalisedText(`"${esc(field)}"`)}, ' ')) AS token
+         unnest(er_tokens("${esc(field)}")) AS token
        FROM ${table}`,
       )
       .join('\n       UNION ALL\n       ');
@@ -1106,6 +1179,7 @@ const DUCKDB_SCORER_MAP: Readonly<Record<string, string>> = {
   ensemble: 'ensemble_similarity',
   token_sort: 'token_sort_similarity',
   token_set: '__token_jaccard__',
+  cjk_pinyin: 'cjk_pinyin',
   numeric_diff: '__numeric_diff__',
 };
 

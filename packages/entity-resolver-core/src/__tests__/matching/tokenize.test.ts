@@ -7,7 +7,7 @@
  * `packages/entity-resolver-node/src/__tests__/sql-idf-cosine.test.ts`.
  */
 import { describe, it, expect } from 'vitest';
-import { comparisonTokens } from '../../matching/tokenize.js';
+import { comparisonTokens, foldComparisonText } from '../../matching/tokenize.js';
 
 describe('comparisonTokens', () => {
   it('treats punctuation runs as one separator and keeps the words', () => {
@@ -34,6 +34,37 @@ describe('comparisonTokens', () => {
     // "no evidence" for a pair the engine simply refused to read.
     expect(comparisonTokens('中文 标题')).toEqual(['中文', '标题']);
     expect(comparisonTokens('Canon 中文 SD500')).toEqual(['canon', '中文', 'sd500']);
+  });
+
+  it('turns CJK runs into overlapping bigrams and keeps single characters', () => {
+    // Bigrams let an abbreviated organisation share tokens with its full name,
+    // and a single character cannot produce a bigram.
+    expect(comparisonTokens('星辰科技')).toEqual(['星辰', '辰科', '科技']);
+    expect(comparisonTokens('北京星辰科技有限公司')).toContain('星辰');
+    expect(comparisonTokens('星')).toEqual(['星']);
+    expect(comparisonTokens('東京タワー')).toEqual(['东京', '京タ', 'タワ', 'ワー']);
+  });
+
+  it('folds Traditional Chinese to Simplified before tokenising', () => {
+    expect(comparisonTokens('中國')).toEqual(['中国']);
+    expect(comparisonTokens('張偉有限公司')).toEqual(comparisonTokens('张伟有限公司'));
+    expect(comparisonTokens('北京華泰建材有限公司')).toEqual(
+      comparisonTokens('北京华泰建材有限公司'),
+    );
+    // A character outside the old hand-written 160-pair table.
+    expect(comparisonTokens('廣州')).toEqual(['广州']);
+  });
+
+  it('folds fullwidth ASCII into the same tokens as the plain spelling', () => {
+    expect(comparisonTokens('ＡＢＣ１２３　ｘｙｚ')).toEqual(['abc123', 'xyz']);
+    expect(comparisonTokens('１８９-１００３-１１０８')).toEqual(comparisonTokens('189-1003-1108'));
+  });
+
+  it('keeps Hangul syllables composed rather than splitting them into Jamo', () => {
+    // NFKD decomposes Hangul syllables canonically; the SQL side keeps them
+    // composed, so the shared tokenizer must not diverge on Korean text.
+    expect(comparisonTokens('한국')).toEqual(['한국']);
+    expect(foldComparisonText('한국')).toBe('한국');
   });
 
   it('keeps digits, including those attached to units', () => {

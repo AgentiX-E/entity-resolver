@@ -19,6 +19,7 @@ class ScriptedBackend implements ISqlBackend {
   readonly dropped: string[] = [];
   /** Rows handed to each temp table, so blocking keys can be asserted. */
   readonly tables: { name: string; records: readonly Record<string, unknown>[] }[] = [];
+  readonly streamColumns: (readonly string[] | undefined)[] = [];
   readonly functions: string[] = [];
   /** Count reported for every `__er_b_*` (blocked) table. */
   blockedCount = 1;
@@ -50,6 +51,7 @@ class ScriptedBackend implements ISqlBackend {
     for await (const row of source) drained.push(row);
     this.created.push(`${config.name}:${drained.length}`);
     this.tables.push({ name: config.name, records: drained });
+    this.streamColumns.push(config.columns);
   }
 
   rowCount(tableName: string): Promise<number> {
@@ -198,6 +200,24 @@ describe('runSqlPipeline — key table', () => {
     const backend = withCandidates();
     await runSqlPipeline([{ name: '' }, { name: 'ann lee' }], config, backend);
     expect(backend.keyRows().map((r) => r.__key)).toEqual(['ann lee']);
+  });
+
+  it('declares the key-table columns so an empty key stream still creates a table', async () => {
+    // A single-character value produces no token above the length floor. With
+    // no declared columns, a streaming backend would create no table at all
+    // and the next statement would fail with "table does not exist".
+    const backend = withCandidates();
+    await runSqlPipeline(
+      [{ name: 'a' }],
+      {
+        ...config,
+        blocking: {
+          passes: [{ fields: ['name'], transforms: ['lowercase'], strategy: 'token' }],
+        },
+      },
+      backend,
+    );
+    expect(backend.streamColumns[0]).toEqual(['__row_id', '__pass', '__key', '__side']);
   });
 
   it('derives a lowercase pass per comparison field when none is configured', async () => {
@@ -482,6 +502,10 @@ describe('cleanup', () => {
 describe('resolveSqlScorerFn', () => {
   it('maps a supported scorer to the function it renders', () => {
     expect(resolveSqlScorerFn('jaro_winkler')).toBe('jaro_winkler_similarity');
+  });
+
+  it('maps the pinyin scorer to its registered scalar UDF', () => {
+    expect(resolveSqlScorerFn('cjk_pinyin')).toBe('cjk_pinyin');
   });
 
   it('rejects an unsupported scorer with the supported list', () => {

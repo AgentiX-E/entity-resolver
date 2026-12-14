@@ -68,6 +68,7 @@ export {
   soundexScorer,
   doubleMetaphoneScorer,
   tokenSortScorer,
+  cjkPinyinScorer,
   tfidfCosineScorer,
   qgramJaccardScorer,
   ensembleScorer,
@@ -160,6 +161,9 @@ export {
   stripCJKHonorifics,
 } from './preprocessing/cjk.js';
 export type { CJKNameParts } from './preprocessing/cjk.js';
+
+// Pinyin transliteration matching
+export { cjkPinyinSimilarity, pinyinReadings } from './preprocessing/pinyin.js';
 
 // Fellegi-Sunter Probability Model
 export type { FSParameters } from './fellegi-sunter/parameters.js';

@@ -14,7 +14,7 @@ const result = await dedupe(records);
 ## Features
 
 - **Fellegi-Sunter** probabilistic model with EM parameter estimation
-- **19 scorers** — exact, levenshtein, jaro_winkler, dice, soundex, +14 more
+- **22 scorers** (21 measures) — exact, levenshtein, jaro_winkler, cjk_pinyin, token_set, +17 more
 - **12 clustering algorithms** — Connected Components, DBSCAN, 9 pyJedAI algorithms
 - **8 blocking strategies** — Standard, Token, Sorted Neighborhood, Meta-blocking
 - **WASM acceleration** — ~5x faster for string scorers (auto-fallback to pure JS)

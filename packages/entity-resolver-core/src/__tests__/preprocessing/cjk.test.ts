@@ -215,6 +215,29 @@ describe('areSTVariants', () => {
     expect(areSTVariants('中国', '中國')).toBe(areSTVariants('中國', '中国'));
   });
 
+  it('covers the full OpenCC character table, not only common pairs', () => {
+    // The hand-maintained table held ~160 characters; a character outside it
+    // stayed Traditional on one side and Simplified on the other, so the two
+    // spellings never matched.
+    expect(traditionalToSimplified('張偉有限公司')).toBe('张伟有限公司');
+    expect(traditionalToSimplified('廣州華信科技')).toBe('广州华信科技');
+    expect(traditionalToSimplified('諮詢')).toBe('咨询');
+    expect(simplifiedToTraditional('广州华信科技')).toBe('廣州華信科技');
+    expect(areSTVariants('張偉有限公司', '张伟有限公司')).toBe(true);
+    expect(areSTVariants('张伟有限公司', '張偉有限公司')).toBe(true);
+  });
+
+  it('aligns table entries by code point even when a target is astral', () => {
+    // Some OpenCC targets are CJK Extension B code points (surrogate pairs in
+    // UTF-16). Indexing the aligned strings by UTF-16 code unit shifted every
+    // later mapping by one; a round-trip through a long string proves the
+    // alignment stays on code points.
+    const source = '張偉有限公司廣州華信科技諮詢';
+    const simplified = traditionalToSimplified(source);
+    expect(traditionalToSimplified(simplified)).toBe(simplified);
+    expect(simplified).toBe('张伟有限公司广州华信科技咨询');
+  });
+
   it('handles identical strings', () => {
     expect(areSTVariants('中文', '中文')).toBe(true);
   });

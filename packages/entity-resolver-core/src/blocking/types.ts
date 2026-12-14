@@ -3,6 +3,8 @@
 
 import type { RecordId } from '../types/core.js';
 import { BlockingError } from '../errors/hierarchy.js';
+import { traditionalToSimplified } from '../preprocessing/cjk.js';
+import { comparisonTokens } from '../matching/tokenize.js';
 
 /** A candidate pair of record IDs to be compared in the matching phase. */
 export interface CandidatePair {
@@ -104,7 +106,9 @@ export type BlockingTransform =
    * where a prefix was asked for, with no diagnostic.
    */
   | `substring:${number}:${number}`
-  | 'metaphone';
+  | 'metaphone'
+  /** Fold compatibility forms, case and Traditional Chinese to Simplified. */
+  | 'cjk_fold';
 
 /** Result of a blocking operation. */
 export interface BlockingResult {
@@ -179,6 +183,9 @@ export function applyBlockingTransforms(
       case 'metaphone':
         result = computeMetaphone(result);
         break;
+      case 'cjk_fold':
+        result = traditionalToSimplified(result.normalize('NFKC').toLowerCase());
+        break;
       default: {
         const match = /^substring:(\d+):(\d+)$/.exec(transform);
         if (match === null) {
@@ -187,7 +194,7 @@ export function applyBlockingTransforms(
           throw new BlockingError(
             `Unsupported blocking transform "${transform}". ` +
               `Supported: lowercase, uppercase, strip, digits_only, alpha_only, ` +
-              `soundex, metaphone, substring:<start>:<length>.`,
+              `soundex, metaphone, cjk_fold, substring:<start>:<length>.`,
           );
         }
         const start = Number(match[1]);
@@ -217,7 +224,11 @@ export function splitBlockingTokens(
   if (transformed === '') return [];
   const seen = new Set<string>();
   const tokens: string[] = [];
-  for (const token of transformed.toLowerCase().split(/[^a-z0-9]+/)) {
+  // Delegate to the comparison tokenizer: a token-blocking key that splits
+  // CJK differently from the comparison produces either missed candidates or
+  // blocks that compare as unequal. This also makes Traditional and Simplified
+  // spellings share blocking keys and folds diacritics as comparisons do.
+  for (const token of comparisonTokens(transformed)) {
     if (token.length < minLength || seen.has(token)) continue;
     seen.add(token);
     tokens.push(token);

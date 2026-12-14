@@ -76,6 +76,16 @@ class RecordingBackend implements ISqlBackend {
   }
 }
 
+/** A backend that also supports scalar UDF registration. */
+class FunctionRecordingBackend extends RecordingBackend {
+  readonly functions: { name: string; fn: (...args: unknown[]) => unknown }[] = [];
+
+  createFunction(name: string, fn: (...args: unknown[]) => unknown): Promise<void> {
+    this.functions.push({ name, fn });
+    return Promise.resolve();
+  }
+}
+
 const RECORDS = [
   { name: 'Canon PowerShot SD500' },
   { name: 'Canon SD500 silver' },
@@ -106,11 +116,61 @@ describe('corpus-fitted comparison plumbing', () => {
     await runSqlPipeline(RECORDS, config('idf_cosine'), backend);
 
     const tokenSql = backend.created('__er_tok_')[0]!;
-    // Lowercase, fold accents, then treat non-alphanumerics as one separator —
-    // the SQL half of `comparisonTokens`.
-    expect(tokenSql).toContain('lower(strip_accents(');
-    expect(tokenSql).toContain('[^\\p{L}\\p{N}]+');
+    // The token projection calls the shared SQL tokenizer macro instead of
+    // carrying its own inline rule (which used to miss CJK bigrams and the
+    // Traditional-to-Simplified fold).
+    expect(tokenSql).toContain('unnest(er_tokens("name")) AS token');
     expect(tokenSql).toContain("WHERE token <> ''");
+
+    // The macros are installed before any statement that references them.
+    const foldMacro = backend.execs.find((sql) => sql.includes('MACRO er_fold('));
+    const tokenMacro = backend.execs.find((sql) => sql.includes('MACRO er_tokens('));
+    expect(foldMacro).toBeDefined();
+    expect(tokenMacro).toBeDefined();
+    expect(backend.execs.indexOf(foldMacro!)).toBeLessThan(backend.execs.indexOf(tokenSql));
+    // Fullwidth → ASCII via translate, diacritics via strip_accents, and
+    // Traditional → Simplified via the embedded OpenCC table.
+    expect(foldMacro).toContain('strip_accents(');
+    expect(foldMacro).toContain('translate(');
+    // The 3,563-character translate table is guarded by a compiled class match
+    // so it only runs when a Traditional character is present.
+    expect(foldMacro).toContain('CASE WHEN regexp_matches(');
+    expect(foldMacro).toContain('Ａ');
+    expect(tokenMacro).toContain('\\p{Han}');
+    expect(tokenMacro).toContain('regexp_extract_all(');
+    expect(tokenMacro).toContain('range(1, length(w))');
+  });
+
+  it('installs the tokenizer macros for token_set even without vector tables', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(RECORDS, config('token_set'), backend);
+    expect(backend.execs.some((sql) => sql.includes('MACRO er_fold('))).toBe(true);
+    expect(backend.execs.some((sql) => sql.includes('MACRO er_tokens('))).toBe(true);
+    expect(backend.levelSql()).toContain('list_intersect');
+  });
+
+  it('leaves the tokenizer macros out when no comparison needs them', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(RECORDS, config('jaro_winkler'), backend);
+    expect(backend.execs.some((sql) => sql.includes('MACRO er_fold('))).toBe(false);
+    expect(backend.execs.some((sql) => sql.includes('MACRO er_tokens('))).toBe(false);
+  });
+
+  it('registers the pinyin scalar UDF and renders it in the level query', async () => {
+    const backend = new FunctionRecordingBackend();
+    await runSqlPipeline(RECORDS, config('cjk_pinyin'), backend);
+    expect(backend.levelSql()).toContain('cjk_pinyin(CAST(');
+    const registered = backend.functions.find((f) => f.name === 'cjk_pinyin');
+    expect(registered).toBeDefined();
+    expect(registered!.fn('张伟', 'Zhang Wei')).toBe(1);
+    expect(registered!.fn('李娜', '张伟')).toBeCloseTo(0.125, 6);
+  });
+
+  it('fails loudly when a backend cannot register the pinyin UDF', async () => {
+    const backend = new RecordingBackend();
+    await expect(runSqlPipeline(RECORDS, config('cjk_pinyin'), backend)).rejects.toThrow(
+      /createFunction\(\) support/,
+    );
   });
 
   it('weights a token by its smoothed document frequency', async () => {

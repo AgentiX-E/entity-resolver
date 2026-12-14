@@ -11,12 +11,23 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import {
+  ALL_SCORERS,
   buildCorpusStatistics,
+  cjkPinyinSimilarity,
+  comparisonTokens,
   IdfCosineScorer,
   runSqlLinkage,
   runSqlPipeline,
 } from '@agentix-e/entity-resolver-core';
+import type { FieldMetadata } from '@agentix-e/entity-resolver-core';
 import { NodeDuckDBBackend } from '../duckdb-backend.js';
+
+const TEST_FIELD: FieldMetadata = {
+  name: 'name',
+  semanticType: 'string',
+  cardinality: 1,
+  isNumeric: false,
+};
 
 const backends: NodeDuckDBBackend[] = [];
 
@@ -146,5 +157,171 @@ describe('idf_cosine on the SQL path', () => {
     // A record cannot be its own match: identical values score 1 against
     // themselves, but the pipeline excludes self-pairs before comparison.
     for (const pair of result.pairs) expect(pair.leftId).not.toBe(pair.rightId);
+  });
+});
+
+/** Recover the pairs that cleared the single configured level. */
+function matchedPairKeys(result: Awaited<ReturnType<typeof runSqlLinkage>>): Set<string> {
+  const weights = [...new Set(result.pairs.map((p) => p.weight))];
+  const matchedWeight = Math.max(...weights);
+  return new Set(
+    result.pairs.filter((p) => p.weight === matchedWeight).map((p) => `${p.leftId}:${p.rightId}`),
+  );
+}
+
+describe('CJK tokenizer and pinyin scorer on the SQL path', () => {
+  /** Literal SQL string escaping for the inline sample table. */
+  const quote = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+
+  const TOKEN_SAMPLES = [
+    'Canon (SD500), "Silver" — 7.1MP',
+    'Müller',
+    'Café',
+    '7.1MP / 2GB',
+    '中文 标题',
+    'Canon 中文 SD500',
+    '星辰科技',
+    '星',
+    '張偉有限公司',
+    '北京華泰建材有限公司',
+    'ＡＢＣ１２３　ｘｙｚ',
+    '１８９-１００３-１１０８',
+    '한국',
+    '  ,.;  ',
+  ];
+
+  it('er_tokens produces the same tokens as comparisonTokens', async () => {
+    const backend = create();
+    await runSqlLinkage(
+      [{ name: '星' }],
+      [{ name: '星' }],
+      {
+        comparisons: [
+          { field: 'name', scorerName: 'token_set', levels: [{ label: 'match', threshold: 0.5 }] },
+        ],
+        blocking: { passes: [{ fields: ['name'], transforms: ['cjk_fold'], strategy: 'token' }] },
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+
+    for (const sample of TOKEN_SAMPLES) {
+      const rows = await backend.query(`SELECT er_tokens(${quote(sample)}) AS t`);
+      const value = rows[0]?.t as { items?: unknown[] } | undefined;
+      const sqlTokens = (value?.items ?? []).map(String);
+      expect(sqlTokens.sort(), sample).toEqual([...comparisonTokens(sample)].sort());
+    }
+
+    // NULL folds to an empty list rather than an error.
+    const nullRows = await backend.query('SELECT er_tokens(NULL) AS t');
+    const nullList = nullRows[0]?.t as { items?: unknown[] } | undefined;
+    expect(nullList?.items ?? []).toEqual([]);
+  });
+
+  it('token_set agrees with the JavaScript scorer on Chinese variants', async () => {
+    const left = [
+      { name: '张伟' },
+      { name: '北京星辰科技有限公司' },
+      { name: '北京華泰建材有限公司' },
+      { name: '星辰科技' },
+      { name: 'Canon SD500' },
+    ];
+    const right = [
+      { name: '張偉' },
+      { name: '星辰科技' },
+      { name: '北京华泰建材有限公司' },
+      { name: '北京星辰科技有限公司' },
+      { name: 'SD500 canon' },
+    ];
+    const backend = create();
+    const threshold = 0.5;
+    const result = await runSqlLinkage(
+      left,
+      right,
+      {
+        comparisons: [
+          {
+            field: 'name',
+            scorerName: 'token_set',
+            levels: [{ label: 'match', threshold }],
+          },
+        ],
+        blocking: { passes: [{ fields: ['name'], transforms: ['cjk_fold'], strategy: 'token' }] },
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+
+    const expected = new Set<string>();
+    left.forEach((l, i) => {
+      right.forEach((r, j) => {
+        const score = ALL_SCORERS.token_set!.score(l.name, r.name, TEST_FIELD);
+        if (score >= threshold) expected.add(`${i}:${j}`);
+      });
+    });
+    expect(expected.size).toBeGreaterThan(0);
+    expect([...matchedPairKeys(result)].sort()).toEqual([...expected].sort());
+  });
+
+  it('cjk_pinyin agrees with the JavaScript scorer through the scalar UDF', async () => {
+    const left = [
+      { name: '张伟', block: 'b' },
+      { name: '蔡学华', block: 'b' },
+      { name: '丁梓帆', block: 'b' },
+      { name: '李娜', block: 'b' },
+    ];
+    const right = [
+      { name: 'Zhang Wei', block: 'b' },
+      { name: 'Xue Hua Cai', block: 'b' },
+      { name: 'Ding Zi Fan', block: 'b' },
+      { name: '张伟', block: 'b' },
+    ];
+    const backend = create();
+    const threshold = 0.8;
+    const result = await runSqlLinkage(
+      left,
+      right,
+      {
+        comparisons: [
+          {
+            field: 'name',
+            scorerName: 'cjk_pinyin',
+            levels: [{ label: 'match', threshold }],
+          },
+        ],
+        blocking: { passes: [{ fields: ['block'], transforms: ['lowercase'] }] },
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+
+    const expected = new Set<string>();
+    left.forEach((l, i) => {
+      right.forEach((r, j) => {
+        if (cjkPinyinSimilarity(l.name, r.name) >= threshold) expected.add(`${i}:${j}`);
+      });
+    });
+    expect(expected.size).toBeGreaterThan(0);
+    expect([...matchedPairKeys(result)].sort()).toEqual([...expected].sort());
+  });
+
+  it('blocks Traditional and Simplified spellings together with cjk_fold', async () => {
+    const backend = create();
+    const result = await runSqlLinkage(
+      [{ name: '北京華泰建材有限公司' }],
+      [{ name: '北京华泰建材有限公司' }],
+      {
+        comparisons: [
+          { field: 'name', scorerName: 'token_set', levels: [{ label: 'match', threshold: 0.99 }] },
+        ],
+        blocking: {
+          passes: [{ fields: ['name'], transforms: ['cjk_fold'], strategy: 'token' }],
+        },
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+    expect(result.stats.blockedPairs).toBe(1);
+    expect(matchedPairKeys(result).has('0:0')).toBe(true);
   });
 });

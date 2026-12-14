@@ -6,6 +6,7 @@
  * real.
  */
 import { describe, it, expect, afterEach } from 'vitest';
+import { cjkPinyinSimilarity } from '@agentix-e/entity-resolver-core';
 import { NodeDuckDBBackend } from '../duckdb-backend.js';
 
 async function* iterate(
@@ -266,6 +267,47 @@ describe('NodeDuckDBBackend', () => {
     const backend = create();
     await expect(backend.createFunction('some_other_fn', () => 0)).resolves.toBeUndefined();
     await expect(backend.query('SELECT some_other_fn(1) AS v')).rejects.toThrow();
+  });
+
+  it('registers cjk_pinyin as a scalar SQL function over multiple rows', async () => {
+    const backend = create();
+    await backend.createFunction('cjk_pinyin', cjkPinyinSimilarity);
+    await backend.createTempTable(
+      [
+        { id: 'zhangwei', l: '张伟', r: 'Zhang Wei' },
+        { id: 'zhangwei-homophone', l: '张玮', r: '张伟' },
+        { id: 'lina', l: '李娜', r: '张伟' },
+        { id: 'empty', l: '', r: '张伟' },
+      ],
+      { name: 'pinyin_pairs' },
+    );
+    const rows = await backend.query('SELECT id, cjk_pinyin(l, r) AS score FROM pinyin_pairs');
+    const byId = new Map(rows.map((row) => [String(row.id), row.score]));
+    expect(Number(byId.get('zhangwei'))).toBe(1);
+    expect(Number(byId.get('zhangwei-homophone'))).toBe(1);
+    expect(Number(byId.get('lina'))).toBeCloseTo(0.125, 6);
+    expect(Number(byId.get('empty'))).toBe(0);
+    // SQL NULL propagates rather than throwing or turning into a number.
+    const nullRow = await backend.query("SELECT cjk_pinyin(NULL, '张伟') AS score");
+    expect(nullRow[0]?.score).toBeNull();
+  });
+
+  it('destroys registered scalar functions on close and allows re-registration', async () => {
+    const backend = create();
+    await backend.createFunction('cjk_pinyin', cjkPinyinSimilarity);
+    const first = await backend.query("SELECT cjk_pinyin('张伟', 'Zhang Wei') AS score");
+    expect(Number(first[0]?.score)).toBe(1);
+
+    await backend.close();
+    // The scalar belonged to the closed connection, so it is not silently
+    // reused (or worse, left dangling) on the next one.
+    await expect(
+      backend.query("SELECT cjk_pinyin('张伟', 'Zhang Wei') AS score"),
+    ).rejects.toThrow();
+
+    await backend.createFunction('cjk_pinyin', cjkPinyinSimilarity);
+    const again = await backend.query("SELECT cjk_pinyin('张伟', 'Zhang Wei') AS score");
+    expect(Number(again[0]?.score)).toBe(1);
   });
 
   it('closes the connection and reopens on the next statement', async () => {

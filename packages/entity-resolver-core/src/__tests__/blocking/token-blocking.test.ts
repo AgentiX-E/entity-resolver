@@ -41,6 +41,18 @@ describe('splitBlockingTokens', () => {
   it('returns nothing when a transform empties the value', () => {
     expect(splitBlockingTokens('abc', ['digits_only'])).toEqual([]);
   });
+
+  it('shares tokens between Traditional and Simplified Chinese spellings', () => {
+    expect(splitBlockingTokens('北京華泰建材有限公司', ['cjk_fold'])).toEqual(
+      splitBlockingTokens('北京华泰建材有限公司', ['cjk_fold']),
+    );
+    // The tokenizer supplies overlapping bigrams, matching the comparison.
+    expect(splitBlockingTokens('星辰科技', ['cjk_fold'])).toEqual(['星辰', '辰科', '科技']);
+  });
+
+  it('folds fullwidth and diacritics in token keys like the comparison does', () => {
+    expect(splitBlockingTokens('Ｍüller', ['cjk_fold'])).toEqual(['muller']);
+  });
 });
 
 describe('defaultMaxTokenFrequency', () => {
