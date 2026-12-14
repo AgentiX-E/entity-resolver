@@ -108,7 +108,7 @@ export const BENCHMARK_FIELDS = [
 
 /** A mode's model configuration. */
 export interface ExtractionMode {
-  readonly id: 'deterministic' | 'zeroshot' | 'weak' | 'lean' | 'strong';
+  readonly id: 'deterministic' | 'zeroshot' | 'weak' | 'lean' | 'terse' | 'strong';
   readonly label: string;
   /** Environment variable holding the key. Undefined for the deterministic mode. */
   readonly apiKeyEnv?: string;
@@ -123,6 +123,8 @@ export interface ExtractionMode {
   readonly promptStyle?: 'explicit' | 'compact';
   /** Whether fields the candidate layer already resolved are sent to the model. */
   readonly askResolvedFields?: boolean;
+  /** Whether the contract asks the model to quote the text each value came from. */
+  readonly askEvidence?: boolean;
 }
 
 export const EXTRACTION_MODES: readonly ExtractionMode[] = [
@@ -149,6 +151,17 @@ export const EXTRACTION_MODES: readonly ExtractionMode[] = [
     apiKeyEnv: 'DEEPSEEK_API_KEY',
     model: 'deepseek-chat',
     askResolvedFields: false,
+  },
+  // The same contract with the receipt removed. A quote is billed as completion
+  // tokens on every document, and a value that occurs verbatim is already
+  // checkable without one, at a confidence discount. This row is what that
+  // trade costs and what it buys.
+  {
+    id: 'terse',
+    label: 'deepseek-chat, values without quotes',
+    apiKeyEnv: 'DEEPSEEK_API_KEY',
+    model: 'deepseek-chat',
+    askEvidence: false,
   },
   {
     id: 'strong',
@@ -221,7 +234,12 @@ export interface ExtractionRow {
    * one long document and twenty short ones can carry the same total and need
    * different fixes.
    */
-  readonly tokens?: { readonly prompt: number; readonly completion: number };
+  readonly tokens?: {
+    readonly prompt: number;
+    readonly completion: number;
+    /** Prompt tokens the provider served from its prefix cache. */
+    readonly cacheHit?: number;
+  };
   /**
    * Every model reply for this document, verbatim and truncated.
    *
@@ -247,6 +265,14 @@ export interface ExtractionModeResult {
   readonly exactMatchRate: number;
   readonly perField: Array<{ field: string; precision: number; recall: number; f1: number }>;
   readonly tokens: { prompt: number; completion: number; total: number };
+  /**
+   * The prompt's cache split, as the provider reported it.
+   *
+   * The contract is the same for every document in a run, so after the first
+   * call most of a document's prompt is a cache read. This is the number that
+   * turns "the prefix is cacheable" from a request property into a bill.
+   */
+  readonly cache: { hitTokens: number; missTokens: number; hitRate: number };
   /**
    * Total tokens divided by documents.
    *
@@ -326,6 +352,8 @@ export async function runExtractionMode(
   const latencies: number[] = [];
   let promptTokens = 0;
   let completionTokens = 0;
+  let cacheHitTokens = 0;
+  let cacheMissTokens = 0;
   let fieldsPerDocument = 0;
 
   for (const doc of documents) {
@@ -358,6 +386,7 @@ export async function runExtractionMode(
       ...(mode.askResolvedFields === undefined
         ? {}
         : { askResolvedFields: mode.askResolvedFields }),
+      ...(mode.askEvidence === undefined ? {} : { askEvidence: mode.askEvidence }),
       onModelResponse: (event: { content: string; finishReason?: string }) => {
         replies.push(event.content.slice(0, 2000));
         finishReasons.push(event.finishReason ?? 'unreported');
@@ -370,7 +399,13 @@ export async function runExtractionMode(
     })) as {
       fields: ExtractionFields;
       chunks?: number;
-      cost?: { calls?: number; promptTokens: number; completionTokens: number };
+      cost?: {
+        calls?: number;
+        promptTokens: number;
+        completionTokens: number;
+        cacheHitTokens: number;
+        cacheMissTokens: number;
+      };
     };
     latencies.push(performance.now() - started);
 
@@ -397,6 +432,7 @@ export async function runExtractionMode(
       tokens: {
         prompt: result.cost?.promptTokens ?? 0,
         completion: result.cost?.completionTokens ?? 0,
+        cacheHit: result.cost?.cacheHitTokens ?? 0,
       },
       ...(errors.length > 0 ? { errors } : {}),
       ...(replies.length > 0 ? { replies } : {}),
@@ -407,6 +443,8 @@ export async function runExtractionMode(
     predictionList.push(prediction);
     promptTokens += result.cost?.promptTokens ?? 0;
     completionTokens += result.cost?.completionTokens ?? 0;
+    cacheHitTokens += result.cost?.cacheHitTokens ?? 0;
+    cacheMissTokens += result.cost?.cacheMissTokens ?? 0;
   }
 
   const summary = scoreFields(predictionList, goldList);
@@ -440,6 +478,11 @@ export async function runExtractionMode(
       documents.length > 0
         ? Math.round(((promptTokens + completionTokens) / documents.length) * 100) / 100
         : 0,
+    cache: {
+      hitTokens: cacheHitTokens,
+      missTokens: cacheMissTokens,
+      hitRate: promptTokens > 0 ? cacheHitTokens / promptTokens : 0,
+    },
     estimatedUsd: estimateCostUsd(
       { promptTokens, completionTokens },
       provider === null ? { inputPerMillionUsd: 0, outputPerMillionUsd: 0 } : pricing,
@@ -501,15 +544,16 @@ export function findForbiddenValues(
 /** Render a fixed-width comparison table across modes. */
 export function renderExtractionTable(results: readonly ExtractionModeResult[]): string {
   const header =
-    '| Mode          | Model               | Micro F1 | Macro F1 | Exact | Tok/doc | Tokens  | USD     | ms/doc |\n' +
-    '|---------------|---------------------|----------|----------|-------|---------|---------|---------|--------|';
+    '| Mode          | Model               | Micro F1 | Macro F1 | Exact | Tok/doc | Tokens  | Cache | USD     | ms/doc |\n' +
+    '|---------------|---------------------|----------|----------|-------|---------|---------|-------|---------|--------|';
   const rows = results.map((r) => {
     const model = r.model ?? '(patterns)';
+    const cache = r.tokens.prompt > 0 ? `${Math.round(r.cache.hitRate * 100)}%`.padEnd(5) : '-    ';
     return (
       `| ${r.mode.padEnd(13)} | ${model.padEnd(19)} | ${r.microF1.toFixed(4)}   | ` +
       `${r.macroF1.toFixed(4)}   | ${r.exactMatchRate.toFixed(2)}  | ` +
       `${r.tokensPerDocument.toFixed(0).padEnd(7)} | ${String(r.tokens.total).padEnd(7)} | ` +
-      `${r.estimatedUsd.toFixed(4)}  | ${String(r.latencyMs.mean).padEnd(6)} |`
+      `${cache} | ${r.estimatedUsd.toFixed(5)} | ${String(r.latencyMs.mean).padEnd(6)} |`
     );
   });
   return [header, ...rows].join('\n');

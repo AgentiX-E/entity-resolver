@@ -190,9 +190,10 @@ describe('modes', () => {
       'zeroshot',
       'weak',
       'lean',
+      'terse',
       'strong',
     ]);
-    const [deterministic, zeroshot, weak, lean, strong] = EXTRACTION_MODES;
+    const [deterministic, zeroshot, weak, lean, terse, strong] = EXTRACTION_MODES;
     expect(deterministic!.apiKeyEnv).toBeUndefined();
     expect(weak!.model).not.toBe(strong!.model);
     // The baseline and the pipeline's cheap tier are the same model on purpose:
@@ -209,6 +210,11 @@ describe('modes', () => {
     expect(weak!.promptStyle).toBeUndefined();
     expect(lean!.promptStyle).toBeUndefined();
     expect(lean!.askResolvedFields).toBe(false);
+    // The quote ablation spends the same weights too: its answer is about what
+    // the request asks the model to return, not about which model answers.
+    expect(terse!.model).toBe(weak!.model);
+    expect(terse!.askEvidence).toBe(false);
+    expect(weak!.askEvidence).toBeUndefined();
   });
 
   it('renders a table with one row per mode', () => {
@@ -225,6 +231,7 @@ describe('modes', () => {
       perField: [],
       tokens: { prompt: 100, completion: 20, total: 120 },
       tokensPerDocument: 5,
+      cache: { hitTokens: 0, missTokens: 100, hitRate: 0 },
       estimatedUsd: 0.0001,
       latencyMs: { mean: 400, p95: 900 },
       statusCounts: { ok: 10 },
@@ -257,6 +264,7 @@ describe('failure diagnosis', () => {
       perField: [],
       tokens: { prompt: 0, completion: 0, total: 0 },
       tokensPerDocument: 0,
+      cache: { hitTokens: 0, missTokens: 0, hitRate: 0 },
       estimatedUsd: 0,
       latencyMs: { mean: 0, p95: 0 },
       statusCounts: {},
@@ -359,6 +367,7 @@ describe('paired comparison', () => {
       perField: [],
       tokens: { prompt: 0, completion: 0, total: 0 },
       tokensPerDocument: 0,
+      cache: { hitTokens: 0, missTokens: 0, hitRate: 0 },
       estimatedUsd: 0,
       latencyMs: { mean: 0, p95: 0 },
       statusCounts: {},
