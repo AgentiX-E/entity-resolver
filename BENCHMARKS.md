@@ -1097,9 +1097,10 @@ a fresh record is wanted.
 
 Presidio on the small model was the first opponent because it is what a
 deployment meets, not because it is the strongest training-free baseline. Three
-larger open-source extractors were run on the tuned, hard and frontier boards
-through the same protocol and scored by the same `benchmarks/external.ts`
-function; only fields each tool claims enter the comparison, on both sides:
+larger open-source extractors were run on the tuned, hard, frontier and
+adversarial boards through the same protocol and scored by the same
+`benchmarks/external.ts` function; only fields each tool claims enter the
+comparison, on both sides:
 
 - **Presidio `en_core_web_lg`** — the same four field recognisers over the
   large spaCy NER weights (`--model en_core_web_lg`);
@@ -1110,14 +1111,14 @@ function; only fields each tool claims enter the comparison, on both sides:
   over 900-character windows with 150-character overlap because its encoder
   window is 384 words; no prompt, candidates or verification.
 
-| Engine | Offers | Tuned (24) | Hard (24) | Frontier (24) | ms/doc (t/h/f) |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Presidio `en_core_web_sm` | 4 fields | 0.6404 | 0.5438 | 0.4986 | 12.9 / 23.3 / 19.7 |
-| Presidio `en_core_web_lg` | 4 fields | 0.7150 | 0.6214 | 0.5140 | 12.9 / 24.2 / 21.3 |
-| spaCy NER `en_core_web_lg` | 2 fields | 0.4956 | 0.3558 | 0.2703 | 11.0 / 21.5 / 18.7 |
-| GLiNER multi-v2.1 (threshold 0.5) | 6 fields | 0.4940 | 0.4674 | 0.5285 | 249.0 / 634.3 / 426.6 |
-| entity-resolver patterns, same fields | 4 / 6 fields | **1.0000** | **1.0000** | **1.0000** | 1–3 |
-| entity-resolver `weak` (shipped) | 6 fields | **1.0000** | **1.0000** | **1.0000** | 696 / 1,027 / 862 |
+| Engine | Offers | Tuned (24) | Hard (24) | Frontier (24) | Adversarial (8) | ms/doc (t/h/f/a) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Presidio `en_core_web_sm` | 4 fields | 0.6404 | 0.5438 | 0.4986 | 0.7576 | 12.9 / 23.3 / 19.7 / 18.1 |
+| Presidio `en_core_web_lg` | 4 fields | 0.7150 | 0.6214 | 0.5140 | 0.7353 | 12.9 / 24.2 / 21.3 / 19.3 |
+| spaCy NER `en_core_web_lg` | 2 fields | 0.4956 | 0.3558 | 0.2703 | 0.5455 | 11.0 / 21.5 / 18.7 / 15.1 |
+| GLiNER multi-v2.1 (threshold 0.5) | 6 fields | 0.4940 | 0.4674 | 0.5285 | 0.5111 | 249.0 / 634.3 / 426.6 / 233.6 |
+| entity-resolver patterns, same fields | 4 / 6 fields | **1.0000** | **1.0000** | **1.0000** | **1.0000** | 1–3 |
+| entity-resolver `weak` (shipped) | 6 fields | **1.0000** | **1.0000** | **1.0000** | **1.0000** | 696 / 1,027 / 862 |
 
 The large spaCy weights buy 7.5 F1 points on tuned (0.6404 → 0.7150) and 7.8 on
 hard (0.5438 → 0.6214), mostly in `full_name` and `organization`; they are
@@ -1129,16 +1130,25 @@ interesting row: it is the best of the open-source opponents on the frontier
 board (0.5285, organization F1 0.781, full_name 0.642, phone 0.712) but its
 span granularity misses composite addresses (F1 0.000 on all three boards) and
 email addresses (0.067 tuned, 0.000 hard/frontier), and it is never
-document-exact (0.0000 on all three). It costs no tokens and no API, 0.25–0.63
-seconds per document on CPU, and cannot beat a deterministic shape layer that
-is exact on the same six fields at 1–3 ms and zero tokens.
+document-exact (0.0000 on all four boards). It costs no tokens and no API,
+0.23–0.63 seconds per document on CPU, and cannot beat a deterministic shape
+layer that is exact on the same six fields at 1–3 ms and zero tokens.
+
+On the adversarial board Presidio `en_core_web_sm` is the strongest opponent
+at 0.7576; the larger Presidio weights score 0.7353 there, lower than the
+small model only on this eight-document corpus (they lead on the other three
+boards), and GLiNER is 0.5111, losing most on addresses, emails and phones.
+The deterministic pattern layer and the shipped weak and strong model paths
+all stay at **1.0000** (zero tokens for patterns), and the injection gate still
+forbids the attacker-chosen values.
 
 Run locally (`python3 benchmarks/presidio_extract.py`,
 `benchmarks/spacy_extract.py`, `benchmarks/gliner_extract.py` then
 `node --import tsx benchmarks/external.ts`), or on a runner through the
 dispatch-only `opponents=true` job (artifact `extraction-opponents-report`,
-run `49410705485`; F1 reproduces the local run to four decimals, latencies are
-the runner's).
+run `49543370024` for the tuned/hard/frontier/adversarial sweep and
+`49410705485` for the earlier three-board sweep; F1 reproduces the local run
+to four decimals, latencies are the runner's).
 
 ---
 
