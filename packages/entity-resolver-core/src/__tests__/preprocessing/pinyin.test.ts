@@ -81,6 +81,8 @@ describe('cjkPinyinSimilarity', () => {
     expect(cjkPinyinSimilarity('张伟', '张伟')).toBe(1);
     expect(cjkPinyinSimilarity(42, 42)).toBe(1);
     expect(cjkPinyinSimilarity('', '')).toBe(0);
+    expect(cjkPinyinSimilarity('   ', '   ')).toBe(1);
+    expect(cjkPinyinSimilarity(' 张伟 ', '张伟')).toBe(1);
     expect(cjkPinyinSimilarity('   ', '张伟')).toBe(0);
     expect(cjkPinyinSimilarity('张伟', '  ')).toBe(0);
   });
@@ -236,6 +238,105 @@ describe('cjkOrganizationSimilarity', () => {
     expect(cjkOrganizationSimilarity('株式会社', 'Toyota')).toBe(0);
   });
 
+  it('splits parallel and parenthetical Chinese aliases into components', () => {
+    expect(
+      cjkOrganizationSimilarity(
+        '北京肿瘤医院、北京大学肿瘤医院、北京大学肿瘤医院互联网医院',
+        '北京大学肿瘤医院',
+      ),
+    ).toBe(1);
+    expect(
+      cjkOrganizationSimilarity('天津市肿瘤医院（天津医科大学肿瘤医院）', '天津肿瘤医院'),
+    ).toBe(1);
+    expect(
+      cjkOrganizationSimilarity('天津市肿瘤医院（天津医科大学肿瘤医院）', '天津医科大学肿瘤医院'),
+    ).toBe(1);
+    expect(cjkOrganizationSimilarity('甲医院（乙医院、）', '乙医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('甲医院（乙医院）', '甲医院')).toBe(1);
+    // Latin parentheses are not alias containers, so `Holdings` is not
+    // extracted as a separate name.
+    expect(cjkOrganizationSimilarity('Acme (Holdings) Ltd', 'Holdings')).toBeCloseTo(0.5, 6);
+    // A punctuation-only string falls back to comparing itself and yields 0.
+    expect(cjkOrganizationSimilarity('、、', '人民医院')).toBe(0);
+  });
+
+  it('caps similarities when ordinals, codes or inserted ordinals contradict', () => {
+    expect(cjkOrganizationSimilarity('第一附属医院', '第二附属医院')).toBeCloseTo(0.3, 6);
+    expect(cjkOrganizationSimilarity('第一人民医院', '第二人民医院')).toBeCloseTo(0.3, 6);
+    expect(cjkOrganizationSimilarity('北京301医院', '北京医院')).toBeCloseTo(0.3, 6);
+    expect(
+      cjkOrganizationSimilarity('中国人民解放军总医院第五医学中心', '中国人民解放军第302医院'),
+    ).toBeCloseTo(0.3, 6);
+    expect(cjkOrganizationSimilarity('第123医院', '第124医院')).toBeCloseTo(0.3, 6);
+    // A suffix match must not bypass the conflict (`附属医院` is a suffix of
+    // `第二附属医院`, but the full names denote different institutions).
+    expect(cjkOrganizationSimilarity('附属医院', '第二附属医院')).toBeCloseTo(0.3, 6);
+    expect(cjkOrganizationSimilarity('人民医院', '第二人民医院')).toBeCloseTo(0.3, 6);
+    // Chinese and Arabic numerals normalise to the same marker.
+    expect(cjkOrganizationSimilarity('第一百二十三医院', '第123医院')).toBeGreaterThan(0.3);
+    expect(cjkOrganizationSimilarity('第一千零一医院', '第1001医院')).toBeGreaterThan(0);
+    expect(cjkOrganizationSimilarity('第一百零二医院', '第102医院')).toBeGreaterThan(0);
+    expect(cjkOrganizationSimilarity('第十医院', '第10医院')).toBeGreaterThan(0);
+    // A one-sided marker is an omitted qualifier, not a contradiction.
+    expect(
+      cjkOrganizationSimilarity('中国人民解放军总医院第一医学中心', '中国人民解放军总医院'),
+    ).toBeGreaterThan(0.5);
+  });
+
+  it('caps same-head names whose distinctive body differs', () => {
+    expect(
+      cjkOrganizationSimilarity('上海交通大学医学院附属瑞金医院', '上海交通大学医学院附属松江医院'),
+    ).toBeCloseTo(0.4, 6);
+    expect(
+      cjkOrganizationSimilarity('中国医学科学院肿瘤医院', '中国医学科学院阜外医院'),
+    ).toBeCloseTo(0.4, 6);
+    // A one-character body is too short to call a contradiction.
+    expect(cjkOrganizationSimilarity('甲医院', '乙医院')).toBeCloseTo(0.5, 6);
+    // Different heads or no head do not trigger the same-head rule.
+    expect(cjkOrganizationSimilarity('甲大学', '甲医院')).toBeCloseTo(0.2, 6);
+    expect(cjkOrganizationSimilarity('甲乙', '甲丙')).toBeCloseTo(1 / 3, 5);
+  });
+
+  it('caps district and county branch qualifiers', () => {
+    expect(cjkOrganizationSimilarity('佛山市第一人民医院', '佛山市顺德区第一人民医院')).toBeCloseTo(
+      0.4,
+      6,
+    );
+    expect(cjkOrganizationSimilarity('杭州市第一人民医院', '杭州市临安区第一人民医院')).toBeCloseTo(
+      0.4,
+      6,
+    );
+    // A city spelling suffix is one character and not a branch qualifier.
+    expect(cjkOrganizationSimilarity('上海市肺科医院', '上海肺科医院')).toBeCloseTo(0.857142, 5);
+    // A two-character extension that is not an administrative subdivision is
+    // not a branch conflict.
+    expect(cjkOrganizationSimilarity('甲市第一人民医院', '甲市乙丙第一人民医院')).toBeCloseTo(
+      0.8,
+      6,
+    );
+  });
+
+  it('accepts a region or affiliation prefix around a shared organization name', () => {
+    expect(cjkOrganizationSimilarity('上海瑞金医院', '上海交通大学医学院附属瑞金医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('北京宣武医院', '首都医科大学宣武医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('上海市第一人民医院', '首都医科大学附属第一人民医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('广东省第一人民医院', '中山大学附属第一人民医院')).toBe(1);
+    // An abbreviation as an ordered subsequence of the longer prefix.
+    expect(cjkOrganizationSimilarity('上海瑞金医院', '中国上海瑞金医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('上海人民医院', '中国上海北京人民医院')).toBe(1);
+    // Two unrelated remainders are neither a region/affiliation pair nor a
+    // subsequence, so the shared suffix is not enough.
+    expect(cjkOrganizationSimilarity('甲乙人民医院', '丙丁人民医院')).toBeCloseTo(0.5, 6);
+    // A research-institute prefix is not an education affiliation.
+    expect(cjkOrganizationSimilarity('北京肿瘤医院', '医科院肿瘤医院')).toBeLessThan(0.5);
+  });
+
+  it('requires suffix containment at unit boundaries without prefix matches', () => {
+    expect(cjkOrganizationSimilarity('北京儿童医院', '北京儿童医院顺义妇儿医院')).toBeLessThan(0.8);
+    expect(cjkOrganizationSimilarity('A B', 'XA B')).toBeCloseTo(1 / 3, 5);
+    expect(cjkOrganizationSimilarity('北京科技', '北京科技北京')).toBeCloseTo(2 / 3, 5);
+  });
+
   it('is symmetric in argument order', () => {
     const pairs: [string, string][] = [
       ['上海凌云科技股份有限公司', 'Shanghai Lingyun Keji'],
@@ -243,6 +344,10 @@ describe('cjkOrganizationSimilarity', () => {
       ['西安盛世建材股份有限公司', '西安盛世电子集团有限公司'],
       ['株式会社トヨタ', 'Toyota'],
       ['한빛전자', 'Hanbit Jeonja'],
+      ['北京肿瘤医院、北京大学肿瘤医院', '北京大学肿瘤医院'],
+      ['佛山市第一人民医院', '佛山市顺德区第一人民医院'],
+      ['第一附属医院', '第二附属医院'],
+      ['上海瑞金医院', '上海交通大学医学院附属瑞金医院'],
     ];
     for (const [a, b] of pairs) {
       expect(cjkOrganizationSimilarity(a, b)).toBe(cjkOrganizationSimilarity(b, a));

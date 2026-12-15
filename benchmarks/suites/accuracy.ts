@@ -564,6 +564,51 @@ export function getDatasetPipelineConfig(name: string): any {
         },
         matchThreshold: 0.5,
       };
+    case 'Chinese-Hospital-Aliases':
+      return {
+        comparisons: [
+          {
+            // Real aliases abbreviate (`北肿`, `北医三院`), list parallel
+            // names (`A、B、C`), put aliases in parentheses, insert ordinals
+            // (`第一` vs `第二`) and qualify sibling campuses with districts
+            // (`佛山市顺德区第一人民医院`). `cjk_org` handles those failure
+            // classes directly instead of relying on surface bigram overlap.
+            field: 'organization',
+            scorerName: 'cjk_org',
+            levels: [
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.8 },
+              { label: 'weak_match', threshold: 0.6 },
+            ],
+          },
+          {
+            field: 'city',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'weak_match', threshold: 0.5 },
+            ],
+          },
+          {
+            field: 'province',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'weak_match', threshold: 0.5 },
+            ],
+          },
+        ],
+        blocking: {
+          // `cjk_fold` token blocks share Hanzi bigrams across parallel names
+          // and parenthetical aliases; the city pass catches aliases that
+          // share no institution word.
+          passes: [
+            { fields: ['organization'], transforms: ['cjk_fold'], strategy: 'token' },
+            { fields: ['city'], transforms: ['cjk_fold'], strategy: 'token' },
+          ],
+        },
+        matchThreshold: 0.5,
+      };
     default:
       return {
         comparisons: [{ field: 'name', scorerName: 'jaro_winkler', levels: [{ label: 'match' }] }],

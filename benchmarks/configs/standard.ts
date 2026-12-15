@@ -108,6 +108,29 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     },
   },
   {
+    // Real-world Chinese hospital aliases from pppfff/cn-hospital-aliases
+    // v1.0.0 (CC BY 4.0): 749 Hanzi aliases for 346 registered institutions.
+    // Exercises parallel names, parenthetical aliases, abbreviated short names,
+    // historical renames, ordinal conflicts and sibling campuses.
+    name: 'Chinese-Hospital-Aliases',
+    mode: 'linkage',
+    recordCount: 1095,
+    trueMatchCount: 749,
+    source: 'pppfff/cn-hospital-aliases v1.0.0 (CC BY 4.0; NMPA/CFDI registry)',
+    leftPath: repoPath('benchmarks/datasets/chinese-hospital-aliases/left.csv'),
+    rightPath: repoPath('benchmarks/datasets/chinese-hospital-aliases/right.csv'),
+    mappingPath: repoPath('benchmarks/datasets/chinese-hospital-aliases/perfect_mapping.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'organization',
+      compare: [
+        { field: 'organization', kind: 'jaroWinkler' },
+        { field: 'city', kind: 'jaroWinkler' },
+        { field: 'province', kind: 'jaroWinkler' },
+      ],
+    },
+  },
+  {
     // Japanese/Korean linkage corpus: one identity written in kana, romaji,
     // Hangul, Revised Romanization or a conventional passport spelling, with
     // halfwidth katakana, macron/wapuro long vowels, fullwidth digits and

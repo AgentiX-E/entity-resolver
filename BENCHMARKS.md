@@ -61,6 +61,7 @@ them only to check that the gap has not moved.
 | Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 |    0.2582 |         0.3168 | entity-resolver |
 | Chinese-Variants |     240 |         90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
 | Japanese-Korean-Variants | 240 |      90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.1550 |         0.1010 | entity-resolver |
+| Chinese-Hospital-Aliases | 1,095 |    749 | **0.8836** ±0.0000 | 0.9637 | 0.8158 |    0.6736 |         0.4517 | entity-resolver |
 | FEBRL-1000       |   1,200 |        200 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000       |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 
@@ -81,9 +82,13 @@ unchanged at four decimals at that point (0.9562 / 0.5603 / 0.5330 / 0.9945 /
 with `cjk_org` and removes the last Chinese false positive: Chinese-Variants
 moves from 0.9945 to **1.0000** and the other six boards stay at 0.9562 /
 0.5603 / 0.5330 / 1.0000 / 1.0000 / 1.0000 (see [Organisations compare brand
-cores](#organisations-compare-brand-cores-not-legal-forms)). All seven boards
-are deterministic CPU work: zero model tokens, 1.8–2.3 s per run on the two
-variant boards.
+cores](#organisations-compare-brand-cores-not-legal-forms)). The current run
+adds the real-world **Chinese-Hospital-Aliases** board (0.8836 F1; Splink
+0.6736, GoldenMatch 0.4517) and hardens `cjk_org` on its failure classes; the
+other seven boards stay at 0.9562 / 0.5603 / 0.5330 / 1.0000 / 1.0000 / 1.0000
+/ 1.0000 (see [Real-world Chinese hospital
+aliases](#real-world-chinese-hospital-aliases)). All eight boards are
+deterministic CPU work: zero model tokens.
 
 The Chinese-Variants linkage corpus (`benchmarks/datasets/chinese-variants`)
 contains 120 left and 120 right records with 90 true pairs and 30 distractors
@@ -177,6 +182,63 @@ their records are Latin-script product/catalogue text where IDF-weighted
 bigrams remain the measured winner. `cjk_org` is a registered scorer on both the
 JavaScript and DuckDB SQL paths (the Node backend registers it as a scalar UDF;
 a backend without `createFunction` fails loudly).
+
+### Real-world Chinese hospital aliases
+
+The synthetic Chinese fixture proves the scorer handles the variant classes it
+was built for; it does not show how it behaves on names hospitals actually use.
+The **Chinese-Hospital-Aliases** board
+(`benchmarks/datasets/chinese-hospital-aliases`, CC BY 4.0 from
+`pppfff/cn-hospital-aliases` v1.0.0, anchored on NMPA/CFDI trial-institution
+filings) pairs 346 registered institutions with their 749 Hanzi aliases: 749
+true pairs out of 259,154 possible cross pairs. The alias mix is real-world, not
+synthetic: 280 parallel names, 278 official variants, 140 short names, 34
+historical names and 17 campus names, spanning 30 provincial-level regions.
+
+The shipped configuration compares `organization` with `cjk_org`
+(0.95/0.8/0.6), `city` and `province` with `token_set`, and blocks with
+`cjk_fold` token passes on `organization` and `city`:
+
+| Metric | entity-resolver | Splink 4.0.17 | GoldenMatch 3.23.2 |
+| --- | ---: | ---: | ---: |
+| F1 | **0.8836** | 0.6736 | 0.4517 |
+| Precision | **0.9637** | 0.6578 | 0.6086 |
+| Recall | **0.8158** | 0.6903 | 0.3591 |
+| Candidate pairs | 8,297 | 868 | 442 |
+
+TP 611, FP 23, FN 138 at the F1-optimal weight cut of 9.33 bits. The board
+exposed several failure classes that a set Jaccard over phonetic units or a
+whole-string comparison could not separate, and `cjk_org` now handles them
+explicitly:
+
+- **Parallel and parenthetical names** (`北京肿瘤医院、北京大学肿瘤医院、…`,
+  `天津市肿瘤医院（天津医科大学肿瘤医院）`) are split into components before
+  comparison, while Latin parentheses stay part of the name.
+- **Multiset Jaccard** replaces set Jaccard as the fallback: a shared subset of
+  syllables no longer scores 1 (`人民医院` is not every hospital with those
+  syllables), and repeated syllables keep their multiplicity.
+- **Suffix-only containment** at phonetic-unit boundaries; a prefix match
+  (`北京儿童医院` inside `北京儿童医院顺义妇儿医院`) is a separate branch.
+- **Numeric and ordinal conflicts** (`第一附属医院` vs `第二附属医院`,
+  `北京301医院` vs `北京医院`, `附属医院` vs `第二附属医院`) cap the score at
+  0.3, including suffix matches and parenthetical components; Chinese numerals
+  normalise to the same markers as Arabic digits.
+- **Same-head body conflicts** (`…瑞金医院` vs `…松江医院`) cap at 0.4, with an
+  exemption when the distinctive body is shorter so abbreviations stay allowed.
+- **District/county branch qualifiers** (`佛山市第一人民医院` vs
+  `佛山市顺德区第一人民医院`, `杭州市第一人民医院` vs
+  `杭州市临安区第一人民医院`) cap at 0.4; a city spelling suffix (`上海` vs
+  `上海市`) does not.
+- **Region or education-affiliation prefixes** around a shared hospital brand
+  (`北京宣武医院` / `首都医科大学宣武医院`, `上海瑞金医院` /
+  `上海交通大学医学院附属瑞金医院`) return 1; a research-institute prefix
+  (`医科院肿瘤医院`) does not.
+
+The remaining errors are dominated by colloquial abbreviations that share no
+characters with the registered name (`北肿`, `北医三院`, `301医院`) and
+historical names; those need lexical knowledge rather than string geometry.
+The other seven boards are unchanged at four decimals: 0.9562 / 0.5603 /
+0.5330 / 1.0000 / 1.0000 / 1.0000 / 1.0000.
 
 ### Missing values are a third outcome
 
@@ -2803,6 +2865,9 @@ point on every push.
 | DBLP-ACM          |         4,910 |       2,224 | Leipzig Group (real bibliographic)  |
 | Abt-Buy           |         2,173 |       1,097 | Leipzig Group (real product)        |
 | Amazon-Google     |         4,589 |       1,300 | Leipzig Group (real cross-retailer) |
+| Chinese-Variants  |           240 |          90 | Deterministic fixture, seed 20261215 |
+| Japanese-Korean-Variants |     240 |          90 | Deterministic fixture, seed 20261215 |
+| Chinese-Hospital-Aliases |   1,095 |         749 | pppfff/cn-hospital-aliases v1.0.0 (CC BY 4.0) |
 | FEBRL-1000 / 5000 | 1,200 / 6,000 | 200 / 1,000 | Deterministic generator, seed 42    |
 
 DBLP-ACM contains conference and journal versions of the same paper; both are

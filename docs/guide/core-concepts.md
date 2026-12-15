@@ -179,10 +179,14 @@ and Latin legal forms (`股份有限公司`, `株式会社`, `Corp`, `Ltd`, …)
 with the same tables, returns 1 when the brand cores match across scripts
 (`上海凌云科技股份有限公司` vs `Shanghai Lingyun Keji`) or when the shorter core
 is an abbreviation of the longer at phonetic-unit boundaries (`联信信息` vs
-`广州联信信息有限责任公司`), and otherwise falls back to phonetic-unit Jaccard
-so two companies sharing a city and prefix (`西安盛世建材` vs `西安盛世电子`,
-0.5) stay apart. It is registered on the SQL pipeline the same way as
-`cjk_pinyin`.
+`广州联信信息有限责任公司`), splits parallel and parenthetical Hanzi aliases,
+and accepts a region or education-affiliation prefix around a shared hospital
+brand (`北京宣武医院` vs `首都医科大学宣武医院`). Contradicting numbers or
+ordinals, differing same-head bodies and district/county branch qualifiers cap
+the score below the weak level; otherwise it falls back to multiset Jaccard over
+phonetic units, so two companies sharing a city and prefix (`西安盛世建材` vs
+`西安盛世电子`, 0.5) stay apart. It is registered on the SQL pipeline the same
+way as `cjk_pinyin`.
 
 ### ③ Matching: Fellegi-Sunter Model
 

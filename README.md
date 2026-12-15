@@ -59,6 +59,7 @@ await be.close();
 - `cjk_pinyin` scorer linking Hanzi, pinyin, kana, Hangul and romaji spellings in either name order; `cjk_org` scorer comparing legal-form-stripped brand cores across scripts and abbreviations; `cjk_fold` and `cjk_romanize` blocking transforms
 - Chinese-variants benchmark: 1.0000 F1 vs Splink 0.4918 and GoldenMatch 0.3333
 - Japanese/Korean-variants benchmark: 1.0000 F1 vs Splink 0.1550 and GoldenMatch 0.1010
+- Chinese-hospital-aliases benchmark: 0.8836 F1 vs Splink 0.6736 and GoldenMatch 0.4517
 
 **Scoring:**
 - WASM Rust scorers (~5x speedup verified per scorer) via `strsimkit`

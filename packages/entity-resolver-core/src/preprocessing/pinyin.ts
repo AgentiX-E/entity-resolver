@@ -17,6 +17,7 @@
 import { PINYIN_DATA } from './cjk-dictionaries.js';
 import { levenshteinSimilarity } from 'strsimkit';
 import { hasHangul, hasKana, transliterateKanaHangulFolded } from './romanization.js';
+import { traditionalToSimplified } from './cjk.js';
 
 /** Maximum reading combinations enumerated per string. */
 const MAX_FORMS = 8;
@@ -109,6 +110,34 @@ function unitJaccard(a: readonly string[], b: readonly string[]): number {
 }
 
 /**
+ * Multiset (bag) Jaccard similarity of two unit sequences.
+ *
+ * Set Jaccard returned 1 whenever the shorter sequence's syllables were a
+ * subset of the longer one — `人民医院` matched every hospital whose name
+ * happened to contain those syllables, and `第一` equalled `第二` because
+ * `一` and `医` share the syllable `yi`, collapsing the difference. Counting
+ * occurrences keeps multiplicity and restores the expected penalty for added
+ * or substituted characters while staying order-insensitive.
+ */
+function multisetJaccard(a: readonly string[], b: readonly string[]): number {
+  const countsA = new Map<string, number>();
+  const countsB = new Map<string, number>();
+  for (const unit of a) countsA.set(unit, (countsA.get(unit) ?? 0) + 1);
+  for (const unit of b) countsB.set(unit, (countsB.get(unit) ?? 0) + 1);
+  let shared = 0;
+  let total = 0;
+  for (const [unit, countA] of countsA) {
+    const countB = countsB.get(unit) ?? 0;
+    shared += Math.min(countA, countB);
+    total += Math.max(countA, countB);
+  }
+  for (const [unit, countB] of countsB) {
+    if (!countsA.has(unit)) total += countB;
+  }
+  return shared / total;
+}
+
+/**
  * Normalise one side of a phonetic comparison.
  *
  * Compatibility fold, case fold and Traditional → Simplified run for every
@@ -135,10 +164,15 @@ function normalizePhoneticText(
  */
 export function cjkPinyinSimilarity(a: unknown, b: unknown): number {
   if (a === null || a === undefined || b === null || b === undefined) return 0;
+  // Identical non-empty values agree before trimming: the scorer contract
+  // returns 1 for equal strings even when they consist only of whitespace.
   // eslint-disable-next-line @typescript-eslint/no-base-to-string -- scorer contract accepts arbitrary field values
-  const rawA = String(a).trim();
+  const textA = String(a);
   // eslint-disable-next-line @typescript-eslint/no-base-to-string -- scorer contract accepts arbitrary field values
-  const rawB = String(b).trim();
+  const textB = String(b);
+  if (textA !== '' && textA === textB) return 1;
+  const rawA = textA.trim();
+  const rawB = textB.trim();
   if (rawA === '' || rawB === '') return 0;
   if (rawA === rawB) return 1;
 
@@ -333,24 +367,328 @@ function organizationKeys(
 const ABBREVIATION_MIN_UNITS = 2;
 
 /**
- * Whether `short` appears inside `long` at unit boundaries.
+ * Whether `short` is a trailing abbreviation of `long` at unit boundaries.
  *
- * Containment is restricted to boundaries because a substring starting in the
- * middle of a syllable would join unrelated names (`keji` inside `huakejidi`
- * is a real Chinese brand, but not an abbreviation of it). Every occurrence is
- * tried, not just the first.
+ * Only a suffix counts. A prefix match (`北京儿童医院` inside
+ * `北京儿童医院顺义妇儿医院`) is a branch or affiliated hospital, not an
+ * abbreviation of the shorter name: the trailing organisation head marks a
+ * separate entity. Matching the suffix still accepts the real abbreviations
+ * (`联信信息` for `广州联信信息`), and restricting to unit boundaries stops a
+ * substring starting inside a syllable (`keji` in `huakejidi`) from matching.
  */
 function isContainedAtBoundary(short: OrganizationKey, long: OrganizationKey): boolean {
   if (short.units.length < ABBREVIATION_MIN_UNITS || short.concat.length > long.concat.length) {
     return false;
   }
-  let from = 0;
-  for (;;) {
-    const at = long.concat.indexOf(short.concat, from);
-    if (at < 0) return false;
-    if (long.boundaries.has(at) && long.boundaries.has(at + short.concat.length)) return true;
-    from = at + 1;
+  const at = long.concat.length - short.concat.length;
+  if (!long.concat.endsWith(short.concat)) return false;
+  return long.boundaries.has(at);
+}
+
+/** Split parallel names (`A、B` and `A（B、C）`) into comparable components. */
+function organizationComponents(raw: string): string[] {
+  const components: string[] = [];
+  let outer = raw;
+  // Parenthetical alternatives are common in official Chinese registrations:
+  // the main name and each listed alias are the same organisation, and the
+  // alias often omits the affiliation prefix that defeated a whole-string
+  // comparison. Non-CJK parentheses are left untouched so Latin names such as
+  // `Acme (Holdings) Ltd` keep their existing tokenisation.
+  const parenthetical = /[（(]([^）)]*[\u4e00-\u9fff][^）)]*)[）)]/g;
+  outer = outer.replace(parenthetical, (_match, inner: string) => {
+    for (const part of inner.split('、')) {
+      if (part.trim() !== '') components.push(part.trim());
+    }
+    return ' ';
+  });
+  for (const part of outer.split('、')) {
+    if (part.trim() !== '') components.push(part.trim());
   }
+  return components.length > 0 ? components : [raw];
+}
+
+/** Normalise Chinese numerals used in ordinals (`第一` → `1`). */
+function parseChineseNumber(text: string): string {
+  if (/^\d+$/.test(text)) return String(Number(text));
+  const digits: Record<string, number> = {
+    零: 0,
+    〇: 0,
+    一: 1,
+    二: 2,
+    两: 2,
+    三: 3,
+    四: 4,
+    五: 5,
+    六: 6,
+    七: 7,
+    八: 8,
+    九: 9,
+  };
+  let result = 0;
+  let current = 0;
+  for (const ch of text) {
+    const digit = digits[ch];
+    if (digit !== undefined) {
+      current = digit;
+      continue;
+    }
+    const unit = ch === '十' ? 10 : ch === '百' ? 100 : 1000;
+    result += (current === 0 ? 1 : current) * unit;
+    current = 0;
+  }
+  return String(result + current);
+}
+
+/** Distinct numeric markers that identify an organisation's ordinal or code. */
+function numericMarkers(raw: string): string[] {
+  const markers = new Set<string>();
+  for (const match of raw.matchAll(/\d+/g)) markers.add(match[0]);
+  for (const match of raw.matchAll(/第\s*([0-9零〇一二三四五六七八九十百千两]+)/g)) {
+    markers.add(`#${parseChineseNumber(match[1]!)}`);
+  }
+  return [...markers];
+}
+
+/**
+ * Whether two names disagree on an ordinal or numeric identifier.
+ *
+ * `第一附属医院` and `第二附属医院` share almost every syllable, and pinyin
+ * folds `一` onto `医`, so character similarity stayed above 0.9 and two
+ * different hospitals matched. A differing number is a contradiction, not a
+ * near miss: the similarity is capped below the weak threshold. A marker that
+ * only one side carries is not a contradiction — short aliases routinely omit
+ * it.
+ */
+function hasNumericConflict(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length === 0 || b.length === 0) return false;
+  const setB = new Set(b);
+  return !a.some((marker) => setB.has(marker));
+}
+
+/** Folded letters and digits of a name, for equality after removing a phrase. */
+function compactFold(text: string): string {
+  const folded = traditionalToSimplified(text.toLowerCase());
+  return Array.from(folded)
+    .filter((ch) => /[\p{L}\p{N}]/u.test(ch))
+    .join('');
+}
+
+/**
+ * Whether one name is the other with an ordinal inserted (`附属医院` vs
+ * `第二附属医院`, `人民医院` vs `第二人民医院`).
+ *
+ * Two sibling hospitals differ only by that ordinal, and the shorter alias
+ * omits it, so a one-sided marker cannot be treated as harmless in general.
+ * When deleting the ordinal yields the other name exactly, the names denote
+ * two different institutions and the similarity is capped. Real aliases that
+ * happen to omit an ordinal (`北大医院` for `北京大学第一医院`) do not
+ * collapse to equality and are unaffected.
+ */
+function hasOrdinalInsertionConflict(a: string, b: string): boolean {
+  const stripOrdinal = (text: string): string =>
+    compactFold(text.replace(/第\s*[0-9零〇一二三四五六七八九十百千两]+/g, '').replace(/\d+/g, ''));
+  const foldedA = compactFold(a);
+  const foldedB = compactFold(b);
+  if (foldedA === foldedB) return false;
+  return stripOrdinal(a) === foldedB || stripOrdinal(b) === foldedA;
+}
+
+/** Cap applied when two organisations disagree on an ordinal or code. */
+const NUMERIC_CONFLICT_CAP = 0.3;
+
+/** Common Chinese organisation heads whose preceding characters name the body. */
+const INSTITUTION_HEADS: readonly string[] = [
+  '医院',
+  '医科大学',
+  '医学院',
+  '研究院',
+  '研究所',
+  '委员会',
+  '大学',
+  '学院',
+  '中心',
+  '学校',
+  '银行',
+];
+
+/** Cap applied when two same-head organisations differ in their distinctive tail. */
+const HEAD_TAIL_CONFLICT_CAP = 0.4;
+
+/** Minimum fraction of the shorter name covered by a shared trailing suffix. */
+const SUFFIX_COVERAGE_MIN = 2 / 3;
+
+/** Provincial-level region names used as optional prefixes in Chinese aliases. */
+const REGION_PREFIXES: ReadonlySet<string> = new Set([
+  '北京',
+  '上海',
+  '天津',
+  '重庆',
+  '河北',
+  '山西',
+  '辽宁',
+  '吉林',
+  '黑龙江',
+  '江苏',
+  '浙江',
+  '安徽',
+  '福建',
+  '江西',
+  '山东',
+  '河南',
+  '湖北',
+  '湖南',
+  '广东',
+  '海南',
+  '四川',
+  '贵州',
+  '云南',
+  '陕西',
+  '甘肃',
+  '青海',
+  '台湾',
+  '内蒙古',
+  '广西',
+  '西藏',
+  '宁夏',
+  '新疆',
+  '香港',
+  '澳门',
+]);
+
+/** Education affiliations that make a region prefix an optional qualifier. */
+const AFFILIATION_MARKERS: readonly string[] = ['大学', '学院', '附属'];
+
+/** Province/city core without the administrative suffix (`上海市` → `上海`). */
+function regionCore(text: string): string {
+  return text.replace(/(?:壮族自治区|回族自治区|维吾尔自治区|特别行政区|自治区|省|市)$/u, '');
+}
+
+function isAffiliationPrefix(remainder: string): boolean {
+  return AFFILIATION_MARKERS.some((marker) => remainder.endsWith(marker));
+}
+
+/** All letters and digits of the folded, legal-stripped name. */
+function foldedWordChars(component: string): string[] {
+  const folded = traditionalToSimplified(stripLegalForm(component).toLowerCase());
+  return Array.from(folded).filter((ch) => /[\p{L}\p{N}]/u.test(ch));
+}
+
+/**
+ * Character suffix match where only the prefix differs.
+ *
+ * The shared trailing part must cover at least two thirds of the shorter name
+ * and at least three characters. A longer remainder that merely extends the
+ * shorter remainder (`佛山市顺德区` extending `佛山市`) is a branch qualifier,
+ * not a missing affiliation prefix, and is rejected; an abbreviation of the
+ * prefix (`北京大学` extending `北大`) is accepted.
+ */
+const CJK_SCRIPT = /[\u3040-\u30ff\uac00-\ud7af\u4e00-\u9fff]/u;
+
+function isSuffixDominant(short: string, long: string): boolean {
+  if (!CJK_SCRIPT.test(short)) return false;
+  if (short.length < 3) return false;
+  let shared = 0;
+  while (
+    shared < short.length &&
+    short[short.length - 1 - shared] === long[long.length - 1 - shared]
+  ) {
+    shared++;
+  }
+  if (shared < 3 || shared / short.length < SUFFIX_COVERAGE_MIN) return false;
+  const shortRemainder = short.slice(0, short.length - shared);
+  const longRemainder = long.slice(0, long.length - shared);
+  if (shortRemainder === '' || longRemainder === '') return true;
+  // Adding or omitting a provincial-level region before an affiliation is a
+  // real alias pattern (`北京宣武医院` / `首都医科大学宣武医院`,
+  // `上海瑞金医院` / `上海交通大学医学院附属瑞金医院`); two different
+  // regions are not.
+  const shortRegion = REGION_PREFIXES.has(regionCore(shortRemainder));
+  if (shortRegion && isAffiliationPrefix(longRemainder)) return true;
+  // A remainder that extends the other is a hierarchical branch qualifier.
+  if (shortRemainder.startsWith(longRemainder) || longRemainder.startsWith(shortRemainder)) {
+    return false;
+  }
+  if (isSubsequence(Array.from(shortRemainder), Array.from(longRemainder))) return true;
+  return false;
+}
+
+/** Characters that close an administrative subdivision inside a Chinese name. */
+const ADMIN_SUBDIVISION_END = /[区县市旗镇乡]$/u;
+
+/**
+ * Whether one name inserts an administrative subdivision into the other
+ * (`佛山市第一人民医院` vs `佛山市顺德区第一人民医院`).
+ *
+ * The two names share the trailing branch name and one city prefix extends the
+ * other with a district or county. That is a sibling campus, not an alias, so
+ * the shared syllables must not be read as moderate agreement.
+ */
+function hasBranchQualifierConflict(a: string, b: string): boolean {
+  const charsA = foldedWordChars(a);
+  const charsB = foldedWordChars(b);
+  const [shorter, longer] = charsA.length <= charsB.length ? [charsA, charsB] : [charsB, charsA];
+  let shared = 0;
+  while (
+    shared < shorter.length &&
+    shorter[shorter.length - 1 - shared] === longer[longer.length - 1 - shared]
+  ) {
+    shared++;
+  }
+  if (shared < 3 || shared / shorter.length < SUFFIX_COVERAGE_MIN) return false;
+  const shortRemainder = shorter.slice(0, shorter.length - shared).join('');
+  const longRemainder = longer.slice(0, longer.length - shared).join('');
+  if (shortRemainder === '' || longRemainder === '') return false;
+  if (!longRemainder.startsWith(shortRemainder)) return false;
+  const extra = longRemainder.slice(shortRemainder.length);
+  // A one-character suffix (`上海` vs `上海市`) is an administrative spelling
+  // variant, not a branch qualifier; a subdivision name is at least two
+  // characters (`顺德区`, `临安区`).
+  return extra.length >= 2 && ADMIN_SUBDIVISION_END.test(extra);
+}
+
+function cjkChars(text: string): string[] {
+  const folded = traditionalToSimplified(text.toLowerCase());
+  return Array.from(folded).filter((ch) => /[\u4e00-\u9fff]/u.test(ch));
+}
+
+function isSubsequence(short: readonly string[], long: readonly string[]): boolean {
+  let i = 0;
+  for (const ch of long) {
+    if (i < short.length && short[i] === ch) i++;
+  }
+  return i === short.length;
+}
+
+/**
+ * Whether two names share an organisation head (`医院`, `大学`, `中心`, …) but
+ * differ in the two characters immediately before it.
+ *
+ * `上海交通大学医学院附属瑞金医院` and `...松江医院` share a long affiliation
+ * prefix and the head; the only difference is the distinctive body. Bag
+ * Jaccard stayed at 0.77 and matched two separate hospitals. The two
+ * characters before the head are the body for the common `[region][affiliation]
+ * [body][head]` pattern, so a mismatch is a contradiction. An abbreviation that
+ * removes characters (`中日医院` for `中日友好医院`, `天津总医院` for
+ * `天津医科大学总医院`) is exempt because its body is an ordered subsequence
+ * of the longer body.
+ */
+function hasHeadTailConflict(a: string, b: string): boolean {
+  const charsA = cjkChars(a);
+  const charsB = cjkChars(b);
+  const findHead = (chars: readonly string[]): string | undefined =>
+    INSTITUTION_HEADS.find((head) => {
+      const headChars = Array.from(head);
+      if (chars.length <= headChars.length) return false;
+      return headChars.every((ch, index) => chars[chars.length - headChars.length + index] === ch);
+    });
+  const headA = findHead(charsA);
+  const headB = findHead(charsB);
+  if (headA === undefined || headA !== headB) return false;
+  const headLength = Array.from(headA).length;
+  const coreA = charsA.slice(0, charsA.length - headLength);
+  const coreB = charsB.slice(0, charsB.length - headLength);
+  if (coreA.length < 2 || coreB.length < 2) return false;
+  return coreA.slice(-2).join('') !== coreB.slice(-2).join('');
 }
 
 /**
@@ -363,13 +701,17 @@ function isContainedAtBoundary(short: OrganizationKey, long: OrganizationKey): b
  * forms and script variants hide the actual identity — the brand core.
  *
  * This scorer strips common Chinese/Japanese/Korean and Latin legal forms,
- * romanises with the same tables as `cjk_pinyin`, and then:
+ * romanises with the same tables as `cjk_pinyin`, splits parallel names
+ * (`A、B`) and Hanzi parenthetical aliases, and then:
  * - returns 1 when the brand-core keys are equal across scripts or spellings;
- * - returns 1 when one brand core is an abbreviation of the other at unit
- *   boundaries (`联信信息` inside `广州联信信息`);
- * - otherwise returns the Jaccard similarity over phonetic units, which
- *   separates two companies sharing a prefix (`西安盛世建材` vs `西安盛世电子`
- *   scores 0.5) from one company spelled two ways.
+ * - returns 1 for a trailing abbreviation at unit boundaries (`联信信息` inside
+ *   `广州联信信息`) and for a region or education-affiliation prefix around a
+ *   shared hospital brand (`北京宣武医院` / `首都医科大学宣武医院`);
+ * - caps similarity when numbers/ordinals conflict, when two same-head
+ *   organisations differ in their distinctive body, or when one name inserts a
+ *   district/county branch (`佛山市顺德区第一人民医院` vs `佛山市第一人民医院`);
+ * - otherwise returns multiset Jaccard over phonetic units, so a shared subset
+ *   of syllables is not enough (`西安盛世建材` vs `西安盛世电子` scores 0.5).
  *
  * Like `cjk_pinyin`, the script context is symmetric: if either side carries
  * kana or Hangul, both sides are folded into the same canonical Latin spelling.
@@ -392,17 +734,57 @@ export function cjkOrganizationSimilarity(a: unknown, b: unknown): number {
     japanese: hasKana(rawA) || hasKana(rawB),
     korean: hasHangul(rawA) || hasHangul(rawB),
   };
-  const keysA = organizationKeys(rawA, folds);
-  const keysB = organizationKeys(rawB, folds);
-  if (keysA.length === 0 || keysB.length === 0) return 0;
-
+  const componentsA = organizationComponents(rawA);
+  const componentsB = organizationComponents(rawB);
+  // A contradicting code or ordinal on the full registered name cannot be
+  // overruled by comparing a parenthetical alias component that omitted it
+  // (`…第四人民医院（…西樵人民医院）` vs `…第三人民医院`).
+  const rawNumericConflict = hasNumericConflict(numericMarkers(rawA), numericMarkers(rawB));
   let best = 0;
-  for (const keyA of keysA) {
-    for (const keyB of keysB) {
-      if (keyA.concat === keyB.concat) return 1;
-      if (isContainedAtBoundary(keyA, keyB) || isContainedAtBoundary(keyB, keyA)) return 1;
-      const score = unitJaccard(keyA.units, keyB.units);
-      if (score > best) best = score;
+  for (const componentA of componentsA) {
+    for (const componentB of componentsB) {
+      const numericA = numericMarkers(componentA);
+      const numericB = numericMarkers(componentB);
+      const keysA = organizationKeys(componentA, folds);
+      const keysB = organizationKeys(componentB, folds);
+      if (keysA.length === 0 || keysB.length === 0) continue;
+      const numericConflict = hasNumericConflict(numericA, numericB);
+      const ordinalConflict = hasOrdinalInsertionConflict(componentA, componentB);
+      const headTailConflict = hasHeadTailConflict(componentA, componentB);
+      const branchConflict = hasBranchQualifierConflict(componentA, componentB);
+      if (!numericConflict) {
+        const charsA = foldedWordChars(componentA);
+        const charsB = foldedWordChars(componentB);
+        const [shorter, longer] =
+          charsA.length <= charsB.length ? [charsA, charsB] : [charsB, charsA];
+        const shortKey = shorter.join('');
+        const longKey = longer.join('');
+        if (isSuffixDominant(shortKey, longKey) && !headTailConflict && !ordinalConflict) {
+          return 1;
+        }
+      }
+      const hardConflict = numericConflict || ordinalConflict;
+      const conflictCap =
+        hardConflict || rawNumericConflict
+          ? NUMERIC_CONFLICT_CAP
+          : headTailConflict || branchConflict
+            ? HEAD_TAIL_CONFLICT_CAP
+            : 1;
+      for (const keyA of keysA) {
+        for (const keyB of keysB) {
+          // A matching key cannot overrule a conflicting ordinal or code
+          // (`人民医院` vs `第二人民医院` share a suffix).
+          if (!hardConflict) {
+            if (keyA.concat === keyB.concat) return 1;
+            if (isContainedAtBoundary(keyA, keyB) || isContainedAtBoundary(keyB, keyA)) {
+              return 1;
+            }
+          }
+          const baseScore = multisetJaccard(keyA.units, keyB.units);
+          const score = Math.min(conflictCap, baseScore);
+          if (score > best) best = score;
+        }
+      }
     }
   }
   return best;

@@ -162,7 +162,7 @@ Choose the right scorer for each field type. The scorer determines how similarit
 | Geospatial (lat/lng) | `radial` | Great-circle distance |
 | Chinese Names (script / romanisation variants) | `cjk_pinyin` | Bridges Hanzi, pinyin, homophones and Traditional/Simplified spellings |
 | Japanese / Korean Names (script / romanisation variants) | `cjk_pinyin` | Bridges kana, Hepburn romaji, Hangul and Revised/conventional Romanization in either name order |
-| CJK Organisations (script / legal-form / abbreviation variants) | `cjk_org` | Strips legal forms, romanises and compares brand cores; abbreviations match at unit boundaries, shared prefixes do not |
+| CJK Organisations (script / legal-form / abbreviation variants) | `cjk_org` | Strips legal forms, splits alias components, romanises and compares brand cores; abbreviations match at unit boundaries, shared prefixes and conflicting ordinals/branches do not |
 | CJK Text (addresses, titles, descriptions) | `token_set` or `idf_cosine` (Hanzi) or `cjk_pinyin` (Kana/Hangul) | CJK bigrams plus Traditional → Simplified folding; `jaro_winkler`/`levenshtein` remain character-level fallbacks |
 
 ### Configuration Examples
@@ -322,6 +322,16 @@ correct the other fields are redundant on this fixture, so replacing any one of
 them leaves F1 at 1.0000. The first blocking pass alone reaches recall 0.6556
 (F1 0.7919), so the five passes stay. Full measurements and the corpus
 definition are in `BENCHMARKS.md`.
+
+Real-world hospital aliases exercise the same scorer beyond the fixture. The
+`Chinese-Hospital-Aliases` board (`benchmarks/datasets/chinese-hospital-aliases`,
+346 registered institutions × 749 Hanzi aliases, CC BY 4.0 from
+`pppfff/cn-hospital-aliases` v1.0.0) uses `cjk_org` on `organization` with
+`token_set` on `city`/`province` and scores **0.8836** F1 (P 0.9637,
+R 0.8158) against 0.6736 for Splink and 0.4517 for GoldenMatch. The remaining
+errors are mostly colloquial abbreviations (`北肿`, `北医三院`, `301医院`),
+where no character overlap or affiliation prefix links the alias to the full
+name.
 
 Japanese and Korean records use the same scorer with `cjk_romanize` blocking on
 the script-bearing fields:
