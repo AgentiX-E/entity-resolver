@@ -2693,9 +2693,9 @@ reasoning over-includes on transcription. The push run's paid measurements cost
 
 The six earlier boards are saturated: every one has scored 1.0000 on the
 shipped weak tier (this run: tuned 1.0000, adversarial 1.0000, hard 1.0000,
-held-out 0.9981, frontier 0.9942; the reasoning tier answered 0.9960 on tuned
-with one stochastic `Staff Engineer` over-inclusion on `doc-006` after 1.0000
-in the previous run). None of them can answer whether the contract
+held-out 0.9981, frontier 1.0000 — model-run spread moves that board between
+0.9942 and 1.0000 — and the reasoning tier is back to 1.0000 on tuned after the
+cross-field provenance fix). None of them can answer whether the contract
 and pipeline support a stronger model better than a weaker one: on a saturated
 board the modes tie and the comparison carries no information.
 `benchmarks/datasets/doc-extract/corpus-reasoning.jsonl` is the ruler for that
@@ -2747,27 +2747,42 @@ strong-model advantage. Twelve documents built around unreachable names,
 two-phone contact blocks and labelled identifier traps restored statistical
 power without weakening the gate.
 
-Fresh push run (`09ecb8e`, run `49585714409`, artifact
-`extraction-reasoning-report`):
+Iteration 47 fixed the last two model-tier false positives at the verifier,
+not by editing gold. On tuned `doc-006` the reasoner listed `Senior Backend
+Engineer` and `Staff Engineer` under one evidence span, while `Staff Engineer`
+occurred only inside the *organization* field's quote; on reasoning `rsn-029`
+it returned `订货人`, `收货人` and `客户经理` as three titles, where the first
+two are purchase-order labels naming other parties. A zero-token replay showed
+the located-value fallback could not be removed wholesale — it rescues correct
+phones on two-phone contact blocks (`hd-023`, `fr-010`) — so the rule is narrow:
+for role fields, a value whose every occurrence is inside another field's
+aligned quote is refused, and transaction-role labels are refused by
+`isRoleLabel`. Dropped spillovers are excluded before confidence scaling, so
+the surviving title keeps its full weight. Replay lifted tuned strong
+0.9960 → 1.0000 and reasoning strong 0.9973 → 1.0000 with all seven other
+recorded runs unchanged; the fresh push run confirms it (`0f9dba5`, run
+`49596106722`, artifact `extraction-reasoning-report`):
 
 | Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | USD (30 docs) | ms/doc (p95) | Cache |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| deterministic | 0.9191 | 1.0000 | 0.8503 | 0.8915 | 0.3000 | 0 | 0.00000 | 2 (10) | — |
-| weak | 0.9565 | 0.9167 | 1.0000 | 0.9708 | 0.6333 | 486.1 | 0.00320 | 644 (840) | 41.9% |
-| **strong** | **0.9973** | **0.9947** | **1.0000** | **0.9969** | **0.9667** | 1,247.3 | 0.01171 | 3,255 (10,296) | 53.6% |
+| deterministic | 0.9191 | 1.0000 | 0.8503 | 0.8915 | 0.3000 | 0 | 0.00000 | 3 (13) | — |
+| weak | 0.9541 | 0.9122 | 1.0000 | 0.9695 | 0.6333 | 485.8 | 0.00294 | 730 (1,124) | 50.4% |
+| **strong** | **1.0000** | **1.0000** | **1.0000** | **1.0000** | **1.0000** | 1,102.9 | 0.00985 | 2,931 (7,284) | 54.3% |
 
-Strong − weak: **+0.0408 micro F1**. Paired over the 180 field slots, weak-only
-1, strong-only 11, both 168 — exact McNemar **p = 0.0063**, which clears the
-`--strong-gate=require` bar the job enforces.
+Strong − weak: **+0.0459 micro F1**. Paired over the 180 field slots, weak-only
+0, strong-only 11, both 169 — exact McNemar **p = 0.0010**, which clears the
+`--strong-gate=require` bar the job enforces. The weak tier's reading moved from
+0.9565 to 0.9541 on the same tree (one stochastic slot); it still owns 11 lost
+slots, all semantic label/identifier traps.
 
 Per field, F1:
 
 | Field | deterministic | weak | strong |
 | --- | ---: | ---: | ---: |
 | `email` | 1.0000 | 1.0000 | 1.0000 |
-| `phone` | 1.0000 | 0.8431 | 1.0000 |
+| `phone` | 1.0000 | 0.8350 | 1.0000 |
 | `address` | 1.0000 | 1.0000 | 1.0000 |
-| `job_title` | 0.7317 | 1.0000 | 0.9811 |
+| `job_title` | 0.7317 | 1.0000 | 1.0000 |
 | `organization` | 0.6364 | 1.0000 | 1.0000 |
 | `full_name` | 0.9811 | 0.9818 | 1.0000 |
 
@@ -2778,14 +2793,14 @@ Reading it:
   the model's job — bare organizations, prose titles and names that carry no
   pattern anchor are still handled by the model tier.
 - **The weak tier's remaining gap is semantics of labels and unreachable
-  people.** Ten of its eleven lost slots are phone answers that add a labelled
-  identifier (policy, claim, patient, student, member, order, invoice and
-  registration numbers) the document itself marks as something else, and one is
-  the unreachable `Member:` name on `rsn-002`. The strong tier refuses all
-  eleven; its one residual error is a stochastic `订货人` over-inclusion in
-  `job_title` on `rsn-029`, which the weak tier got right.
-- **The price is real but bounded.** 2.6× the tokens and 3.7× the cost buy 4.08
-  F1 points and lift exact document accuracy from 63.3% to 96.7%. The shipped
+  people.** Its lost slots are phone answers that add a labelled identifier
+  (policy, claim, patient, student, member, order, invoice and registration
+  numbers) the document itself marks as something else, plus unreachable
+  labelled names. The strong tier refuses all of them and is exact on all
+  30 documents — the first saturated result on this board at the strong tier,
+  while the deterministic floor keeps 0.85 recall of its own.
+- **The price is real but bounded.** 2.3× the tokens and 3.4× the cost buy 4.59
+  F1 points and lift exact document accuracy from 63.3% to 100%. The shipped
   default stays `deepseek-chat`: on every saturated board the reasoning tier
   buys nothing, and the reasoning board is the one board where extra
   deliberation is worth paying for; use `--strong-gate=require` there to keep
@@ -2806,12 +2821,15 @@ the 30-document board:
 | GLiNER multi-v2.1 | open source, local | 0.4627 | 0.4455 | 0.4813 | 0 | 0 |
 | one-prompt zero-shot (`deepseek-chat`) | proprietary cloud | 0.9444 | 0.8947 | 1.0000 | 468.0 | 0.00098 |
 | entity-resolver deterministic | open source, local | 0.9191 | 1.0000 | 0.8503 | 0 | 0 |
-| entity-resolver weak | open source + proprietary cloud | 0.9565 | 0.9167 | 1.0000 | 486.1 | 0.00320 |
-| **entity-resolver strong** | **open source + proprietary cloud** | **0.9973** | **0.9947** | **1.0000** | **1,247.3** | **0.01171** |
+| entity-resolver weak | open source + proprietary cloud | 0.9541 | 0.9122 | 1.0000 | 485.8 | 0.00294 |
+| **entity-resolver strong** | **open source + proprietary cloud** | **1.0000** | **1.0000** | **1.0000** | **1,102.9** | **0.00985** |
 
-The zero-shot baseline is a real competitor on this board (0.9444, one call,
-no pipeline) and the weak pipeline edges it by 0.0121 at similar tokens (0.9565
-with 468.0 vs 486.1 tokens/doc); the strong tier is 5.3 points ahead of it. All
+The opponent and zero-shot numbers were measured once on dispatch
+`49585759668` and kept as the baseline, as required; the entity-resolver rows
+come from the fresh push run above. The zero-shot baseline is a real competitor
+on this board (0.9444, one call, no pipeline) and the weak pipeline edges it by
+0.0097 at similar tokens (0.9541 with 468.0 vs 485.8 tokens/doc); the strong
+tier is 5.6 points ahead of it. All
 four open-source NER systems are 0.41–0.51. Presidio, spaCy and GLiNER are
 English-centric models scored on the 12 Chinese documents as well, which is the
 same treatment every board gives them; their fields not offered (for example
