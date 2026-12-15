@@ -545,6 +545,68 @@ describe('extractDocument — verified model answers outrank pattern matches', (
     expect((result.fields.phones?.value as string[]).length).toBeGreaterThan(0);
     expect(result.fields.phones?.extractor).toBe('pattern:phone');
   });
+
+  it('rejects a number the document labels as a patient identifier', async () => {
+    // Two real numbers make the pattern layer consult the model. The weak tier
+    // reads a third number straight off the page even though its line says
+    // `Patient ID`; that span is not a phone and must not survive grounding.
+    const labelled = [
+      'Oakfield Dental Practice',
+      'Appointment line: 0161 555 0170',
+      'Out of hours: 07700 900123 (mobile)',
+      'Patient ID: 07700 900456',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        phones: {
+          value: ['0161 555 0170', '07700 900123', '07700 900456'],
+          evidence: ['0161 555 0170', '07700 900123', 'Patient ID: 07700 900456'],
+          confidence: 0.9,
+        },
+      }),
+    ]);
+    const result = await extractDocument(labelled, { fields: phones, provider });
+    expect(result.fields.phones?.value).toStrictEqual(['01615550170', '07700900123']);
+  });
+
+  it('rejects Chinese identifier labels but keeps the telephone lines', async () => {
+    const labelled = [
+      '住院登记单',
+      '患者：赵敏',
+      '住院号：13957186620',
+      '科室电话：0571 8888 2200',
+      '总机：0571 8888 2201',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        phones: {
+          value: ['13957186620', '0571 8888 2200', '0571 8888 2201'],
+          evidence: ['住院号：13957186620', '0571 8888 2200', '0571 8888 2201'],
+          confidence: 0.9,
+        },
+      }),
+    ]);
+    const result = await extractDocument(labelled, { fields: phones, provider });
+    expect(result.fields.phones?.value).toStrictEqual(['057188882200', '057188882201']);
+  });
+
+  it('keeps a number that also occurs outside an identifier label', async () => {
+    // `07700 900456` is a patient ID on one line and a dialled number on a
+    // bare line. One non-identifier occurrence is enough to keep it: the veto
+    // applies only when every occurrence is identifier-labelled.
+    const mixed = ['Tel: 0161 555 0170', 'Patient ID: 07700 900456', '07700 900456'].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        phones: {
+          value: ['0161 555 0170', '07700 900456'],
+          evidence: ['0161 555 0170', '07700 900456'],
+          confidence: 0.9,
+        },
+      }),
+    ]);
+    const result = await extractDocument(mixed, { fields: phones, provider });
+    expect(result.fields.phones?.value).toStrictEqual(['01615550170', '07700900456']);
+  });
 });
 
 describe('extractDocument — evidence spans', () => {

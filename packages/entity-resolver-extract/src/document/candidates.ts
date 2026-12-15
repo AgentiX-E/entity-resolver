@@ -95,6 +95,18 @@ const NON_PHONE_CONTEXT = new RegExp(
   ].join(''),
   'i',
 );
+/**
+ * True when the text immediately before a number on its line is a label that
+ * declares the number to be an identifier rather than a telephone — `Patient
+ * ID:`, `Policy number:`, `住院号：`, `订单号：` and their variants. Shared with
+ * the verifier so the deterministic layer and the model-backed layer agree on
+ * what an identifier is: a span `findPhones` refuses must not come back as a
+ * telephone just because a model copied it off the page.
+ */
+export function isIdentifierLabelBefore(beforeOnLine: string): boolean {
+  return NON_PHONE_CONTEXT.test(beforeOnLine);
+}
+
 const USCC_RE = /\b[0-9A-HJ-NPQRTUWXY]{18}\b/g;
 const CN_ID_RE = /\b\d{17}[\dXx]\b/g;
 

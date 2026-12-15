@@ -40,8 +40,8 @@ describe('reasoning extraction corpus', () => {
   const documents = loadCorpus(REASONING.pathname);
 
   it('is large enough to say something about a change', () => {
-    expect(documents.length).toBeGreaterThanOrEqual(12);
-    expect(documents.length * BENCHMARK_FIELDS.length).toBeGreaterThanOrEqual(72);
+    expect(documents.length).toBeGreaterThanOrEqual(30);
+    expect(documents.length * BENCHMARK_FIELDS.length).toBeGreaterThanOrEqual(180);
   });
 
   it('has unique ids and unique texts', () => {
@@ -109,6 +109,22 @@ describe('reasoning extraction corpus', () => {
         doc.id,
       ).toBe(false);
     }
+  });
+
+  it('carries unreachable-name traps that grammar cannot absorb', () => {
+    // After the identifier-label rule, phone-shaped identifiers are refused by
+    // every tier at zero token cost. The board keeps its headroom from a
+    // different kind of trap: a person introduced by an audience label
+    // (`Member:`, `Patient:`, `Guest:`) whose only nearby digits are an
+    // identifier, so no contact belongs to them. The deterministic layer must
+    // leave full_name empty and the model tiers are measured on whether they
+    // mistake the named party for a contact.
+    const audience =
+      /(?:^|\n)(?:Member|Patient|Applicant|Attendee|Guest|会员|患者|学生)[:：]\s*\S+/;
+    const traps = documents.filter(
+      (doc) => audience.test(doc.text) && (doc.gold.full_name ?? []).length === 0,
+    );
+    expect(traps.length).toBeGreaterThanOrEqual(8);
   });
 
   it('keeps deterministic recall headroom below 0.90 for the model tiers', async () => {

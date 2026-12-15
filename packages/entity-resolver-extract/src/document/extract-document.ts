@@ -27,6 +27,7 @@ import {
   normalizeAddressValue,
   candidatesForField,
   isInstructionContext,
+  isIdentifierLabelBefore,
   looksLikeJobTitleField,
   type Candidate,
 } from './candidates.js';
@@ -1070,6 +1071,30 @@ function parseModelResponse(
     // quote — a whole experience line copied into the organization field —
     // has no provenance for this field.
     const spec = fields.find((candidate) => candidate.name === entry.name);
+    const isPhoneField = spec?.type === 'phone';
+    /**
+     * A phone-shaped value whose every occurrence is introduced by an
+     * identifier label is not a telephone — the document said what it is. The
+     * weak tier copies such spans straight off the page even though
+     * `findPhones` refuses them, so the same grammar must refuse them here.
+     * The veto needs *every* occurrence labelled: a number that is also dialled
+     * or printed bare somewhere is a real phone and must stay.
+     */
+    const onlyInIdentifierContext = (value: string): boolean => {
+      if (!isPhoneField) return false;
+      let found = false;
+      let offset = 0;
+      while (offset < doc.text.length) {
+        const alignment = alignEvidence(doc.text.slice(offset), value);
+        if (alignment.status !== 'ok') break;
+        const start = offset + alignment.charStart;
+        found = true;
+        const lineStart = doc.text.lastIndexOf('\n', start - 1) + 1;
+        if (!isIdentifierLabelBefore(doc.text.slice(lineStart, start))) return false;
+        offset = start + Math.max(1, alignment.charEnd - alignment.charStart);
+      }
+      return found;
+    };
     const spans =
       spec !== undefined && looksLikeJobTitleField(spec)
         ? foreignEvidence.filter((item) => item.field !== entry.name).flatMap((item) => item.spans)
@@ -1096,7 +1121,9 @@ function parseModelResponse(
     // A cross-field spillover is not one of this field's answers at all, so it
     // is removed before the grounding score is computed: counting it against
     // the model would discount the values that really are supported.
-    const items = rawItems.filter((item) => !onlyInForeignEvidence(item));
+    const items = rawItems.filter(
+      (item) => !onlyInForeignEvidence(item) && !onlyInIdentifierContext(item),
+    );
     if (entry.evidence.length === 0) {
       // No quote was asked for, so the value's own occurrence is the evidence.
       // A value the document never wrote is still rejected — that is what keeps
