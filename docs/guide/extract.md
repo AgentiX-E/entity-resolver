@@ -33,7 +33,7 @@ Input Text
      ├── Layer 1: Pattern Match ── free, <1ms, ~70% coverage
      │   │ email, phone, URL, date, time, number, boolean
      │   │
-     ├── Layer 2: ONNX NER ────── free, <20ms, ~20% coverage
+     ├── Layer 2: ONNX NER ────── free, local CPU, ~20% coverage
      │   │ GLiNER zero-shot named entity recognition
      │   │
      └── Layer 3: LLM Fallback ── paid, <2s, ~10% coverage
@@ -122,9 +122,31 @@ import { isOnnxAvailable, getOnnxError } from '@agentix-e/entity-resolver-extrac
 if (isOnnxAvailable()) {
   console.log('ONNX runtime ready');
 } else {
-  console.log('ONNX unavailable:', getOnnxError()?.message);
+  console.log('ONNX unavailable:', getOnnxError());
 }
 ```
+
+### Model and runtime settings
+
+The default engine runs the fp32 ONNX export of `onnx-community/gliner_small-v2.1`
+(611 MB) with a span width of 12, the span-level decoder and a 0.3 confidence
+threshold. The first call streams the model into `~/.cache/entity-resolver/gliner`
+and later calls reuse the cached file. The tokenizer is loaded from the matching
+Hugging Face repository (or a local directory). Quantised exports (`model_int8.onnx`,
+`model_fp16.onnx`) are not used by default: with the Node ONNX runtime they return
+empty spans or fail to initialise on the LayerNorm fusion.
+
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| `ER_GLINER_MODEL_URL` | public ONNX URL | local path or HTTP(S) URL of the fp32 ONNX model |
+| `ER_GLINER_TOKENIZER` | `onnx-community/gliner_small-v2.1` | tokenizer repository id (or a path under transformers.js's local model root) |
+| `ER_GLINER_MAX_WIDTH` | `12` | words per span; must match the checkpoint `gliner_config.json` |
+| `ER_GLINER_THRESHOLD` | `0.3` | minimum span probability |
+| `ER_GLINER_CACHE_DIR` | `~/.cache/entity-resolver` | cache root for downloaded weights |
+| `ER_GLINER_ALLOW_LOCAL` | unset | set to `1` to let the tokenizer loader read a local directory |
+
+When the model cannot be downloaded or initialised the ONNX layer degrades to
+`values: null`; `getOnnxError()` returns the reason string for diagnostics.
 
 ## LLM Fallback
 

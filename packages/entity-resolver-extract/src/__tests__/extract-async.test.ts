@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { extract, extractAsync } from '../extractor.js';
 import type { FieldDescriptor } from '../extractor.js';
+import { resetOnnxState, setOnnxLoader } from '../onnx/ner-adapter.js';
 
 const FIELDS: FieldDescriptor[] = [
   { name: 'email', type: 'email' },
@@ -50,8 +51,14 @@ describe('extractAsync', () => {
   });
 
   it('runs the ONNX layer when enabled', async () => {
-    const result = await extractAsync('no contacts here', FIELDS, { enableOnnx: true });
-    expect(result.values.email).toBeUndefined();
+    setOnnxLoader(() => Promise.reject(new Error('onnx unavailable')));
+    try {
+      const result = await extractAsync('no contacts here', FIELDS, { enableOnnx: true });
+      expect(result.values.email).toBeUndefined();
+    } finally {
+      setOnnxLoader(null);
+      resetOnnxState();
+    }
   });
 
   it('runs the LLM layer when enabled without credentials', async () => {
@@ -61,11 +68,17 @@ describe('extractAsync', () => {
   });
 
   it('keeps pattern results when later layers are enabled', async () => {
-    const result = await extractAsync('Email a@b.com', FIELDS, {
-      enableOnnx: true,
-      enableLlm: true,
-    });
-    expect(result.provenance.email).toBe('pattern');
+    setOnnxLoader(() => Promise.reject(new Error('onnx unavailable')));
+    try {
+      const result = await extractAsync('Email a@b.com', FIELDS, {
+        enableOnnx: true,
+        enableLlm: true,
+      });
+      expect(result.provenance.email).toBe('pattern');
+    } finally {
+      setOnnxLoader(null);
+      resetOnnxState();
+    }
   });
 });
 

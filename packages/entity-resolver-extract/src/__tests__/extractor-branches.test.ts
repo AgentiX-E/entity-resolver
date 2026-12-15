@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { extract, extractAsync } from '../extractor.js';
 import type { FieldDescriptor } from '../extractor.js';
+import { resetOnnxState, setOnnxLoader } from '../onnx/ner-adapter.js';
 
 const FIELDS: readonly FieldDescriptor[] = [
   { name: 'email', type: 'email' },
@@ -18,12 +19,20 @@ describe('extractAsync — cascade short-circuits', () => {
   });
 
   it('survives an unavailable ONNX and LLM layer', async () => {
-    const result = await extractAsync('no contact details here', [...FIELDS], {
-      enableOnnx: true,
-      enableLlm: true,
-    });
-    expect(result.values.email).toBeUndefined();
-    expect(result.normalizedText.length).toBeGreaterThan(0);
+    // Keep the unit gate offline: the real model loader is exercised by the
+    // opt-in ONNX integration test, while this case checks cascade degradation.
+    setOnnxLoader(() => Promise.reject(new Error('onnx unavailable')));
+    try {
+      const result = await extractAsync('no contact details here', [...FIELDS], {
+        enableOnnx: true,
+        enableLlm: true,
+      });
+      expect(result.values.email).toBeUndefined();
+      expect(result.normalizedText.length).toBeGreaterThan(0);
+    } finally {
+      setOnnxLoader(null);
+      resetOnnxState();
+    }
   });
 
   it('prefers an ONNX value over the LLM layer', () => {
