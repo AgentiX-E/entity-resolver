@@ -606,6 +606,8 @@ describe('looksLikeDeskLabel', () => {
     expect(looksLikeDeskLabel('Einkaufsleiterin')).toBe(false);
     expect(looksLikeDeskLabel('Buchhalter')).toBe(false);
     expect(looksLikeDeskLabel('Directeur commercial')).toBe(false);
+    // A club name ends in 部 like a department, but it is an organization.
+    expect(looksLikeDeskLabel('海港俱乐部')).toBe(false);
   });
 });
 
@@ -681,6 +683,7 @@ describe('looksLikeInternalUnit', () => {
     expect(looksLikeInternalUnit('HR')).toBe(true);
     expect(looksLikeInternalUnit('Front desk')).toBe(true);
     expect(looksLikeInternalUnit('园区环保办')).toBe(true);
+    expect(looksLikeInternalUnit('海港俱乐部')).toBe(false);
   });
 
   it('keeps names that carry a legal form or a real brand', () => {

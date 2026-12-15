@@ -618,7 +618,13 @@ export function looksLikeInternalUnit(value: string): boolean {
 export function looksLikeDeskLabel(value: string): boolean {
   const trimmed = value.trim();
   if (DESK_WORDS.has(trimmed) || DESK_WORDS.has(trimmed.toLowerCase())) return true;
-  if (/^[\u4e00-\u9fa5]{2,4}(?:部|科|室|组|处)$/.test(trimmed)) return true;
+  // A Chinese department is `…部/科/室/组/处`, but a lexicalized organization
+  // noun ends in the same character: `海港俱乐部` is a five-character club
+  // name, not a desk, and treating it as one made the verifier discard the
+  // organization the document was about.
+  if (/^[\u4e00-\u9fa5]{2,4}(?:部|科|室|组|处)$/.test(trimmed)) {
+    if (!trimmed.endsWith('俱乐部')) return true;
+  }
   return /^(?:[A-Za-z][A-Za-z &/'-]*\s)?(?:contact|desk|department)$/i.test(trimmed);
 }
 

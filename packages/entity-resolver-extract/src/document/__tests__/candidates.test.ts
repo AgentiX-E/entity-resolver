@@ -1823,6 +1823,50 @@ describe('findPhones — identifiers are not telephone numbers', () => {
     expect(findPhones('AIR WAYBILL 4417 8823 9012').map((e) => e.value)).toEqual([]);
     expect(findPhones('运单号 7734 9921 0086').map((e) => e.value)).toEqual([]);
   });
+
+  it('skips labelled English account, policy, claim, patient and registration identifiers', () => {
+    for (const line of [
+      'Membership number: 07700 900456',
+      'Account number: 415 555 0142',
+      'Policy number: 0161 555 0166',
+      'Claim reference: 07700 900321',
+      'Patient ID: 07700 900456',
+      'Company registration number: 0161 555 0177',
+      'Job number: 020 7946 0111',
+      'Invoice reference: 07700 900222',
+      'Order reference: 8888 1234 5678',
+      'Student number: 07700 900111',
+      'Customer number: 020 7946 0200',
+      'Member ID: 415 555 0177',
+    ]) {
+      expect(findPhones(line), line).toEqual([]);
+    }
+  });
+
+  it('skips labelled Chinese contract, card, patient, student and order identifiers', () => {
+    for (const line of [
+      '合同编号：13957186620',
+      '会员卡号：13957186620',
+      '住院号：13957186620',
+      '学号：13957186688',
+      '订单号：13957186699',
+      '客户编号：021 5555 0100',
+      '保单号：0161 555 0166',
+      '理赔号：07700 900321',
+      '工号：13800138000',
+      '病历号：020 7946 0111',
+      '账号：021 5555 0100',
+      '营业执照注册号：91320500MA1XXXXX2B',
+    ]) {
+      expect(findPhones(line), line).toEqual([]);
+    }
+  });
+
+  it('keeps telephone labels even though they end in the same character', () => {
+    expect(findPhones('手机号：13957186620').map((e) => e.value)).toEqual(['13957186620']);
+    expect(findPhones('联系电话：020-8888-1234').map((e) => e.value)).toEqual(['020-8888-1234']);
+    expect(findPhones('联系电话：0571 8888 6666').map((e) => e.value)).toEqual(['0571 8888 6666']);
+  });
 });
 
 describe('findEmails and findPersonNames — OCR punctuation and CJK bracket boundaries', () => {

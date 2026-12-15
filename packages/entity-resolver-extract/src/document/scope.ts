@@ -366,6 +366,136 @@ export interface ScopeOptions {
    * roster or a two-column footer lists names that are not contacts.
    */
   readonly secondaryParties?: boolean;
+  /**
+   * Drop values the document states only as background parties or past roles.
+   *
+   * The field contract already excludes former employers and former titles,
+   * but the pattern layer reads a legal suffix (`Holloway Logistics Ltd`,
+   * `Kestrel Consulting`) or a role word (`高级产品经理`) without seeing the
+   * clause that makes it historical, and those candidates were merged into a
+   * model answer that had correctly left them out. The rule looks at the
+   * sentence prefix that governs each mention: a past-time marker or a
+   * third-party relation directly in front of the value marks that occurrence
+   * as background, and a value survives when any occurrence is not background.
+   */
+  readonly background?: BackgroundKind;
+}
+
+/** The field family the background rule applies to. */
+export type BackgroundKind = 'organization' | 'role' | 'person';
+
+/** English phrases that put the mention in front of them in the past or outside the document's own side. */
+const BACKGROUND_BEFORE_EN =
+  /\b(?:after\s+(?:spending|working|leaving|serving|studying|graduating)\b[^.;\n]{0,80}?\b(?:at|with|for|from)|before\s+that\b[^.;\n]{0,60}?\b(?:at|with|for|from)|previously\s+(?:at|with|for)|formerly\s+(?:at|with|of)|our\s+client,?|principal\s+investor,?|major\s+investor,?|acts\s+for|acting\s+for|on\s+behalf\s+of|represented\s+by)\s*$/i;
+
+/** Chinese phrases that put the mention after them in the past. */
+const BACKGROUND_BEFORE_ZH =
+  /(?:此前|以前|曾经|曾在|曾任|曾于|原在|原任|历任|先后在|过去)[^。；;\n]{0,60}(?:在|于|担任|任|就职于|任职于|加入|供职于)?\s*$/;
+
+/** Tokens that make a two-word phrase an organization rather than a person. */
+const CORPORATE_TOKENS: ReadonlySet<string> = new Set([
+  'ventures',
+  'capital',
+  'partners',
+  'group',
+  'holdings',
+  'ltd',
+  'limited',
+  'llc',
+  'inc',
+  'corp',
+  'corporation',
+  'labs',
+  'systems',
+  'analytics',
+  'consulting',
+  'solutions',
+  'studio',
+  'studios',
+  'press',
+  'clinic',
+  'practice',
+  'fitness',
+  'club',
+  'events',
+  'kitchen',
+  'sound',
+  'services',
+  'agency',
+  'logistics',
+  'retail',
+  'trading',
+  'industries',
+  'foods',
+  'media',
+  'energy',
+  'accountants',
+  'brokers',
+  'insurance',
+  'bank',
+  'trust',
+  'council',
+  'association',
+  'university',
+  'institute',
+  'foundation',
+  'school',
+  'college',
+  'center',
+  'centre',
+  'office',
+  'department',
+  'team',
+  'company',
+  'gmbh',
+  'plc',
+  'sarl',
+  'sas',
+]);
+
+/** The text before `offset` inside the same sentence, line-bounded. */
+function sentencePrefix(text: string, offset: number): string {
+  const before = text.slice(0, offset);
+  let cut = 0;
+  for (const separator of ['\n', '。', '；', ';', '!', '?']) {
+    const index = before.lastIndexOf(separator);
+    if (index >= 0) cut = Math.max(cut, index + 1);
+  }
+  const period = before.lastIndexOf('. ');
+  if (period >= 0) cut = Math.max(cut, period + 2);
+  return before.slice(cut);
+}
+
+/** True when one mention at `offset` sits in a background clause. */
+function isBackgroundOccurrence(text: string, offset: number): boolean {
+  const prefix = sentencePrefix(text, offset);
+  return BACKGROUND_BEFORE_EN.test(prefix) || BACKGROUND_BEFORE_ZH.test(prefix);
+}
+
+/**
+ * True when every occurrence of `value` is background. A value that also
+ * stands on the letterhead, in the signature block or beside a contact detail
+ * keeps its subject occurrence and is not dropped.
+ */
+function isBackgroundValue(text: string, value: string, kind: BackgroundKind): boolean {
+  if (kind === 'role' && /[\p{L}]'s\s|[\p{L}]’s\s/u.test(value)) return true;
+  if (kind === 'person') {
+    const tokens = value
+      .replace(/[.,'’]/g, '')
+      .split(/\s+/)
+      .map((token) => token.toLowerCase());
+    if (tokens.some((token) => CORPORATE_TOKENS.has(token))) return true;
+  }
+  const haystack = text.toLowerCase();
+  const needle = value.toLowerCase();
+  if (needle.length === 0) return false;
+  let index = haystack.indexOf(needle);
+  if (index < 0) return false;
+  while (index >= 0) {
+    if (!isBackgroundOccurrence(text, index)) return false;
+    index = haystack.indexOf(needle, index + 1);
+  }
+  return true;
 }
 
 /** Where a value sits, as far as scope is concerned. */
@@ -404,6 +534,9 @@ export function retainSubjectScope(
   const dropSecondary = options.secondaryParties ?? false;
   const placements: Placement[] = values.map((value) => {
     if (isRoleLabel(value)) return { kind: 'label' };
+    if (options.background !== undefined && isBackgroundValue(text, value, options.background)) {
+      return { kind: 'dropped' };
+    }
     const alignment = alignEvidence(text, value);
     if (alignment.status !== 'ok') return { kind: 'unlocated' };
     if (

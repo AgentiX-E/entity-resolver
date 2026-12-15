@@ -71,8 +71,30 @@ const PHONE_RE = /(?:\+|00)?\d[\d \t\u00a0\-().\u3000]{5,40}\d/g;
  * them on the same line is the document saying what they are, so a number
  * introduced by one of these labels is not a phone.
  */
-const NON_PHONE_CONTEXT =
-  /(?:charity|invoice|rechnung|order|reference|org\.?\s*nr|vat|iban|postcode|postal\s+code|zip(?:\s*code)?|(?:air[ \t]+)?waybill|awb|tracking|shipment|consignment|p\.?\s*iva|partita\s+iva|bestell(?:nummer|-?nr\.?)?|ust[-\s]?id(?:nr)?\.?|steuer(?:nummer|-?id)?|tax[ \t]+id|seguimiento(?:[ \t]+es)?|rastreo|suivi|sendungsnummer|siret|tva|nif|cif|cod(?:ice)?\.?\s*fiscale|运单号?|提单号?|邮件号?|单号|注册号|税号|邮编)\s*(?:no\.?|nr\.?|number|#)?\s*[:：#]?\s*(?:[A-Z]{2}[ \t]+)?$/i;
+const NON_PHONE_CONTEXT = new RegExp(
+  [
+    '(?:',
+    // Single-word labels already measured on the earlier boards, in every
+    // language those boards cover.
+    '(?:charity|invoice|rechnung|order|reference|org\\.?\\s*nr|vat|iban|postcode|postal\\s+code|zip(?:\\s*code)?|(?:air[ \\t]+)?waybill|awb|tracking|shipment|consignment|p\\.?\\s*iva|partita\\s+iva|bestell(?:nummer|-?nr\\.?)?|ust[-\\s]?id(?:nr)?\\.?|steuer(?:nummer|-?id)?|tax[ \\t]+id|seguimiento(?:[ \\t]+es)?|rastreo|suivi|sendungsnummer|siret|tva|nif|cif|cod(?:ice)?\\.?\\s*fiscale|运单号?|提单号?|邮件号?|单号|注册号|税号|邮编)',
+    '\\s*(?:no\\.?|nr\\.?|number|#)?',
+    // An identifier label is a noun phrase, not a fixed phrase: English writes
+    // `Membership number`, `Claim reference`, `Patient ID`, `Company
+    // registration number`, `Order reference`; one to three qualifier words
+    // before a number word cover all of them.
+    '|(?:(?:membership|account|order|invoice|policy|claim|job|student|employee|staff|patient|medical|record|contract|agreement|registration|company|business|tax|vat|reference|document|file|case|ticket|booking|reservation|permit|licen[cs]e|serial|model|batch|lot|charity|tracking|shipment|consignment|waybill|awb|customer|member|supplier|vendor|insurance|passport|certificate)[ \\t]+){1,3}(?:number|no\\.?|nr\\.?|id|ref(?:erence)?|code|#)',
+    // Chinese identifiers: a category noun followed by a number suffix
+    // (`合同编号`, `会员卡号`, `住院号`, `学号`, `订单号`, `客户编号`). The
+    // categories are enumerated rather than ending in a bare `号` so that
+    // `手机号`, `电话号码` and `联系电话` remain telephones.
+    '|(?:合同|会员卡|会员|住院|学|订单|客户|保单|理赔|发票|工|病历|证件|身份证|护照|档案|案件|项目|批次|流水|交易|凭证|备案|许可证|营业执照)\\s*(?:编号|号码|号|证号|卡号)',
+    '|(?:账号|账户)\\s*(?:编号|号码|号)?',
+    '|(?:统一社会信用代码|组织机构代码|营业执照注册号)',
+    ')',
+    '\\s*[:：#]?\\s*(?:[A-Z]{2}[ \\t]+)?$',
+  ].join(''),
+  'i',
+);
 const USCC_RE = /\b[0-9A-HJ-NPQRTUWXY]{18}\b/g;
 const CN_ID_RE = /\b\d{17}[\dXx]\b/g;
 

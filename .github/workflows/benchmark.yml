@@ -63,6 +63,11 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      reasoningbaseline:
+        description: 'Run open-source opponents and the one-prompt zero-shot baseline on the reasoning corpus (zero-shot costs API tokens)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
 
 permissions:
   contents: read
@@ -511,6 +516,87 @@ jobs:
             benchmarks/output/opponents-results.md
             benchmarks/output/external-*.json
             benchmarks/output/*-predictions.json
+          retention-days: 30
+
+  # Opponents on the reasoning board.
+  #
+  # The other four boards are saturated: every tier ties at or near 1.0000, so
+  # an opponent cannot say much about where our semantic headroom sits relative
+  # to open-source NER. The reasoning corpus has that headroom by construction,
+  # and this dispatch measures the same four open-source opponents plus a
+  # one-prompt zero-shot chat baseline against the deterministic, weak and
+  # strong rows already standing on every push. Dispatch-only, like every
+  # opponent job: a competitor number is bought once and recorded as a baseline.
+  reasoning-baseline:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.reasoningbaseline == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install opponent models
+        run: |
+          pip install presidio-analyzer gliner tiktoken protobuf
+          python -m spacy download en_core_web_sm
+          python -m spacy download en_core_web_lg
+
+      - name: Run open-source opponents on the reasoning corpus
+        run: |
+          set -euo pipefail
+          mkdir -p benchmarks/output
+          : > benchmarks/output/opponents-reasoning-results.md
+          corpus=benchmarks/datasets/doc-extract/corpus-reasoning.jsonl
+          python benchmarks/presidio_extract.py --corpus "$corpus" --model en_core_web_sm \
+            --label presidio-sm --out benchmarks/output/presidio-sm-reasoning-predictions.json
+          python benchmarks/presidio_extract.py --corpus "$corpus" --model en_core_web_lg \
+            --label presidio-lg --out benchmarks/output/presidio-lg-reasoning-predictions.json
+          python benchmarks/spacy_extract.py --corpus "$corpus" --model en_core_web_lg \
+            --label spacy-lg --out benchmarks/output/spacy-lg-reasoning-predictions.json
+          python benchmarks/gliner_extract.py --corpus "$corpus" --label gliner \
+            --out benchmarks/output/gliner-reasoning-predictions.json
+          for tool in presidio-sm presidio-lg spacy-lg gliner; do
+            echo "## ${tool} on reasoning" >> benchmarks/output/opponents-reasoning-results.md
+            node --import tsx benchmarks/external.ts \
+              --predictions="benchmarks/output/${tool}-reasoning-predictions.json" \
+              --corpus="$corpus" | tee -a benchmarks/output/opponents-reasoning-results.md
+          done
+
+      - name: One-prompt zero-shot baseline on the reasoning corpus
+        run: |
+          node --import tsx benchmarks/extract.ts \
+            --corpus=benchmarks/datasets/doc-extract/corpus-reasoning.jsonl \
+            --label=zeroshot-reasoning --modes=zeroshot | tee -a benchmarks/output/opponents-reasoning-results.md
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      - name: Upload reasoning baseline artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reasoning-baseline-report
+          path: |
+            benchmarks/output/opponents-reasoning-results.md
+            benchmarks/output/external-*.json
+            benchmarks/output/*-reasoning-predictions.json
+            benchmarks/output/extraction-zeroshot-reasoning*.json
           retention-days: 30
 
   # The field-list contract under the cache split.

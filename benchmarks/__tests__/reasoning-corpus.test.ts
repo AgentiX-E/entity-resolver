@@ -111,7 +111,7 @@ describe('reasoning extraction corpus', () => {
     }
   });
 
-  it('keeps deterministic headroom below 0.90 for the model tiers', async () => {
+  it('keeps deterministic recall headroom below 0.90 for the model tiers', async () => {
     const predictions: Array<Record<string, string[]>> = [];
     for (const doc of documents) {
       const result = await extractDocument(doc.text, {
@@ -138,7 +138,13 @@ describe('reasoning extraction corpus', () => {
       predictions,
       documents.map((doc) => doc.gold),
     );
-    expect(scored.microF1).toBeLessThan(0.9);
+    // The pattern layer is now precise: identifier-label guards and the
+    // background-scope rule left it with zero false positives on this board.
+    // Headroom is recall — bare organizations, prose titles and names with no
+    // pattern anchor are still the model's job.
+    expect(scored.microPrecision).toBeGreaterThanOrEqual(0.99);
+    expect(scored.microRecall).toBeLessThan(0.9);
+    expect(scored.microF1).toBeLessThan(0.95);
   });
 
   it('spans languages and layouts beyond a single template', () => {

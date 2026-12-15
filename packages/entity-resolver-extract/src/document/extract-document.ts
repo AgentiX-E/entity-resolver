@@ -1541,12 +1541,21 @@ function finalizeMulti(
    * and no longer occurs in the document, so a value normalized first could not
    * be placed on a line at all and would keep every recipient's number.
    */
+  const backgroundScope =
+    field.type === 'organization'
+      ? ('organization' as const)
+      : field.type === 'person_name'
+        ? ('person' as const)
+        : looksLikeJobTitleField(field)
+          ? ('role' as const)
+          : undefined;
   const scopeOptions =
     scope === false
       ? false
       : {
           ...scope,
           secondaryParties: field.type === 'person_name' || looksLikeJobTitleField(field),
+          ...(backgroundScope === undefined ? {} : { background: backgroundScope }),
         };
   const inScope =
     scopeOptions === false

@@ -582,3 +582,82 @@ describe('secondary party mentions', () => {
     expect(hasReachableContactForName(text, 'A')).toBe(false);
   });
 });
+
+describe('retainSubjectScope — background mentions', () => {
+  const NOTE = [
+    'Brightwater Insight — Team Note',
+    '',
+    'Elena Marsh joined Brightwater Insight as a Senior Planner after spending four years at Holloway Logistics Ltd, where she ran the operations desk as Head of Operations. Before that she was an Analyst at Kestrel Consulting.',
+    '',
+    'For project enquiries contact Elena at elena.marsh@brightwater-insight.example or +44 20 7946 0102.',
+  ].join('\n');
+
+  it('drops a past employer that exists only in the historical clause', () => {
+    expect(
+      retainSubjectScope(
+        NOTE,
+        ['Brightwater Insight', 'Holloway Logistics Ltd', 'Kestrel Consulting'],
+        { background: 'organization' },
+      ),
+    ).toEqual(['Brightwater Insight']);
+  });
+
+  it('keeps a current role followed by a past-time clause and drops its trailing clause', () => {
+    expect(retainSubjectScope(NOTE, ['Senior Planner'], { background: 'role' })).toEqual([
+      'Senior Planner',
+    ]);
+  });
+
+  it('drops Chinese former employers and former titles in a 此前 sentence', () => {
+    const text = [
+      '任职通知',
+      '',
+      '张伟明自 2026 年 1 月起担任杭州云启智能科技有限公司产品总监。此前他在星河数据有限公司担任高级产品经理，并在蓝海咨询公司任产品经理。',
+    ].join('\n');
+    expect(
+      retainSubjectScope(text, ['杭州云启智能科技有限公司', '星河数据有限公司', '蓝海咨询公司'], {
+        background: 'organization',
+      }),
+    ).toEqual(['杭州云启智能科技有限公司']);
+    expect(
+      retainSubjectScope(text, ['产品总监', '高级产品经理', '产品经理'], { background: 'role' }),
+    ).toEqual(['产品总监']);
+  });
+
+  it('drops a client or investor named in prose while keeping the acting firm', () => {
+    const text = [
+      'Ashgrove Partners',
+      '',
+      "Our client, Meridian Retail Group, has asked us to confirm the timetable for the store refit. Kestrel Ventures, Meridian's principal investor, has also reviewed the plan. Ashgrove Partners acts for Meridian Retail Group in this matter.",
+      '',
+      'Please direct queries to Thomas Hale, Partner.',
+    ].join('\n');
+    expect(
+      retainSubjectScope(text, ['Ashgrove Partners', 'Meridian Retail Group'], {
+        background: 'organization',
+      }),
+    ).toEqual(['Ashgrove Partners']);
+    expect(
+      retainSubjectScope(text, ["Meridian's principal investor", 'Partner'], {
+        background: 'role',
+      }),
+    ).toEqual(['Partner']);
+  });
+
+  it('drops a two-word corporate phrase from a person-name field', () => {
+    const text =
+      "Ashgrove Partners\n\nKestrel Ventures, Meridian's principal investor, has reviewed the plan.";
+    expect(retainSubjectScope(text, ['Kestrel Ventures'], { background: 'person' })).toEqual([]);
+  });
+
+  it('keeps a background value that also occurs on the letterhead', () => {
+    const text = [
+      'Holloway Logistics Ltd',
+      '',
+      'The client portal is operated for Holloway Logistics Ltd by a third party.',
+    ].join('\n');
+    expect(
+      retainSubjectScope(text, ['Holloway Logistics Ltd'], { background: 'organization' }),
+    ).toEqual(['Holloway Logistics Ltd']);
+  });
+});
