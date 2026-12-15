@@ -62,6 +62,11 @@ await be.close();
 - Chinese-hospital-aliases benchmark: 0.9231 F1 vs Splink 0.6736 and GoldenMatch 0.4517
 - Chinese-field-ambiguity benchmark: 1.0000 F1; every dropped comparison costs 0.2857 F1 (Splink 1.0000, GoldenMatch 0.3846)
 
+**Non-templated document extraction (`entity-resolver-extract`):**
+- Pattern-first extraction of `full_name`, `organization`, `job_title`, `email`, `phone`, `address` from free-form documents; the model is asked only for fields the pattern layer cannot resolve, and every value is verified against the text
+- Deterministic layer 1.0000 micro F1 on six labelled corpora at zero tokens; on the semantic-trap reasoning corpus the weak tier scores 0.9043 and the reasoning tier 0.9541 (+0.0498, exact McNemar p = 0.0039)
+- Provider-agnostic `LlmProvider`/`EmbeddingProvider` contracts with weak and reasoning tiers measured on the same pipeline
+
 **Scoring:**
 - WASM Rust scorers (~5x speedup verified per scorer) via `strsimkit`
 - Native JS fallback via `fastest-levenshtein`
@@ -84,7 +89,7 @@ await be.close();
 | `entity-resolver-server` | REST API |
 | `entity-resolver-cli` | Command-line interface |
 | `entity-resolver-link` | Pairwise linkage |
-| `entity-resolver-extract` | Feature extraction |
+| `entity-resolver-extract` | Document entity extraction (patterns + LLM) |
 | `entity-resolver-visual` | Chart components |
 
 ## Architecture

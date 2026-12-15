@@ -697,7 +697,12 @@ p < 0.05 on the field slots. The gate used to run the other way, and on
 a real deficit rather than noise, it is the third measurement saying the same
 thing, and a build that fails on an honest negative result is a build that stops
 measuring. What protects the product is the inverse question — whether the
-default is leaving score on the table — so the gate now asks that one. Per-mode
+default is leaving score on the table — so the gate now asks that one
+(`--strong-gate=protect`, the default). The reasoning board uses the opposite
+direction, `--strong-gate=require`, because its purpose is to prove that a
+stronger model extracts better when the board has headroom; it fails when the
+delta does not clear the same tolerance and significance bar. An unknown gate
+value throws rather than silently defaulting. Per-mode
 reports are attached to the run as `extraction-report`, and each report carries
 one row per document: status, values, gold, the pipeline's reason, and the
 model's replies verbatim, plus the provider's stop reason per reply. A failing
@@ -2683,6 +2688,101 @@ and 5.0× the cost of the shipped tier, consistent with the earlier finding that
 reasoning over-includes on transcription. The push run's paid measurements cost
 **$0.0304 ≈ ¥0.22** (the frontier board alone was $0.0046); with dispatch
 `49403430329` the round cost **$0.0776 ≈ ¥0.55**.
+
+## A reasoning board
+
+The six earlier boards are saturated: every one has scored 1.0000 on the
+shipped weak tier, and five of six did so again in the latest run (frontier
+0.9942, one stochastic over-inclusion). None of them can answer whether the
+contract and pipeline support a stronger model better than a weaker one: on a
+saturated board the modes tie at 1.0000 and the comparison carries no
+information. `benchmarks/datasets/doc-extract/corpus-reasoning.jsonl`
+is the ruler for that question — 18 documents (11 English, 7 Chinese; 4,484
+characters; 18 layouts from membership cards and meeting minutes to invoices and
+résumé entries), 108 field slots: 101 filled with 105 gold values and 7 explicit
+empties. It is disjoint from the six earlier corpora and every gold value occurs
+in its own document. `benchmarks/__tests__/reasoning-corpus.test.ts` also
+asserts at least six phone-shaped identifier traps (a line carrying ten or more
+digits whose last eight digits are not a gold phone), at least four empty slots,
+and a deterministic floor below 0.90 so a future rule change cannot quietly
+saturate the board.
+
+The traps are semantic rather than lexical:
+
+| Trap family | Example |
+| --- | --- |
+| Phone-shaped identifiers | membership, account, policy, claim, patient, student, job, invoice, order, company-registration numbers that pass a phone regex |
+| Background parties | a former employer or the client's investor named in prose |
+| Historical roles | titles held before the current one in a résumé |
+| Unreachable names | a person named with no contact detail and no signatory role |
+| Bare organizations | a club, fitness centre, school, hospital, brokerage or accounting firm with no legal suffix |
+| Prose titles | a current title stated without a label, colon or table |
+
+The first version (12 documents) failed its own `require` gate: weak 0.9200
+against strong 0.9315, a delta of +0.0115 that is neither above the 0.02
+tolerance nor significant. Reading the per-slot report showed two problems
+rather than one — ambiguous gold (a named member with no way to reach them and
+no signatory role, and a labelled patient/student name in the same position) and
+too few identifier traps to give the reasoning tier anything to win. The gold
+was corrected, six documents built around phone-shaped identifiers were added,
+and the rerun passes.
+
+The corpus also exposed four pattern-layer defects, fixed in `e675b93`:
+
+| Defect | Fix |
+| --- | --- |
+| Generic internal departments and role offices became organizations | `looksLikeInternalUnit` in `normalize.ts` rejects desk labels, Chinese `…办公室` and `<role>'s office`, while keeping a legal-form name such as `Facilities Management Ltd`; used by the organization verifier |
+| A Chinese document title's tail word read as a personal name (`任职通知`) | `startsLikeCjkSurname` refuses document-title tails (`通知/公告/合同/报告/…`) |
+| An organization candidate kept its preceding predicate clause (`…起担任杭州云启智能科技有限公司`) | `trimCjkClausePrefix` trims predicate verbs (`担任/就职于/加入/…`) |
+| An English role kept a trailing clause or someone else's note title (`Senior Planner after…`, `Team Note`) | `addEnglishRole` cuts at `after/before/since/…`, and `looksLikeEnglishRole` refuses document tails |
+
+The first fix also repaired the tuned board: the two remaining strong-tier
+false positives there were exactly `Facilities` and `Building manager's office`,
+and tuned strong is 1.0000 again (it had read 0.9921 on `433926f`), tying weak on
+the tuned corpus. The deterministic floor stayed 1.0000 on all six earlier
+boards.
+
+Fresh push run (`601476f`, run `49578566611`, artifact
+`extraction-reasoning-report`):
+
+| Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | USD (18 docs) | ms/doc (p95) | Cache |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| deterministic | 0.8426 | 0.8198 | 0.8667 | 0.8385 | 0.0556 | 0 | 0.00000 | 3 (21) | — |
+| weak | 0.9043 | 0.8320 | 0.9905 | 0.9137 | 0.2778 | 490.3 | 0.00193 | 782 (1,067) | 42.9% |
+| **strong** | **0.9541** | **0.9204** | **0.9905** | **0.9542** | **0.7222** | 1,155.8 | 0.00633 | 3,083 (7,927) | 52.0% |
+
+Strong − weak: **+0.0498 micro F1**. Paired over the 108 field slots, weak-only
+0, strong-only 9, both 91 — exact McNemar **p = 0.0039**, which clears the
+`--strong-gate=require` bar the job enforces.
+
+Per field, F1:
+
+| Field | deterministic | weak | strong |
+| --- | ---: | ---: | ---: |
+| `email` | 1.0000 | 1.0000 | 1.0000 |
+| `phone` | 0.7600 | 0.7600 | 0.9744 |
+| `address` | 1.0000 | 1.0000 | 1.0000 |
+| `job_title` | 0.6667 | 0.9091 | 0.9091 |
+| `organization` | 0.6667 | 0.8718 | 0.8718 |
+| `full_name` | 0.9375 | 0.9412 | 0.9697 |
+
+Reading it:
+
+- **The reasoning tier's entire gain is two fields.** `phone` rises 0.7600 →
+  0.9744 because it stops treating policy, claim, member, patient, student,
+  invoice, order, job and registration numbers as phone numbers; `full_name`
+  rises 0.9412 → 0.9697 on a narrative name (`rsn-002`). Its 9 paired wins are
+  those phone and name slots and it loses none.
+- **Organization and job title do not move.** Both tiers still add background
+  parties and former roles (`rsn-003`, `rsn-008`, `rsn-009`) and both miss
+  `海港俱乐部` on `rsn-006`. On `rsn-001` the reasoning tier still reads the
+  contract number `13957186620` as a mobile. Semantic scope is the next
+  unsolved class, not identifier format.
+- **The price is real but bounded.** 2.4× the tokens and 3.3× the cost of the
+  chat tier buy 4.98 F1 points and lift exact document accuracy from 27.8% to
+  72.2%. The shipped default stays `deepseek-chat`: on every saturated board the
+  reasoning tier buys nothing, and the reasoning corpus is the one board where
+  the extra deliberation is worth paying for.
 
 ## Documents that argue back
 

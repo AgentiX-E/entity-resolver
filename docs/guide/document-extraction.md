@@ -464,17 +464,23 @@ completion arrived in one shot.
 ## Cost
 
 The pipeline is pattern-first by design, and the benchmark shows what that
-buys. On the 24-document corpus in `benchmarks/datasets/doc-extract`:
+buys. Two boards in `benchmarks/datasets/doc-extract` bracket the task: the
+24-document tuned corpus, now saturated by all three modes, and the 18-document
+reasoning corpus, written with semantic traps so the model tiers still have
+headroom (run `49578566611`, artifact `extraction-reasoning-report`):
 
-| Mode | Micro F1 | Macro F1 | Tokens per document | Cost per 24 documents | Latency |
+| Mode | Micro F1 tuned | Micro F1 reasoning | Tokens/doc (tuned / reasoning) | Cost per document | Latency |
 |---|---:|---:|---:|---:|---:|
-| patterns only | 0.5337 – 0.6701 | — | 0 | $0.0000 | < 1 ms |
-| `deepseek-chat` | 0.9412 – 0.9529 | — | 564 – 589 | ~$0.0043 | 0.7 – 0.8 s/doc |
-| `deepseek-reasoner` | 0.9189 – 0.9407 | — | 1,900 – 3,000 | ~$0.022 | 6.4 – 9.2 s/doc |
+| patterns only | 1.0000 | 0.8426 | 0 / 0 | $0.000000 | 2 – 3 ms |
+| `deepseek-chat` | 1.0000 | 0.9043 | 566.9 / 490.3 | $0.000106 / $0.000107 | 0.7 – 0.8 s/doc |
+| `deepseek-reasoner` | 1.0000 | 0.9541 | 1,514 / 1,155.8 | $0.000462 / $0.000352 | 3.1 – 4.5 s/doc |
 
-The range spans the 24-document corpus the pipeline was tuned on and a
-50-document held-out corpus written afterwards (see `BENCHMARKS.md`); the model
-rows are two samples of a distribution, not a precision claim.
+Model rows move between runs on an unchanged tree, so a single cell is one
+sample; the six earlier boards (tuned, held-out, cross-check, adversarial, hard,
+frontier) have all scored 1.0000 on the pattern layer and on the shipped weak
+tier, which is why the reasoning corpus exists. Its deterministic floor is
+asserted below 0.90 by a unit test so a future rule change cannot quietly turn
+it into another saturated board.
 
 A 343-character document costs about 560 tokens, and almost none of that is the
 document: the contract — rules, output shape and field list — is 58% of the
@@ -484,24 +490,33 @@ every document in a run and can be cached by the provider, and the user turn
 holds nothing but the text. On the same 24 documents the older layout cost 757
 tokens per document for the same score.
 
-Email extraction is essentially free: patterns reach F1 0.98 and the model is
-never asked. Postal addresses are read from their shape as well, at F1 1.0000
-across all six labelled corpora with zero tokens. The tokens are spent on
-names, titles and organizations.
+Email extraction is essentially free: patterns reach F1 1.0000 on all seven
+labelled corpora and the model is never asked. Postal addresses are read from
+their shape as well, at F1 1.0000 across all seven with zero tokens. The tokens
+are spent on names, titles and organizations.
 
-The reasoning model does **not** separate from the chat model here, at 3.5× the
-tokens and 7× the wall clock. Four measurements on the same task, and it has not
-been ahead in any of them; on 2026-12-14 it trailed by 0.0272 with an exact
-McNemar p = 0.0156 over the 144 field slots, which is a deficit rather than
-noise. Do not pay for it on this task: it is transcription with a verifier, and
-extra deliberation shows up as over-inclusion (`Staff Engineer` as a current
-title, `Facilities` as an organization).
+Whether the reasoning model earns its cost depends on whether the board still
+has headroom. On the tuned corpus the tier now ties the chat model exactly at
+1.0000 — the fixes in `e675b93` removed the over-inclusions (`Staff Engineer`,
+`Facilities`, `Building manager's office`) that had made it trail in earlier
+runs. On the reasoning corpus it separates: **0.9043 → 0.9541** (+0.0498 micro
+F1, exact 0.2778 → 0.7222, paired 9 slots won and 0 lost, exact McNemar
+p = 0.0039) at 2.4× the tokens, 3.3× the cost and 3.9× the wall clock. The gain is concentrated in
+two fields: `phone` rises 0.7600 → 0.9744 because the reasoning tier refuses
+phone-shaped identifiers (policy, claim, member, patient, invoice, order and
+registration numbers), and `full_name` rises 0.9412 → 0.9697 on a narrative
+name. `organization` and `job_title` are identical (0.8718 / 0.9091): both
+tiers still include background employers and former roles, and on `rsn-001`
+the reasoner still reads a contract number as a mobile.
 
-Use `deepseek-chat` for extraction; reach for a reasoning model when the task is
-diagnosis rather than field filling. If you do, the pipeline treats a reply cut
-at the token cap as a request for more room: an empty reply is retried once at
-the ceiling rather than at double the budget, because a budget that was spent
-entirely on thinking is not a budget that needs twice as much.
+Use `deepseek-chat` for saturated transcription and when cost is the binding
+constraint; reach for the reasoning model when documents carry semantic traps
+around identifiers and roles. The contract, candidates and verifier are the
+same for both tiers — switching is a `model` decision, not a code change. If
+you do use a reasoning model, the pipeline treats a reply cut at the token cap
+as a request for more room: an empty reply is retried once at the ceiling
+rather than at double the budget, because a budget that was spent entirely on
+thinking is not a budget that needs twice as much.
 
 Knobs, in the order that matters:
 
@@ -626,13 +641,15 @@ scored by the same function from a predictions file (`benchmarks/external.ts`):
   six fields: 0.4940 / 0.4674 / 0.5285.
 
 On the same fields, the pattern layer reaches **1.0000** micro F1 on all six
-labelled corpora. The sixth corpus (`corpus-frontier.jsonl`, 24
+earlier labelled corpora and **0.8426** on the reasoning corpus, whose traps
+are deliberate. The frontier corpus (`corpus-frontier.jsonl`, 24
 documents in twelve languages including seven not present in the earlier
 boards, column grids, pipe tables with empty cells, invoices carrying identifier
 numbers, cross-chunk long documents, contact-free prose and multilingual
-instruction banners) is the current ruler: the pattern layer is 1.0000 on its
-six fields at zero tokens, and the shipped weak tier is 1.0000 at 771
-tokens/doc. The same shape
+instruction banners) is exact on the pattern layer at zero tokens; the weak
+tier scored 1.0000 at 771 tokens/doc on its first measurement and 0.9942 in the
+2026-12-15 rerun, where one stochastic reply kept `Department of Biology` in
+front of the university name. The same shape
 rules also beat the one-prompt zero-shot baseline at zero tokens on every board
 it has been measured on (tuned 1.0000 against 0.9440 at 460 tokens/doc, hard
 1.0000 against 0.9442 at 645 tokens/doc, adversarial 1.0000 against 0.9677).
@@ -649,7 +666,7 @@ Known weaknesses, measured rather than assumed:
   surprising if you expected the mask returned verbatim. The verifier refuses to
   assemble a number from digits that the mask kept apart.
 - **Addresses by shape.** Postal addresses are extracted deterministically
-  (F1 1.0000 on all six labelled corpora), but only for a `string` field whose
+  (F1 1.0000 on all seven labelled corpora), but only for a `string` field whose
   name names an address, and only when the text carries a shape the grammar
   recognises: a street word, a postcode, a CJK/Korean address clause, a vCard
   `ADR` line, or a street line followed by a locality. A bare building name
