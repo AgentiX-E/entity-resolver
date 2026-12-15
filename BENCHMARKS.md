@@ -62,6 +62,7 @@ them only to check that the gap has not moved.
 | Chinese-Variants |     240 |         90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
 | Japanese-Korean-Variants | 240 |      90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.1550 |         0.1010 | entity-resolver |
 | Chinese-Hospital-Aliases | 1,095 |    749 | **0.9231** ±0.0000 | 1.0000 | 0.8571 |    0.6736 |         0.4517 | entity-resolver |
+| Chinese-Field-Ambiguity | 200 |      100 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    1.0000 |         0.3846 | tie (Splink) |
 | FEBRL-1000       |   1,200 |        200 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000       |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 
@@ -82,12 +83,16 @@ unchanged at four decimals at that point (0.9562 / 0.5603 / 0.5330 / 0.9945 /
 with `cjk_org` and removes the last Chinese false positive: Chinese-Variants
 moves from 0.9945 to **1.0000** and the other six boards stay at 0.9562 /
 0.5603 / 0.5330 / 1.0000 / 1.0000 / 1.0000 (see [Organisations compare brand
-cores](#organisations-compare-brand-cores-not-legal-forms)). The current run
-adds the real-world **Chinese-Hospital-Aliases** board (0.9231 F1; Splink
-0.6736, GoldenMatch 0.4517) and hardens `cjk_org` on its failure classes; the
-other seven boards stay at 0.9562 / 0.5603 / 0.5330 / 1.0000 / 1.0000 / 1.0000
-/ 1.0000 (see [Real-world Chinese hospital
-aliases](#real-world-chinese-hospital-aliases)). All eight boards are
+cores](#organisations-compare-brand-cores-not-legal-forms)). The run that added the real-world **Chinese-Hospital-Aliases** board scored
+0.9231 F1 (Splink 0.6736, GoldenMatch 0.4517) and hardened `cjk_org` on its
+failure classes, leaving the other seven boards at 0.9562 / 0.5603 / 0.5330 /
+1.0000 / 1.0000 / 1.0000 / 1.0000 (see [Real-world Chinese hospital
+aliases](#real-world-chinese-hospital-aliases)). The current run adds the
+**Chinese-Field-Ambiguity** board, where every hard negative differs in one
+field: it scores 1.0000 (tied with Splink; GoldenMatch 0.3846), and each of the
+five dropped comparisons costs 0.2857 F1 (see [One field at a
+time](#one-field-at-a-time)). The earlier eight boards stay at 0.9562 / 0.5603
+/ 0.5330 / 1.0000 / 0.9231 / 1.0000 / 1.0000 / 1.0000. All nine boards are
 deterministic CPU work: zero model tokens.
 
 The Chinese-Variants linkage corpus (`benchmarks/datasets/chinese-variants`)
@@ -123,9 +128,9 @@ row, exact PR-curve scoring):
 true pair already matches a strong field combination, so removing any one
 other field or downgrading its scorer leaves F1 at 1.0000. That is a property
 of the generated fixture, not evidence that those fields or passes are
-unnecessary — the first pass alone loses 34.4% of true pairs, and the next
-corpus needs per-field ambiguity that a single organisation match cannot
-resolve. Full measurements and the corpus definition are in
+unnecessary — the first pass alone loses 34.4% of true pairs. [One field at a
+time](#one-field-at-a-time) is the corpus that supplies the missing per-field
+ambiguity. Full measurements and the corpus definition are in
 `BENCHMARKS.md`. The counter-intuitive `idf_cosine`→`jaro_winkler` rise from
 0.9945 to 1.0000 that iteration 38 recorded was a one-pair effect of the
 organisation scorer missing the corpus's script variants; see
@@ -273,6 +278,57 @@ shipped configuration keeps city as an independent contradiction guard and
 reports precision 1.0000. Single-level scoring gains six points of a thousand
 on this corpus only; the graded ladder stays because it is what separates
 near-matches on the other boards.
+
+### One field at a time
+
+The generated Chinese corpus is saturated once the organisation comparison is
+fixed, so it could not show what the other four fields are worth. The
+**Chinese-Field-Ambiguity** board
+(`benchmarks/datasets/chinese-field-ambiguity`, deterministic generator, 200
+records, 100 true pairs) fills that gap: it has 20 groups of five entities.
+Inside each group all five entities share four fields and differ in exactly one
+— four groups each for `name`, `organization`, `email`, `phone` and `city`.
+For every group the five same-entity left/right pairs are the labelled truth
+and the 20 cross pairs are one-field hard negatives (400 in total). All
+cross-field values score below the weak thresholds (`name` ≤ 0.667,
+`organization` ≤ 0.600, `email` ≤ 0.333, `phone` and `city` 0.000).
+
+The shipped configuration compares `name` with `cjk_pinyin`,
+`organization` with `cjk_org`, and `email`/`phone`/`city` with `token_set`,
+blocking with `cjk_fold` token passes on `name`/`organization`/`city`,
+lowercased `email` and digit-only `phone`:
+
+| Metric | entity-resolver | Splink 4.0.17 | GoldenMatch 3.23.2 |
+| --- | ---: | ---: | ---: |
+| F1 | **1.0000** | 1.0000 | 0.3846 |
+| Precision | **1.0000** | 1.0000 | 0.2381 |
+| Recall | **1.0000** | 1.0000 | 1.0000 |
+| Predicted pairs | 100 | 100 | 420 |
+
+The tie with Splink is reported rather than engineered away: its derived
+blocking keys plus exact comparisons also separate the single-field
+differences. GoldenMatch links every pair in each five-entity group, producing
+320 false positives. The board's purpose is the ablation ruler:
+
+| Variant | F1 | Δ F1 | Precision | Recall | Candidate pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Full configuration | **1.0000** | — | 1.0000 | 1.0000 | 2,202 |
+| Drop `name` comparison | 0.7143 | −0.2857 | 0.5556 | 1.0000 | 2,202 |
+| Drop `organization` comparison | 0.7143 | −0.2857 | 0.5556 | 1.0000 | 2,202 |
+| Drop `email` comparison | 0.7143 | −0.2857 | 0.5556 | 1.0000 | 2,202 |
+| Drop `phone` comparison | 0.7143 | −0.2857 | 0.5556 | 1.0000 | 2,202 |
+| Drop `city` comparison | 0.7143 | −0.2857 | 0.5556 | 1.0000 | 2,202 |
+| Single comparison level per field | 1.0000 | 0.0000 | 1.0000 | 1.0000 | 2,202 |
+| Blocking first pass only | 1.0000 | 0.0000 | 1.0000 | 1.0000 | 420 |
+| Term-frequency correction on | 0.9899 | −0.0101 | 1.0000 | 0.9800 | 2,202 |
+
+Every field now costs exactly 0.2857 F1 when removed (80 false positives), the
+counterpart of the saturated Chinese-Variants table where every drop was 0.0000.
+`levels:single` stays at 1.0000 because each field has only two states here
+(exact or below threshold), and the first blocking pass alone still covers the
+truth because the groups share names; term-frequency correction loses one true
+pair and gains no precision. The other eight boards are unchanged at 0.9562 /
+0.5603 / 0.5330 / 1.0000 / 0.9231 / 1.0000 / 1.0000 / 1.0000.
 
 ### Missing values are a third outcome
 
@@ -2903,6 +2959,7 @@ point on every push.
 | Chinese-Variants  |           240 |          90 | Deterministic fixture, seed 20261215 |
 | Japanese-Korean-Variants |     240 |          90 | Deterministic fixture, seed 20261215 |
 | Chinese-Hospital-Aliases |   1,095 |         749 | pppfff/cn-hospital-aliases v1.0.0 (CC BY 4.0) |
+| Chinese-Field-Ambiguity |     200 |         100 | Deterministic per-field ambiguity groups |
 | FEBRL-1000 / 5000 | 1,200 / 6,000 | 200 / 1,000 | Deterministic generator, seed 42    |
 
 DBLP-ACM contains conference and journal versions of the same paper; both are

@@ -323,6 +323,13 @@ them leaves F1 at 1.0000. The first blocking pass alone reaches recall 0.6556
 (F1 0.7919), so the five passes stay. Full measurements and the corpus
 definition are in `BENCHMARKS.md`.
 
+A separate per-field ambiguity board
+(`benchmarks/datasets/chinese-field-ambiguity`, 20 groups of five entities that
+share four fields and differ in one) scores **1.0000** F1 with the same
+configuration. Unlike the saturated Chinese-variants fixture, dropping `name`,
+`organization`, `email`, `phone` or `city` each lowers F1 by 0.2857 (80 false
+positives), so the per-field ablation measures every comparison.
+
 Real-world hospital aliases exercise the same scorer beyond the fixture. The
 `Chinese-Hospital-Aliases` board (`benchmarks/datasets/chinese-hospital-aliases`,
 346 registered institutions × 749 Hanzi aliases, CC BY 4.0 from

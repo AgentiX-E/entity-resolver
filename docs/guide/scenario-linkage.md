@@ -206,6 +206,12 @@ institutions and 749 Hanzi aliases, CC BY 4.0 from `pppfff/cn-hospital-aliases`
 v1.0.0) scores **0.9231** F1 with `cjk_org` on `organization` and `token_set`
 on `city`/`province`, against 0.6736 for Splink and 0.4517 for GoldenMatch.
 
+The generated `benchmarks/datasets/chinese-field-ambiguity` board isolates
+each field: every hard negative shares four fields with a true pair and differs
+in one. It scores **1.0000** F1 (Splink 1.0000, GoldenMatch 0.3846), and
+dropping any single comparison drops F1 to 0.7143, giving per-field ablations
+a non-saturated ruler alongside the real-world boards.
+
 For Japanese and Korean records the same scorer romanises kana (Hepburn) and
 Hangul (Revised Romanization, with conventional passport surname spellings such
 as `Kim`/`Lee`/`Park`) and folds Japanese long vowels, so

@@ -32,6 +32,7 @@ const DATASETS = [
   'Abt-Buy',
   'Amazon-Google',
   'Chinese-Variants',
+  'Chinese-Field-Ambiguity',
   'Chinese-Hospital-Aliases',
   'Japanese-Korean-Variants',
 ];

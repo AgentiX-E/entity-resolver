@@ -131,6 +131,32 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     },
   },
   {
+    // Chinese per-field-ambiguity corpus: 20 groups of five entities. Within a
+    // group all entities share four fields and differ only in the fifth
+    // (name, organization, email, phone or city). Dropping a comparison leaves
+    // the 20 cross pairs indistinguishable from the five true pairs, so every
+    // field gets a non-saturated ablation row.
+    name: 'Chinese-Field-Ambiguity',
+    mode: 'linkage',
+    recordCount: 200,
+    trueMatchCount: 100,
+    source: 'Generated fixture (deterministic per-field ambiguity groups)',
+    leftPath: repoPath('benchmarks/datasets/chinese-field-ambiguity/left.csv'),
+    rightPath: repoPath('benchmarks/datasets/chinese-field-ambiguity/right.csv'),
+    mappingPath: repoPath('benchmarks/datasets/chinese-field-ambiguity/perfect_mapping.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'name',
+      compare: [
+        { field: 'name', kind: 'jaroWinkler' },
+        { field: 'organization', kind: 'jaroWinkler' },
+        { field: 'email', kind: 'exact' },
+        { field: 'phone', kind: 'exact' },
+        { field: 'city', kind: 'exact' },
+      ],
+    },
+  },
+  {
     // Japanese/Korean linkage corpus: one identity written in kana, romaji,
     // Hangul, Revised Romanization or a conventional passport spelling, with
     // halfwidth katakana, macron/wapuro long vowels, fullwidth digits and

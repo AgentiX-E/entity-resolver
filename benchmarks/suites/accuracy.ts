@@ -613,6 +613,69 @@ export function getDatasetPipelineConfig(name: string): any {
         },
         matchThreshold: 0.5,
       };
+    case 'Chinese-Field-Ambiguity':
+      return {
+        comparisons: [
+          {
+            // Each group shares four fields and differs only here; the cross
+            // values all score below the weak thresholds, while the true pair
+            // is an exact match.
+            field: 'name',
+            scorerName: 'cjk_pinyin',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.85 },
+              { label: 'weak_match', threshold: 0.7 },
+            ],
+          },
+          {
+            field: 'organization',
+            scorerName: 'cjk_org',
+            levels: [
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.8 },
+              { label: 'weak_match', threshold: 0.7 },
+            ],
+          },
+          {
+            field: 'email',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.75 },
+            ],
+          },
+          {
+            field: 'phone',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.75 },
+            ],
+          },
+          {
+            field: 'city',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'weak_match', threshold: 0.5 },
+            ],
+          },
+        ],
+        blocking: {
+          // Every identifying field has a pass so the 100 true pairs and the
+          // 400 one-field cross pairs stay in the candidate set; the email
+          // pass normalises case and the phone pass keeps digits only.
+          passes: [
+            { fields: ['name'], transforms: ['cjk_fold'], strategy: 'token' },
+            { fields: ['organization'], transforms: ['cjk_fold'], strategy: 'token' },
+            { fields: ['email'], transforms: ['lowercase'], strategy: 'token' },
+            { fields: ['phone'], transforms: ['digits_only'], strategy: 'token' },
+            { fields: ['city'], transforms: ['cjk_fold'], strategy: 'token' },
+          ],
+        },
+        matchThreshold: 0.5,
+      };
     default:
       return {
         comparisons: [{ field: 'name', scorerName: 'jaro_winkler', levels: [{ label: 'match' }] }],

@@ -60,6 +60,7 @@ await be.close();
 - Chinese-variants benchmark: 1.0000 F1 vs Splink 0.4918 and GoldenMatch 0.3333
 - Japanese/Korean-variants benchmark: 1.0000 F1 vs Splink 0.1550 and GoldenMatch 0.1010
 - Chinese-hospital-aliases benchmark: 0.9231 F1 vs Splink 0.6736 and GoldenMatch 0.4517
+- Chinese-field-ambiguity benchmark: 1.0000 F1; every dropped comparison costs 0.2857 F1 (Splink 1.0000, GoldenMatch 0.3846)
 
 **Scoring:**
 - WASM Rust scorers (~5x speedup verified per scorer) via `strsimkit`
