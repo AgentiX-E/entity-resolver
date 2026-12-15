@@ -15,7 +15,11 @@
  * a later edit cannot quietly remove the headroom this board measures.
  */
 import { describe, expect, it } from 'vitest';
-import { canonicalize } from '../../packages/entity-resolver-extract/dist/document/evaluate.js';
+import {
+  canonicalize,
+  scoreFields,
+} from '../../packages/entity-resolver-extract/dist/document/evaluate.js';
+import { extractDocument } from '../../packages/entity-resolver-extract/dist/document/extract-document.js';
 import { BENCHMARK_FIELDS, loadCorpus } from '../suites/extraction.js';
 
 const REASONING = new URL('../datasets/doc-extract/corpus-reasoning.jsonl', import.meta.url);
@@ -105,6 +109,36 @@ describe('reasoning extraction corpus', () => {
         doc.id,
       ).toBe(false);
     }
+  });
+
+  it('keeps deterministic headroom below 0.90 for the model tiers', async () => {
+    const predictions: Array<Record<string, string[]>> = [];
+    for (const doc of documents) {
+      const result = await extractDocument(doc.text, {
+        fields: BENCHMARK_FIELDS,
+        minConfidence: 0.5,
+      });
+      const prediction: Record<string, string[]> = {};
+      for (const field of BENCHMARK_FIELDS) {
+        const outcome = result.fields[field.name];
+        prediction[field.name] =
+          outcome?.status === 'ok'
+            ? Array.isArray(outcome.value)
+              ? outcome.value.map(String)
+              : typeof outcome.value === 'string'
+                ? [outcome.value]
+                : typeof outcome.normalized === 'string'
+                  ? [outcome.normalized]
+                  : []
+            : [];
+      }
+      predictions.push(prediction);
+    }
+    const scored = scoreFields(
+      predictions,
+      documents.map((doc) => doc.gold),
+    );
+    expect(scored.microF1).toBeLessThan(0.9);
   });
 
   it('spans languages and layouts beyond a single template', () => {
