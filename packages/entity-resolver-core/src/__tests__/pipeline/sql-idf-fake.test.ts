@@ -315,7 +315,9 @@ describe('corpus-fitted comparison plumbing', () => {
       backend,
     );
     const levelSql = backend.levelSql();
-    expect(levelSql).toContain('(l."name" IS NULL OR r."name" IS NULL) AS "__null_0"');
+    expect(levelSql).toContain(
+      '(l."name" IS NULL OR trim(CAST(l."name" AS VARCHAR)) = \'\' OR r."name" IS NULL OR trim(CAST(r."name" AS VARCHAR)) = \'\') AS "__null_0"',
+    );
     expect(levelSql).toContain('WHEN "__null_0" THEN 0');
   });
 

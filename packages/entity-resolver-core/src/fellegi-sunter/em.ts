@@ -634,6 +634,11 @@ const LEVEL_RANK: Readonly<Record<string, number>> = {
   not_match: 99,
 };
 
+/** True when the key names the implicit missing outcome. */
+function isImplicitMissingKey(key: string): boolean {
+  return key.slice(key.lastIndexOf(':') + 1) === 'missing';
+}
+
 /** Get the priority rank of a comparison level name.
  *  Extracts the level portion from composite key using lastIndexOf(':')
  *  to handle field names containing colons. */
@@ -661,7 +666,12 @@ function enforceLevelOrdering(
   // ── PAVA for m-probabilities ──
   // Sort weakest-first (rank descending) so that the monotonicity constraint
   // m_weak <= m_strong maps naturally to PAVA's non-decreasing enforcement.
-  const mLevels = [...fieldKeys].sort((a, b) => corpus.rankOfKey[b]! - corpus.rankOfKey[a]!);
+  // The implicit `missing` outcome is not on the agreement scale: it is
+  // neither weak agreement nor disagreement, so it keeps its M-step estimate
+  // and is excluded from PAVA pooling (it still enters the normalisation).
+  const mLevels = fieldKeys
+    .filter((key) => !isImplicitMissingKey(corpus.keys[key]!))
+    .sort((a, b) => corpus.rankOfKey[b]! - corpus.rankOfKey[a]!);
 
   const mBlocks: { indices: number[]; avgValue: number; totalWeight: number }[] = [];
   for (let i = 0; i < mLevels.length; i++) {
@@ -692,12 +702,18 @@ function enforceLevelOrdering(
   }
 
   // A fixed u is the caller's measurement, not something EM may reshape.
+  // Applying a monotone projection here was measured and rejected: it changed
+  // Amazon-Google from 0.5343 to 0.5107 F1, because the supplied chance
+  // distribution is already a measured quantity and re-pooling its levels
+  // altered their relative weights.
   if (fixedU) return;
 
   // ── PAVA for u-probabilities ──
   // Sort strongest-first (rank ascending) so that the monotonicity constraint
   // u_strong <= u_weak maps to PAVA's non-decreasing enforcement.
-  const uLevels = [...fieldKeys].sort((a, b) => corpus.rankOfKey[a]! - corpus.rankOfKey[b]!);
+  const uLevels = fieldKeys
+    .filter((key) => !isImplicitMissingKey(corpus.keys[key]!))
+    .sort((a, b) => corpus.rankOfKey[a]! - corpus.rankOfKey[b]!);
 
   const uBlocks: { indices: number[]; avgValue: number; totalWeight: number }[] = [];
   for (let i = 0; i < uLevels.length; i++) {

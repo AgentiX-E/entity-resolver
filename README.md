@@ -57,7 +57,7 @@ await be.close();
 - Embedded OpenCC Traditional→Simplified and pypinyin dictionaries (no runtime I/O)
 - Shared CJK-aware tokenizer (overlapping bigrams) across the JS and DuckDB SQL paths
 - `cjk_pinyin` scorer linking Hanzi, pinyin and name-order variants; `cjk_fold` blocking transform
-- Chinese-variants benchmark: 0.9730 F1 vs Splink 0.4918 and GoldenMatch 0.3333
+- Chinese-variants benchmark: 0.9945 F1 vs Splink 0.4918 and GoldenMatch 0.3333
 
 **Scoring:**
 - WASM Rust scorers (~5x speedup verified per scorer) via `strsimkit`

@@ -195,7 +195,7 @@ The CJK tokenizer, Traditional → Simplified folding and pinyin readings are
 embedded in `entity-resolver-core` (no runtime I/O). `cjk_pinyin` runs in memory
 and, on the SQL pipeline, through a scalar UDF registered by the backend
 (`NodeDuckDBBackend` implements `createFunction`). The Chinese-variants corpus
-in `benchmarks/datasets/chinese-variants` scores 0.9730 F1 with this
+in `benchmarks/datasets/chinese-variants` scores 0.9945 F1 with this
 configuration against 0.4918 for Splink and 0.3333 for GoldenMatch.
 
 ## 4. Running the Linkage with DuckDB

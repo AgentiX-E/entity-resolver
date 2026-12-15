@@ -173,6 +173,14 @@ candidate set itself, `m` from the candidates and `u` from pairs drawn without
 blocking — the chance-agreement rate has to be measured on pairs that were
 never selected for agreeing.
 
+A missing value on either side is a third outcome, not a disagreement. A spec
+without an `isNull` level assigns the reserved `missing` label (level index −2)
+to null, undefined or blank values, and EM learns a separate weight for it; a
+level marked `isNull: true` claims those values instead. The implicit missing
+row is excluded from the monotonic level ordering, so absent evidence neither
+inflates nor dilutes a disagreement. The JavaScript and SQL paths test absence
+with the same trimmed-value rule.
+
 ```typescript
 import { trainFromLevels, scoreLevelRow, priorLogOdds } from '@agentix-e/entity-resolver-core';
 

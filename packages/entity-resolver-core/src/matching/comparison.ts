@@ -49,6 +49,60 @@ export interface ComparisonSpec {
  */
 export const DEFAULT_LEVEL_THRESHOLD = 0.7;
 
+/** Reserved comparison-level label for a field missing on at least one side. */
+export const MISSING_LEVEL = 'missing';
+
+/**
+ * True when a field value is absent or blank.
+ *
+ * The SQL side treats NULL and a blank string after trimming as missing; the
+ * JavaScript side must agree or the two engines invent different categories
+ * for the same record pair.
+ */
+export function isMissingComparisonValue(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  return typeof value === 'string' && value.trim() === '';
+}
+
+/**
+ * Resolve the level label a comparison produces for a pair of values.
+ *
+ * Missing values are their own outcome: when a spec declares an `isNull` level
+ * it wins, otherwise the pair lands on the reserved `missing` label. Treating
+ * absence as `not_match` diluted the weight of a genuine disagreement with the
+ * weight of unobserved data. Exact levels test raw equality and threshold
+ * levels test the supplied score, the same order the SQL pushdown emits.
+ */
+export function classifyComparisonLevel(
+  spec: ComparisonSpec,
+  valueA: unknown,
+  valueB: unknown,
+  rawScore: number,
+): string {
+  if (isMissingComparisonValue(valueA) || isMissingComparisonValue(valueB)) {
+    const nullLevel = spec.levels.find((level) => level.isNull === true);
+    return nullLevel ? nullLevel.label : MISSING_LEVEL;
+  }
+  for (const level of spec.levels) {
+    if (level.isNull === true) continue;
+    if (level.isExact === true) {
+      if (comparisonText(valueA) === comparisonText(valueB)) return level.label;
+      continue;
+    }
+    if (rawScore >= resolveLevelThreshold(level)) return level.label;
+  }
+  return 'not_match';
+}
+
+/** Render a scalar comparison value the same way the SQL equality test does. */
+function comparisonText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return String(value);
+  }
+  return JSON.stringify(value);
+}
+
 /** Resolve a level's threshold, defaulting when it is absent or unusable. */
 export function resolveLevelThreshold(level: { readonly threshold?: number }): number {
   const { threshold } = level;
@@ -99,8 +153,13 @@ export function generateComparisonVectors(
       isNumeric: false,
     };
 
+    const valueA = recordA[spec.field];
+    const valueB = recordB[spec.field];
+    const missing = isMissingComparisonValue(valueA) || isMissingComparisonValue(valueB);
     let rawScore: number;
-    if (requiresCorpus(spec.scorerName)) {
+    if (missing) {
+      rawScore = 0;
+    } else if (requiresCorpus(spec.scorerName)) {
       if (corpus === undefined) {
         throw new ValidationError(
           `Comparison "${spec.field}" uses ${spec.scorerName}, which needs corpus statistics, ` +
@@ -108,21 +167,14 @@ export function generateComparisonVectors(
           { operation: 'generateComparisonVectors', details: { field: spec.field } },
         );
       }
-      rawScore = corpus.score(spec.field, recordA[spec.field], recordB[spec.field]);
+      rawScore = corpus.score(spec.field, valueA, valueB);
     } else {
-      rawScore = getScorer(spec.scorerName).score(recordA[spec.field], recordB[spec.field], meta);
+      rawScore = getScorer(spec.scorerName).score(valueA, valueB, meta);
     }
 
-    // Find the first level where the score meets the threshold.
-    // Supports both `label` (new API) and `name` (legacy configs).
-    let matchedLevel = 'not_match';
-    for (const level of spec.levels) {
-      const levelName = level.label;
-      if (rawScore >= resolveLevelThreshold(level)) {
-        matchedLevel = levelName;
-        break;
-      }
-    }
+    // Missing is a distinct outcome; isExact levels test raw equality; every
+    // other level matches the first threshold the score reaches.
+    const matchedLevel = classifyComparisonLevel(spec, valueA, valueB, rawScore);
 
     vectors.push({
       field: spec.field,

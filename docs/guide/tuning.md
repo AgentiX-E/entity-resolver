@@ -235,6 +235,18 @@ Three properties are worth knowing before you reach for it:
 - **Empty values score 0, not 1.** Absence of evidence is not agreement, which
   is also the rule the pipeline applies to a missing field.
 
+### Missing values are not disagreements
+
+A blank value is its own comparison outcome, not a `not_match`. When a
+comparison spec has no `isNull` level, the engine assigns the reserved
+`missing` label (level index −2) to a pair in which either side is null,
+undefined or blank after trimming, and EM learns a separate m/u for it. If the
+spec declares a level with `isNull: true`, that level wins instead, matching
+Splink's contract. The implicit `missing` row is left out of the monotonic
+level ordering (PAVA), so an unobserved field cannot inflate or dilute a
+disagreement weight. Both the JavaScript matcher and the DuckDB SQL pushdown
+apply the same test; measured effects are in `BENCHMARKS.md`.
+
 ### Chinese variants: pinyin, Traditional characters and abbreviations
 
 Three capabilities handle records written in different Chinese scripts or
@@ -274,10 +286,14 @@ const config = {
 };
 ```
 
-On the Chinese-variants linkage corpus this configuration scores 0.9730 F1
-(recall 1.0000); replacing `cjk_pinyin` with `token_set` drops it to 0.7929,
-and replacing `idf_cosine` on the organisation with `jaro_winkler` drops it to
-0.9278. Full measurements and the corpus definition are in `BENCHMARKS.md`.
+On the Chinese-variants linkage corpus this configuration scores 0.9945 F1
+(recall 1.0000); replacing `cjk_pinyin` with `token_set` drops it to 0.8375,
+replacing the email `token_set` with `jaro_winkler` drops it to 0.9574, and
+replacing the city `token_set` with `jaro_winkler` drops it to 0.9326. Replacing
+the organisation `idf_cosine` with `jaro_winkler` raises the fixture to 1.0000
+by removing one false positive; that one-pair effect is recorded as an open
+hypothesis in `BENCHMARKS.md` rather than treated as a general win. Full
+measurements and the corpus definition are in `BENCHMARKS.md`.
 
 ### Ensemble Scorer
 

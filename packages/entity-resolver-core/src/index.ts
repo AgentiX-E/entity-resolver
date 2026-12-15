@@ -98,6 +98,9 @@ export {
   DEFAULT_LEVEL_THRESHOLD,
   resolveLevelThreshold,
   generateComparisonVectors,
+  MISSING_LEVEL,
+  isMissingComparisonValue,
+  classifyComparisonLevel,
   COMPARISON_LEVELS,
   nameComparisonSpec,
   emailComparisonSpec,
@@ -269,6 +272,7 @@ export { sqlEstimateParameters } from './fellegi-sunter/sql-em.js';
 export type { LevelRow, LevelTrainingResult } from './fellegi-sunter/level-training.js';
 export {
   NO_LEVEL,
+  MISSING_LEVEL_INDEX,
   levelLabel,
   levelWeight,
   levelsToVectors,

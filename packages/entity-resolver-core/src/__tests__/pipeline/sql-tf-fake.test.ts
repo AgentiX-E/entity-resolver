@@ -109,8 +109,33 @@ describe('runSqlLinkage — frequency table', () => {
     expect(statement).toContain('"surname__tf"');
     // The level index is what says whether the field agreed; a string sentinel
     // would compare a number against text.
-    expect(statement).toContain('"surname_level" <> -1');
+    expect(statement).toContain('"surname_level" >= 0');
     expect(statement).toContain('ln(');
+  });
+
+  it('does not reward an explicit isNull level with a frequency bonus', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(
+      LEFT,
+      RIGHT,
+      {
+        ...CONFIG,
+        comparisons: [
+          {
+            field: 'surname',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { label: 'absent', isNull: true, threshold: 0 },
+              { label: 'exact_match', threshold: 0.99 },
+            ],
+          },
+        ],
+        tfFields: ['surname'],
+      },
+      backend,
+    );
+    const statement = backend.execs.find((sql) => sql.includes('__tf'));
+    expect(statement).toContain('v."surname_level" >= 0 AND v."surname_level" <> 0');
   });
 
   it('adds the correction to the score instead of multiplying the probability', async () => {

@@ -293,7 +293,7 @@ export async function runPipelineFromSqlSource(
       const rightRec = tfRecords[pair.rightId]!;
       for (const c of config.pipeline.comparisons) {
         const level = vecs.find((v) => v.field === c.field)?.level;
-        if (level === undefined || level === 'not_match') continue;
+        if (level === undefined || level === 'not_match' || level === 'missing') continue;
         weight += computeTermFrequencyCorrection(
           tfLookup.getFrequency(c.field, leftRec[c.field]),
           tfLookup.getFrequency(c.field, rightRec[c.field]),

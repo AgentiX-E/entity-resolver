@@ -48,19 +48,29 @@ node --import tsx benchmarks/extract.ts    # document extraction (needs DEEPSEEK
 
 ## Linkage and deduplication results
 
-Latest run: 2026-12-13, GitHub Actions, Node 22, 3 runs per dataset
-(mean ± std dev). Splink 4.0.17, GoldenMatch 3.23.2. The Chinese-Variants corpus
-was added on 2026-12-15 and measured with the same harness
-(`node --import tsx benchmarks/run.ts`), same pinned versions.
+Latest run: 2026-12-15, Node 22, 3 runs per dataset (mean ± std dev), same
+harness as the CI Benchmark workflow (`node --import tsx benchmarks/run.ts`).
+Splink 4.0.17 and GoldenMatch 3.23.2 are the pinned baselines recorded on
+2026-12-13; they are not re-tuned per iteration, and the harness re-measures
+them only to check that the gap has not moved.
 
 | Dataset          | Records | True pairs | entity-resolver F1 |      P |      R | Splink F1 | GoldenMatch F1 | Winner          |
 | ---------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
-| DBLP-ACM         |   4,910 |      2,224 | **0.9560** ±0.0000 | 0.9647 | 0.9474 |    0.8804 |         0.9332 | entity-resolver |
+| DBLP-ACM         |   4,910 |      2,224 | **0.9562** ±0.0000 | 0.9652 | 0.9474 |    0.8804 |         0.9332 | entity-resolver |
 | Abt-Buy          |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 |    0.3259 |         0.3865 | entity-resolver |
-| Amazon-Google    |   4,589 |      1,300 | **0.5343** ±0.0000 | 0.4239 | 0.7223 |    0.2582 |         0.3168 | entity-resolver |
-| Chinese-Variants |     240 |         90 | **0.9730** ±0.0000 | 0.9474 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
-| FEBRL-1000       |   1,200 |        200 | **0.9975** ±0.0000 | 0.9950 | 1.0000 |         — |              — | entity-resolver |
+| Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 |    0.2582 |         0.3168 | entity-resolver |
+| Chinese-Variants |     240 |         90 | **0.9945** ±0.0000 | 0.9890 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
+| FEBRL-1000       |   1,200 |        200 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000       |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
+
+The 2026-12-15 run makes missing values their own comparison level instead of
+folding them into `not_match` (see [Missing values are a third
+outcome](#missing-values-are-a-third-outcome)). Against the previous table,
+Chinese-Variants moves from 0.9730 to **0.9945** (90/91 precision, one false
+positive left), DBLP-ACM from 0.9560 to **0.9562**, and FEBRL-1000 from 0.9975
+to **1.0000**; Amazon-Google is 0.5330 (−0.0013) because neutralising unobserved
+fields changes the evidence on pairs that omit one. Abt-Buy and FEBRL-5000 do
+not move.
 
 The Chinese-Variants linkage corpus (`benchmarks/datasets/chinese-variants`)
 contains 120 left and 120 right records with 90 true pairs and 30 distractors
@@ -73,12 +83,62 @@ shipped configuration (single change per row, exact PR-curve scoring):
 
 | Variant | F1 | Δ F1 | Recall | FN |
 | --- | ---: | ---: | ---: | ---: |
-| Full configuration | **0.9730** | — | 1.0000 | 0 |
-| Name scorer `token_set` (no `cjk_pinyin`) | 0.7929 | −0.1801 | 0.7444 | 23 |
-| Organisation scorer `jaro_winkler` (no CJK bigram/IDF) | 0.9278 | −0.0452 | 1.0000 | 0 |
-| Email scorer `jaro_winkler` | 0.8481 | −0.1249 | 0.7444 | 23 |
-| Phone scorer `jaro_winkler` | 0.9231 | −0.0499 | 1.0000 | 0 |
-| City scorer `jaro_winkler` | 0.8481 | −0.1249 | 0.7444 | 23 |
+| Full configuration | **0.9945** | — | 1.0000 | 0 |
+| Name scorer `token_set` (no `cjk_pinyin`) | 0.8375 | −0.1570 | 0.7444 | 23 |
+| Name scorer `jaro_winkler` (no `cjk_pinyin`) | 0.8428 | −0.1517 | 0.7444 | 23 |
+| Organisation scorer `jaro_winkler` (no CJK bigram/IDF) | 1.0000 | +0.0055 | 1.0000 | 0 |
+| Email scorer `jaro_winkler` | 0.9574 | −0.0371 | 1.0000 | 0 |
+| Phone scorer `jaro_winkler` | 0.9890 | −0.0055 | 1.0000 | 0 |
+| City scorer `jaro_winkler` | 0.9326 | −0.0619 | 1.0000 | 0 |
+
+The organisation row is the one counter-intuitive result in the table and it is
+reported rather than smoothed over: swapping the organisation scorer to
+`jaro_winkler` removes the single remaining false positive (same name, same
+city, shared email local part, two different companies sharing a city/brand
+prefix), so F1 rises to 1.0000 instead of dropping. That is a one-pair effect on
+a generated fixture — recall does not move and no other dataset uses this
+scorer — so it is treated as a hypothesis for the next cross-corpus experiment,
+not as a reason to replace the CJK bigram/IDF scorer on the strength of one
+negative. The name, email, phone and city rows remain the large measured
+effects; `cjk_pinyin` alone is worth +15.7 to +15.2 F1 points.
+
+### Missing values are a third outcome
+
+A field that is absent on either side is neither a disagreement nor an
+agreement, and until this run the comparison layer treated it as a
+disagreement. `generateComparisonVectors` and the SQL `renderLevelExpr` both ran
+a missing value through the same threshold ladder as a present one and assigned
+`not_match` (level index −1). In the Fellegi-Sunter level table that made
+"unobserved" indistinguishable from "present and different": the EM trained one
+weight for both, and the strict monotonic projection (PAVA) pooled the missing
+row with disagreement. On Chinese-Variants this produced four false positives
+from same-name same-city pairs whose phone or email was blank on one side: the
+missing field contributed the same evidence as a contradiction, while the
+shared name, city and email local part pushed the pair over the cut.
+
+The comparison now has a reserved `missing` level (index −2 in the level table)
+whenever neither side declares an explicit `isNull` level:
+
+- JavaScript (`classifyComparisonLevel`) and SQL (`buildLevelCase`,
+  `renderLevelExpr`) both test absence first, including blank strings after
+  trimming, so the two engines cannot invent different categories.
+- An explicit `isNull: true` level still claims absent values, preserving the
+  existing Splink-style contract; otherwise the class is `missing`.
+- Level rows gain an implicit `field:missing` key only when no `isNull` level is
+  declared; its m and u are left neutral (0.5/0.5) in the uniform fallback and
+  learned separately by EM otherwise.
+- `enforceLevelOrdering` excludes the implicit missing key from the monotonic
+  PAVA pool, so unobserved data neither drags a disagreement weight upward nor
+  is dragged by it. Running PAVA over the fixed random-pair `u` as well was
+  tried and rejected on evidence: Amazon-Google fell from 0.5330 to 0.5107.
+- Term-frequency correction and `isExact` equality follow the same rule: a
+  missing value is skipped, and raw equality is tested only on present values.
+
+The separation moves Chinese-Variants from 0.9730 to 0.9945 (TP 90, FP 1, FN 0),
+DBLP-ACM from 0.9560 to 0.9562, and FEBRL-1000 to 1.0000. The single remaining
+Chinese-Variants false positive is `cv-l-118`/`cv-r-118` (same name, same city,
+same email local part, different companies and phones); its organisation
+`idf_cosine` scores 0.489 and lands in `weak_match`.
 
 Splink 4.0.17 and GoldenMatch 3.23.2 receive the same raw fields and the same
 exact PR-curve operating-point search. Both lack pinyin/S↔T normalization, so
@@ -228,7 +288,7 @@ work performed, not in engineering quality, and the honest comparison says so.
   are marketing copy. Unsupervised F1 in the 0.31–0.39 band is what these
   catalogues produce under character similarity — that is where both competitors
   and this engine sat one iteration ago (0.3920 and 0.3408). The step to 0.5603
-  and 0.5343 comes from replacing character similarity with an **IDF-weighted
+  and 0.5330 comes from replacing character similarity with an **IDF-weighted
   token cosine**: product titles are word-order-free, so character measures pay
   for the reordering, and they are padded with marketing vocabulary, so an
   unweighted token measure pays for the padding. Weighting each token by how rare
@@ -243,11 +303,11 @@ work performed, not in engineering quality, and the honest comparison says so.
   Amazon-Google, and 0.8618 / 0.8804 on DBLP-ACM: its chance-agreement estimation
   samples pairs, so on a noisy corpus the sample decides where the optimum lands.
   The conservative reading of the Amazon-Google gap takes Splink's *best*
-  observed score, 0.2582, which still leaves it 27.6 points behind. Our own figure is
+  observed score, 0.2582, which still leaves it 27.5 points behind. Our own figure is
   deterministic (σ = 0.0000), which is what makes the comparison asymmetric
   rather than flattering.
 - **Amazon-Google** was the one dataset where GoldenMatch led, by 0.0023, before
-  titles were weighted. It now trails by 21.8 points. Two changes matter here:
+  titles were weighted. It now trails by 21.6 points. Two changes matter here:
   the weighted title raises recall from 0.28 to 0.72 at essentially unchanged
   precision (0.4239 against 0.4335 — the old optimum bought precision by
   declining to match), and the price comparison became relative instead of
@@ -2367,35 +2427,35 @@ to every Benchmark run.
 
 | Dataset | Variant | F1 | Δ F1 | P | R |
 | ------- | ------- | -: | ---: | -: | -: |
-| DBLP-ACM | `full` | 0.9560 | — | 0.9647 | 0.9474 |
-| DBLP-ACM | `drop:title` | 0.9101 | **-0.0459** | 0.8963 | 0.9245 |
-| DBLP-ACM | `levels:single` | 0.9117 | **-0.0443** | 0.9574 | 0.8701 |
-| DBLP-ACM | `drop:authors` | 0.9421 | -0.0139 | 0.9303 | 0.9541 |
-| DBLP-ACM | `drop:year` | 0.9459 | -0.0101 | 0.9373 | 0.9546 |
-| DBLP-ACM | `tf:off` | 0.9463 | -0.0097 | 0.9711 | 0.9227 |
-| DBLP-ACM | `corpus:unweighted` | 0.9516 | -0.0044 | 0.9675 | 0.9362 |
-| DBLP-ACM | `drop:venue` | 0.9555 | -0.0005 | 0.9708 | 0.9406 |
-| DBLP-ACM | `blocking:first-pass` | 0.9560 | +0.0000 | 0.9647 | 0.9474 |
+| DBLP-ACM | `full` | 0.9562 | — | 0.9652 | 0.9474 |
+| DBLP-ACM | `drop:title` | 0.9101 | **-0.0461** | 0.8963 | 0.9245 |
+| DBLP-ACM | `levels:single` | 0.9114 | **-0.0448** | 0.9570 | 0.8701 |
+| DBLP-ACM | `drop:authors` | 0.9421 | -0.0141 | 0.9303 | 0.9541 |
+| DBLP-ACM | `drop:year` | 0.9459 | -0.0103 | 0.9373 | 0.9546 |
+| DBLP-ACM | `tf:off` | 0.9463 | -0.0099 | 0.9711 | 0.9227 |
+| DBLP-ACM | `corpus:unweighted` | 0.9505 | -0.0057 | 0.9683 | 0.9335 |
+| DBLP-ACM | `drop:venue` | 0.9557 | -0.0005 | 0.9555 | 0.9559 |
+| DBLP-ACM | `blocking:first-pass` | 0.9562 | +0.0000 | 0.9652 | 0.9474 |
 | Abt-Buy | `full` | 0.5603 | — | 0.4810 | 0.6709 |
 | Abt-Buy | `drop:name` | 0.1200 | **-0.4403** | 0.0644 | 0.8897 |
 | Abt-Buy | `levels:single` | 0.3567 | **-0.2036** | 0.9004 | 0.2224 |
 | Abt-Buy | `corpus:unweighted` | 0.4558 | **-0.1046** | 0.4236 | 0.4932 |
-| Abt-Buy | `tf:on` | 0.5714 | +0.0111 | 0.5038 | 0.6600 |
+| Abt-Buy | `tf:on` | 0.5694 | +0.0091 | 0.4986 | 0.6636 |
 | Abt-Buy | `drop:description` | 0.5579 | -0.0024 | 0.4861 | 0.6545 |
 | Abt-Buy | `drop:price` | 0.5603 | +0.0000 | 0.4810 | 0.6709 |
-| Amazon-Google | `full` | 0.5343 | — | 0.4239 | 0.7223 |
-| Amazon-Google | `drop:title` | 0.2595 | **-0.2748** | 0.1627 | 0.6408 |
-| Amazon-Google | `tf:on` | 0.4707 | -0.0636 | 0.4417 | 0.5038 |
-| Amazon-Google | `levels:single` | 0.4892 | -0.0451 | 0.5092 | 0.4708 |
-| Amazon-Google | `corpus:unweighted` | 0.5112 | -0.0231 | 0.5148 | 0.5077 |
-| Amazon-Google | `drop:price` | 0.5135 | -0.0208 | 0.5147 | 0.5123 |
-| Amazon-Google | `drop:description` | 0.5279 | -0.0064 | 0.4257 | 0.6946 |
+| Amazon-Google | `full` | 0.5330 | — | 0.4231 | 0.7200 |
+| Amazon-Google | `drop:title` | 0.2651 | **-0.2679** | 0.1674 | 0.6369 |
+| Amazon-Google | `tf:on` | 0.4625 | **-0.0706** | 0.4125 | 0.5262 |
+| Amazon-Google | `levels:single` | 0.4898 | -0.0433 | 0.5122 | 0.4692 |
+| Amazon-Google | `drop:price` | 0.5093 | -0.0237 | 0.5125 | 0.5062 |
+| Amazon-Google | `corpus:unweighted` | 0.5211 | -0.0119 | 0.5103 | 0.5323 |
+| Amazon-Google | `drop:description` | 0.5279 | -0.0051 | 0.4257 | 0.6946 |
 
 Reading it:
 
 - **Corpus weighting is the largest lever ever measured on the product pair**:
   removing it (same tokens, same levels, no IDF weights) costs 10.5 points on
-  Abt-Buy and 2.3 on Amazon-Google, and 0.4 on the DBLP author list. The
+  Abt-Buy, 1.2 on Amazon-Google, and 0.6 on the DBLP author list. The
   mechanism is the one the datasets contain: a shared "canon" is worth almost
   nothing and a shared "sd500" is worth almost everything, and an unweighted
   measure cannot tell them apart.
@@ -2408,12 +2468,12 @@ Reading it:
 - **The name/title comparison is still everything** (-44.0 on Abt-Buy, -27.5 on
   Amazon-Google). Every other field on Abt-Buy is worth at most 0.24 points, and
   the price is worth exactly 0 there — the catalogues do not agree on prices. On
-  Amazon-Google price is worth 2.1, which is the difference between a field that
+  Amazon-Google price is worth 2.4, which is the difference between a field that
   carries independent evidence and one that only repeats the title.
-- **Term-frequency correction now moves Abt-Buy by +1.1 points** — it was exactly
+- **Term-frequency correction now moves Abt-Buy by +0.9 points** — it was exactly
   0.0000 when titles were compared by character similarity, because a correction
   applied to a comparison that is already saturated cannot change which pairs
-  clear the cut. It still costs 6.4 points on Amazon-Google, where titles repeat
+  clear the cut. It still costs 7.1 points on Amazon-Google, where titles repeat
   less and the correction removes evidence that is real, so the product family
   keeps it off and the ablation says why rather than leaving it to taste.
 - **DBLP-ACM: title and level granularity are worth the same 4.5 points**, and

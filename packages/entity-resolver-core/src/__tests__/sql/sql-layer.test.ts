@@ -166,6 +166,34 @@ describe('buildComparisonQuery', () => {
     ).toThrow(/Unknown scorer: "made_up_scorer"/);
   });
 
+  it('renders missing values before threshold branches, not as not_match', () => {
+    const sql = buildComparisonQuery({ comparisons: [NAME_SPEC] });
+    const nullBranch = sql.indexOf('WHEN (l."name" IS NULL');
+    const firstScore = sql.indexOf('WHEN (-1.0) >= 0.95');
+    expect(nullBranch).toBeGreaterThan(-1);
+    expect(nullBranch).toBeLessThan(firstScore);
+    expect(sql).toContain("THEN 'missing'");
+    // Blank strings are absence too, not an empty match.
+    expect(sql).toContain(`trim(CAST(l."name" AS VARCHAR)) = ''`);
+  });
+
+  it('honours an explicit isNull level and isExact equality in the CASE', () => {
+    const spec: ComparisonSpec = {
+      field: 'email',
+      scorerName: 'jaro_winkler',
+      levels: [
+        { label: 'absent', isNull: true, threshold: 0 },
+        { label: 'same', isExact: true },
+        { label: 'close', threshold: 0.8 },
+      ],
+    };
+    const sql = buildComparisonQuery({ comparisons: [spec] });
+    expect(sql).toContain("THEN 'absent'");
+    expect(sql).toContain(`WHEN (l."email" = r."email") THEN 'same'`);
+    // The explicit isNull level is not also tested as a similarity threshold.
+    expect(sql).not.toContain(">= 0 THEN 'absent'");
+  });
+
   it('resolves the camelCase spellings this builder has always accepted', () => {
     // `tokenSort` is the same measure as `token_sort`; before it resolved, the
     // builder scored it as a length ratio, and the E2E suite called it by this
@@ -279,6 +307,36 @@ describe('patchUdfVectors', () => {
       new Map<string, ScorerFn>([['jaro_winkler', () => 0.1]]),
     );
     expect(rows[0]![0]!.level).toBe('not_match');
+  });
+
+  it('marks a missing UDF field as missing and skips the scorer', () => {
+    const rows = vectors();
+    let calls = 0;
+    patchUdfVectors(
+      rows,
+      candidates,
+      [NAME_SPEC, EXACT_SPEC],
+      [
+        { __row_id__: 0, name: '   ' },
+        { __row_id__: 1, name: 'ann lee' },
+      ],
+      new Map<string, ScorerFn>([
+        [
+          'jaro_winkler',
+          () => {
+            calls++;
+            return 0.9;
+          },
+        ],
+      ]),
+    );
+    expect(calls).toBe(0);
+    expect(rows[0]![0]).toStrictEqual({
+      field: 'name',
+      level: 'missing',
+      score: 0,
+      scorer: 'jaro_winkler',
+    });
   });
 
   it('is a no-op when no scorer is supplied', () => {

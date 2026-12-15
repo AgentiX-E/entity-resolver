@@ -20,8 +20,13 @@
  */
 
 import { ScoringError } from '../errors/hierarchy.js';
-import { resolveLevelThreshold } from './comparison.js';
-import type { ComparisonSpec, ComparisonLevel, ComparisonVector } from './comparison.js';
+import {
+  MISSING_LEVEL,
+  classifyComparisonLevel,
+  isMissingComparisonValue,
+  resolveLevelThreshold,
+} from './comparison.js';
+import type { ComparisonSpec, ComparisonVector } from './comparison.js';
 import type { SqlRow } from '../interfaces/ISqlBackend.js';
 import { getFieldString } from '../types/core.js';
 import { getScorers } from './scorers/registry.js';
@@ -157,20 +162,30 @@ function scorerToSql(scorerName: string, field: string): string {
  *     ELSE 'not_match'
  *   END as "name__level"
  */
-function buildLevelCase(
-  field: string,
-  scoreExpr: string,
-  levels: readonly ComparisonLevel[],
-): string {
+function buildLevelCase(field: string, scoreExpr: string, spec: ComparisonSpec): string {
+  const levels = spec.levels;
   if (levels.length === 0) {
     return `'not_match' as "${field}__level"`;
   }
 
-  const whenClauses = levels
-    .map((l) => `    WHEN (${scoreExpr}) >= ${resolveLevelThreshold(l)} THEN '${l.label}'`)
-    .join('\n');
+  const missingExpr =
+    `(l."${field}" IS NULL OR trim(CAST(l."${field}" AS VARCHAR)) = '' ` +
+    `OR r."${field}" IS NULL OR trim(CAST(r."${field}" AS VARCHAR)) = '')`;
+  const explicitNull = levels.find((level) => level.isNull === true);
+  const missingTarget = explicitNull ? explicitNull.label : MISSING_LEVEL;
+  const branches = [`    WHEN ${missingExpr} THEN '${missingTarget}'`];
+  for (const level of levels) {
+    if (level.isNull === true) continue;
+    if (level.isExact === true || spec.scorerName === 'exact') {
+      branches.push(`    WHEN (l."${field}" = r."${field}") THEN '${level.label}'`);
+    } else {
+      branches.push(
+        `    WHEN (${scoreExpr}) >= ${resolveLevelThreshold(level)} THEN '${level.label}'`,
+      );
+    }
+  }
 
-  return `CASE\n${whenClauses}\n    ELSE 'not_match'\n  END as "${field}__level"`;
+  return `CASE\n${branches.join('\n')}\n    ELSE 'not_match'\n  END as "${field}__level"`;
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -208,7 +223,7 @@ export function buildComparisonQuery(config: SqlComparisonConfig): string {
   for (const spec of config.comparisons) {
     const scoreExpr = scorerToSql(spec.scorerName, spec.field);
     selects.push(`${scoreExpr} as "${spec.field}__score"`);
-    selects.push(buildLevelCase(spec.field, scoreExpr, spec.levels));
+    selects.push(buildLevelCase(spec.field, scoreExpr, spec));
   }
 
   const selectClause = selects.join(',\n  ');
@@ -371,18 +386,12 @@ export function patchUdfVectors(
       const fn = scorers.get(scorerName);
       if (!fn) continue;
 
-      const rawScore = fn(recA[field], recB[field]);
       const spec = comparisons[idx]!;
-
-      // Find first matching level
-      let level = 'not_match';
-      for (const lv of spec.levels) {
-        if (rawScore >= resolveLevelThreshold(lv)) {
-          level = lv.label;
-          break;
-        }
-      }
-
+      const valueA = recA[field];
+      const valueB = recB[field];
+      const missing = isMissingComparisonValue(valueA) || isMissingComparisonValue(valueB);
+      const rawScore = missing ? 0 : fn(valueA, valueB);
+      const level = classifyComparisonLevel(spec, valueA, valueB, rawScore);
       vectors[idx] = { field, level, score: rawScore, scorer: scorerName };
     }
   }

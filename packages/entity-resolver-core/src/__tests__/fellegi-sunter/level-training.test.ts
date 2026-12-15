@@ -8,6 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
+  MISSING_LEVEL_INDEX,
   NO_LEVEL,
   levelLabel,
   levelWeight,
@@ -85,6 +86,10 @@ describe('levelLabel', () => {
   it('names an out-of-range index not_match rather than undefined', () => {
     expect(levelLabel(specs[0]!, 99)).toBe('not_match');
   });
+
+  it('names the reserved missing sentinel missing', () => {
+    expect(levelLabel(specs[0]!, MISSING_LEVEL_INDEX)).toBe('missing');
+  });
 });
 
 describe('levelsToVectors', () => {
@@ -103,6 +108,14 @@ describe('levelsToVectors', () => {
 
   it('treats a short row as no-level', () => {
     expect(levelsToVectors([[]], specs)[0]![0]!.level).toBe('not_match');
+  });
+
+  it('maps the missing sentinel to the missing label', () => {
+    const vectors = levelsToVectors([[MISSING_LEVEL_INDEX, NO_LEVEL]], specs);
+    expect(vectors[0]!.map((v) => `${v.field}:${v.level}`)).toEqual([
+      'name:missing',
+      'year:not_match',
+    ]);
   });
 });
 
@@ -214,6 +227,44 @@ describe('trainFromLevels', () => {
 
   it('reports convergence for a well-separated sample', () => {
     expect(trainFromLevels(candidates, specs, { randomRows })!.converged).toBe(true);
+  });
+
+  it('learns missing separately from disagreement instead of pooling them', () => {
+    // Missing values occur among matches (a catalogued field is absent); a
+    // disagreement on two present values does not. Merging them made the
+    // contradiction look as cheap as an unobserved field.
+    const rows: number[][] = [
+      ...Array.from({ length: 40 }, () => [0, 0]),
+      ...Array.from({ length: 20 }, () => [MISSING_LEVEL_INDEX, 0]),
+      ...Array.from({ length: 40 }, () => [NO_LEVEL, 0]),
+    ];
+    const random: number[][] = [
+      ...Array.from({ length: 100 }, () => [NO_LEVEL, NO_LEVEL]),
+      ...Array.from({ length: 50 }, () => [MISSING_LEVEL_INDEX, NO_LEVEL]),
+    ];
+    const result = trainFromLevels(rows, specs, { randomRows: random })!;
+    const params = result.parameters;
+    expect(params.mProbabilities.has('name:missing')).toBe(true);
+    expect(params.uProbabilities.has('name:missing')).toBe(true);
+    expect(levelWeight(specs[0]!, 'missing', params)).toBeGreaterThan(
+      levelWeight(specs[0]!, 'not_match', params),
+    );
+  });
+
+  it('does not invent a missing key for specs with an explicit isNull level', () => {
+    const explicit: ComparisonSpec[] = [
+      {
+        field: 'name',
+        scorerName: 'jaro_winkler',
+        levels: [
+          { label: 'absent', isNull: true, threshold: 0 },
+          { label: 'match', threshold: 0.8 },
+        ],
+      },
+    ];
+    const rows = [[0], [1], [1]];
+    const result = trainFromLevels(rows, explicit, { randomRows: rows })!;
+    expect(result.parameters.mProbabilities.has('name:missing')).toBe(false);
   });
 });
 

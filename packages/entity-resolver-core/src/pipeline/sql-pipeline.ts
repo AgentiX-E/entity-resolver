@@ -26,6 +26,7 @@ import { runBoundaryGate } from './boundary-gate.js';
 import { pairKey } from '../matching/sql-comparison.js';
 import type { BoundaryGateReport, GatePools } from './boundary-gate.js';
 import type { BlockingConfig, BlockingPass, TokenVocabulary } from '../blocking/types.js';
+import { MISSING_LEVEL } from '../matching/comparison.js';
 import type { ComparisonLevel, ComparisonSpec } from '../matching/comparison.js';
 import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
 import { weightToProbability } from '../fellegi-sunter/match-weight.js';
@@ -34,6 +35,7 @@ import { DEFAULT_LEVEL_THRESHOLD, resolveLevelThreshold } from '../matching/comp
 import { requiresCorpus } from '../matching/corpus-stats.js';
 import { getFieldString } from '../types/core.js';
 import {
+  MISSING_LEVEL_INDEX,
   NO_LEVEL,
   levelWeight,
   priorLogOdds,
@@ -427,7 +429,16 @@ ${buildLevelQuery({
         // the baseline: an average value earns nothing.
         // Set in the loop above, for exactly these fields.
         const mean = meanFrequency.get(c.field)!;
-        return `CASE WHEN v."${c.field}_level" <> ${NO_LEVEL}
+        const nullLevels = c.levels
+          .map((level, index) => (level.isNull === true ? index : -1))
+          .filter((index) => index >= 0);
+        // Only configured agreement levels earn a term-frequency correction:
+        // absence (`missing`, -2) and disagreement (`not_match`, -1) are not
+        // agreement, and an explicit isNull level is not either.
+        const agreed =
+          `v."${c.field}_level" >= 0` +
+          nullLevels.map((index) => ` AND v."${c.field}_level" <> ${index}`).join('');
+        return `CASE WHEN ${agreed}
       THEN ln((${mean} * ${mean}) / (${leftFreq} * ${rightFreq})) / ln(2)
       ELSE 0 END AS "${c.field}__tf"`;
       });
@@ -654,6 +665,12 @@ function uniformParameters(comparisons: readonly ComparisonSpec[]): FSParameters
       m.set(`${spec.field}:${level.label}`, 0.9);
       u.set(`${spec.field}:${level.label}`, 0.1);
     }
+    if (!spec.levels.some((level) => level.isNull === true)) {
+      // Absence is neutral without training: it is neither agreement nor a
+      // contradiction.
+      m.set(`${spec.field}:${MISSING_LEVEL}`, 0.5);
+      u.set(`${spec.field}:${MISSING_LEVEL}`, 0.5);
+    }
     m.set(`${spec.field}:not_match`, 0.1);
     u.set(`${spec.field}:not_match`, 0.9);
   }
@@ -676,8 +693,11 @@ function renderWeightExpr(c: ComparisonSpec, parameters: FSParameters): string {
         `WHEN ${index} THEN ${formatWeight(levelWeight(c, level.label, parameters))}`,
     )
     .join(' ');
+  const missingClause = c.levels.some((level) => level.isNull === true)
+    ? ''
+    : ` WHEN ${MISSING_LEVEL_INDEX} THEN ${formatWeight(levelWeight(c, MISSING_LEVEL, parameters))}`;
   const notMatch = formatWeight(levelWeight(c, 'not_match', parameters));
-  return `CASE ${field}_level ${levelCases} ELSE ${notMatch} END`;
+  return `CASE ${field}_level ${levelCases}${missingClause} ELSE ${notMatch} END`;
 }
 
 function formatWeight(value: number): string {
@@ -714,14 +734,19 @@ function renderLevelExpr(c: ComparisonSpec, index: number): string {
   // the weakest level swallow every pair that cleared its threshold — a
   // 0.95/0.7/0.4 name comparison collapsed to "0.4 and above", losing both
   // stronger levels and leaving EM two categories where it should have four.
-  let caseSql = 'CASE';
+  // Missing values are tested first, before any score threshold: an exact
+  // comparison of two empty strings must not read as agreement, and a missing
+  // value must not fall into a numeric similarity bucket that happens to be 0.
+  const explicitNullIndex = lvls.findIndex((level) => level.isNull === true);
+  let caseSql = `CASE WHEN "__null_${index}" THEN ${
+    explicitNullIndex >= 0 ? explicitNullIndex : MISSING_LEVEL_INDEX
+  }`;
   for (let i = 0; i < lvls.length; i++) {
     const l = lvls[i]!;
+    if (l.isNull === true) continue;
     if (l.isExact || c.scorerName === 'exact') {
       // Exact comparison: SQL equality beats a similarity function.
       caseSql += ` WHEN "__eq_${index}" THEN ${i}`;
-    } else if (l.isNull) {
-      caseSql += ` WHEN "__null_${index}" THEN ${i}`;
     } else {
       caseSql += ` WHEN "__sim_${index}" >= ${resolveLevelThreshold(l)} THEN ${i}`;
     }
@@ -735,7 +760,9 @@ function levelEvidence(c: ComparisonSpec): { exact: boolean; null: boolean; simi
   const exactScorer = c.scorerName === 'exact';
   return {
     exact: exactScorer || lvls.some((l) => l.isExact === true),
-    null: lvls.some((l) => l.isNull === true),
+    // Every comparison distinguishes absence from disagreement, so every
+    // comparison needs the null evidence column.
+    null: true,
     similarity: !exactScorer && lvls.some((l) => l.isExact !== true && l.isNull !== true),
   };
 }
@@ -1094,7 +1121,11 @@ function renderEvidence(
     const evidence = levelEvidence(c);
 
     if (evidence.exact) inner.push(`l."${f}" = r."${f}" AS "__eq_${index}"`);
-    if (evidence.null) inner.push(`(l."${f}" IS NULL OR r."${f}" IS NULL) AS "__null_${index}"`);
+    if (evidence.null) {
+      inner.push(
+        `(l."${f}" IS NULL OR trim(CAST(l."${f}" AS VARCHAR)) = '' OR r."${f}" IS NULL OR trim(CAST(r."${f}" AS VARCHAR)) = '') AS "__null_${index}"`,
+      );
+    }
 
     if (evidence.similarity) {
       if (requiresCorpus(c.scorerName)) {

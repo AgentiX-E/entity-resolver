@@ -15,6 +15,7 @@
 import { estimateFromKeyRows } from './em.js';
 import type { EMOptions } from './em.js';
 import type { FSParameters } from './parameters.js';
+import { MISSING_LEVEL } from '../matching/comparison.js';
 import type { ComparisonSpec } from '../matching/comparison.js';
 import { weightToProbability } from './match-weight.js';
 
@@ -31,6 +32,16 @@ export type LevelRow = readonly number[];
 /** Level index used when a comparison matches none of its thresholds. */
 export const NO_LEVEL = -1;
 
+/**
+ * Level index for a field missing on at least one side.
+ *
+ * Separate from {@link NO_LEVEL}: absence is not a disagreement, and merging
+ * the two made a genuine contradiction look as weak as an unobserved field.
+ * A spec that declares an explicit `isNull` level receives that level's index
+ * instead of this sentinel.
+ */
+export const MISSING_LEVEL_INDEX = -2;
+
 /** Prior odds are clamped away from 0 and 1 so log2 stays finite. */
 const MIN_PRIOR = 1e-4;
 const MAX_PRIOR = 1 - 1e-4;
@@ -43,6 +54,7 @@ export function priorLogOdds(lambda: number): number {
 
 /** Label for a level index, or `not_match` beyond the configured levels. */
 export function levelLabel(spec: ComparisonSpec, index: number): string {
+  if (index === MISSING_LEVEL_INDEX) return MISSING_LEVEL;
   const level = spec.levels[index];
   return level === undefined ? 'not_match' : level.label;
 }
@@ -186,16 +198,21 @@ export function trainFromLevels(
  * need the objects — and at 50k candidate pairs the allocation is the cost.
  */
 function levelRowsToKeys(rows: readonly LevelRow[], specs: readonly ComparisonSpec[]): string[][] {
+  // One slot per configured level, then `not_match`, then `missing` (which is
+  // reserved for specs without an explicit isNull level).
   const pool = specs.map((spec) => [
     ...spec.levels.map((level) => `${spec.field}:${level.label}`),
     `${spec.field}:not_match`,
+    `${spec.field}:${spec.levels.some((level) => level.isNull === true) ? 'not_match' : MISSING_LEVEL}`,
   ]);
-  return rows.map((row) => specs.map((spec, i) => pool[i]![levelIndex(spec, row[i] ?? NO_LEVEL)]!));
+  return rows.map((row) => specs.map((spec, i) => pool[i]![levelSlot(spec, row[i] ?? NO_LEVEL)]!));
 }
 
-/** Level index into `[0, levels.length]`, where the last slot is `not_match`. */
-function levelIndex(spec: ComparisonSpec, value: number): number {
-  return value >= 0 && value < spec.levels.length ? value : spec.levels.length;
+/** Pool slot: configured level index, `not_match`, or `missing`. */
+function levelSlot(spec: ComparisonSpec, value: number): number {
+  if (value >= 0 && value < spec.levels.length) return value;
+  if (value === MISSING_LEVEL_INDEX) return spec.levels.length + 1;
+  return spec.levels.length;
 }
 
 /**
@@ -213,11 +230,12 @@ function levelFrequencies(
   rows: readonly LevelRow[],
   specs: readonly ComparisonSpec[],
 ): Map<string, number> {
-  const counts = specs.map((spec) => new Float64Array(spec.levels.length + 1));
+  const counts = specs.map((spec) => new Float64Array(comparisonLabels(spec).length));
   for (const row of rows) {
     for (let i = 0; i < specs.length; i++) {
+      const spec = specs[i]!;
       const bucket = counts[i]!;
-      const position = levelIndex(specs[i]!, row[i] ?? NO_LEVEL);
+      const position = levelBucket(spec, row[i] ?? NO_LEVEL);
       bucket[position] = bucket[position]! + 1;
     }
   }
@@ -239,9 +257,24 @@ function levelFrequencies(
   return frequencies;
 }
 
-/** Every label a comparison can produce, including `not_match`. */
+/** Bucket in `comparisonLabels`: level index, `not_match`, or implicit missing. */
+function levelBucket(spec: ComparisonSpec, value: number): number {
+  if (value >= 0 && value < spec.levels.length) return value;
+  if (value === MISSING_LEVEL_INDEX) {
+    const hasExplicit = spec.levels.some((level) => level.isNull === true);
+    return hasExplicit ? spec.levels.length : spec.levels.length + 1;
+  }
+  return spec.levels.length;
+}
+
+/**
+ * Every label a comparison can produce, including `not_match` and — unless
+ * the spec declares its own isNull level — the implicit `missing` outcome.
+ */
 function comparisonLabels(spec: ComparisonSpec): readonly string[] {
-  return [...spec.levels.map((level) => level.label), 'not_match'];
+  const labels = [...spec.levels.map((level) => level.label), 'not_match'];
+  if (!spec.levels.some((level) => level.isNull === true)) labels.push(MISSING_LEVEL);
+  return labels;
 }
 
 /**

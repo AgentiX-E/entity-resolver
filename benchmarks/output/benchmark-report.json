@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-13T11:21:20.460Z",
+  "timestamp": "2026-12-15T01:07:12.314Z",
   "entityResolverVersion": "0.1.0-beta",
   "competitorVersions": {
     "splink": "4.0.17",
@@ -13,37 +13,37 @@
       "recordCount": 4910,
       "trueMatchCount": 2224,
       "metrics": {
-        "precision": 0.9563399907106364,
-        "recall": 0.9258093525179856,
-        "f1": 0.9408270504912041,
-        "truePositives": 2059,
-        "falsePositives": 94,
-        "falseNegatives": 165,
-        "predictedPairs": 2153,
+        "precision": 0.9651855245075586,
+        "recall": 0.9473920863309354,
+        "f1": 0.9562060358520537,
+        "truePositives": 2107,
+        "falsePositives": 76,
+        "falseNegatives": 117,
+        "predictedPairs": 2183,
         "truePairs": 2224,
-        "f1StdDev": 1.3597399555105182e-16,
-        "precisionStdDev": 0,
-        "recallStdDev": 0,
+        "f1StdDev": 0,
+        "precisionStdDev": 1.3597399555105182e-16,
+        "recallStdDev": 1.3597399555105182e-16,
         "runs": 3,
         "f1Values": [
-          0.940827050491204,
-          0.940827050491204,
-          0.940827050491204
+          0.9562060358520537,
+          0.9562060358520537,
+          0.9562060358520537
         ]
       },
       "timing": {
-        "meanMs": 3564,
-        "stdDevMs": 176,
-        "minMs": 3362,
-        "maxMs": 3683,
+        "meanMs": 1312,
+        "stdDevMs": 60,
+        "minMs": 1243,
+        "maxMs": 1350,
         "runs": 3,
         "perRunMs": [
-          3648,
-          3683,
-          3362
+          1350,
+          1343,
+          1243
         ]
       },
-      "candidatePairs": 2153,
+      "candidatePairs": 2183,
       "configFingerprint": "er-DBLP-ACM-v1",
       "toolVersion": "0.1.0-beta"
     },
@@ -54,37 +54,37 @@
       "recordCount": 2173,
       "trueMatchCount": 1097,
       "metrics": {
-        "precision": 0.2886686772942697,
-        "recall": 0.6107566089334548,
-        "f1": 0.3920421299005266,
-        "truePositives": 670,
-        "falsePositives": 1651,
-        "falseNegatives": 427,
-        "predictedPairs": 2321,
+        "precision": 0.48104575163398694,
+        "recall": 0.6709206927985415,
+        "f1": 0.5603349828701942,
+        "truePositives": 736,
+        "falsePositives": 794,
+        "falseNegatives": 361,
+        "predictedPairs": 1530,
         "truePairs": 1097,
         "f1StdDev": 0,
         "precisionStdDev": 0,
         "recallStdDev": 0,
         "runs": 3,
         "f1Values": [
-          0.3920421299005266,
-          0.3920421299005266,
-          0.3920421299005266
+          0.5603349828701942,
+          0.5603349828701942,
+          0.5603349828701942
         ]
       },
       "timing": {
-        "meanMs": 3803,
-        "stdDevMs": 95,
-        "minMs": 3693,
-        "maxMs": 3861,
+        "meanMs": 3091,
+        "stdDevMs": 66,
+        "minMs": 3046,
+        "maxMs": 3167,
         "runs": 3,
         "perRunMs": [
-          3861,
-          3693,
-          3855
+          3167,
+          3060,
+          3046
         ]
       },
-      "candidatePairs": 2321,
+      "candidatePairs": 1530,
       "configFingerprint": "er-Abt-Buy-v1",
       "toolVersion": "0.1.0-beta"
     },
@@ -95,38 +95,79 @@
       "recordCount": 4589,
       "trueMatchCount": 1300,
       "metrics": {
-        "precision": 0.4334916864608076,
-        "recall": 0.28076923076923077,
-        "f1": 0.34080298786181135,
-        "truePositives": 365,
-        "falsePositives": 477,
-        "falseNegatives": 935,
-        "predictedPairs": 842,
+        "precision": 0.42314647377938525,
+        "recall": 0.7200000000000001,
+        "f1": 0.5330296127562643,
+        "truePositives": 936,
+        "falsePositives": 1276,
+        "falseNegatives": 364,
+        "predictedPairs": 2212,
         "truePairs": 1300,
-        "f1StdDev": 6.798699777552591e-17,
+        "f1StdDev": 0,
+        "precisionStdDev": 6.798699777552591e-17,
+        "recallStdDev": 1.3597399555105182e-16,
+        "runs": 3,
+        "f1Values": [
+          0.5330296127562643,
+          0.5330296127562643,
+          0.5330296127562643
+        ]
+      },
+      "timing": {
+        "meanMs": 11474,
+        "stdDevMs": 94,
+        "minMs": 11383,
+        "maxMs": 11571,
+        "runs": 3,
+        "perRunMs": [
+          11571,
+          11469,
+          11383
+        ]
+      },
+      "candidatePairs": 2212,
+      "configFingerprint": "er-Amazon-Google-v1",
+      "toolVersion": "0.1.0-beta"
+    },
+    {
+      "dataset": "Chinese-Variants",
+      "mode": "linkage",
+      "tool": "entity-resolver",
+      "recordCount": 240,
+      "trueMatchCount": 90,
+      "metrics": {
+        "precision": 0.989010989010989,
+        "recall": 1,
+        "f1": 0.994475138121547,
+        "truePositives": 90,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "predictedPairs": 91,
+        "truePairs": 90,
+        "f1StdDev": 0,
         "precisionStdDev": 0,
         "recallStdDev": 0,
         "runs": 3,
         "f1Values": [
-          0.3408029878618114,
-          0.3408029878618114,
-          0.3408029878618114
+          0.994475138121547,
+          0.994475138121547,
+          0.994475138121547
         ]
       },
       "timing": {
-        "meanMs": 10314,
-        "stdDevMs": 116,
-        "minMs": 10184,
-        "maxMs": 10407,
+        "meanMs": 1893,
+        "stdDevMs": 20,
+        "minMs": 1871,
+        "maxMs": 1908,
         "runs": 3,
         "perRunMs": [
-          10407,
-          10184,
-          10351
+          1908,
+          1902,
+          1871
         ]
       },
-      "candidatePairs": 842,
-      "configFingerprint": "er-Amazon-Google-v1",
+      "candidatePairs": 91,
+      "configFingerprint": "er-Chinese-Variants-v1",
       "toolVersion": "0.1.0-beta"
     },
     {
@@ -136,37 +177,37 @@
       "recordCount": 1200,
       "trueMatchCount": 200,
       "metrics": {
-        "precision": 0.9950248756218906,
+        "precision": 1,
         "recall": 1,
-        "f1": 0.9975062344139651,
+        "f1": 1,
         "truePositives": 200,
-        "falsePositives": 1,
+        "falsePositives": 0,
         "falseNegatives": 0,
-        "predictedPairs": 201,
+        "predictedPairs": 200,
         "truePairs": 200,
         "f1StdDev": 0,
         "precisionStdDev": 0,
         "recallStdDev": 0,
         "runs": 3,
         "f1Values": [
-          0.9975062344139651,
-          0.9975062344139651,
-          0.9975062344139651
+          1,
+          1,
+          1
         ]
       },
       "timing": {
-        "meanMs": 798,
-        "stdDevMs": 24,
-        "minMs": 776,
-        "maxMs": 824,
+        "meanMs": 317,
+        "stdDevMs": 29,
+        "minMs": 299,
+        "maxMs": 351,
         "runs": 3,
         "perRunMs": [
-          824,
-          776,
-          795
+          351,
+          301,
+          299
         ]
       },
-      "candidatePairs": 201,
+      "candidatePairs": 200,
       "configFingerprint": "er-FEBRL-1000-synthetic-seed42",
       "toolVersion": "0.1.0-beta"
     },
@@ -196,15 +237,15 @@
         ]
       },
       "timing": {
-        "meanMs": 23065,
-        "stdDevMs": 468,
-        "minMs": 22528,
-        "maxMs": 23386,
+        "meanMs": 8561,
+        "stdDevMs": 426,
+        "minMs": 8300,
+        "maxMs": 9053,
         "runs": 3,
         "perRunMs": [
-          22528,
-          23280,
-          23386
+          8300,
+          9053,
+          8330
         ]
       },
       "candidatePairs": 1000,
@@ -235,17 +276,17 @@
         ]
       },
       "timing": {
-        "meanMs": 461,
+        "meanMs": 447,
         "stdDevMs": 0,
-        "minMs": 461,
-        "maxMs": 461,
+        "minMs": 447,
+        "maxMs": 447,
         "runs": 1,
         "perRunMs": [
-          461
+          447
         ]
       },
       "candidatePairs": 2828,
-      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.5169",
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.5486",
       "toolVersion": "4.0.17"
     },
     {
@@ -272,17 +313,17 @@
         ]
       },
       "timing": {
-        "meanMs": 305,
+        "meanMs": 310,
         "stdDevMs": 0,
-        "minMs": 305,
-        "maxMs": 305,
+        "minMs": 310,
+        "maxMs": 310,
         "runs": 1,
         "perRunMs": [
-          305
+          310
         ]
       },
       "candidatePairs": 2671,
-      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0002",
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0003",
       "toolVersion": "4.0.17"
     },
     {
@@ -292,34 +333,71 @@
       "recordCount": 4589,
       "trueMatchCount": 1300,
       "metrics": {
-        "precision": 0.09313550232391848,
-        "recall": 0.40076923076923077,
-        "f1": 0.15114592399187698,
-        "truePositives": 521,
-        "falsePositives": 5073,
-        "falseNegatives": 779,
-        "predictedPairs": 5594,
+        "precision": 0.33917396745932415,
+        "recall": 0.20846153846153845,
+        "f1": 0.25821819914244876,
+        "truePositives": 271,
+        "falsePositives": 528,
+        "falseNegatives": 1029,
+        "predictedPairs": 799,
         "truePairs": 1300,
         "f1StdDev": 0,
         "precisionStdDev": 0,
         "recallStdDev": 0,
         "runs": 1,
         "f1Values": [
-          0.15114592399187698
+          0.25821819914244876
         ]
       },
       "timing": {
-        "meanMs": 1348,
+        "meanMs": 1316,
         "stdDevMs": 0,
-        "minMs": 1348,
-        "maxMs": 1348,
+        "minMs": 1316,
+        "maxMs": 1316,
         "runs": 1,
         "perRunMs": [
-          1348
+          1316
         ]
       },
-      "candidatePairs": 5594,
-      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0382",
+      "candidatePairs": 799,
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0962",
+      "toolVersion": "4.0.17"
+    },
+    {
+      "dataset": "Chinese-Variants",
+      "mode": "linkage",
+      "tool": "splink",
+      "recordCount": 240,
+      "trueMatchCount": 90,
+      "metrics": {
+        "precision": 0.9375,
+        "recall": 0.3333333333333333,
+        "f1": 0.49180327868852464,
+        "truePositives": 30,
+        "falsePositives": 2,
+        "falseNegatives": 60,
+        "predictedPairs": 32,
+        "truePairs": 90,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 1,
+        "f1Values": [
+          0.49180327868852464
+        ]
+      },
+      "timing": {
+        "meanMs": 94,
+        "stdDevMs": 0,
+        "minMs": 94,
+        "maxMs": 94,
+        "runs": 1,
+        "perRunMs": [
+          94
+        ]
+      },
+      "candidatePairs": 32,
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.9311",
       "toolVersion": "4.0.17"
     },
     {
@@ -346,13 +424,13 @@
         ]
       },
       "timing": {
-        "meanMs": 3045,
+        "meanMs": 2625,
         "stdDevMs": 0,
-        "minMs": 3045,
-        "maxMs": 3045,
+        "minMs": 2625,
+        "maxMs": 2625,
         "runs": 1,
         "perRunMs": [
-          3045
+          2625
         ]
       },
       "candidatePairs": 2238,
@@ -383,13 +461,13 @@
         ]
       },
       "timing": {
-        "meanMs": 1498,
+        "meanMs": 1509,
         "stdDevMs": 0,
-        "minMs": 1498,
-        "maxMs": 1498,
+        "minMs": 1509,
+        "maxMs": 1509,
         "runs": 1,
         "perRunMs": [
-          1498
+          1509
         ]
       },
       "candidatePairs": 1206,
@@ -420,17 +498,54 @@
         ]
       },
       "timing": {
-        "meanMs": 2154,
+        "meanMs": 2197,
         "stdDevMs": 0,
-        "minMs": 2154,
-        "maxMs": 2154,
+        "minMs": 2197,
+        "maxMs": 2197,
         "runs": 1,
         "perRunMs": [
-          2154
+          2197
         ]
       },
       "candidatePairs": 941,
       "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8533",
+      "toolVersion": "3.23.2"
+    },
+    {
+      "dataset": "Chinese-Variants",
+      "mode": "linkage",
+      "tool": "goldenmatch",
+      "recordCount": 240,
+      "trueMatchCount": 90,
+      "metrics": {
+        "precision": 0.3333333333333333,
+        "recall": 0.3333333333333333,
+        "f1": 0.3333333333333333,
+        "truePositives": 30,
+        "falsePositives": 60,
+        "falseNegatives": 60,
+        "predictedPairs": 90,
+        "truePairs": 90,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 1,
+        "f1Values": [
+          0.3333333333333333
+        ]
+      },
+      "timing": {
+        "meanMs": 244,
+        "stdDevMs": 0,
+        "minMs": 244,
+        "maxMs": 244,
+        "runs": 1,
+        "perRunMs": [
+          244
+        ]
+      },
+      "candidatePairs": 90,
+      "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@1.0000",
       "toolVersion": "3.23.2"
     }
   ],
@@ -439,6 +554,7 @@
       "DBLP-ACM",
       "Abt-Buy",
       "Amazon-Google",
+      "Chinese-Variants",
       "FEBRL-1000",
       "FEBRL-5000"
     ],
@@ -450,80 +566,103 @@
     "rows": {
       "DBLP-ACM": {
         "entity-resolver": {
-          "f1": 0.9408270504912041,
-          "f1StdDev": 1.3597399555105182e-16,
-          "precision": 0.9563399907106364,
-          "recall": 0.9258093525179856,
-          "timeMeanMs": 3564
+          "f1": 0.9562060358520537,
+          "f1StdDev": 0,
+          "precision": 0.9651855245075586,
+          "recall": 0.9473920863309354,
+          "timeMeanMs": 1312
         },
         "splink": {
           "f1": 0.8618368962787015,
           "f1StdDev": 0,
           "precision": 0.7698019801980198,
           "recall": 0.9788669064748201,
-          "timeMeanMs": 461
+          "timeMeanMs": 447
         },
         "goldenmatch": {
           "f1": 0.9332138054683997,
           "f1StdDev": 0,
           "precision": 0.9302949061662198,
           "recall": 0.9361510791366906,
-          "timeMeanMs": 3045
+          "timeMeanMs": 2625
         }
       },
       "Abt-Buy": {
         "entity-resolver": {
-          "f1": 0.3920421299005266,
+          "f1": 0.5603349828701942,
           "f1StdDev": 0,
-          "precision": 0.2886686772942697,
-          "recall": 0.6107566089334548,
-          "timeMeanMs": 3803
+          "precision": 0.48104575163398694,
+          "recall": 0.6709206927985415,
+          "timeMeanMs": 3091
         },
         "splink": {
           "f1": 0.32590233545647557,
           "f1StdDev": 0,
           "precision": 0.22987645076750282,
           "recall": 0.5597082953509571,
-          "timeMeanMs": 305
+          "timeMeanMs": 310
         },
         "goldenmatch": {
           "f1": 0.38645245332175415,
           "f1StdDev": 0,
           "precision": 0.36898839137645106,
           "recall": 0.4056517775752051,
-          "timeMeanMs": 1498
+          "timeMeanMs": 1509
         }
       },
       "Amazon-Google": {
         "entity-resolver": {
-          "f1": 0.34080298786181135,
-          "f1StdDev": 6.798699777552591e-17,
-          "precision": 0.4334916864608076,
-          "recall": 0.28076923076923077,
-          "timeMeanMs": 10314
+          "f1": 0.5330296127562643,
+          "f1StdDev": 0,
+          "precision": 0.42314647377938525,
+          "recall": 0.7200000000000001,
+          "timeMeanMs": 11474
         },
         "splink": {
-          "f1": 0.15114592399187698,
+          "f1": 0.25821819914244876,
           "f1StdDev": 0,
-          "precision": 0.09313550232391848,
-          "recall": 0.40076923076923077,
-          "timeMeanMs": 1348
+          "precision": 0.33917396745932415,
+          "recall": 0.20846153846153845,
+          "timeMeanMs": 1316
         },
         "goldenmatch": {
           "f1": 0.31682284694332885,
           "f1StdDev": 0,
           "precision": 0.37725823591923485,
           "recall": 0.27307692307692305,
-          "timeMeanMs": 2154
+          "timeMeanMs": 2197
+        }
+      },
+      "Chinese-Variants": {
+        "entity-resolver": {
+          "f1": 0.994475138121547,
+          "f1StdDev": 0,
+          "precision": 0.989010989010989,
+          "recall": 1,
+          "timeMeanMs": 1893
+        },
+        "splink": {
+          "f1": 0.49180327868852464,
+          "f1StdDev": 0,
+          "precision": 0.9375,
+          "recall": 0.3333333333333333,
+          "timeMeanMs": 94
+        },
+        "goldenmatch": {
+          "f1": 0.3333333333333333,
+          "f1StdDev": 0,
+          "precision": 0.3333333333333333,
+          "recall": 0.3333333333333333,
+          "timeMeanMs": 244
         }
       },
       "FEBRL-1000": {
         "entity-resolver": {
-          "f1": 0.9975062344139651,
+          "f1": 1,
           "f1StdDev": 0,
-          "precision": 0.9950248756218906,
+          "precision": 1,
           "recall": 1,
-          "timeMeanMs": 798
+          "timeMeanMs": 317
         }
       },
       "FEBRL-5000": {
@@ -532,7 +671,7 @@
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 23065
+          "timeMeanMs": 8561
         }
       }
     }

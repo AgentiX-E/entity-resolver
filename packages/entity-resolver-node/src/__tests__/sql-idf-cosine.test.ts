@@ -305,6 +305,37 @@ describe('CJK tokenizer and pinyin scorer on the SQL path', () => {
     expect([...matchedPairKeys(result)].sort()).toEqual([...expected].sort());
   });
 
+  it('treats two empty fields as missing, not as an exact agreement', async () => {
+    const backend = create();
+    const left = [
+      { name: 'ann lee', email: '', grp: 'g' },
+      { name: 'bo li', email: 'a@x.com', grp: 'g' },
+    ];
+    const right = [
+      { name: 'ann lee', email: '', grp: 'g' },
+      { name: 'bo li', email: 'a@x.com', grp: 'g' },
+    ];
+    const result = await runSqlLinkage(
+      left,
+      right,
+      {
+        comparisons: [
+          {
+            field: 'email',
+            scorerName: 'exact',
+            levels: [{ label: 'same', isExact: true, threshold: 1 }],
+          },
+        ],
+        blocking: { passes: [{ fields: ['grp'], transforms: ['lowercase'] }] },
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+    const missing = result.pairs.find((p) => p.leftId === 0 && p.rightId === 0)!;
+    const agreement = result.pairs.find((p) => p.leftId === 1 && p.rightId === 1)!;
+    expect(agreement.weight).toBeGreaterThan(missing.weight);
+  });
+
   it('blocks Traditional and Simplified spellings together with cjk_fold', async () => {
     const backend = create();
     const result = await runSqlLinkage(

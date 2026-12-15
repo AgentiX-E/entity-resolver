@@ -264,6 +264,68 @@ describe('runSqlPipeline — blocking and comparison SQL', () => {
     expect(sql.indexOf('THEN 0')).toBeLessThan(sql.indexOf('THEN 1'));
   });
 
+  it('tests absence before similarity and classifies it as the missing sentinel', async () => {
+    const backend = withCandidates();
+    await runSqlPipeline(records, config, backend);
+    const sql = backend.levelSql();
+    expect(sql).toContain('CASE WHEN "__null_0" THEN -2');
+    expect(sql.indexOf('WHEN "__null_0"')).toBeLessThan(sql.indexOf('WHEN "__sim_0"'));
+    expect(sql).toContain(`trim(CAST(l."name" AS VARCHAR)) = ''`);
+    // The chance-agreement sample uses the same CASE, so u sees absence too.
+    expect(backend.randomSql()).toContain('CASE WHEN "__null_0" THEN -2');
+  });
+
+  it('lets an explicit isNull level claim absence ahead of a score threshold', async () => {
+    const backend = withCandidates();
+    await runSqlPipeline(
+      records,
+      {
+        ...config,
+        comparisons: [
+          {
+            field: 'name',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { label: 'absent', isNull: true, threshold: 0 },
+              { label: 'strong_match', threshold: 0.9 },
+            ],
+          },
+        ],
+      },
+      backend,
+    );
+    expect(backend.levelSql()).toContain('CASE WHEN "__null_0" THEN 0');
+  });
+
+  it('gives the missing outcome a neutral weight in the uniform fallback', async () => {
+    const backend = withCandidates();
+    await runSqlPipeline(records, config, backend);
+    const score = backend.scoreSql();
+    expect(score).toContain('WHEN -2 THEN 0.000000');
+  });
+
+  it('does not render a sentinel weight when the spec has its own isNull level', async () => {
+    const backend = withCandidates();
+    await runSqlPipeline(
+      records,
+      {
+        ...config,
+        comparisons: [
+          {
+            field: 'name',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { label: 'absent', isNull: true, threshold: 0 },
+              { label: 'strong_match', threshold: 0.9 },
+            ],
+          },
+        ],
+      },
+      backend,
+    );
+    expect(backend.scoreSql()).not.toContain('WHEN -2');
+  });
+
   it('renders an exact comparison as SQL equality', async () => {
     const backend = withCandidates();
     await runSqlPipeline(

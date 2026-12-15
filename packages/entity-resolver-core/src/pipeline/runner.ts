@@ -423,7 +423,7 @@ function computeScoredPairs(
     if (tfLookup !== undefined) {
       for (const c of comparisons) {
         const v = vector.find((entry) => entry.field === c.field);
-        if (v === undefined || v.level === 'not_match') continue;
+        if (v === undefined || v.level === 'not_match' || v.level === 'missing') continue;
         weight += computeTermFrequencyCorrection(
           tfLookup.getFrequency(c.field, a[c.field]),
           tfLookup.getFrequency(c.field, b[c.field]),

@@ -14,3 +14,6 @@ e2e/wasm-cache/
 .env
 core.*
 benchmarks/output/rerank-*.json
+
+__pycache__/
+*.pyc
