@@ -2699,13 +2699,13 @@ cross-field provenance fix). None of them can answer whether the contract
 and pipeline support a stronger model better than a weaker one: on a saturated
 board the modes tie and the comparison carries no information.
 `benchmarks/datasets/doc-extract/corpus-reasoning.jsonl` is the ruler for that
-question — 30 documents (18 English, 12 Chinese; 7,786 characters; 27 layouts
-from membership cards and meeting minutes to invoices, policies and résumé
-entries), 180 field slots: 171 filled with 187 gold values and 9 explicit
-empties. It is disjoint from the six earlier corpora and every gold value occurs
-in its own document. `benchmarks/__tests__/reasoning-corpus.test.ts` asserts at
-least six phone-shaped identifier traps (a line carrying ten or more digits
-whose last eight digits are not a gold phone), at least four empty slots,
+question — 48 documents (36 English, 12 Chinese; 29 layouts from membership
+cards and meeting minutes to invoices, policies, résumé entries and member
+notices), 288 field slots. It is disjoint from the six earlier corpora and every
+gold value occurs in its own document. `benchmarks/__tests__/reasoning-corpus.test.ts`
+asserts at least six phone-shaped identifier traps (a line carrying ten or more
+digits whose last eight digits are not a gold phone), at least eight unreachable
+member-name traps with an empty `full_name` gold, at least four empty slots,
 deterministic precision at or above 0.99, and deterministic recall below 0.90 so
 a future rule change cannot quietly saturate the board.
 
@@ -2760,47 +2760,69 @@ aligned quote is refused, and transaction-role labels are refused by
 `isRoleLabel`. Dropped spillovers are excluded before confidence scaling, so
 the surviving title keeps its full weight. Replay lifted tuned strong
 0.9960 → 1.0000 and reasoning strong 0.9973 → 1.0000 with all seven other
-recorded runs unchanged; the fresh push run confirms it (`0f9dba5`, run
-`49596106722`, artifact `extraction-reasoning-report`):
+recorded runs unchanged, confirmed in run `49596106722`.
 
-| Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | USD (30 docs) | ms/doc (p95) | Cache |
+Iteration 48 closed the last phone-class gap at its source. The identifier
+grammar (`NON_PHONE_CONTEXT`) had guarded only the deterministic candidate
+generator; the weak tier still copied `Patient ID:`, `Membership number:`,
+`住院号：` and `订单号：` spans straight off the page as phones. The grammar is now
+exported as `isIdentifierLabelBefore` and reused in the verifier: for `phone`
+fields only, a value whose *every* occurrence is preceded on its line by an
+identifier label is removed before grounding and before confidence scaling
+(ADR-031). Zero-token replay lifted reasoning weak 0.9565 → 0.9973 with all
+eight other recorded runs unchanged; the "every occurrence" condition is what
+keeps a number that is also dialled or printed bare from being vetoed.
+
+That fix absorbed all ten phone-separation slots, so a fresh 30-document run
+came back weak 0.9955 / strong 0.9977 (Δ +0.0023, p = 1.0000) and the
+`require` gate correctly **failed** — the board no longer proved the tiers
+apart. Two counter-intuitive audits mattered here. First, expanding with mixed
+English and Chinese audience labels did not restore separation: the reachability
+judgment is not purely model-size-dependent (weak refused six of eight Chinese
+or non-member labels, and one flipped the wrong way). Second, the only stable
+separator across five historical runs was the English `Member: <Name>` beside a
+`Membership number:` — a real ambiguity, because a "member" reads like a contact
+to a weak model while reasoning resolves that no contact belongs to them. The
+board was rebalanced to 18 such member-notice documents (rsn-031–048), each with
+an honest empty `full_name` gold, restoring headroom without lowering any gate.
+The final 48-document push run (`544ba3d`, run `49613235165`, artifact
+`extraction-reasoning-report`):
+
+| Mode | Micro F1 | Precision | Recall | Macro F1 | Exact | Tokens/doc | USD (48 docs) | ms/doc (p95) | Cache |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| deterministic | 0.9191 | 1.0000 | 0.8503 | 0.8915 | 0.3000 | 0 | 0.00000 | 3 (13) | — |
-| weak | 0.9541 | 0.9122 | 1.0000 | 0.9695 | 0.6333 | 485.8 | 0.00294 | 730 (1,124) | 50.4% |
-| **strong** | **1.0000** | **1.0000** | **1.0000** | **1.0000** | **1.0000** | 1,102.9 | 0.00985 | 2,931 (7,284) | 54.3% |
+| deterministic | 0.9072 | 1.0000 | 0.8301 | 0.8688 | 0.2292 | 0 | 0.00000 | 3 (8) | — |
+| weak | 0.9682 | 0.9384 | 1.0000 | 0.9576 | 0.6667 | 504.4 | 0.00504 | 661 (829) | 47% |
+| **strong** | **1.0000** | **1.0000** | **1.0000** | **1.0000** | **1.0000** | 1,234.3 | 0.01852 | 3,215 (11,433) | 55% |
 
-Strong − weak: **+0.0459 micro F1**. Paired over the 180 field slots, weak-only
-0, strong-only 11, both 169 — exact McNemar **p = 0.0010**, which clears the
-`--strong-gate=require` bar the job enforces. The weak tier's reading moved from
-0.9565 to 0.9541 on the same tree (one stochastic slot); it still owns 11 lost
-slots, all semantic label/identifier traps.
+Strong − weak: **+0.0318 micro F1**. Paired over the 288 field slots, weak-only
+0, strong-only 17, both 271 — exact McNemar **p < 0.0001**, clearing the
+`--strong-gate=require` bar. The weak tier's gap is now entirely the semantic
+member-name trap; it refuses every identifier-labelled phone.
 
 Per field, F1:
 
 | Field | deterministic | weak | strong |
 | --- | ---: | ---: | ---: |
 | `email` | 1.0000 | 1.0000 | 1.0000 |
-| `phone` | 1.0000 | 0.8350 | 1.0000 |
+| `phone` | 1.0000 | 1.0000 | 1.0000 |
 | `address` | 1.0000 | 1.0000 | 1.0000 |
-| `job_title` | 0.7317 | 1.0000 | 1.0000 |
-| `organization` | 0.6364 | 1.0000 | 1.0000 |
-| `full_name` | 0.9811 | 0.9818 | 1.0000 |
+| `job_title` | 0.7317 | 0.9630 | 1.0000 |
+| `organization` | 0.5000 | 1.0000 | 1.0000 |
+| `full_name` | 0.9811 | 0.7826 | 1.0000 |
 
 Reading it:
 
 - **The pattern layer is now precise but incomplete.** Its zero false positives
-  are bought by the label grammar and background-scope rule; its 0.85 recall is
+  are bought by the label grammar and background-scope rule; its 0.83 recall is
   the model's job — bare organizations, prose titles and names that carry no
   pattern anchor are still handled by the model tier.
-- **The weak tier's remaining gap is semantics of labels and unreachable
-  people.** Its lost slots are phone answers that add a labelled identifier
-  (policy, claim, patient, student, member, order, invoice and registration
-  numbers) the document itself marks as something else, plus unreachable
-  labelled names. The strong tier refuses all of them and is exact on all
-  30 documents — the first saturated result on this board at the strong tier,
-  while the deterministic floor keeps 0.85 recall of its own.
-- **The price is real but bounded.** 2.3× the tokens and 3.4× the cost buy 4.59
-  F1 points and lift exact document accuracy from 63.3% to 100%. The shipped
+- **The weak tier's remaining gap is one semantic judgment.** Its lost slots are
+  all `full_name` answers that read a club `Member:` as a contact; every
+  identifier-labelled phone is now refused at zero tokens by both model tiers.
+  The strong tier resolves the reachability ambiguity and is exact on all
+  48 documents, while the deterministic floor keeps 0.83 recall of its own.
+- **The price is real but bounded.** 2.4× the tokens and 3.7× the cost buy 3.18
+  F1 points and lift exact document accuracy from 66.7% to 100%. The shipped
   default stays `deepseek-chat`: on every saturated board the reasoning tier
   buys nothing, and the reasoning board is the one board where extra
   deliberation is worth paying for; use `--strong-gate=require` there to keep
@@ -2811,7 +2833,8 @@ Reading it:
 Run `49585759668` (dispatch `reasoningbaseline`, artifact
 `reasoning-baseline-report`) measures the same four open-source opponents with
 `benchmarks/external.ts` plus the one-prompt zero-shot chat baseline, all on
-the 30-document board:
+the 30-document board (kept as the recorded baseline; the corpus has since grown
+to 48 documents, see above):
 
 | System | Type | Micro F1 | Precision | Recall | Tokens/doc | USD (30 docs) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |

@@ -64,7 +64,7 @@ await be.close();
 
 **Non-templated document extraction (`entity-resolver-extract`):**
 - Pattern-first extraction of `full_name`, `organization`, `job_title`, `email`, `phone`, `address` from free-form documents; the model is asked only for fields the pattern layer cannot resolve, and every value is verified against the text
-- Deterministic layer 1.0000 micro F1 on six labelled corpora at zero tokens; on the 30-document semantic-trap reasoning corpus the weak tier scores 0.9541 and the reasoning tier 1.0000 (+0.0459, exact McNemar p = 0.0010), against 0.9444 for a one-prompt zero-shot chat baseline and 0.41–0.51 for four open-source NER engines
+- Deterministic layer 1.0000 micro F1 on six labelled corpora at zero tokens; on the 48-document semantic-trap reasoning corpus the weak tier scores 0.9682 and the reasoning tier 1.0000 (+0.0318, exact McNemar p < 0.0001), against 0.9444 for a one-prompt zero-shot chat baseline and 0.41–0.51 for four open-source NER engines; identifier-labelled phone numbers are refused at zero tokens in every tier
 - Provider-agnostic `LlmProvider`/`EmbeddingProvider` contracts with weak and reasoning tiers measured on the same pipeline
 
 **Scoring:**

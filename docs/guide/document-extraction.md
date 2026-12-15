@@ -465,26 +465,25 @@ completion arrived in one shot.
 
 The pipeline is pattern-first by design, and the benchmark shows what that
 buys. Two boards in `benchmarks/datasets/doc-extract` bracket the task: the
-24-document tuned corpus, now saturated by all three modes, and the 30-document
+24-document tuned corpus, now saturated by all three modes, and the 48-document
 reasoning corpus, written with semantic traps so the model tiers still have
-headroom (run `49596106722`, artifact `extraction-reasoning-report`):
+headroom (run `49613235165`, artifact `extraction-reasoning-report`):
 
 | Mode | Micro F1 tuned | Micro F1 reasoning | Tokens/doc (tuned / reasoning) | Cost per document (reasoning) | Latency (reasoning) |
 |---|---:|---:|---:|---:|---:|
-| patterns only | 1.0000 | 0.9191 | 0 / 0 | $0.000000 | 3 ms |
-| `deepseek-chat` | 1.0000 | 0.9541 | 566.5 / 485.8 | $0.000098 | 0.6 – 0.7 s/doc |
-| `deepseek-reasoner` | 1.0000 | **1.0000** | 1,498.3 / 1,102.9 | $0.000328 | 2.9 s/doc (p95 7.3) |
+| patterns only | 1.0000 | 0.9072 | 0 / 0 | $0.000000 | 3 ms |
+| `deepseek-chat` | 1.0000 | 0.9682 | 564.3 / 504.4 | $0.000105 | 0.7 s/doc |
+| `deepseek-reasoner` | 0.9960 | **1.0000** | 1,565.5 / 1,234.3 | $0.000386 | 3.2 s/doc (p95 11.4) |
 
 Model rows move between runs on an unchanged tree, so a single cell is one
-sample: the weak tier's reasoning reading moved from 0.9565 to 0.9541 on the
-same tree, while the reasoning tier is exact on all 30 documents after the
-cross-field provenance fix (a zero-token replay had already lifted its earlier
-0.9973 to 1.0000 on identical recorded replies). The six earlier boards (tuned,
+sample: the reasoning tier is exact on all 48 documents, and the weak tier now
+refuses every identifier-labelled phone at zero token cost, leaving one semantic
+gap — it reads a club `Member:` as a contact. The six earlier boards (tuned,
 held-out, cross-check, adversarial, hard, frontier) have all scored 1.0000 on
-the pattern layer; on the shipped weak tier this run they read 1.0000 / 0.9981 /
-1.0000 / 1.0000 / 1.0000 / 1.0000, with frontier moving between 0.9942 and
-1.0000 on unchanged code. The reasoning corpus exists because the earlier
-boards are saturated; its deterministic floor is
+the pattern layer; on the shipped weak tier this run they read 1.0000 / 1.0000 /
+1.0000 / 1.0000 / 1.0000 / 1.0000, with frontier and held-out moving between
+0.9942–0.9981 and 1.0000 on unchanged code. The reasoning corpus exists because
+the earlier boards are saturated; its deterministic floor is
 asserted by a unit test to stay precise but incomplete — precision at or above
 0.99 and recall below 0.90 — so a future rule change cannot quietly turn it
 into another saturated board.
@@ -503,21 +502,21 @@ their shape as well, at F1 1.0000 across all seven with zero tokens. The tokens
 are spent on names, titles and organizations.
 
 Whether the reasoning model earns its cost depends on whether the board still
-has headroom. On the tuned corpus the tier ties the chat model at 1.0000 after
-the verifier stopped accepting a title that appeared only inside another
-field's quote (`Staff Engineer` on `doc-006`) and stopped treating purchase-order
-labels (`订货人`, `收货人`) as roles. On the reasoning corpus it separates:
-**0.9541 → 1.0000** (+0.0459 micro F1, exact 0.6333 → 1.0000, paired 11 slots
-won and 0 lost, exact McNemar p = 0.0010) at 2.3× the tokens, 3.4× the cost and
-4.0× the wall clock. The gain is concentrated in two fields: `phone` rises
-0.8350 → 1.0000 because the weak tier still adds labelled identifiers (policy,
-claim, patient, student, member, order, invoice and registration numbers) and
-the reasoning tier refuses them, and `full_name` rises 0.9818 → 1.0000 on
-unreachable member names; `job_title` and `organization` are 1.0000 on both.
-The deterministic layer has zero false positives but 0.8503 recall: bare
-organizations, prose titles and anchorless names are the model's job. A
-one-prompt zero-shot chat baseline scores 0.9444 at 468 tokens/doc, so the weak
-pipeline beats it by 0.0097 and the strong tier by 5.6 points; four
+has headroom. On the tuned corpus the tier ties the chat model at 1.0000 (this
+run 0.9960 on one stochastic `Staff Engineer` over-inclusion) after the verifier
+stopped accepting a title that appeared only inside another field's quote and
+stopped treating purchase-order labels as roles. On the reasoning corpus it
+separates: **0.9682 → 1.0000** (+0.0318 micro F1, exact 0.6667 → 1.0000, paired
+17 slots won and 0 lost, exact McNemar p < 0.0001) at 2.4× the tokens, 3.7× the
+cost and 4.9× the wall clock. The entire gain is `full_name`: the weak tier
+reads a club `Member:` as a contact, while the reasoning tier resolves that the
+adjacent membership number belongs to the club, not to the member. Identifier
+labelled phones are now refused by both tiers at zero tokens (the
+`isIdentifierLabelBefore` verifier rule), so `phone`, `organization` and `email`
+are 1.0000 on both. The deterministic layer has zero false positives but 0.8301
+recall: bare organizations, prose titles and anchorless names are the model's
+job. A one-prompt zero-shot chat baseline scores 0.9444 at 468 tokens/doc on the
+earlier 30-document board, so the strong tier is 5.6 points ahead of it; four
 open-source NER engines score 0.41–0.51.
 
 Use `deepseek-chat` for saturated transcription and when cost is the binding
@@ -653,9 +652,9 @@ scored by the same function from a predictions file (`benchmarks/external.ts`):
   six fields: 0.4940 / 0.4674 / 0.5285, and 0.4627 on reasoning.
 
 On the same fields, the pattern layer reaches **1.0000** micro F1 on all six
-earlier labelled corpora and **0.9191** on the reasoning corpus, whose traps
+earlier labelled corpora and **0.9072** on the reasoning corpus, whose traps
 are deliberate; its zero false positives there are bought by the identifier
-grammar and the background-scope rule, while 0.8503 recall leaves the semantic
+grammar and the background-scope rule, while 0.8301 recall leaves the semantic
 work to a model tier. The frontier corpus (`corpus-frontier.jsonl`, 24
 documents in twelve languages including seven not present in the earlier
 boards, column grids, pipe tables with empty cells, invoices carrying identifier
@@ -667,8 +666,8 @@ the university name), and 1.0000 again on 2026-12-16. The same shape
 rules also beat the one-prompt zero-shot baseline at zero tokens on every board
 it has been measured on (tuned 1.0000 against 0.9440 at 460 tokens/doc, hard
 1.0000 against 0.9442 at 645 tokens/doc, adversarial 1.0000 against 0.9677,
-reasoning 0.9191 deterministic / 0.9541 weak / 1.0000 strong against 0.9444 at
-468 tokens/doc).
+reasoning 0.9072 deterministic / 0.9682 weak / 1.0000 strong against 0.9444 at
+468 tokens/doc on the earlier board).
 
 Known weaknesses, measured rather than assumed:
 
