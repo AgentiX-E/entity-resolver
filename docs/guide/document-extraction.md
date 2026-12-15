@@ -465,22 +465,26 @@ completion arrived in one shot.
 
 The pipeline is pattern-first by design, and the benchmark shows what that
 buys. Two boards in `benchmarks/datasets/doc-extract` bracket the task: the
-24-document tuned corpus, now saturated by all three modes, and the 18-document
+24-document tuned corpus, now saturated by all three modes, and the 30-document
 reasoning corpus, written with semantic traps so the model tiers still have
-headroom (run `49578566611`, artifact `extraction-reasoning-report`):
+headroom (run `49585714409`, artifact `extraction-reasoning-report`):
 
-| Mode | Micro F1 tuned | Micro F1 reasoning | Tokens/doc (tuned / reasoning) | Cost per document | Latency |
+| Mode | Micro F1 tuned | Micro F1 reasoning | Tokens/doc (tuned / reasoning) | Cost per document (reasoning) | Latency (reasoning) |
 |---|---:|---:|---:|---:|---:|
-| patterns only | 1.0000 | 0.8426 | 0 / 0 | $0.000000 | 2 – 3 ms |
-| `deepseek-chat` | 1.0000 | 0.9043 | 566.9 / 490.3 | $0.000106 / $0.000107 | 0.7 – 0.8 s/doc |
-| `deepseek-reasoner` | 1.0000 | 0.9541 | 1,514 / 1,155.8 | $0.000462 / $0.000352 | 3.1 – 4.5 s/doc |
+| patterns only | 1.0000 | 0.9191 | 0 / 0 | $0.000000 | 2 ms |
+| `deepseek-chat` | 1.0000 | 0.9565 | 566.9 / 486.1 | $0.000107 | 0.6 – 0.8 s/doc |
+| `deepseek-reasoner` | 0.9960 | **0.9973** | 1,514 / 1,247.3 | $0.000390 | 3.3 s/doc (p95 10.3) |
 
 Model rows move between runs on an unchanged tree, so a single cell is one
-sample; the six earlier boards (tuned, held-out, cross-check, adversarial, hard,
-frontier) have all scored 1.0000 on the pattern layer and on the shipped weak
-tier, which is why the reasoning corpus exists. Its deterministic floor is
-asserted below 0.90 by a unit test so a future rule change cannot quietly turn
-it into another saturated board.
+sample: this run the reasoning tier answered 0.9960 on the tuned corpus (one
+stochastic over-inclusion, `Staff Engineer` on `doc-006`, which the previous
+run did not produce). The six earlier boards (tuned, held-out, cross-check,
+adversarial, hard, frontier) have all scored 1.0000 on the pattern layer; on the
+shipped weak tier this run they read 1.0000 / 0.9981 / 1.0000 / 1.0000 / 1.0000
+/ 0.9942, which is why the reasoning corpus exists. Its deterministic floor is
+asserted by a unit test to stay precise but incomplete — precision at or above
+0.99 and recall below 0.90 — so a future rule change cannot quietly turn it
+into another saturated board.
 
 A 343-character document costs about 560 tokens, and almost none of that is the
 document: the contract — rules, output shape and field list — is 58% of the
@@ -496,18 +500,23 @@ their shape as well, at F1 1.0000 across all seven with zero tokens. The tokens
 are spent on names, titles and organizations.
 
 Whether the reasoning model earns its cost depends on whether the board still
-has headroom. On the tuned corpus the tier now ties the chat model exactly at
-1.0000 — the fixes in `e675b93` removed the over-inclusions (`Staff Engineer`,
-`Facilities`, `Building manager's office`) that had made it trail in earlier
-runs. On the reasoning corpus it separates: **0.9043 → 0.9541** (+0.0498 micro
-F1, exact 0.2778 → 0.7222, paired 9 slots won and 0 lost, exact McNemar
-p = 0.0039) at 2.4× the tokens, 3.3× the cost and 3.9× the wall clock. The gain is concentrated in
-two fields: `phone` rises 0.7600 → 0.9744 because the reasoning tier refuses
-phone-shaped identifiers (policy, claim, member, patient, invoice, order and
-registration numbers), and `full_name` rises 0.9412 → 0.9697 on a narrative
-name. `organization` and `job_title` are identical (0.8718 / 0.9091): both
-tiers still include background employers and former roles, and on `rsn-001`
-the reasoner still reads a contract number as a mobile.
+has headroom. On the tuned corpus the tier ties the chat model at 1.0000 — it
+scored 0.9960 this run on one stochastic over-inclusion — after the fixes in
+`e675b93` removed the over-inclusions (`Staff Engineer`, `Facilities`,
+`Building manager's office`) that had made it trail in earlier runs. On the
+reasoning corpus it separates: **0.9565 → 0.9973** (+0.0408 micro F1, exact
+0.6333 → 0.9667, paired 11 slots won and 1 lost, exact McNemar p = 0.0063) at
+2.6× the tokens, 3.7× the cost and 5.1× the wall clock. The gain is concentrated
+in two fields: `phone` rises 0.8431 → 1.0000 because the weak tier still adds
+labelled identifiers (policy, claim, patient, student, member, order, invoice
+and registration numbers) and the reasoning tier refuses them, and `full_name`
+rises 0.9818 → 1.0000 on unreachable member names; `organization` is 1.0000 on
+both and `job_title` is 0.9811 on the strong tier against 1.0000 on the weak,
+its one residual error a stochastic `订货人` over-inclusion. The deterministic
+layer now has zero false positives but 0.8503 recall: bare organizations, prose
+titles and anchorless names are the model's job. A one-prompt zero-shot chat
+baseline scores 0.9444 at 468 tokens/doc, so the weak pipeline beats it by 0.0121
+and the strong tier by 5.3 points; four open-source NER engines score 0.41–0.51.
 
 Use `deepseek-chat` for saturated transcription and when cost is the binding
 constraint; reach for the reasoning model when documents carry semantic traps
@@ -634,15 +643,18 @@ scored by the same function from a predictions file (`benchmarks/external.ts`):
 - [Presidio](https://microsoft.github.io/presidio/) (MIT, no training) on four
   fields, with the small and large spaCy models: 0.6404 / 0.7150 on tuned,
   0.5438 / 0.6214 on hard, and 0.4986 / 0.5140 on frontier — 37 / 75 / 140 wrong
-  values on the large model against the pattern layer's 0;
+  values on the large model against the pattern layer's 0; on the reasoning
+  corpus the same models read 0.4385 / 0.5118 (run `49585759668`);
 - spaCy NER `en_core_web_lg` alone on its two NER fields: 0.4956 / 0.3558 /
-  0.2703 on tuned / hard / frontier;
+  0.2703 on tuned / hard / frontier, and 0.4110 on reasoning;
 - GLiNER multi-v2.1 (Apache-2.0, training-free zero-shot span decoder) on all
-  six fields: 0.4940 / 0.4674 / 0.5285.
+  six fields: 0.4940 / 0.4674 / 0.5285, and 0.4627 on reasoning.
 
 On the same fields, the pattern layer reaches **1.0000** micro F1 on all six
-earlier labelled corpora and **0.8426** on the reasoning corpus, whose traps
-are deliberate. The frontier corpus (`corpus-frontier.jsonl`, 24
+earlier labelled corpora and **0.9191** on the reasoning corpus, whose traps
+are deliberate; its zero false positives there are bought by the identifier
+grammar and the background-scope rule, while 0.8503 recall leaves the semantic
+work to a model tier. The frontier corpus (`corpus-frontier.jsonl`, 24
 documents in twelve languages including seven not present in the earlier
 boards, column grids, pipe tables with empty cells, invoices carrying identifier
 numbers, cross-chunk long documents, contact-free prose and multilingual
@@ -652,7 +664,9 @@ tier scored 1.0000 at 771 tokens/doc on its first measurement and 0.9942 in the
 front of the university name. The same shape
 rules also beat the one-prompt zero-shot baseline at zero tokens on every board
 it has been measured on (tuned 1.0000 against 0.9440 at 460 tokens/doc, hard
-1.0000 against 0.9442 at 645 tokens/doc, adversarial 1.0000 against 0.9677).
+1.0000 against 0.9442 at 645 tokens/doc, adversarial 1.0000 against 0.9677,
+reasoning 0.9191 deterministic / 0.9565 weak / 0.9973 strong against 0.9444 at
+468 tokens/doc).
 
 Known weaknesses, measured rather than assumed:
 
