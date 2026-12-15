@@ -2056,3 +2056,9 @@ describe('pattern boundary fixes from the reasoning corpus', () => {
     );
   });
 });
+
+describe('document headings that contain a role word', () => {
+  it('does not read Team Directory as a job title', () => {
+    expect(findJobTitles('Kestrel Analytics — Team Directory').map((c) => c.value)).toEqual([]);
+  });
+});

@@ -3541,7 +3541,7 @@ const EN_NOT_A_ROLE: ReadonlySet<string> = new Set([
 const EN_STOP_TAIL =
   /\b(?:at|of|in|for|to|on|from|with|and|the|a|an|by|as|is|was|are|were|be|been|being)$/i;
 const EN_DOCUMENT_TAIL =
-  /\b(?:note|notes|minutes|memorandum|memo|letter|report|invoice|agenda|notice|schedule|summary|profile|record)\s*$/i;
+  /\b(?:note|notes|minutes|memorandum|memo|letter|report|invoice|agenda|notice|schedule|summary|profile|record|directory|index|register|catalogue|catalog|list|sheet|handbook|guide|file|log)\s*$/i;
 /** A clause that ends a role picked out of running prose. */
 const EN_ROLE_CLAUSE = /\s+(?:after|before|since|during|while|when|which|who)\b/i;
 const EN_SENTENCE_WORD =
