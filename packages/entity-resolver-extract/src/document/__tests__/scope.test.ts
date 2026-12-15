@@ -660,4 +660,13 @@ describe('retainSubjectScope — background mentions', () => {
       retainSubjectScope(text, ['Holloway Logistics Ltd'], { background: 'organization' }),
     ).toEqual(['Holloway Logistics Ltd']);
   });
+
+  it('treats purchase-order workflow labels as labels, never as role values', () => {
+    for (const label of ['订货人', '收货人', '发货人', '付款人', '投保人', '被保险人']) {
+      expect(isRoleLabel(label)).toBe(true);
+    }
+    expect(isRoleLabel('客户经理')).toBe(false);
+    const text = '采购订单确认\n订货人：王芳\n收货人：刘洋\n供应商联系人：何静，客户经理';
+    expect(retainSubjectScope(text, ['订货人', '收货人', '客户经理'])).toEqual(['客户经理']);
+  });
 });

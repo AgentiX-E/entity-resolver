@@ -657,6 +657,88 @@ describe('extractDocument — evidence spans', () => {
     expect(result.fields.roles?.status).toBe('unaligned');
     expect(result.fields.roles?.confidence).toBe(0);
   });
+
+  it('drops a value whose only occurrence is inside another field’s evidence', async () => {
+    const { provider } = scriptedProvider([
+      payload({
+        roles: {
+          value: ['Head of Ops', 'Chief of Staff'],
+          evidence: ['Reception lead: Head of Ops'],
+        },
+        summary: {
+          value: 'Escalations: Chief of Staff',
+          evidence: 'Escalations: Chief of Staff',
+        },
+      }),
+    ]);
+    const result = await extractDocument(twoRoles, {
+      fields: [roles[0]!, { name: 'summary', type: 'string', description: 'summary' }],
+      provider,
+    });
+    expect(result.fields.roles?.value).toStrictEqual(['Head of Ops']);
+    expect(result.fields.summary?.value).toBe('Escalations: Chief of Staff');
+  });
+
+  it('keeps a located value that also occurs outside the other field’s evidence', async () => {
+    const text = `${twoRoles}\nChief of Staff chairs the review`;
+    const { provider } = scriptedProvider([
+      payload({
+        roles: {
+          value: ['Head of Ops', 'Chief of Staff'],
+          evidence: ['Reception lead: Head of Ops'],
+        },
+        summary: {
+          value: 'Escalations: Chief of Staff',
+          evidence: 'Escalations: Chief of Staff',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [roles[0]!, { name: 'summary', type: 'string', description: 'summary' }],
+      provider,
+    });
+    expect(result.fields.roles?.value).toStrictEqual(['Head of Ops', 'Chief of Staff']);
+  });
+
+  it('keeps a phone inside another field’s contact-block quote', async () => {
+    const text = 'Nadia Haddad | Stall Manager | Cedar Kitchen | 020 7946 0341';
+    const { provider } = scriptedProvider([
+      payload({
+        contact_name: { value: 'Nadia Haddad', evidence: text },
+        phones: { value: ['020 7946 0341'], evidence: 'not in the text' },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [
+        { name: 'contact_name', type: 'person_name', description: 'name' },
+        { name: 'phones', type: 'phone', description: 'phone', multi: true },
+      ],
+      provider,
+    });
+    expect(result.fields.phones?.value).toStrictEqual(['02079460341']);
+  });
+
+  it('drops purchase-order role labels from a job-title answer', async () => {
+    const text = [
+      '采购订单确认',
+      '订货人：王芳',
+      '收货人：刘洋',
+      '供应商联系人：何静，客户经理',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        job_title: {
+          value: ['订货人', '收货人', '客户经理'],
+          evidence: ['订货人：王芳', '收货人：刘洋', '供应商联系人：何静，客户经理'],
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'job_title', type: 'string', description: 'job title', multi: true }],
+      provider,
+    });
+    expect(result.fields.job_title?.value).toStrictEqual(['客户经理']);
+  });
 });
 
 describe('extractDocument — a single value the pipeline refuses', () => {

@@ -118,6 +118,16 @@ const INTERNAL: ReadonlySet<string> = new Set([
   '证明人',
   '记账人',
   '批准人',
+  // A purchase order or policy names the parties to the transaction, not the
+  // role of the person who can be reached: `订货人：王芳` and `收货人：刘洋`
+  // are labels, never job titles. `收货人` keeps its consignee line scope
+  // (checked first) and is additionally refused as a standalone value.
+  '订货人',
+  '收货人',
+  '发货人',
+  '付款人',
+  '投保人',
+  '被保险人',
 ]);
 
 /**

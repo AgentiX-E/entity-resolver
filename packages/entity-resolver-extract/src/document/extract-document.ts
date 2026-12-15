@@ -1008,7 +1008,20 @@ function parseModelResponse(
   }
   const validation = validateExtractionPayload(payload, fields);
   const out: LlmCandidate[] = [];
-  for (const entry of readPayloadFields(payload, fields)) {
+  const entries = readPayloadFields(payload, fields);
+  /**
+   * Quotes belong to the field that reported them. A value whose every
+   * occurrence sits inside a different field's quote is not proven for this
+   * field: the reasoner often copies one line into a single field's evidence
+   * and then lists words from that line as answers elsewhere.
+   */
+  const foreignEvidence = entries.map((entry) => ({
+    field: entry.name,
+    spans: entry.evidence
+      .map((span) => alignEvidence(doc.text, span))
+      .filter((alignment) => alignment.status === 'ok'),
+  }));
+  for (const entry of entries) {
     if (!validation.valid) {
       const relevant = validation.issues.some((issue) => issue.path.includes(`.${entry.name}`));
       if (relevant) {
@@ -1034,7 +1047,7 @@ function parseModelResponse(
       });
       continue;
     }
-    const items = Array.isArray(entry.value)
+    const rawItems = Array.isArray(entry.value)
       ? entry.value.map((item) => String(item))
       : [String(entry.value)];
     /**
@@ -1050,6 +1063,40 @@ function parseModelResponse(
         !isInstructionContext(doc.text, alignment.charStart, alignment.charEnd)
       );
     };
+    const ownSpans = foreignEvidence.find((item) => item.field === entry.name)?.spans ?? [];
+    // Contact details are routinely quoted together in one contact-block span:
+    // a phone inside a name field's quote is still that person's phone. A job
+    // title is a semantic judgment, so a title found only in another field's
+    // quote — a whole experience line copied into the organization field —
+    // has no provenance for this field.
+    const spec = fields.find((candidate) => candidate.name === entry.name);
+    const spans =
+      spec !== undefined && looksLikeJobTitleField(spec)
+        ? foreignEvidence.filter((item) => item.field !== entry.name).flatMap((item) => item.spans)
+        : [];
+    const onlyInForeignEvidence = (value: string): boolean => {
+      if (spans.length === 0) return false;
+      let found = false;
+      let offset = 0;
+      while (offset < doc.text.length) {
+        const alignment = alignEvidence(doc.text.slice(offset), value);
+        if (alignment.status !== 'ok') break;
+        const start = offset + alignment.charStart;
+        found = true;
+        if (
+          ownSpans.some((span) => start >= span.charStart && start < span.charEnd) ||
+          !spans.some((span) => start >= span.charStart && start < span.charEnd)
+        ) {
+          return false;
+        }
+        offset = start + Math.max(1, alignment.charEnd - alignment.charStart);
+      }
+      return found;
+    };
+    // A cross-field spillover is not one of this field's answers at all, so it
+    // is removed before the grounding score is computed: counting it against
+    // the model would discount the values that really are supported.
+    const items = rawItems.filter((item) => !onlyInForeignEvidence(item));
     if (entry.evidence.length === 0) {
       // No quote was asked for, so the value's own occurrence is the evidence.
       // A value the document never wrote is still rejected — that is what keeps
