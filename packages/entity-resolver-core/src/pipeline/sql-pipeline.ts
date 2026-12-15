@@ -48,7 +48,7 @@ import {
   TRADITIONAL_TO_SIMPLIFIED_FROM,
   TRADITIONAL_TO_SIMPLIFIED_TO,
 } from '../preprocessing/cjk-dictionaries.js';
-import { cjkPinyinSimilarity } from '../preprocessing/pinyin.js';
+import { cjkOrganizationSimilarity, cjkPinyinSimilarity } from '../preprocessing/pinyin.js';
 
 export interface SqlPipelineResult {
   /**
@@ -266,14 +266,17 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
   if (needsMacros && backend.createFunction) {
     await backend.createFunction('ensemble_similarity', () => 0);
   }
-  const needsPinyin = comparisons.some((c) => c.scorerName === 'cjk_pinyin');
-  if (needsPinyin) {
+  for (const [scorerName, score] of [
+    ['cjk_pinyin', cjkPinyinSimilarity],
+    ['cjk_org', cjkOrganizationSimilarity],
+  ] as const) {
+    if (!comparisons.some((c) => c.scorerName === scorerName)) continue;
     if (!backend.createFunction) {
       throw new Error(
-        'Scorer "cjk_pinyin" needs a SQL backend with createFunction() support to register its scalar function.',
+        `Scorer "${scorerName}" needs a SQL backend with createFunction() support to register its scalar function.`,
       );
     }
-    await backend.createFunction('cjk_pinyin', (a, b) => cjkPinyinSimilarity(a, b));
+    await backend.createFunction(scorerName, (a, b) => score(a, b));
   }
   const needsTokenizer = comparisons.some(
     (c) => c.scorerName === 'token_set' || c.scorerName === 'idf_cosine',
@@ -891,6 +894,9 @@ function renderSimilarity(scorerName: string, left: string, right: string): stri
     case 'cjk_pinyin':
       // Registered as a scalar UDF by the backend from the JavaScript scorer.
       return `cjk_pinyin(${a},${b})`;
+    case 'cjk_org':
+      // Registered as a scalar UDF by the backend from the JavaScript scorer.
+      return `cjk_org(${a},${b})`;
     case 'levenshtein':
     case 'damerau_levenshtein':
     case 'hamming':
@@ -1218,6 +1224,7 @@ const DUCKDB_SCORER_MAP: Readonly<Record<string, string>> = {
   token_sort: 'token_sort_similarity',
   token_set: '__token_jaccard__',
   cjk_pinyin: 'cjk_pinyin',
+  cjk_org: 'cjk_org',
   numeric_diff: '__numeric_diff__',
 };
 

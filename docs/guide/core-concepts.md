@@ -174,6 +174,16 @@ capability fails loudly instead of scoring zero. See
 [`scenario-linkage.md`](./scenario-linkage.md#chinese-and-cross-script-records)
 for a complete configuration.
 
+Organisation fields need `cjk_org` instead: it strips Chinese/Japanese/Korean
+and Latin legal forms (`股份有限公司`, `株式会社`, `Corp`, `Ltd`, …), romanises
+with the same tables, returns 1 when the brand cores match across scripts
+(`上海凌云科技股份有限公司` vs `Shanghai Lingyun Keji`) or when the shorter core
+is an abbreviation of the longer at phonetic-unit boundaries (`联信信息` vs
+`广州联信信息有限责任公司`), and otherwise falls back to phonetic-unit Jaccard
+so two companies sharing a city and prefix (`西安盛世建材` vs `西安盛世电子`,
+0.5) stay apart. It is registered on the SQL pipeline the same way as
+`cjk_pinyin`.
+
 ### ③ Matching: Fellegi-Sunter Model
 
 The core matching engine implements the **Fellegi-Sunter probabilistic model** with EM (Expectation-Maximization) parameter estimation:
@@ -246,7 +256,7 @@ const probability = weightToProbability(weight.aggregateWeight);
 | 0 – 5        | Weak evidence                  |
 | < 0          | Evidence against match         |
 
-### ④ Scoring: 22 Built-in Scorers
+### ④ Scoring: 23 Built-in Scorers
 
 | #   | Scorer                | Type      | Algorithm                                  |
 | --- | --------------------- | --------- | ------------------------------------------ |
@@ -264,16 +274,17 @@ const probability = weightToProbability(weight.aggregateWeight);
 | 12  | `token_sort`          | String    | Token sort ratio                           |
 | 13  | `token_set`           | Text      | Token-set Jaccard (CJK-aware tokenizer)    |
 | 14  | `cjk_pinyin`          | Text      | Hanzi/pinyin and kana/Hangul romanisation  |
-| 15  | `tfidf_cosine`        | Text      | TF-IDF cosine similarity                   |
-| 16  | `qgram_tfidf`         | Text      | Q-gram TF-IDF (legacy alias)               |
-| 17  | `qgram_jaccard`       | Text      | Q-gram Jaccard                             |
-| 18  | `ensemble`            | Composite | Weighted ensemble of multiple scorers      |
-| 19  | `numeric_diff`        | Numeric   | Normalized numeric difference              |
-| 20  | `date_diff`           | Date      | Date difference in days                    |
-| 21  | `boolean_match`       | Boolean   | Boolean equality                           |
-| 22  | `radial`              | Numeric   | Radial distance for geospatial coordinates |
+| 15  | `cjk_org`             | Text      | Cross-script organisation brand-core match |
+| 16  | `tfidf_cosine`        | Text      | TF-IDF cosine similarity                   |
+| 17  | `qgram_tfidf`         | Text      | Q-gram TF-IDF (legacy alias)               |
+| 18  | `qgram_jaccard`       | Text      | Q-gram Jaccard                             |
+| 19  | `ensemble`            | Composite | Weighted ensemble of multiple scorers      |
+| 20  | `numeric_diff`        | Numeric   | Normalized numeric difference              |
+| 21  | `date_diff`           | Date      | Date difference in days                    |
+| 22  | `boolean_match`       | Boolean   | Boolean equality                           |
+| 23  | `radial`              | Numeric   | Radial distance for geospatial coordinates |
 
-22 entries, 21 distinct measures (`qgram_tfidf` is a legacy alias for
+23 entries, 22 distinct measures (`qgram_tfidf` is a legacy alias for
 `qgram_jaccard`).
 
 ### ⑤ Clustering

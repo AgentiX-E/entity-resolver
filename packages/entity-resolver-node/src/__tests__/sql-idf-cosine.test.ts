@@ -13,6 +13,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import {
   ALL_SCORERS,
   buildCorpusStatistics,
+  cjkOrganizationSimilarity,
   cjkPinyinSimilarity,
   comparisonTokens,
   IdfCosineScorer,
@@ -348,6 +349,47 @@ describe('CJK tokenizer and pinyin scorer on the SQL path', () => {
     });
     // Each pair is the same identity in two scripts; the diagonal matches.
     expect(expected.size).toBeGreaterThanOrEqual(3);
+    expect([...matchedPairKeys(result)].sort()).toEqual([...expected].sort());
+  });
+
+  it('cjk_org agrees with the JavaScript scorer through the scalar UDF', async () => {
+    const left = [
+      { org: '上海凌云科技股份有限公司', block: 'b' },
+      { org: '广州联信信息有限责任公司', block: 'b' },
+      { org: '西安盛世建材股份有限公司', block: 'b' },
+    ];
+    const right = [
+      { org: 'Shanghai Lingyun Keji', block: 'b' },
+      { org: '联信信息', block: 'b' },
+      { org: '西安盛世电子集团有限公司', block: 'b' },
+    ];
+    const backend = create();
+    const threshold = 0.95;
+    const result = await runSqlLinkage(
+      left,
+      right,
+      {
+        comparisons: [
+          {
+            field: 'org',
+            scorerName: 'cjk_org',
+            levels: [{ label: 'match', threshold }],
+          },
+        ],
+        blocking: { passes: [{ fields: ['block'], transforms: ['lowercase'] }] },
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+    const expected = new Set<string>();
+    left.forEach((l, i) => {
+      right.forEach((r, j) => {
+        if (cjkOrganizationSimilarity(l.org, r.org) >= threshold) expected.add(`${i}:${j}`);
+      });
+    });
+    // The first two rows link across scripts and abbreviations; the third
+    // company shares only a prefix and must stay below the threshold.
+    expect(expected.size).toBe(2);
     expect([...matchedPairKeys(result)].sort()).toEqual([...expected].sort());
   });
 

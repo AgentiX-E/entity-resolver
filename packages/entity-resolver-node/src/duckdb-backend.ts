@@ -182,7 +182,7 @@ export class NodeDuckDBBackend implements ISqlBackend {
   async createFunction(name: string, fn: (...args: unknown[]) => unknown): Promise<void> {
     const conn = await this._conn();
 
-    if (name === 'cjk_pinyin') {
+    if (name === 'cjk_pinyin' || name === 'cjk_org') {
       const scalar = DuckDBScalarFunction.create({
         name,
         returnType: DOUBLE,

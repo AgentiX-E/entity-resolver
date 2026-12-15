@@ -5,7 +5,7 @@
 import type { IScorer } from '../../../interfaces/IScorer.js';
 import type { FieldMetadata } from '../../../types/core.js';
 import { comparisonTokens } from '../../tokenize.js';
-import { cjkPinyinSimilarity } from '../../../preprocessing/pinyin.js';
+import { cjkOrganizationSimilarity, cjkPinyinSimilarity } from '../../../preprocessing/pinyin.js';
 import {
   levenshteinSimilarity,
   damerauLevenshtein,
@@ -230,6 +230,18 @@ export const cjkPinyinScorer: IScorer = {
   kernelized: false,
   score(a: unknown, b: unknown, _field: FieldMetadata): number {
     return cjkPinyinSimilarity(a, b);
+  },
+};
+
+/**
+ * CJK organisation similarity: script bridge plus legal-form and abbreviation
+ * handling. See `preprocessing/pinyin.ts` for the brand-core comparison.
+ */
+export const cjkOrganizationScorer: IScorer = {
+  name: 'cjk_org',
+  kernelized: false,
+  score(a: unknown, b: unknown, _field: FieldMetadata): number {
+    return cjkOrganizationSimilarity(a, b);
   },
 };
 
@@ -482,7 +494,7 @@ export const radialScorer: IScorer = {
 /**
  * All built-in scorers in a name-indexed map.
  *
- * 22 entries, 21 distinct measures: `qgram_tfidf` is the legacy name for
+ * 23 entries, 22 distinct measures: `qgram_tfidf` is the legacy name for
  * `qgram_jaccard`. Use {@link IMPLEMENTED_SCORER_COUNT} rather than restating
  * the number.
  */
@@ -501,6 +513,7 @@ export const ALL_SCORERS: Readonly<Record<string, IScorer>> = Object.freeze({
   token_sort: tokenSortScorer,
   token_set: tokenSetScorer,
   cjk_pinyin: cjkPinyinScorer,
+  cjk_org: cjkOrganizationScorer,
   tfidf_cosine: tfidfCosineScorer,
   qgram_tfidf: qgramJaccardScorer, // legacy alias — use qgram_jaccard for clarity
   qgram_jaccard: qgramJaccardScorer,

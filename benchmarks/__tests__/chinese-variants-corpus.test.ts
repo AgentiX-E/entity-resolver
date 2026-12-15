@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parse } from 'csv-parse/sync';
 import {
+  cjkOrganizationSimilarity,
   cjkPinyinSimilarity,
   traditionalToSimplified,
 } from '../../packages/entity-resolver-core/dist/index.js';
@@ -129,6 +130,24 @@ describe('Chinese-variants linkage corpus', () => {
     expect(missingContact, 'pairs with missing contact fields').toBeGreaterThanOrEqual(40);
     expect(reformattedPhone, 'reformatted phone pairs').toBeGreaterThanOrEqual(30);
     expect(reformattedEmail, 'reformatted email pairs').toBeGreaterThanOrEqual(30);
+  });
+
+  it('links every true organisation with cjk_org and separates shared-prefix negatives', () => {
+    // The script-switching and abbreviated organisation classes are the reason
+    // `cjk_org` exists: bigram IDF cosine returned 0 on all 23 romanised
+    // organisations and spread the 44 abbreviations across levels. The brand
+    // core must reconcile every labelled pair while a shared city/prefix stays
+    // below the weak threshold.
+    for (const pair of mapping) {
+      const l = leftById.get(pair.idLeft)!;
+      const r = rightById.get(pair.idRight)!;
+      expect(cjkOrganizationSimilarity(l.organization, r.organization), pair.idLeft).toBe(1);
+    }
+    const leftRow = leftById.get('cv-l-118')!;
+    const rightRow = rightById.get('cv-r-118')!;
+    expect(cjkOrganizationSimilarity(leftRow.organization, rightRow.organization)).toBeLessThan(
+      0.6,
+    );
   });
 
   it('keeps negatives from accidentally being labelled matches', () => {

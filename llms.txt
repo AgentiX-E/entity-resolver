@@ -24,7 +24,7 @@ const result = await runPipeline(records, config);
 
 - **Fellegi-Sunter probabilistic model** with EM estimation, match weights, TF adjustments
 - **8 blocking strategies**: Standard, Token, Sorted Neighborhood, Multi-pass, Meta-blocking, Suffix Arrays, Extended Q-Grams, TF-IDF
-- **22 scorers** (21 measures) with WASM acceleration (~5x faster), including CJK pinyin matching
+- **23 scorers** (22 measures) with WASM acceleration (~5x faster), including CJK pinyin and organisation matching
 - **12 clustering algorithms**: Connected Components, DBSCAN, Unique Mapping, Center, BestMatch, MergeCenter, Correlation, Cut, Markov, KiralyMSM, RicochetSR, RowColumn
 - **3 blocking builders**: SuffixArrays, ExtendedSuffixArrays, ExtendedQGrams
 - **7 weighting schemes**: CBS, JACCARD, COSINE, DICE, ECBS, EJS, X²

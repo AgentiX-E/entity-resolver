@@ -570,6 +570,10 @@ describe('resolveSqlScorerFn', () => {
     expect(resolveSqlScorerFn('cjk_pinyin')).toBe('cjk_pinyin');
   });
 
+  it('maps the organisation scorer to its registered scalar UDF', () => {
+    expect(resolveSqlScorerFn('cjk_org')).toBe('cjk_org');
+  });
+
   it('rejects an unsupported scorer with the supported list', () => {
     expect(() => resolveSqlScorerFn('soundex')).toThrow(/Supported scorers/);
   });

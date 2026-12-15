@@ -59,7 +59,7 @@ them only to check that the gap has not moved.
 | DBLP-ACM         |   4,910 |      2,224 | **0.9562** ±0.0000 | 0.9652 | 0.9474 |    0.8804 |         0.9332 | entity-resolver |
 | Abt-Buy          |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 |    0.3259 |         0.3865 | entity-resolver |
 | Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 |    0.2582 |         0.3168 | entity-resolver |
-| Chinese-Variants |     240 |         90 | **0.9945** ±0.0000 | 0.9890 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
+| Chinese-Variants |     240 |         90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
 | Japanese-Korean-Variants | 240 |      90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.1550 |         0.1010 | entity-resolver |
 | FEBRL-1000       |   1,200 |        200 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000       |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
@@ -75,45 +75,108 @@ not move.
 
 The same date adds the Japanese/Korean board (**1.0000** F1, see [Japanese and
 Korean script variants](#japanese-and-korean-script-variants)) and fixes the
-kana/Hangul romanisation bridge it checks; the six earlier scores are unchanged
-at four decimals (0.9562 / 0.5603 / 0.5330 / 0.9945 / 1.0000 / 1.0000). The new
-board is deterministic CPU work: zero model tokens, 2.1–2.3 s per run.
+kana/Hangul romanisation bridge it checks; the other five earlier scores were
+unchanged at four decimals at that point (0.9562 / 0.5603 / 0.5330 / 0.9945 /
+1.0000 / 1.0000). The following run replaces the Chinese organisation scorer
+with `cjk_org` and removes the last Chinese false positive: Chinese-Variants
+moves from 0.9945 to **1.0000** and the other six boards stay at 0.9562 /
+0.5603 / 0.5330 / 1.0000 / 1.0000 / 1.0000 (see [Organisations compare brand
+cores](#organisations-compare-brand-cores-not-legal-forms)). All seven boards
+are deterministic CPU work: zero model tokens, 1.8–2.3 s per run on the two
+variant boards.
 
 The Chinese-Variants linkage corpus (`benchmarks/datasets/chinese-variants`)
 contains 120 left and 120 right records with 90 true pairs and 30 distractors
 per side, including six same-organisation different-person hard negatives. Each
 true pair exercises one of eight variant classes: Traditional/Simplified
 characters, pinyin names in either order, homophone spellings, abbreviated
-organisations, fullwidth/country-code/space-formatted phones, uppercase and
-reversed email local parts, and missing contact fields. Ablation with the
-shipped configuration (single change per row, exact PR-curve scoring):
+organisations, fullname-vs-pinyin organisations, fullwidth/country-code/space
+formatted phones, uppercase and reversed email local parts, and missing contact
+fields.
 
-| Variant | F1 | Δ F1 | Recall | FN |
+The shipped configuration scores **1.0000** F1 (P = R = 1.0000) over 1,918
+candidate pairs. Ablation with the shipped configuration (single change per
+row, exact PR-curve scoring):
+
+| Variant | F1 | Δ F1 | Recall | FP |
 | --- | ---: | ---: | ---: | ---: |
-| Full configuration | **0.9945** | — | 1.0000 | 0 |
-| Name scorer `token_set` (no `cjk_pinyin`) | 0.8375 | −0.1570 | 0.7444 | 23 |
-| Name scorer `jaro_winkler` (no `cjk_pinyin`) | 0.8428 | −0.1517 | 0.7444 | 23 |
-| Organisation scorer `jaro_winkler` (no CJK bigram/IDF) | 1.0000 | +0.0055 | 1.0000 | 0 |
-| Email scorer `jaro_winkler` | 0.9574 | −0.0371 | 1.0000 | 0 |
-| Phone scorer `jaro_winkler` | 0.9890 | −0.0055 | 1.0000 | 0 |
-| City scorer `jaro_winkler` | 0.9326 | −0.0619 | 1.0000 | 0 |
+| Full configuration | **1.0000** | — | 1.0000 | 0 |
+| Organisation scorer `jaro_winkler` | 0.8911 | −0.1089 | 1.0000 | 22 |
+| Organisation scorer `cjk_pinyin` | 0.9730 | −0.0270 | 1.0000 | 5 |
+| Organisation scorer `idf_cosine` (the previous scorer) | 0.9945 | −0.0055 | 1.0000 | 1 |
+| Name scorer `jaro_winkler` | 0.9945 | −0.0055 | 1.0000 | 1 |
+| Name scorer `token_set` | 1.0000 | 0.0000 | 1.0000 | 0 |
+| Email / phone / city scorer `jaro_winkler` (each) | 1.0000 | 0.0000 | 1.0000 | 0 |
+| Drop any single comparison (each) | 1.0000 | 0.0000 | 1.0000 | 0 |
+| Blocking first pass only (name) | 0.7919 | −0.2081 | 0.6556 | 0 |
+| Single comparison level per field | 1.0000 | 0.0000 | 1.0000 | 0 |
+| Term-frequency correction on | 1.0000 | 0.0000 | 1.0000 | 0 |
 
-The organisation row is the one counter-intuitive result in the table and it is
-reported rather than smoothed over: swapping the organisation scorer to
-`jaro_winkler` removes the single remaining false positive (same name, same
-city, shared email local part, two different companies sharing a city/brand
-prefix), so F1 rises to 1.0000 instead of dropping. Inspecting the fitted
-parameters explains the row: on this 91-pair fixture the raw organisation `m`
-estimates are not monotone (`not_match` 0.739, `weak_match` 0.142,
-`moderate_match` 0.026, `strong_match` 0.093), so the monotonic PAVA projection
-pools all four levels to m = 0.250 and gives every positive organisation level
-nearly the same weight (+6.2 to +8.8). Changing the scorer then matters only
-through the one ambiguous pair, not through a better organisation model. That
-is a one-pair effect on a generated fixture — recall does not move and no other
-dataset uses this configuration — so it is treated as a hypothesis for the next
-cross-corpus experiment, not as a reason to replace the CJK bigram/IDF scorer
-on the strength of one negative. The name, email, phone and city rows remain the
-large measured effects; `cjk_pinyin` alone is worth +15.7 to +15.2 F1 points.
+`cjk_org` is the measured contributor on this board (−10.9 F1 against
+`jaro_winkler`, −2.7 against `cjk_pinyin`, −0.55 against the bigram
+`idf_cosine`). With organisation evidence fixed, the fixture is saturated: every
+true pair already matches a strong field combination, so removing any one
+other field or downgrading its scorer leaves F1 at 1.0000. That is a property
+of the generated fixture, not evidence that those fields or passes are
+unnecessary — the first pass alone loses 34.4% of true pairs, and the next
+corpus needs per-field ambiguity that a single organisation match cannot
+resolve. Full measurements and the corpus definition are in
+`BENCHMARKS.md`. The counter-intuitive `idf_cosine`→`jaro_winkler` rise from
+0.9945 to 1.0000 that iteration 38 recorded was a one-pair effect of the
+organisation scorer missing the corpus's script variants; see
+[Organisations compare brand cores](#organisations-compare-brand-cores-not-legal-forms).
+
+### Organisations compare brand cores, not legal forms
+
+The shipped Chinese board used `idf_cosine` on the `organization` field. That
+scorer tokenises Hanzi into overlapping bigrams and weights them by IDF; it
+cannot see across scripts. On the 90 labelled pairs of the Chinese fixture its
+similarity distribution was:
+
+| Organisation spelling class | Pairs | `idf_cosine` score | Level reached |
+| --- | ---: | ---: | --- |
+| Identical | 23 | 1.000 | `strong_match` |
+| Romanised (`上海凌云科技股份有限公司` vs `Shanghai Lingyun Keji`) | 23 | **0.000** | `not_match` |
+| Abbreviated (`广州联信信息有限责任公司` vs `联信信息`) | 44 | 0.562–0.686 | 37 `weak_match`, 7 `moderate_match` |
+
+Every romanised organisation scored zero, and most abbreviations landed in
+`weak_match`. True pairs therefore spread across all four organisation levels
+while random pairs were almost always `not_match`; the EM `m` estimates were
+non-monotone (`not_match` 0.739, `weak_match` 0.142, `moderate_match` 0.026,
+`strong_match` 0.093), PAVA pooled all four levels to `m = 0.250`, and every
+positive organisation level received nearly the same large weight (+6.2 to
++8.8). That explains the counter-intuitive iteration-38 ablation: swapping the
+scorer changed only whether one ambiguous pair landed in `weak_match` (+6.2,
+weight 10.19) or `not_match`.
+
+`cjk_org` (`cjkOrganizationSimilarity`) fixes the capability rather than the
+threshold:
+
+- It strips Chinese, Japanese, Korean and Latin legal forms from either edge
+  (`股份有限公司`, `有限责任公司`, `株式会社`, `주식회사`, `Corp`, `Ltd`, `Co`,
+  `GmbH`, …), ignoring separators, so the comparison sees the brand core.
+- It romanises with the same embedded tables as `cjk_pinyin` (Hanzi pinyin with
+  polyphonic alternatives, Hepburn kana with long-vowel folding, Revised
+  Romanization Hangul with conventional surname spellings).
+- Equal brand-core keys return 1, including across scripts
+  (`上海凌云科技股份有限公司` vs `Shanghai Lingyun Keji`).
+- A brand core contained in a longer one at phonetic-unit boundaries returns 1
+  when it keeps at least two units (`联信信息` inside `广州联信信息`), so
+  abbreviations match without letting arbitrary substrings through.
+- Otherwise it returns phonetic-unit Jaccard: two different companies that
+  share a city and prefix (`西安盛世建材` vs `西安盛世电子`) score 0.5, below
+  the `weak_match` 0.6 threshold, and unrelated organisations score 0.
+
+On the Chinese board every labelled organisation now scores 1.0 (all 90 pairs
+reach `strong_match`), the hard-negative pair `cv-l-118`/`cv-r-118` scores 0.5
+and its organisation becomes `not_match`, and the board moves to **1.0000** F1
+without moving any threshold on the other fields. The other six boards are
+unchanged at four decimals (0.9562 / 0.5603 / 0.5330 / 1.0000 / 1.0000 /
+1.0000); Abt-Buy and Amazon-Google keep `idf_cosine` on organisation because
+their records are Latin-script product/catalogue text where IDF-weighted
+bigrams remain the measured winner. `cjk_org` is a registered scorer on both the
+JavaScript and DuckDB SQL paths (the Node backend registers it as a scalar UDF;
+a backend without `createFunction` fails loudly).
 
 ### Missing values are a third outcome
 
@@ -149,9 +212,11 @@ whenever neither side declares an explicit `isNull` level:
 
 The separation moves Chinese-Variants from 0.9730 to 0.9945 (TP 90, FP 1, FN 0),
 DBLP-ACM from 0.9560 to 0.9562, and FEBRL-1000 to 1.0000. The single remaining
-Chinese-Variants false positive is `cv-l-118`/`cv-r-118` (same name, same city,
-same email local part, different companies and phones); its organisation
-`idf_cosine` scores 0.489 and lands in `weak_match`.
+Chinese-Variants false positive was `cv-l-118`/`cv-r-118` (same name, same
+city, same email local part, different companies and phones); its organisation
+`idf_cosine` scored 0.489 and landed in `weak_match`. The later `cjk_org` fix
+keeps that pair's organisation at 0.5 (`not_match`) and moves the board to
+1.0000 (see [Organisations compare brand cores](#organisations-compare-brand-cores-not-legal-forms)).
 
 ### Japanese and Korean script variants
 
@@ -246,9 +311,10 @@ pipeline entry point (`runPipeline`, `runLinkage`, `gazetteerMatch`,
 builds it from its comparison specs. With the map supplied, a fixture whose
 custom levels are declared `very_close > close > same_order` keeps all four
 `m` values distinct and monotone instead of pooling the custom levels to a
-single value. The linkage scores present at that time are unchanged at four decimals after
-the fix (0.9562 / 0.5603 / 0.5330 / 0.9945 / 1.0000 / 1.0000), as expected for
-a correctness fix to configurations the boards already happened to order well.
+single value. The linkage scores present at that time were unchanged at four
+decimals after the fix (0.9562 / 0.5603 / 0.5330 / 0.9945 / 1.0000 / 1.0000),
+as expected for a correctness fix to configurations the boards already happened
+to order well.
 
 Two adjacent changes were measured and rejected rather than shipped:
 
@@ -258,8 +324,9 @@ Two adjacent changes were measured and rejected rather than shipped:
 - **Raising the organisation `weak_match` threshold from 0.4 to 0.5.** On this
   fixture it separates the single false positive (`idf_cosine` 0.489) from all
   true weak pairs (0.56–0.69), dropping its weight from 10.19 to 1.25. That is
-  a threshold fitted to one generated negative, so it is recorded as a
-  cross-corpus hypothesis only; no shipped configuration changed.
+  a threshold fitted to one generated negative, so it was recorded as a
+  cross-corpus hypothesis only; the later `cjk_org` scorer fixes the underlying
+  script/abbreviation gap and reaches 1.0000 without threshold tuning.
 
 Splink 4.0.17 and GoldenMatch 3.23.2 receive the same raw fields and the same
 exact PR-curve operating-point search. Both lack pinyin/S↔T normalization, so

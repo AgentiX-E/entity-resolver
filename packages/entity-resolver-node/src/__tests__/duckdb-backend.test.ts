@@ -6,7 +6,7 @@
  * real.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { cjkPinyinSimilarity } from '@agentix-e/entity-resolver-core';
+import { cjkOrganizationSimilarity, cjkPinyinSimilarity } from '@agentix-e/entity-resolver-core';
 import { NodeDuckDBBackend } from '../duckdb-backend.js';
 
 async function* iterate(
@@ -289,6 +289,30 @@ describe('NodeDuckDBBackend', () => {
     expect(Number(byId.get('empty'))).toBe(0);
     // SQL NULL propagates rather than throwing or turning into a number.
     const nullRow = await backend.query("SELECT cjk_pinyin(NULL, '张伟') AS score");
+    expect(nullRow[0]?.score).toBeNull();
+  });
+
+  it('registers cjk_org as a scalar SQL function over multiple rows', async () => {
+    const backend = create();
+    await backend.createFunction('cjk_org', cjkOrganizationSimilarity);
+    await backend.createTempTable(
+      [
+        { id: 'script', l: '上海凌云科技股份有限公司', r: 'Shanghai Lingyun Keji' },
+        { id: 'abbrev', l: '广州联信信息有限责任公司', r: '联信信息' },
+        { id: 'diacritic', l: '株式会社トヨタ', r: 'Toyota' },
+        { id: 'different', l: '西安盛世建材', r: '西安盛世电子' },
+        { id: 'empty', l: '', r: 'Acme' },
+      ],
+      { name: 'org_pairs' },
+    );
+    const rows = await backend.query('SELECT id, cjk_org(l, r) AS score FROM org_pairs');
+    const byId = new Map(rows.map((row) => [String(row.id), row.score]));
+    expect(Number(byId.get('script'))).toBe(1);
+    expect(Number(byId.get('abbrev'))).toBe(1);
+    expect(Number(byId.get('diacritic'))).toBe(1);
+    expect(Number(byId.get('different'))).toBeCloseTo(0.5, 6);
+    expect(Number(byId.get('empty'))).toBe(0);
+    const nullRow = await backend.query("SELECT cjk_org(NULL, 'Acme') AS score");
     expect(nullRow[0]?.score).toBeNull();
   });
 

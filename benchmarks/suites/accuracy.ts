@@ -439,14 +439,18 @@ export function getDatasetPipelineConfig(name: string): any {
           },
           {
             // Organisations abbreviate (`联信信息` vs `广州联信信息有限责任公司`)
-            // and switch scripts; CJK bigrams plus IDF weighting keep the
-            // shared rare tokens worth more than the legal-form suffixes.
+            // and switch scripts (`上海凌云科技股份有限公司` vs
+            // `Shanghai Lingyun Keji`); `cjk_org` strips the legal form,
+            // romanises and compares brand cores. The bigram `idf_cosine`
+            // scored 0 on every romanised organisation and 0.5-0.6 on
+            // abbreviations, so true pairs spread across levels and the
+            // organisation evidence was uninformative.
             field: 'organization',
-            scorerName: 'idf_cosine',
+            scorerName: 'cjk_org',
             levels: [
-              { label: 'strong_match', threshold: 0.9 },
-              { label: 'moderate_match', threshold: 0.65 },
-              { label: 'weak_match', threshold: 0.4 },
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.8 },
+              { label: 'weak_match', threshold: 0.6 },
             ],
           },
           {

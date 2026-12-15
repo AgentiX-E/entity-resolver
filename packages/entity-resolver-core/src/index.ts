@@ -166,7 +166,11 @@ export {
 export type { CJKNameParts } from './preprocessing/cjk.js';
 
 // Pinyin transliteration matching
-export { cjkPinyinSimilarity, pinyinReadings } from './preprocessing/pinyin.js';
+export {
+  cjkOrganizationSimilarity,
+  cjkPinyinSimilarity,
+  pinyinReadings,
+} from './preprocessing/pinyin.js';
 
 // Japanese and Korean romanisation
 export {

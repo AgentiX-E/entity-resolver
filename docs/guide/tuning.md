@@ -162,7 +162,8 @@ Choose the right scorer for each field type. The scorer determines how similarit
 | Geospatial (lat/lng) | `radial` | Great-circle distance |
 | Chinese Names (script / romanisation variants) | `cjk_pinyin` | Bridges Hanzi, pinyin, homophones and Traditional/Simplified spellings |
 | Japanese / Korean Names (script / romanisation variants) | `cjk_pinyin` | Bridges kana, Hepburn romaji, Hangul and Revised/conventional Romanization in either name order |
-| CJK Text (organisations, addresses, titles) | `token_set` or `idf_cosine` (Hanzi) or `cjk_pinyin` (Kana/Hangul) | CJK bigrams plus Traditional → Simplified folding; `jaro_winkler`/`levenshtein` remain character-level fallbacks |
+| CJK Organisations (script / legal-form / abbreviation variants) | `cjk_org` | Strips legal forms, romanises and compares brand cores; abbreviations match at unit boundaries, shared prefixes do not |
+| CJK Text (addresses, titles, descriptions) | `token_set` or `idf_cosine` (Hanzi) or `cjk_pinyin` (Kana/Hangul) | CJK bigrams plus Traditional → Simplified folding; `jaro_winkler`/`levenshtein` remain character-level fallbacks |
 
 ### Configuration Examples
 
@@ -183,10 +184,10 @@ Two warnings about that table. First, a scorer has to exist on the backend you
 are using: `dice`, `jaccard`, `tfidf_cosine`, `soundex` and `double_metaphone`
 have no faithful SQL translation and are rejected by the SQL pipeline rather
 than silently replaced by something else — `token_set`, `idf_cosine` and
-`cjk_pinyin` are the measures that work on both. `cjk_pinyin` on the SQL path is
-registered as a scalar UDF by the backend (`ISqlBackend.createFunction`; the
-Node DuckDB backend implements it), and a backend without UDF support raises an
-explicit error. Second, `idf_cosine` needs the corpus (see below);
+`cjk_pinyin` and `cjk_org` are the measures that work on both. `cjk_pinyin` and
+`cjk_org` on the SQL path are registered as scalar UDFs by the backend
+(`ISqlBackend.createFunction`; the Node DuckDB backend implements both), and a
+backend without UDF support raises an explicit error. Second, `idf_cosine` needs the corpus (see below);
 a configuration that names it inside a hand-built comparison without corpus
 statistics fails loudly instead of scoring every pair zero.
 
@@ -250,16 +251,18 @@ apply the same test; measured effects are in `BENCHMARKS.md`.
 
 ### Chinese, Japanese and Korean variants
 
-Five capabilities handle records written in different CJK scripts or
-romanisation styles: the shared tokenizer folds Traditional to Simplified,
-emits overlapping CJK bigrams for `token_set`/`idf_cosine`, and preserves voiced
-kana; the `cjk_fold` blocking transform folds Korean/Chinese composite keys; the
-`cjk_romanize` blocking transform builds one compact key from kana, Hangul and
-romaji (`ミナトデンキ`, `Minato Denki`, `MinatoDenki`); and `cjk_pinyin` scores
-Hanzi against pinyin, kana against Hepburn romaji and Hangul against Revised or
-conventional Romanization in either name order, including homophones,
-long-vowel spellings and transliteration typos. A production configuration from
-the Chinese-variants benchmark:
+The shared tokenizer folds Traditional to Simplified, emits overlapping CJK
+bigrams for `token_set`/`idf_cosine`, and preserves voiced kana; the `cjk_fold`
+blocking transform folds Chinese composite keys; the `cjk_romanize` blocking
+transform builds one compact key from kana, Hangul and romaji (`ミナトデンキ`,
+`Minato Denki`, `MinatoDenki`); `cjk_pinyin` scores names across Hanzi/pinyin,
+kana/romaji and Hangul/Revised or conventional Romanization in either order,
+including homophones, long-vowel spellings and transliteration typos; and
+`cjk_org` compares organisation brand cores after stripping legal forms and
+romanising (`上海凌云科技股份有限公司` vs `Shanghai Lingyun Keji`,
+`联信信息` vs `广州联信信息有限责任公司`), which also keeps two companies sharing
+a prefix apart (`西安盛世建材` vs `西安盛世电子`, 0.5). A production
+configuration from the Chinese-variants benchmark:
 
 ```typescript
 const config = {
@@ -273,10 +276,30 @@ const config = {
         { label: 'weak_match', threshold: 0.6 },
       ],
     },
-    { field: 'organization', scorerName: 'idf_cosine', levels: [{ label: 'match', threshold: 0.65 }] },
-    { field: 'email', scorerName: 'token_set', levels: [{ label: 'match', threshold: 0.99 }] },
-    { field: 'phone', scorerName: 'token_set', levels: [{ label: 'moderate_match', threshold: 0.75 }] },
-    { field: 'city', scorerName: 'token_set', levels: [{ label: 'match', threshold: 0.5 }] },
+    {
+      field: 'organization',
+      scorerName: 'cjk_org',
+      levels: [
+        { label: 'strong_match', threshold: 0.95 },
+        { label: 'moderate_match', threshold: 0.8 },
+        { label: 'weak_match', threshold: 0.6 },
+      ],
+    },
+    {
+      field: 'email',
+      scorerName: 'token_set',
+      levels: [{ label: 'strong_match', threshold: 0.99 }, { label: 'moderate_match', threshold: 0.75 }],
+    },
+    {
+      field: 'phone',
+      scorerName: 'token_set',
+      levels: [{ label: 'strong_match', threshold: 0.99 }, { label: 'moderate_match', threshold: 0.75 }, { label: 'weak_match', threshold: 0.6 }],
+    },
+    {
+      field: 'city',
+      scorerName: 'token_set',
+      levels: [{ label: 'strong_match', threshold: 0.99 }, { label: 'weak_match', threshold: 0.5 }],
+    },
   ],
   blocking: {
     passes: [
@@ -291,14 +314,14 @@ const config = {
 };
 ```
 
-On the Chinese-variants linkage corpus this configuration scores 0.9945 F1
-(recall 1.0000); replacing `cjk_pinyin` with `token_set` drops it to 0.8375,
-replacing the email `token_set` with `jaro_winkler` drops it to 0.9574, and
-replacing the city `token_set` with `jaro_winkler` drops it to 0.9326. Replacing
-the organisation `idf_cosine` with `jaro_winkler` raises the fixture to 1.0000
-by removing one false positive; that one-pair effect is recorded as an open
-hypothesis in `BENCHMARKS.md` rather than treated as a general win. Full
-measurements and the corpus definition are in `BENCHMARKS.md`.
+On the Chinese-variants linkage corpus this configuration scores **1.0000** F1
+(P = R = 1.0000, 1,918 candidate pairs). Replacing the organisation `cjk_org`
+scorer with `jaro_winkler` drops F1 to 0.8911, with `cjk_pinyin` to 0.9730,
+and with the bigram `idf_cosine` to 0.9945; with the organisation scorer
+correct the other fields are redundant on this fixture, so replacing any one of
+them leaves F1 at 1.0000. The first blocking pass alone reaches recall 0.6556
+(F1 0.7919), so the five passes stay. Full measurements and the corpus
+definition are in `BENCHMARKS.md`.
 
 Japanese and Korean records use the same scorer with `cjk_romanize` blocking on
 the script-bearing fields:

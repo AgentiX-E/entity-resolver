@@ -129,7 +129,8 @@ Key configuration decisions:
 ### Chinese and cross-script records
 
 When the two catalogues disagree on script or romanisation, use the shared CJK
-tokenizer, the `cjk_fold` blocking transform and the `cjk_pinyin` scorer:
+tokenizer, the `cjk_fold` blocking transform and the `cjk_pinyin` / `cjk_org`
+scorers:
 
 ```typescript
 const chineseVariantConfig = {
@@ -156,13 +157,15 @@ const chineseVariantConfig = {
       ],
     },
     {
-      // CJK bigrams + IDF: 联信信息 matches 广州联信信息有限责任公司.
+      // Brand-core comparison across scripts and legal forms: 上海凌云科技股份有限公司
+      // matches Shanghai Lingyun Keji and 联信信息 matches 广州联信信息有限责任公司,
+      // while 西安盛世建材 vs 西安盛世电子 (0.5) stays below weak_match.
       field: 'organization',
-      scorerName: 'idf_cosine',
+      scorerName: 'cjk_org',
       levels: [
-        { label: 'strong_match', threshold: 0.9 },
-        { label: 'moderate_match', threshold: 0.65 },
-        { label: 'weak_match', threshold: 0.4 },
+        { label: 'strong_match', threshold: 0.95 },
+        { label: 'moderate_match', threshold: 0.8 },
+        { label: 'weak_match', threshold: 0.6 },
       ],
     },
     {
@@ -191,11 +194,12 @@ const chineseVariantConfig = {
 };
 ```
 
-The CJK tokenizer, Traditional → Simplified folding and pinyin readings are
-embedded in `entity-resolver-core` (no runtime I/O). `cjk_pinyin` runs in memory
-and, on the SQL pipeline, through a scalar UDF registered by the backend
-(`NodeDuckDBBackend` implements `createFunction`). The Chinese-variants corpus
-in `benchmarks/datasets/chinese-variants` scores 0.9945 F1 with this
+The CJK tokenizer, Traditional → Simplified folding, pinyin readings and
+Hepburn/Revised-Romanization tables are embedded in `entity-resolver-core` (no
+runtime I/O). `cjk_pinyin` and `cjk_org` run in memory and, on the SQL pipeline,
+through scalar UDFs registered by the backend (`NodeDuckDBBackend` implements
+`createFunction`). The Chinese-variants corpus in
+`benchmarks/datasets/chinese-variants` scores **1.0000** F1 with this
 configuration against 0.4918 for Splink and 0.3333 for GoldenMatch.
 
 For Japanese and Korean records the same scorer romanises kana (Hepburn) and

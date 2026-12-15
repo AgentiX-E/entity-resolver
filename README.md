@@ -50,14 +50,14 @@ await be.close();
 - Inline prefix filter prevents O(N²) pair explosion on diverse datasets
 - Automatic configuration detection from dataset field types
 
-**Comparators (22 entries, 21 measures):**
-`exact` · `levenshtein` · `damerau_levenshtein` · `jaro` · `jaro_winkler` · `dice` · `jaccard` · `overlap` · `lcs` · `soundex` · `double_metaphone` · `token_sort` · `token_set` · `cjk_pinyin` · `tfidf_cosine` · `qgram_tfidf` · `qgram_jaccard` · `ensemble` · `numeric_diff` · `date_diff` · `boolean_match` · `radial`
+**Comparators (23 entries, 22 measures):**
+`exact` · `levenshtein` · `damerau_levenshtein` · `jaro` · `jaro_winkler` · `dice` · `jaccard` · `overlap` · `lcs` · `soundex` · `double_metaphone` · `token_sort` · `token_set` · `cjk_pinyin` · `cjk_org` · `tfidf_cosine` · `qgram_tfidf` · `qgram_jaccard` · `ensemble` · `numeric_diff` · `date_diff` · `boolean_match` · `radial`
 
 **CJK & cross-script linkage:**
 - Embedded OpenCC Traditional→Simplified, pypinyin and Hepburn/Revised-Romanization tables (no runtime I/O)
 - Shared CJK-aware tokenizer (overlapping bigrams, voiced kana preserved) across the JS and DuckDB SQL paths
-- `cjk_pinyin` scorer linking Hanzi, pinyin, kana, Hangul and romaji spellings in either name order; `cjk_fold` and `cjk_romanize` blocking transforms
-- Chinese-variants benchmark: 0.9945 F1 vs Splink 0.4918 and GoldenMatch 0.3333
+- `cjk_pinyin` scorer linking Hanzi, pinyin, kana, Hangul and romaji spellings in either name order; `cjk_org` scorer comparing legal-form-stripped brand cores across scripts and abbreviations; `cjk_fold` and `cjk_romanize` blocking transforms
+- Chinese-variants benchmark: 1.0000 F1 vs Splink 0.4918 and GoldenMatch 0.3333
 - Japanese/Korean-variants benchmark: 1.0000 F1 vs Splink 0.1550 and GoldenMatch 0.1010
 
 **Scoring:**

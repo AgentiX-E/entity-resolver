@@ -8,7 +8,11 @@
  * and unit set), and the boundaries where there is no evidence.
  */
 import { describe, it, expect } from 'vitest';
-import { cjkPinyinSimilarity, pinyinReadings } from '../../preprocessing/pinyin.js';
+import {
+  cjkOrganizationSimilarity,
+  cjkPinyinSimilarity,
+  pinyinReadings,
+} from '../../preprocessing/pinyin.js';
 
 describe('pinyinReadings', () => {
   it('returns the primary reading first', () => {
@@ -160,5 +164,88 @@ describe('cjkPinyinSimilarity', () => {
   it('folds fullwidth and accented Latin spellings', () => {
     expect(cjkPinyinSimilarity('Ｚｈａｎｇ Ｗｅｉ', 'Zhang Wei')).toBe(1);
     expect(cjkPinyinSimilarity('Müller', 'Muller')).toBe(1);
+  });
+});
+
+describe('cjkOrganizationSimilarity', () => {
+  it('returns 0 for absent or blank values and 1 for identical strings', () => {
+    expect(cjkOrganizationSimilarity(null, 'Acme')).toBe(0);
+    expect(cjkOrganizationSimilarity('Acme', undefined)).toBe(0);
+    expect(cjkOrganizationSimilarity('', 'Acme')).toBe(0);
+    expect(cjkOrganizationSimilarity('Acme', '   ')).toBe(0);
+    expect(cjkOrganizationSimilarity('Acme', 'Acme')).toBe(1);
+    expect(cjkOrganizationSimilarity('  Acme  ', 'Acme')).toBe(1);
+    expect(cjkOrganizationSimilarity('北京华泰建材有限公司', '北京华泰建材有限公司')).toBe(1);
+  });
+
+  it('returns 0 when neither side has phonetic units', () => {
+    expect(cjkOrganizationSimilarity('---', 'Acme')).toBe(0);
+    expect(cjkOrganizationSimilarity('---', '...')).toBe(0);
+  });
+
+  it('links organisations across scripts after stripping the legal form', () => {
+    expect(cjkOrganizationSimilarity('上海凌云科技股份有限公司', 'Shanghai Lingyun Keji')).toBe(1);
+    expect(cjkOrganizationSimilarity('北京华泰建材有限公司', 'Beijing Huatai Jiancai')).toBe(1);
+    expect(cjkOrganizationSimilarity('上海凌云科技股份有限公司', '上海凌云科技')).toBe(1);
+    expect(cjkOrganizationSimilarity('廣州聯信信息有限責任公司', '联信信息')).toBe(1);
+  });
+
+  it('treats a brand-core abbreviation as the same organisation', () => {
+    expect(cjkOrganizationSimilarity('广州联信信息有限责任公司', '联信信息')).toBe(1);
+    expect(cjkOrganizationSimilarity('西安汇通科技有限责任公司', '汇通科技')).toBe(1);
+  });
+
+  it('does not let a shared prefix make two different companies equal', () => {
+    // The false positive on the Chinese board shared 西安盛世 and the legal
+    // form; only the brand core differs and must stay below the weak level.
+    expect(
+      cjkOrganizationSimilarity('西安盛世建材股份有限公司', '西安盛世电子集团有限公司'),
+    ).toBeCloseTo(0.5, 6);
+    expect(cjkOrganizationSimilarity('Acme', 'Other')).toBe(0);
+  });
+
+  it('requires an abbreviation to align at unit boundaries and keep two units', () => {
+    expect(cjkOrganizationSimilarity('A', 'AB')).toBe(0);
+    // The first occurrence of "ab" is inside a unit; the second starts at a
+    // boundary and ends at one, so the match is accepted.
+    expect(cjkOrganizationSimilarity('XAB A B', 'A B')).toBe(1);
+  });
+
+  it('handles Japanese legal prefixes, kana and long vowels', () => {
+    expect(cjkOrganizationSimilarity('株式会社トヨタ', 'Toyota')).toBe(1);
+    expect(cjkOrganizationSimilarity('株式 会社トヨタ', 'トヨタ')).toBe(1);
+    expect(cjkOrganizationSimilarity('ミナトデンキ', 'Minato Denki')).toBe(1);
+    expect(cjkOrganizationSimilarity('株式会社ミナトデンキ', 'Minato Denki')).toBe(1);
+    expect(cjkOrganizationSimilarity('トーキョー デンキ', 'Tokyo Denki')).toBe(1);
+  });
+
+  it('handles Korean legal prefixes and Hangul romanisation', () => {
+    expect(cjkOrganizationSimilarity('한빛전자', 'Hanbit Jeonja')).toBe(1);
+    expect(cjkOrganizationSimilarity('주식회사 한빛전자', 'Hanbit Jeonja')).toBe(1);
+  });
+
+  it('strips Latin legal forms at either edge and keeps the brand core', () => {
+    expect(cjkOrganizationSimilarity('Acme Corp', 'ACME')).toBe(1);
+    expect(cjkOrganizationSimilarity('Acme Co., Ltd.', 'Acme Limited')).toBe(1);
+    expect(cjkOrganizationSimilarity('Corp Acme', 'Acme')).toBe(1);
+    expect(cjkOrganizationSimilarity('Ltd. Acme', 'Acme')).toBe(1);
+  });
+
+  it('refuses to strip a legal phrase when nothing would remain', () => {
+    expect(cjkOrganizationSimilarity('有限公司', 'Acme')).toBe(0);
+    expect(cjkOrganizationSimilarity('株式会社', 'Toyota')).toBe(0);
+  });
+
+  it('is symmetric in argument order', () => {
+    const pairs: [string, string][] = [
+      ['上海凌云科技股份有限公司', 'Shanghai Lingyun Keji'],
+      ['广州联信信息有限责任公司', '联信信息'],
+      ['西安盛世建材股份有限公司', '西安盛世电子集团有限公司'],
+      ['株式会社トヨタ', 'Toyota'],
+      ['한빛전자', 'Hanbit Jeonja'],
+    ];
+    for (const [a, b] of pairs) {
+      expect(cjkOrganizationSimilarity(a, b)).toBe(cjkOrganizationSimilarity(b, a));
+    }
   });
 });

@@ -173,6 +173,23 @@ describe('corpus-fitted comparison plumbing', () => {
     );
   });
 
+  it('registers the organisation scalar UDF and renders it in the level query', async () => {
+    const backend = new FunctionRecordingBackend();
+    await runSqlPipeline(RECORDS, config('cjk_org'), backend);
+    expect(backend.levelSql()).toContain('cjk_org(CAST(');
+    const registered = backend.functions.find((f) => f.name === 'cjk_org');
+    expect(registered).toBeDefined();
+    expect(registered!.fn('上海凌云科技股份有限公司', 'Shanghai Lingyun Keji')).toBe(1);
+    expect(registered!.fn('西安盛世建材', '西安盛世电子')).toBeCloseTo(0.5, 6);
+  });
+
+  it('fails loudly when a backend cannot register the organisation UDF', async () => {
+    const backend = new RecordingBackend();
+    await expect(runSqlPipeline(RECORDS, config('cjk_org'), backend)).rejects.toThrow(
+      /Scorer "cjk_org" needs a SQL backend with createFunction\(\) support/,
+    );
+  });
+
   it('weights a token by its smoothed document frequency', async () => {
     const backend = new RecordingBackend();
     await runSqlPipeline(RECORDS, config('idf_cosine'), backend);
