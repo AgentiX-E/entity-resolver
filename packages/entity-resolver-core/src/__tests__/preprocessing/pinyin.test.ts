@@ -93,9 +93,54 @@ describe('cjkPinyinSimilarity', () => {
     expect(cjkPinyinSimilarity('张伟', '---')).toBe(0);
   });
 
-  it('keeps composed Hangul syllables when normalising', () => {
-    // Both sides differ so normalisation actually runs on Hangul characters.
-    expect(cjkPinyinSimilarity('한국', '한글')).toBeCloseTo(0.5, 6);
+  it('composes decomposed Hangul input before romanising', () => {
+    // An NFD-decomposed syllable must reach the same key as its composed form.
+    expect(cjkPinyinSimilarity('한글', '한글'.normalize('NFD'))).toBe(1);
+  });
+
+  it('links Japanese names across kana, katakana and romaji', () => {
+    expect(cjkPinyinSimilarity('たなか たろう', 'タナカ タロウ')).toBe(1);
+    expect(cjkPinyinSimilarity('たなか たろう', 'Tanaka Taro')).toBe(1);
+    expect(cjkPinyinSimilarity('たなかたろう', 'Tanaka Taro')).toBe(1);
+    expect(cjkPinyinSimilarity('たろう たなか', 'Tanaka Taro')).toBe(1);
+    expect(cjkPinyinSimilarity('たなか たろう', 'Tōkyō Taro')).toBeLessThan(0.8);
+  });
+
+  it('folds Japanese long vowels and katakana organisation spellings', () => {
+    expect(cjkPinyinSimilarity('トーキョー', 'Tokyo')).toBe(1);
+    expect(cjkPinyinSimilarity('トーキョー', 'Tōkyō')).toBe(1);
+    expect(cjkPinyinSimilarity('トーキョー', 'Toukyou')).toBe(1);
+    expect(cjkPinyinSimilarity('ミナトデンキ', 'Minato Denki')).toBe(1);
+    expect(cjkPinyinSimilarity('コーポレーション', 'Kōporēshon')).toBe(1);
+  });
+
+  it('keeps voiced kana distinct from unvoiced kana', () => {
+    // NFKD used to strip the dakuten, so がっこう (school) and かっこう
+    // (pattern) returned 1. They differ by one mora and must not be equal.
+    expect(cjkPinyinSimilarity('がっこう', 'かっこう')).toBeLessThan(1);
+    expect(cjkPinyinSimilarity('がっこう', 'がっこう')).toBe(1);
+    expect(cjkPinyinSimilarity('ぱぴぷ', 'はひふ')).toBeLessThan(0.8);
+  });
+
+  it('links Korean names across Hangul and Romanization spellings', () => {
+    expect(cjkPinyinSimilarity('김민수', 'Kim Min-su')).toBe(1);
+    expect(cjkPinyinSimilarity('김민수', 'Gim Minsu')).toBe(1);
+    expect(cjkPinyinSimilarity('김민수', 'Min-su Kim')).toBe(1);
+    expect(cjkPinyinSimilarity('박지성', 'Park Ji-sung')).toBe(1);
+    expect(cjkPinyinSimilarity('이영희', 'Lee Young-hee')).toBe(1);
+  });
+
+  it('links Korean organisations and places across scripts', () => {
+    expect(cjkPinyinSimilarity('한빛전자', 'Hanbit Jeonja')).toBe(1);
+    expect(cjkPinyinSimilarity('서울', 'Seoul')).toBe(1);
+    expect(cjkPinyinSimilarity('부산', 'Busan')).toBe(1);
+    expect(cjkPinyinSimilarity('제주', 'Jeju')).toBe(1);
+  });
+
+  it('scores unrelated Japanese and Korean names low', () => {
+    const score = cjkPinyinSimilarity('たなか たろう', 'すずき はなこ');
+    expect(score).toBeLessThan(0.5);
+    expect(cjkPinyinSimilarity('김민수', '박지성')).toBeLessThan(0.5);
   });
 
   it('treats Latin words and digits as whole phonetic units', () => {

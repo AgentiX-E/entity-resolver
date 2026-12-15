@@ -91,6 +91,13 @@ describe('applyBlockingTransforms', () => {
   it('folds fullwidth, case and Traditional Chinese with cjk_fold', () => {
     expect(applyBlockingTransforms('ＡＢＣ 張偉有限公司', ['cjk_fold'])).toBe('abc 张伟有限公司');
   });
+
+  it('romanises Japanese and Korean script variants into one compact key with cjk_romanize', () => {
+    expect(applyBlockingTransforms('ミナトデンキ', ['cjk_romanize'])).toBe('minatodenki');
+    expect(applyBlockingTransforms('Minato Denki', ['cjk_romanize'])).toBe('minatodenki');
+    expect(applyBlockingTransforms('김민수', ['cjk_romanize'])).toBe('gimminsu');
+    expect(applyBlockingTransforms('Kim Min-su', ['cjk_romanize'])).toBe('gimminsu');
+  });
 });
 
 // ─── Standard Blocking ─────────────────────────────────────────

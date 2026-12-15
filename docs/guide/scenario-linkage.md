@@ -198,6 +198,39 @@ and, on the SQL pipeline, through a scalar UDF registered by the backend
 in `benchmarks/datasets/chinese-variants` scores 0.9945 F1 with this
 configuration against 0.4918 for Splink and 0.3333 for GoldenMatch.
 
+For Japanese and Korean records the same scorer romanises kana (Hepburn) and
+Hangul (Revised Romanization, with conventional passport surname spellings such
+as `Kim`/`Lee`/`Park`) and folds Japanese long vowels, so
+`たなか たろう` / `Tanaka Taro` and `김민수` / `Kim Min-su` both score 1.0. Use
+the `cjk_romanize` blocking transform on kana/Hangul fields so
+`ミナトデンキ`, `Minato Denki` and `MinatoDenki` share a blocking key:
+
+```typescript
+const japaneseKoreanConfig = {
+  blocking: {
+    passes: [
+      { fields: ['name'], transforms: ['cjk_romanize'], strategy: 'token' },
+      { fields: ['organization'], transforms: ['cjk_romanize'], strategy: 'token' },
+      { fields: ['city'], transforms: ['cjk_romanize'], strategy: 'token' },
+      { fields: ['email'], transforms: ['lowercase'], strategy: 'token' },
+      { fields: ['phone'], transforms: ['digits_only'], strategy: 'token' },
+    ],
+  },
+  comparisons: [
+    { field: 'name', scorerName: 'cjk_pinyin', levels: [{ label: 'strong_match', threshold: 0.99 }, { label: 'moderate_match', threshold: 0.9 }, { label: 'weak_match', threshold: 0.6 }] },
+    { field: 'organization', scorerName: 'cjk_pinyin', levels: [{ label: 'strong_match', threshold: 0.99 }, { label: 'moderate_match', threshold: 0.85 }, { label: 'weak_match', threshold: 0.6 }] },
+    { field: 'email', scorerName: 'token_set', levels: [{ label: 'strong_match', threshold: 0.99 }, { label: 'moderate_match', threshold: 0.75 }] },
+    { field: 'phone', scorerName: 'token_set', levels: [{ label: 'strong_match', threshold: 0.99 }, { label: 'moderate_match', threshold: 0.75 }, { label: 'weak_match', threshold: 0.6 }] },
+    { field: 'city', scorerName: 'cjk_pinyin', levels: [{ label: 'strong_match', threshold: 0.99 }, { label: 'weak_match', threshold: 0.6 }] },
+  ],
+  matchThreshold: 0.5,
+};
+```
+
+On `benchmarks/datasets/japanese-korean-variants` this scores 1.0000 F1 against
+0.1550 for Splink and 0.1010 for GoldenMatch, neither of which normalises kana
+or Hangul.
+
 ## 4. Running the Linkage with DuckDB
 
 ```typescript

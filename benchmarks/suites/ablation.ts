@@ -27,7 +27,13 @@ import { loadCsvViaPython, ensureIds } from '../lib/csv.js';
 import { getDatasetPipelineConfig } from './accuracy.js';
 
 const OUTPUT_DIR = resolve(new URL('.', import.meta.url).pathname, '..', 'output');
-const DATASETS = ['DBLP-ACM', 'Abt-Buy', 'Amazon-Google'];
+const DATASETS = [
+  'DBLP-ACM',
+  'Abt-Buy',
+  'Amazon-Google',
+  'Chinese-Variants',
+  'Japanese-Korean-Variants',
+];
 
 export interface AblationRow {
   readonly dataset: string;

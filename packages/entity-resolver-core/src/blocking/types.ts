@@ -4,6 +4,7 @@
 import type { RecordId } from '../types/core.js';
 import { BlockingError } from '../errors/hierarchy.js';
 import { traditionalToSimplified } from '../preprocessing/cjk.js';
+import { cjkRomanizeKey } from '../preprocessing/romanization.js';
 import { comparisonTokens } from '../matching/tokenize.js';
 
 /** A candidate pair of record IDs to be compared in the matching phase. */
@@ -108,7 +109,13 @@ export type BlockingTransform =
   | `substring:${number}:${number}`
   | 'metaphone'
   /** Fold compatibility forms, case and Traditional Chinese to Simplified. */
-  | 'cjk_fold';
+  | 'cjk_fold'
+  /**
+   * Romanise kana and Hangul to a compact Latin key so `ミナトデンキ`,
+   * `Minato Denki` and `MinatoDenki` — and `김민수`, `Kim Min-su` — block
+   * together. Separators are removed; see `cjkRomanizeKey`.
+   */
+  | 'cjk_romanize';
 
 /** Result of a blocking operation. */
 export interface BlockingResult {
@@ -186,6 +193,9 @@ export function applyBlockingTransforms(
       case 'cjk_fold':
         result = traditionalToSimplified(result.normalize('NFKC').toLowerCase());
         break;
+      case 'cjk_romanize':
+        result = cjkRomanizeKey(result);
+        break;
       default: {
         const match = /^substring:(\d+):(\d+)$/.exec(transform);
         if (match === null) {
@@ -194,7 +204,7 @@ export function applyBlockingTransforms(
           throw new BlockingError(
             `Unsupported blocking transform "${transform}". ` +
               `Supported: lowercase, uppercase, strip, digits_only, alpha_only, ` +
-              `soundex, metaphone, cjk_fold, substring:<start>:<length>.`,
+              `soundex, metaphone, cjk_fold, cjk_romanize, substring:<start>:<length>.`,
           );
         }
         const start = Number(match[1]);

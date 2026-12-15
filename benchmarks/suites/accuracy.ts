@@ -491,6 +491,75 @@ export function getDatasetPipelineConfig(name: string): any {
         },
         matchThreshold: 0.5,
       };
+    case 'Japanese-Korean-Variants':
+      return {
+        comparisons: [
+          {
+            // Names arrive as kana, halfwidth katakana, Hepburn with macrons,
+            // wapuro long vowels, Hangul, Revised Romanization, conventional
+            // passport spellings, and both name orders. The romanising
+            // phonetic bridge links every spelling; `jaro_winkler` scores a
+            // kana/romaji pair 0.
+            field: 'name',
+            scorerName: 'cjk_pinyin',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.9 },
+              { label: 'weak_match', threshold: 0.6 },
+            ],
+          },
+          {
+            field: 'organization',
+            scorerName: 'cjk_pinyin',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.85 },
+              { label: 'weak_match', threshold: 0.6 },
+            ],
+          },
+          {
+            field: 'email',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.75 },
+            ],
+          },
+          {
+            field: 'phone',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.75 },
+              { label: 'weak_match', threshold: 0.6 },
+            ],
+          },
+          {
+            field: 'city',
+            scorerName: 'cjk_pinyin',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'weak_match', threshold: 0.6 },
+            ],
+          },
+        ],
+        blocking: {
+          // `cjk_romanize` is the script bridge at blocking time: kana and
+          // Hangul romanise to the same compact Latin key as the romaji row,
+          // so `ミナトデンキ`, `Minato Denki` and `MinatoDenki` share a block.
+          // The phone pass blocks on digits (reformatted and fullwidth
+          // numbers) and the email pass on the lowercased address; together
+          // the five passes cover every true pair.
+          passes: [
+            { fields: ['name'], transforms: ['cjk_romanize'], strategy: 'token' },
+            { fields: ['organization'], transforms: ['cjk_romanize'], strategy: 'token' },
+            { fields: ['email'], transforms: ['lowercase'], strategy: 'token' },
+            { fields: ['phone'], transforms: ['digits_only'], strategy: 'token' },
+            { fields: ['city'], transforms: ['cjk_romanize'], strategy: 'token' },
+          ],
+        },
+        matchThreshold: 0.5,
+      };
     default:
       return {
         comparisons: [{ field: 'name', scorerName: 'jaro_winkler', levels: [{ label: 'match' }] }],

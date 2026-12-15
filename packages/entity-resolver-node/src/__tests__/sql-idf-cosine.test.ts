@@ -187,6 +187,11 @@ describe('CJK tokenizer and pinyin scorer on the SQL path', () => {
     'ＡＢＣ１２３　ｘｙｚ',
     '１８９-１００３-１１０８',
     '한국',
+    'がっこう',
+    'かっこう',
+    'ぱぴぷ',
+    'はひふ',
+    'カタカナ',
     '  ,.;  ',
   ];
 
@@ -302,6 +307,47 @@ describe('CJK tokenizer and pinyin scorer on the SQL path', () => {
       });
     });
     expect(expected.size).toBeGreaterThan(0);
+    expect([...matchedPairKeys(result)].sort()).toEqual([...expected].sort());
+  });
+
+  it('cjk_pinyin links Japanese and Korean script variants through the scalar UDF', async () => {
+    const left = [
+      { name: 'たなか たろう', block: 'b' },
+      { name: '김민수', block: 'b' },
+      { name: '한빛전자', block: 'b' },
+    ];
+    const right = [
+      { name: 'Tanaka Taro', block: 'b' },
+      { name: 'Kim Min-su', block: 'b' },
+      { name: 'Hanbit Jeonja', block: 'b' },
+    ];
+    const backend = create();
+    const threshold = 0.9;
+    const result = await runSqlLinkage(
+      left,
+      right,
+      {
+        comparisons: [
+          {
+            field: 'name',
+            scorerName: 'cjk_pinyin',
+            levels: [{ label: 'match', threshold }],
+          },
+        ],
+        blocking: { passes: [{ fields: ['block'], transforms: ['lowercase'] }] },
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+
+    const expected = new Set<string>();
+    left.forEach((l, i) => {
+      right.forEach((r, j) => {
+        if (cjkPinyinSimilarity(l.name, r.name) >= threshold) expected.add(`${i}:${j}`);
+      });
+    });
+    // Each pair is the same identity in two scripts; the diagonal matches.
+    expect(expected.size).toBeGreaterThanOrEqual(3);
     expect([...matchedPairKeys(result)].sort()).toEqual([...expected].sort());
   });
 

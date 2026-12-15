@@ -60,6 +60,7 @@ them only to check that the gap has not moved.
 | Abt-Buy          |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 |    0.3259 |         0.3865 | entity-resolver |
 | Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 |    0.2582 |         0.3168 | entity-resolver |
 | Chinese-Variants |     240 |         90 | **0.9945** ±0.0000 | 0.9890 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
+| Japanese-Korean-Variants | 240 |      90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.1550 |         0.1010 | entity-resolver |
 | FEBRL-1000       |   1,200 |        200 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000       |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 
@@ -71,6 +72,12 @@ positive left), DBLP-ACM from 0.9560 to **0.9562**, and FEBRL-1000 from 0.9975
 to **1.0000**; Amazon-Google is 0.5330 (−0.0013) because neutralising unobserved
 fields changes the evidence on pairs that omit one. Abt-Buy and FEBRL-5000 do
 not move.
+
+The same date adds the Japanese/Korean board (**1.0000** F1, see [Japanese and
+Korean script variants](#japanese-and-korean-script-variants)) and fixes the
+kana/Hangul romanisation bridge it checks; the six earlier scores are unchanged
+at four decimals (0.9562 / 0.5603 / 0.5330 / 0.9945 / 1.0000 / 1.0000). The new
+board is deterministic CPU work: zero model tokens, 2.1–2.3 s per run.
 
 The Chinese-Variants linkage corpus (`benchmarks/datasets/chinese-variants`)
 contains 120 left and 120 right records with 90 true pairs and 30 distractors
@@ -146,6 +153,80 @@ Chinese-Variants false positive is `cv-l-118`/`cv-r-118` (same name, same city,
 same email local part, different companies and phones); its organisation
 `idf_cosine` scores 0.489 and lands in `weak_match`.
 
+### Japanese and Korean script variants
+
+The `japanese-korean-variants` corpus (`benchmarks/datasets/japanese-korean-variants`)
+has the same shape as the Chinese board: 120 left and 120 right records, 90
+labelled pairs and 30 distractors per side including same-organisation
+hard negatives. Forty-five pairs cover Japanese and 45 Korean identities, each
+with nine variant classes: kana vs katakana vs halfwidth katakana, Hepburn
+romaji with macron long vowels, wāpuro `ou`/`oo`/`uu` spellings, name-order
+reversal, fullwidth and space-formatted phones, uppercase email, missing contact
+fields; and for Korean, Hangul with spaced or reversed name order, Revised
+Romanization, conventional passport spellings (`Kim`, `Lee`, `Park`, `Choi`,
+`Jung`, `Young-hee`, `Chul-soo`), hyphenated and compact organisations.
+
+Before this run, `cjk_pinyin` returned **0** for every Japanese and Korean
+cross-script pair: kana and Hangul had no romanisation at all. Two further
+defects surfaced while building the corpus:
+
+- **NFKD stripped kana voicing marks.** Decomposing `が` produces `か` plus a
+  combining dakuten; the tokenizers and `cjk_pinyin` stripped combining marks,
+  so `がっこう` (school) and `かっこう` (pattern) collapsed to the same token and
+  scored 1.0. The same rule affected `ぱ`/`は` and was present in the JS
+  tokenizer (`comparisonTokens`), the DuckDB tokenizer macro (which delegated to
+  `strip_accents`) and the phonetic normaliser. All three now skip mark
+  stripping when a value contains kana, keeping the voiced distinction.
+- **Korean liaison split hyphenated names.** Applying vowel-onset liaison across
+  every syllable turned `현우` into `hyeo nu`, which could not match the
+  hyphenated `Hyeon-u` or spaced `Hyeon U` tokens, and made `박연우` and
+  `박 연우` read differently. Names are now romanised syllable by syllable
+  (still applying final neutralisation, compound-finals and `ㄹㄹ → ll`), which
+  is how Korean personal names are transcribed and keeps inserted spaces
+  reading-invariant. Conventional Latin spellings are canonicalised **before**
+  transliteration so the variant table only rewrites source ASCII tokens, not
+  romanised Hangul syllables (`cheong` must stay `cheong`, not become `jeong`)
+  or Japanese `ko` (which would otherwise become the Korean `go` spelling).
+
+The `cjk_romanize` blocking transform compacts case, width, Traditional
+Chinese, kana and Hangul into one Latin key (`ミナトデンキ`, `Minato Denki` and
+`MinatoDenki` → `minatodenki`; `김민수` and `Kim Min-su` → `gimminsu`), and
+`cjk_pinyin` uses the same transliteration with symmetric script context so
+macron, wāpuro and kana long vowels all reach `tokyo`. On the shipped
+configuration the board scores **1.0000** F1 (P = R = 1.0000), 948 scored
+candidate pairs. Splink 4.0.17 scores 0.1550 and GoldenMatch 3.23.2 scores
+0.1010: neither normalises kana or Hangul, and Splink's blocking regex keeps
+only ASCII and Han characters, leaving most kana/Hangul names with empty keys.
+The ablation uses the same single-change, exact-PR-curve protocol:
+
+| Variant | F1 | Δ F1 | Recall | Candidate pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Full configuration | **1.0000** | — | 1.0000 | 948 |
+| Blocking `cjk_romanize` → `cjk_fold` | 0.9714 | −0.0286 | 0.9444 | 1,087 |
+| Blocking `cjk_romanize` → `lowercase` | 0.9714 | −0.0286 | 0.9444 | 1,087 |
+| Blocking first pass only (name) | 0.5600 | −0.4400 | 0.3889 | 40 |
+| Name scorer `token_set` | 0.9730 | −0.0270 | 1.0000 | 948 |
+| Name scorer `jaro_winkler` | 0.9357 | −0.0643 | 0.8889 | 948 |
+| Drop name comparison | 0.9730 | −0.0270 | 1.0000 | 948 |
+| Organisation scorer `jaro_winkler` | 0.9412 | −0.0588 | 0.8889 | 948 |
+| Email scorer `jaro_winkler` | 0.9836 | −0.0164 | 1.0000 | 948 |
+| Phone scorer `jaro_winkler` | 0.9730 | −0.0270 | 1.0000 | 948 |
+| City scorer `jaro_winkler` | 0.9677 | −0.0323 | 1.0000 | 948 |
+| Single comparison level per field | 0.9890 | −0.0110 | 1.0000 | 948 |
+| Term-frequency correction on | 0.9945 | −0.0055 | 1.0000 | 948 |
+| Drop organisation / email / phone / city comparison (each) | 1.0000 | 0.0000 | 1.0000 | 948 |
+
+`cjk_romanize` blocking and the `cjk_pinyin` name scorer are the measured
+contributors: removing either drops F1 by 1.6–6.4 points, and the first-pass
+ablation shows why five blocking passes are needed (the name pass alone reaches
+38.9% recall because name-order and script variants share no canonical key).
+Dropping any single non-name comparison leaves the fixture at 1.0000 — every
+true pair's canonical name already differs from every hard negative's name, so
+the name field alone separates this generated fixture. That is a property of
+the corpus rather than evidence that organisation, phone, email and city are
+unnecessary; they are what carry the recall when names are ambiguous or
+truncated, and they are the reason four of the five blocking passes exist.
+
 ### Comparison levels are ordered by declaration
 
 Auditing the PAVA path behind the organisation row exposed a second defect that
@@ -165,9 +246,9 @@ pipeline entry point (`runPipeline`, `runLinkage`, `gazetteerMatch`,
 builds it from its comparison specs. With the map supplied, a fixture whose
 custom levels are declared `very_close > close > same_order` keeps all four
 `m` values distinct and monotone instead of pooling the custom levels to a
-single value. The six linkage scores are unchanged at four decimals after the
-fix (0.9562 / 0.5603 / 0.5330 / 0.9945 / 1.0000 / 1.0000), as expected for a
-correctness fix to configurations the boards already happened to order well.
+single value. The linkage scores present at that time are unchanged at four decimals after
+the fix (0.9562 / 0.5603 / 0.5330 / 0.9945 / 1.0000 / 1.0000), as expected for
+a correctness fix to configurations the boards already happened to order well.
 
 Two adjacent changes were measured and rejected rather than shipped:
 

@@ -118,6 +118,8 @@ per-record:
 | `maxTokenFrequency` | 1% of the corpus, floor 32 | Stop-word ceiling: a word carried by more records than this creates a quadratic block |
 
 Raising `maxTokenFrequency` widens the candidate set and therefore the recall
+ceiling; the ceiling is what you are trading against runtime, so measure recall
+on a sample before assuming the default is too tight.
 
 #### Chinese, Japanese and Korean text
 
@@ -127,6 +129,8 @@ stripped, lowercase is applied, Traditional Chinese folds to Simplified
 (OpenCC's 3,563-character table is embedded, with no runtime I/O), Latin/digit
 runs stay whole words, and CJK runs produce overlapping bigrams (`星辰科技` →
 `星辰`, `辰科`, `科技`) so `星辰科技` shares tokens with `北京星辰科技有限公司`.
+A text containing kana skips accent stripping on both paths, because NFKD
+decomposition would otherwise drop the voicing mark and fold `が` into `か`.
 
 For a composite (non-token) blocking pass on Chinese data use the `cjk_fold`
 transform, which applies the same compatibility/lowercase/Traditional→Simplified
@@ -142,18 +146,33 @@ blocking: {
 }
 ```
 
+For Japanese and Korean records use `cjk_romanize`: it romanises kana with
+Hepburn (including digraphs, small `っ` and the long-vowel mark), romanises
+Hangul syllable by syllable with Revised Romanization, folds Japanese macron and
+wāpuro long vowels, rewrites conventional Korean passport spellings (`Kim`,
+`Lee`, `Park`, `Choi`, `Jung`) and drops separators, so `ミナトデンキ`,
+`Minato Denki` and `MinatoDenki` share one blocking key:
+
+```typescript
+blocking: {
+  passes: [
+    { fields: ['name'], transforms: ['cjk_romanize'], strategy: 'token' },
+    { fields: ['organization'], transforms: ['cjk_romanize'], strategy: 'token' },
+  ],
+}
+```
+
 Names written in different scripts or romanisations need the `cjk_pinyin`
 scorer: it transliterates Hanzi with the embedded pypinyin table (including
-polyphonic characters) and compares both the concatenated pinyin key and the
-order-insensitive unit set, so `张伟`, `張偉`, `Zhang Wei` and `Wei Zhang` all
-score 1.0 and homophones such as `张玮` score 1.0 as well. On the SQL pipeline
-the Node/DuckDB backend registers it as a scalar UDF through
-`ISqlBackend.createFunction`; a backend without that capability fails loudly
-instead of scoring zero. See
+polyphonic characters), romanises kana and Hangul, and compares both the
+concatenated phonetic key and the order-insensitive unit set, so `张伟`, `張偉`,
+`Zhang Wei` and `Wei Zhang` all score 1.0, homophones such as `张玮` score 1.0
+as well, and `たなか たろう` matches `Tanaka Taro` while `김민수` matches
+`Kim Min-su`. On the SQL pipeline the Node/DuckDB backend registers it as a
+scalar UDF through `ISqlBackend.createFunction`; a backend without that
+capability fails loudly instead of scoring zero. See
 [`scenario-linkage.md`](./scenario-linkage.md#chinese-and-cross-script-records)
 for a complete configuration.
-ceiling; the ceiling is what you are trading against runtime, so measure recall
-on a sample before assuming the default is too tight.
 
 ### ③ Matching: Fellegi-Sunter Model
 
@@ -244,7 +263,7 @@ const probability = weightToProbability(weight.aggregateWeight);
 | 11  | `double_metaphone`    | String    | Improved phonetic encoding                 |
 | 12  | `token_sort`          | String    | Token sort ratio                           |
 | 13  | `token_set`           | Text      | Token-set Jaccard (CJK-aware tokenizer)    |
-| 14  | `cjk_pinyin`          | Text      | Hanzi/pinyin phonetic bridge               |
+| 14  | `cjk_pinyin`          | Text      | Hanzi/pinyin and kana/Hangul romanisation  |
 | 15  | `tfidf_cosine`        | Text      | TF-IDF cosine similarity                   |
 | 16  | `qgram_tfidf`         | Text      | Q-gram TF-IDF (legacy alias)               |
 | 17  | `qgram_jaccard`       | Text      | Q-gram Jaccard                             |

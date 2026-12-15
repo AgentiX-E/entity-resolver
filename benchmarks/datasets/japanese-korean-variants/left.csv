@@ -1,0 +1,121 @@
+id,name,organization,phone,email,city
+jk-l-001,さとう はなこ,ミナトデンキ,03-1000-2000,hanako.sato0@minatodenki.co.jp,トーキョー
+jk-l-002,さとう たろう,サクラソフト,03-1007-2013,taro.sato1@sakurasofuto.co.jp,オーサカ
+jk-l-003,いとう たろう,トーキョーコーポレーション,03-1014-2026,taro.ito2@tokyokoporeshon.co.jp,キョート
+jk-l-004,たなか しんじ,オーサカデンシ,03-1021-2039,shinji.tanaka3@osakadenshi.co.jp,ヨコハマ
+jk-l-005,わたなべ ゆきこ,キョートショウジ,03-1028-2052,yukiko.watanabe4@kyotoshoji.co.jp,ナゴヤ
+jk-l-006,やまもと こうき,ナゴヤボウエキ,03-1035-2065,koki.yamamoto5@nagoyaboeki.co.jp,サッポロ
+jk-l-007,なかむら りょう,ハカタコウコク,03-1042-2078,ryo.nakamura6@hakatakokoku.co.jp,フクオカ
+jk-l-008,おおの たろう,ヒロシマウンソウ,03-1049-2091,taro.ono7@hiroshimaunso.co.jp,コウベ
+jk-l-009,よしだ あやか,サッポロショウジ,03-1056-2104,ayaka.yoshida8@sapporoshoji.co.jp,センダイ
+jk-l-010,やまだ れん,フクオカフーズ,03-1063-2117,ren.yamada9@fukuokafuzu.co.jp,ヒロシマ
+jk-l-011,こうの たろう,マツヤマキカイ,03-1070-2130,taro.kono10@matsuyamakikai.co.jp,トーキョー
+jk-l-012,おおた たろう,オキナワリゾート,03-1077-2143,taro.ota11@okinawarizoto.co.jp,オーサカ
+jk-l-013,おおの みさき,コウベボウエキ,03-1084-2156,misaki.ono12@kobeboeki.co.jp,キョート
+jk-l-014,きむら まい,センダイコウギョウ,03-1091-2169,mai.kimura13@sendaikogyo.co.jp,ヨコハマ
+jk-l-015,はやし えみ,ナガサキセイサク,03-1098-2182,emi.hayashi14@nagasakiseisaku.co.jp,ナゴヤ
+jk-l-016,しみず はなこ,ギンザショウジ,03-1105-2195,hanako.shimizu15@ginzashoji.co.jp,サッポロ
+jk-l-017,さとう しょうた,シブヤデンキ,03-1112-2208,shota.sato16@shibuyadenki.co.jp,フクオカ
+jk-l-018,もり あおい,アキハバラソフト,03-1119-2221,aoi.mori17@akihabarasofuto.co.jp,コウベ
+jk-l-019,いけだ ともこ,ヨコハマウンソウ,03-1126-2234,tomoko.ikeda18@yokohamaunso.co.jp,センダイ
+jk-l-020,いとう しょうた,キタキュウシュウキカイ,03-1133-2247,shota.ito19@kitakyushukikai.co.jp,ヒロシマ
+jk-l-021,おおの しょうた,シズオカコウギョウ,03-1140-2260,shota.ono20@shizuokakogyo.co.jp,トーキョー
+jk-l-022,いとう かずき,チバデンキ,03-1147-2273,kazuki.ito21@chibadenki.co.jp,オーサカ
+jk-l-023,こうの たけし,カナザワショウジ,03-1154-2286,takeshi.kono22@kanazawashoji.co.jp,キョート
+jk-l-024,おおた みさき,アイチキカイ,03-1161-2299,misaki.ota23@aichikikai.co.jp,ヨコハマ
+jk-l-025,たかだ ひろし,トヤマボウエキ,03-1168-2312,hiroshi.takada24@toyamaboeki.co.jp,ナゴヤ
+jk-l-026,こうの しょうた,オオイタデンシ,03-1175-2325,shota.kono25@oitadenshi.co.jp,サッポロ
+jk-l-027,ふじた たろう,ミヤザキショウジ,03-1182-2338,taro.fujita26@miyazakishoji.co.jp,フクオカ
+jk-l-028,まえだ だいき,ワカヤマソフト,03-1189-2351,daiki.maeda27@wakayamasofuto.co.jp,コウベ
+jk-l-029,おおた しょうた,オカヤマキカイ,03-1196-2364,shota.ota28@okayamakikai.co.jp,センダイ
+jk-l-030,さとう こうき,ミナトデンキ,03-1203-2377,koki.sato29@minatodenki.co.jp,ヒロシマ
+jk-l-031,むらた ゆきこ,サクラソフト,03-1210-2390,yukiko.murata30@sakurasofuto.co.jp,トーキョー
+jk-l-032,よこやま こうき,トーキョーコーポレーション,03-1217-2403,koki.yokoyama31@tokyokoporeshon.co.jp,オーサカ
+jk-l-033,おかだ りょう,オーサカデンシ,03-1224-2416,ryo.okada32@osakadenshi.co.jp,キョート
+jk-l-034,はやかわ ようこ,キョートショウジ,03-1231-2429,yoko.hayakawa33@kyotoshoji.co.jp,ヨコハマ
+jk-l-035,いとう こうき,ナゴヤボウエキ,03-1238-2442,koki.ito34@nagoyaboeki.co.jp,ナゴヤ
+jk-l-036,さとう れん,ハカタコウコク,03-1245-2455,ren.sato35@hakatakokoku.co.jp,サッポロ
+jk-l-037,すずき みなみ,ヒロシマウンソウ,03-1252-2468,minami.suzuki36@hiroshimaunso.co.jp,フクオカ
+jk-l-038,おおの こうき,サッポロショウジ,03-1259-2481,koki.ono37@sapporoshoji.co.jp,コウベ
+jk-l-039,こうの こうき,フクオカフーズ,03-1266-2494,koki.kono38@fukuokafuzu.co.jp,センダイ
+jk-l-040,わたなべ まい,マツヤマキカイ,03-1273-2507,mai.watanabe39@matsuyamakikai.co.jp,ヒロシマ
+jk-l-041,やまもと えみ,オキナワリゾート,03-1280-2520,emi.yamamoto40@okinawarizoto.co.jp,トーキョー
+jk-l-042,なかむら はなこ,コウベボウエキ,03-1287-2533,hanako.nakamura41@kobeboeki.co.jp,オーサカ
+jk-l-043,こばやし ゆい,センダイコウギョウ,03-1294-2546,yui.kobayashi42@sendaikogyo.co.jp,キョート
+jk-l-044,おおた こうき,ナガサキセイサク,03-1301-2559,koki.ota43@nagasakiseisaku.co.jp,ヨコハマ
+jk-l-045,やまだ ともこ,ギンザショウジ,03-1308-2572,tomoko.yamada44@ginzashoji.co.jp,ナゴヤ
+jk-l-046,김민수,한빛전자,010-3000-4000,minsu.gim0@hanbitjeonja.co.kr,서울
+jk-l-047,이준서,다솜물산,010-3011-4017,junseo.i1@dasommulsan.co.kr,부산
+jk-l-048,박지민,미래전기,010-3022-4034,jimin.bak2@miraejeongi.co.kr,제주
+jk-l-049,최진호,동방해운,010-3033-4051,jinho.choe3@dongbanghaeun.co.kr,인천
+jk-l-050,정소율,대성상사,010-3044-4068,soyul.jeong4@daeseongsangsa.co.kr,대구
+jk-l-051,강하은,우주통신,010-3055-4085,haeun.gang5@ujutongsin.co.kr,대전
+jk-l-052,조민재,태양정밀,010-3066-4102,minjae.jo6@taeyangjeongmil.co.kr,광주
+jk-l-053,윤철수,한국기계,010-3077-4119,cheolsu.yun7@hangukgigye.co.kr,수원
+jk-l-054,장도현,서울화학,010-3088-4136,dohyeon.jang8@seoulhwahak.co.kr,울산
+jk-l-055,임예진,부산식품,010-3099-4153,yejin.im9@busansikpum.co.kr,성남
+jk-l-056,한정우,제주관광,010-3110-4170,jeongu.han10@jejugwangwang.co.kr,서울
+jk-l-057,오성민,광주전자,010-3121-4187,seongmin.o11@gwangjujeonja.co.kr,부산
+jk-l-058,서우진,인천물산,010-3132-4204,ujin.seo12@incheonmulsan.co.kr,제주
+jk-l-059,신지훈,대전전기,010-3143-4221,jihun.sin13@daejeonjeongi.co.kr,인천
+jk-l-060,권유진,성남소재,010-3154-4238,yujin.gwon14@seongnamsojae.co.kr,대구
+jk-l-061,황예준,청계산업,010-3165-4255,yejun.hwang15@cheonggyesaneop.co.kr,대전
+jk-l-062,안혜진,한강건설,010-3176-4272,hyejin.an16@hanganggeonseol.co.kr,광주
+jk-l-063,송지아,남산무역,010-3187-4289,jia.song17@namsanmuyeok.co.kr,수원
+jk-l-064,류시우,동해수산,010-3198-4306,siu.ryu18@donghaesusan.co.kr,울산
+jk-l-065,전현우,백두산업,010-3209-4323,hyeonu.jeon19@baekdusaneop.co.kr,성남
+jk-l-066,홍미영,금강물류,010-3220-4340,miyeong.hong20@geumgangmullyu.co.kr,서울
+jk-l-067,고연우,한성전자,010-3231-4357,yeonu.go21@hanseongjeonja.co.kr,부산
+jk-l-068,문도윤,동명상사,010-3242-4374,doyun.mun22@dongmyeongsangsa.co.kr,제주
+jk-l-069,양태윤,신원물산,010-3253-4391,taeyun.yang23@sinwonmulsan.co.kr,인천
+jk-l-070,손영희,명성기계,010-3264-4408,yeonghui.son24@myeongseonggigye.co.kr,대구
+jk-l-071,배경수,동양화학,010-3275-4425,gyeongsu.bae25@dongyanghwahak.co.kr,대전
+jk-l-072,백서연,호남물산,010-3286-4442,seoyeon.baek26@honammulsan.co.kr,광주
+jk-l-073,현수빈,영남전기,010-3297-4459,subin.hyeon27@yeongnamjeongi.co.kr,수원
+jk-l-074,남은지,경기상사,010-3308-4476,eunji.nam28@gyeonggisangsa.co.kr,울산
+jk-l-075,심선우,강원광업,010-3319-4493,seonu.sim29@gangwongwangeop.co.kr,성남
+jk-l-076,김현우,한빛전자,010-3330-4510,hyeonu.gim30@hanbitjeonja.co.kr,서울
+jk-l-077,이미영,다솜물산,010-3341-4527,miyeong.i31@dasommulsan.co.kr,부산
+jk-l-078,박연우,미래전기,010-3352-4544,yeonu.bak32@miraejeongi.co.kr,제주
+jk-l-079,최도윤,동방해운,010-3363-4561,doyun.choe33@dongbanghaeun.co.kr,인천
+jk-l-080,정태윤,대성상사,010-3374-4578,taeyun.jeong34@daeseongsangsa.co.kr,대구
+jk-l-081,강영희,우주통신,010-3385-4595,yeonghui.gang35@ujutongsin.co.kr,대전
+jk-l-082,조경수,태양정밀,010-3396-4612,gyeongsu.jo36@taeyangjeongmil.co.kr,광주
+jk-l-083,윤서연,한국기계,010-3407-4629,seoyeon.yun37@hangukgigye.co.kr,수원
+jk-l-084,장수빈,서울화학,010-3418-4646,subin.jang38@seoulhwahak.co.kr,울산
+jk-l-085,임은지,부산식품,010-3429-4663,eunji.im39@busansikpum.co.kr,성남
+jk-l-086,한선우,제주관광,010-3440-4680,seonu.han40@jejugwangwang.co.kr,서울
+jk-l-087,오민수,광주전자,010-3451-4697,minsu.o41@gwangjujeonja.co.kr,부산
+jk-l-088,서준서,인천물산,010-3462-4714,junseo.seo42@incheonmulsan.co.kr,제주
+jk-l-089,신지민,대전전기,010-3473-4731,jimin.sin43@daejeonjeongi.co.kr,인천
+jk-l-090,권진호,성남소재,010-3484-4748,jinho.gwon44@seongnamsojae.co.kr,대구
+jk-l-091,たかはし れん,キョートショウジ,03-5000-6000,extra.jp0@example-jp.test,サッポロ
+jk-l-092,こばやし あおい,オキナワリゾート,03-5007-6013,extra.jp1@example-jp.test,センダイ
+jk-l-093,おおの なおと,ヨコハマウンソウ,03-5014-6026,extra.jp2@example-jp.test,オーサカ
+jk-l-094,もり ようこ,オオイタデンシ,03-5021-6039,extra.jp3@example-jp.test,ナゴヤ
+jk-l-095,こうの はなこ,オーサカデンシ,03-5028-6052,extra.jp4@example-jp.test,コウベ
+jk-l-096,まえだ しょうた,マツヤマキカイ,03-5035-6065,extra.jp5@example-jp.test,トーキョー
+jk-l-097,おかだ こうき,アキハバラソフト,03-5042-6078,extra.jp6@example-jp.test,ヨコハマ
+jk-l-098,たかはし まい,トヤマボウエキ,03-5049-6091,extra.jp7@example-jp.test,フクオカ
+jk-l-099,こばやし かずき,トーキョーコーポレーション,03-5056-6104,extra.jp8@example-jp.test,ヒロシマ
+jk-l-100,おおの しんじ,フクオカフーズ,03-5063-6117,extra.jp9@example-jp.test,キョート
+jk-l-101,もり ゆうき,シブヤデンキ,03-5070-6130,extra.jp10@example-jp.test,サッポロ
+jk-l-102,こうの けんじ,アイチキカイ,03-5077-6143,extra.jp11@example-jp.test,センダイ
+jk-l-103,まえだ だいき,サクラソフト,03-5084-6156,extra.jp12@example-jp.test,オーサカ
+jk-l-104,おかだ れん,サッポロショウジ,03-5091-6169,extra.jp13@example-jp.test,ナゴヤ
+jk-l-105,たかはし あおい,ギンザショウジ,03-5098-6182,extra.jp14@example-jp.test,コウベ
+jk-l-106,최수빈,우주통신,010-7000-8000,extra.kr0@example-kr.test,대구
+jk-l-107,장현우,인천물산,010-7007-8013,extra.kr1@example-kr.test,수원
+jk-l-108,신성민,백두산업,010-7014-8026,extra.kr2@example-kr.test,서울
+jk-l-109,류진호,호남물산,010-7021-8039,extra.kr3@example-kr.test,인천
+jk-l-110,양경수,동방해운,010-7028-8052,extra.kr4@example-kr.test,광주
+jk-l-111,남지아,제주관광,010-7035-8065,extra.kr5@example-kr.test,성남
+jk-l-112,최예진,남산무역,010-7042-8078,extra.kr6@example-kr.test,제주
+jk-l-113,장준서,명성기계,010-7049-8091,extra.kr7@example-kr.test,대전
+jk-l-114,신태윤,다솜물산,010-7056-8104,extra.kr8@example-kr.test,울산
+jk-l-115,류예준,서울화학,010-7063-8117,extra.kr9@example-kr.test,부산
+jk-l-116,양철수,청계산업,010-7070-8130,extra.kr10@example-kr.test,대구
+jk-l-117,남선우,동명상사,010-7077-8143,extra.kr11@example-kr.test,수원
+jk-l-118,최연우,강원광업,010-7084-8156,extra.kr12@example-kr.test,서울
+jk-l-119,장지훈,태양정밀,010-7091-8169,extra.kr13@example-kr.test,인천
+jk-l-120,신하은,대전전기,010-7098-8182,extra.kr14@example-kr.test,광주

@@ -53,6 +53,29 @@ describe('splitBlockingTokens', () => {
   it('folds fullwidth and diacritics in token keys like the comparison does', () => {
     expect(splitBlockingTokens('Ｍüller', ['cjk_fold'])).toEqual(['muller']);
   });
+
+  it('blocks Japanese and Korean script variants on one romanised key', () => {
+    expect(splitBlockingTokens('ミナトデンキ', ['cjk_romanize'])).toEqual(['minatodenki']);
+    expect(splitBlockingTokens('Minato Denki', ['cjk_romanize'])).toEqual(['minatodenki']);
+    expect(splitBlockingTokens('김민수', ['cjk_romanize'])).toEqual(['gimminsu']);
+    expect(splitBlockingTokens('Kim Min-su', ['cjk_romanize'])).toEqual(['gimminsu']);
+    expect(splitBlockingTokens('서울', ['cjk_romanize'])).toEqual(['seoul']);
+    expect(splitBlockingTokens('Seoul', ['cjk_romanize'])).toEqual(['seoul']);
+  });
+});
+
+describe('standardBlocking with cjk_romanize', () => {
+  it('puts cross-script Japanese and Korean records in the same block', () => {
+    const records = [
+      { id: 'l', name: 'たなか たろう', city: 'トーキョー' },
+      { id: 'r', name: 'Tanaka Taro', city: 'Tokyo' },
+      { id: 'x', name: 'すずき はなこ', city: 'トーキョー' },
+    ];
+    const result = standardBlocking(records, {
+      passes: [{ fields: ['name'], transforms: ['cjk_romanize'], strategy: 'token' }],
+    });
+    expect(result.pairs).toEqual([{ leftId: 0, rightId: 1 }]);
+  });
 });
 
 describe('defaultMaxTokenFrequency', () => {

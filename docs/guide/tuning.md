@@ -161,7 +161,8 @@ Choose the right scorer for each field type. The scorer determines how similarit
 | Boolean Flags | `boolean_match` | Simple equality |
 | Geospatial (lat/lng) | `radial` | Great-circle distance |
 | Chinese Names (script / romanisation variants) | `cjk_pinyin` | Bridges Hanzi, pinyin, homophones and Traditional/Simplified spellings |
-| CJK Text (organisations, addresses, titles) | `token_set` or `idf_cosine` | CJK bigrams plus Traditional → Simplified folding; `jaro_winkler`/`levenshtein` remain character-level fallbacks |
+| Japanese / Korean Names (script / romanisation variants) | `cjk_pinyin` | Bridges kana, Hepburn romaji, Hangul and Revised/conventional Romanization in either name order |
+| CJK Text (organisations, addresses, titles) | `token_set` or `idf_cosine` (Hanzi) or `cjk_pinyin` (Kana/Hangul) | CJK bigrams plus Traditional → Simplified folding; `jaro_winkler`/`levenshtein` remain character-level fallbacks |
 
 ### Configuration Examples
 
@@ -247,14 +248,18 @@ level ordering (PAVA), so an unobserved field cannot inflate or dilute a
 disagreement weight. Both the JavaScript matcher and the DuckDB SQL pushdown
 apply the same test; measured effects are in `BENCHMARKS.md`.
 
-### Chinese variants: pinyin, Traditional characters and abbreviations
+### Chinese, Japanese and Korean variants
 
-Three capabilities handle records written in different Chinese scripts or
-romanisation styles: the shared tokenizer folds Traditional to Simplified and
-emits overlapping CJK bigrams for `token_set`/`idf_cosine`; the `cjk_fold`
-blocking transform folds composite keys; and `cjk_pinyin` scores Hanzi against
-pinyin in either name order, homophones and transliteration typos. A production
-configuration from the Chinese-variants benchmark:
+Five capabilities handle records written in different CJK scripts or
+romanisation styles: the shared tokenizer folds Traditional to Simplified,
+emits overlapping CJK bigrams for `token_set`/`idf_cosine`, and preserves voiced
+kana; the `cjk_fold` blocking transform folds Korean/Chinese composite keys; the
+`cjk_romanize` blocking transform builds one compact key from kana, Hangul and
+romaji (`ミナトデンキ`, `Minato Denki`, `MinatoDenki`); and `cjk_pinyin` scores
+Hanzi against pinyin, kana against Hepburn romaji and Hangul against Revised or
+conventional Romanization in either name order, including homophones,
+long-vowel spellings and transliteration typos. A production configuration from
+the Chinese-variants benchmark:
 
 ```typescript
 const config = {
@@ -294,6 +299,57 @@ the organisation `idf_cosine` with `jaro_winkler` raises the fixture to 1.0000
 by removing one false positive; that one-pair effect is recorded as an open
 hypothesis in `BENCHMARKS.md` rather than treated as a general win. Full
 measurements and the corpus definition are in `BENCHMARKS.md`.
+
+Japanese and Korean records use the same scorer with `cjk_romanize` blocking on
+the script-bearing fields:
+
+```typescript
+const japaneseKoreanConfig = {
+  comparisons: [
+    { field: 'name', scorerName: 'cjk_pinyin', levels: [
+      { label: 'strong_match', threshold: 0.99 },
+      { label: 'moderate_match', threshold: 0.9 },
+      { label: 'weak_match', threshold: 0.6 },
+    ] },
+    { field: 'organization', scorerName: 'cjk_pinyin', levels: [
+      { label: 'strong_match', threshold: 0.99 },
+      { label: 'moderate_match', threshold: 0.85 },
+      { label: 'weak_match', threshold: 0.6 },
+    ] },
+    { field: 'email', scorerName: 'token_set', levels: [
+      { label: 'strong_match', threshold: 0.99 },
+      { label: 'moderate_match', threshold: 0.75 },
+    ] },
+    { field: 'phone', scorerName: 'token_set', levels: [
+      { label: 'strong_match', threshold: 0.99 },
+      { label: 'moderate_match', threshold: 0.75 },
+      { label: 'weak_match', threshold: 0.6 },
+    ] },
+    { field: 'city', scorerName: 'cjk_pinyin', levels: [
+      { label: 'strong_match', threshold: 0.99 },
+      { label: 'weak_match', threshold: 0.6 },
+    ] },
+  ],
+  blocking: {
+    passes: [
+      { fields: ['name'], transforms: ['cjk_romanize'], strategy: 'token' },
+      { fields: ['organization'], transforms: ['cjk_romanize'], strategy: 'token' },
+      { fields: ['email'], transforms: ['lowercase'], strategy: 'token' },
+      { fields: ['phone'], transforms: ['digits_only'], strategy: 'token' },
+      { fields: ['city'], transforms: ['cjk_romanize'], strategy: 'token' },
+    ],
+  },
+  matchThreshold: 0.5,
+};
+```
+
+On the Japanese/Korean-variants linkage corpus this configuration scores 1.0000
+F1; replacing `cjk_romanize` with `cjk_fold` or `lowercase` in blocking drops
+recall to 0.9444 and F1 to 0.9714, and replacing the name `cjk_pinyin` scorer
+with `jaro_winkler` drops F1 to 0.9357. Splink 4.0.17 and GoldenMatch 3.23.2
+score 0.1550 and 0.1010 on the same fixture because neither normalises
+kana/Hangul. Full ablation rows and the corpus definition are in
+`BENCHMARKS.md`.
 
 ### Ensemble Scorer
 

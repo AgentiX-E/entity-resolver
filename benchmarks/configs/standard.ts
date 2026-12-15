@@ -107,8 +107,31 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
       ],
     },
   },
+  {
+    // Japanese/Korean linkage corpus: one identity written in kana, romaji,
+    // Hangul, Revised Romanization or a conventional passport spelling, with
+    // halfwidth katakana, macron/wapuro long vowels, fullwidth digits and
+    // reformatted contact fields. Exercises the kana/Hangul romanisation in
+    // `cjk_pinyin` and the `cjk_romanize` blocking transform.
+    name: 'Japanese-Korean-Variants',
+    mode: 'linkage',
+    recordCount: 240,
+    trueMatchCount: 90,
+    source: 'Generated fixture (deterministic, seed 20261215)',
+    leftPath: repoPath('benchmarks/datasets/japanese-korean-variants/left.csv'),
+    rightPath: repoPath('benchmarks/datasets/japanese-korean-variants/right.csv'),
+    mappingPath: repoPath('benchmarks/datasets/japanese-korean-variants/perfect_mapping.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'name',
+      compare: [
+        { field: 'name', kind: 'jaroWinkler' },
+        { field: 'organization', kind: 'jaroWinkler' },
+        { field: 'city', kind: 'jaroWinkler' },
+      ],
+    },
+  },
 ];
-
 /**
  * FEBRL synthetic datasets are generated deterministically
  * with a fixed seed rather than loaded from files.

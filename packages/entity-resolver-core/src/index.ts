@@ -168,6 +168,21 @@ export type { CJKNameParts } from './preprocessing/cjk.js';
 // Pinyin transliteration matching
 export { cjkPinyinSimilarity, pinyinReadings } from './preprocessing/pinyin.js';
 
+// Japanese and Korean romanisation
+export {
+  hasKana,
+  hasHangul,
+  katakanaToHiragana,
+  romanizeKana,
+  romanizeHangul,
+  canonicalizeKoreanLatin,
+  foldJapaneseLongVowels,
+  transliterateKanaHangul,
+  transliterateKanaHangulFolded,
+  cjkRomanizeKey,
+} from './preprocessing/romanization.js';
+export type { TransliterationFolds } from './preprocessing/romanization.js';
+
 // Fellegi-Sunter Probability Model
 export type { FSParameters } from './fellegi-sunter/parameters.js';
 export {

@@ -60,6 +60,14 @@ describe('comparisonTokens', () => {
     expect(comparisonTokens('１８９-１００３-１１０８')).toEqual(comparisonTokens('189-1003-1108'));
   });
 
+  it('keeps voiced kana distinct from unvoiced kana', () => {
+    // strip_accents / NFKD dropped the voicing mark, so がっこう and かっこう
+    // produced the same bigrams. The marking is semantic, not decorative.
+    expect(comparisonTokens('がっこう')).not.toEqual(comparisonTokens('かっこう'));
+    expect(comparisonTokens('ぱぴぷ')).not.toEqual(comparisonTokens('はひふ'));
+    expect(comparisonTokens('がっこう')).toEqual(['がっ', 'っこ', 'こう']);
+  });
+
   it('keeps Hangul syllables composed rather than splitting them into Jamo', () => {
     // NFKD decomposes Hangul syllables canonically; the SQL side keeps them
     // composed, so the shared tokenizer must not diverge on Korean text.

@@ -783,9 +783,16 @@ function levelEvidence(c: ComparisonSpec): { exact: boolean; null: boolean; simi
  */
 function tokenizerMacroSql(): string[] {
   const sqlLiteral = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+  const translated =
+    `translate(CAST(s AS VARCHAR), ` +
+    `${sqlLiteral(FULLWIDTH_TO_ASCII_FROM)}, ${sqlLiteral(FULLWIDTH_TO_ASCII_TO)})`;
+  // `strip_accents` decomposes kana as well and drops the voicing mark, so a
+  // value containing kana skips accent stripping entirely (mirroring
+  // `foldComparisonText`). Checking on the translated string catches halfwidth
+  // katakana, which NFKC-style fullwidth translation has already widened.
   const baseFold =
-    `lower(strip_accents(translate(CAST(s AS VARCHAR), ` +
-    `${sqlLiteral(FULLWIDTH_TO_ASCII_FROM)}, ${sqlLiteral(FULLWIDTH_TO_ASCII_TO)})))`;
+    `lower(CASE WHEN regexp_matches(${translated}, '[\\p{Hiragana}\\p{Katakana}]') ` +
+    `THEN ${translated} ELSE strip_accents(${translated}) END)`;
   // DuckDB's `translate` builds a lookup over its whole mapping per call, and
   // the OpenCC table holds 3,563 traditional characters: applying it to every
   // value cost ~175 µs per row (1.7 s on 10k rows) even when the value had no

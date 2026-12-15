@@ -21,6 +21,7 @@
  * against each other.
  */
 import { isCJK, traditionalToSimplified } from '../preprocessing/cjk.js';
+import { hasKana } from '../preprocessing/romanization.js';
 
 /** Combining marks left behind by NFKD decomposition (the accent of "ü"). */
 const COMBINING = /\p{M}+/gu;
@@ -42,9 +43,16 @@ const LETTER_OR_NUMBER = /^[\p{L}\p{N}]$/u;
  * stays one run on both engines.
  */
 export function foldComparisonText(text: string): string {
+  // Kana voiced marks (だくてん / はんだくてん) are combining marks in NFKD:
+  // stripping them turned が into か and ぱ into は, so `がっこう` and
+  // `かっこう` tokenised identically. A text that contains kana skips mark
+  // stripping entirely — the same rule the SQL macro applies — which keeps the
+  // voicing distinction and stays aligned across backends.
+  const kanaPresent = hasKana(text);
   let folded = '';
   for (const ch of text.normalize('NFKC')) {
-    folded += HANGUL_SYLLABLE.test(ch) ? ch : ch.normalize('NFKD').replace(COMBINING, '');
+    folded +=
+      kanaPresent || HANGUL_SYLLABLE.test(ch) ? ch : ch.normalize('NFKD').replace(COMBINING, '');
   }
   return traditionalToSimplified(folded.toLowerCase());
 }

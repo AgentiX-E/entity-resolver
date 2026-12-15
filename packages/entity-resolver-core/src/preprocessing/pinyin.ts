@@ -14,15 +14,12 @@
  * and as an order-insensitive unit set (`Zhang Wei` matches `张伟` and
  * `Wei Zhang`), and the higher of the two is the score.
  */
-import { traditionalToSimplified } from './cjk.js';
 import { PINYIN_DATA } from './cjk-dictionaries.js';
 import { levenshteinSimilarity } from 'strsimkit';
+import { hasHangul, hasKana, transliterateKanaHangulFolded } from './romanization.js';
 
 /** Maximum reading combinations enumerated per string. */
 const MAX_FORMS = 8;
-
-/** Combining marks left behind by NFKD decomposition. */
-const COMBINING = /\p{M}+/gu;
 
 /** A letter or digit (anything that belongs in a phonetic word). */
 const LETTER_OR_NUMBER = /^[\p{L}\p{N}]$/u;
@@ -111,16 +108,21 @@ function unitJaccard(a: readonly string[], b: readonly string[]): number {
   return shared / (setA.size + setB.size - shared);
 }
 
-/** Preserve composed Hangul syllables while stripping Latin marks. */
-const HANGUL_SYLLABLE = /^[\uAC00-\uD7A3]$/u;
-
-/** Common normalisation: compatibility fold, case fold, S/T fold. */
-function normalizePhoneticText(text: string): string {
-  let folded = '';
-  for (const ch of text.normalize('NFKC')) {
-    folded += HANGUL_SYLLABLE.test(ch) ? ch : ch.normalize('NFKD').replace(COMBINING, '');
-  }
-  return traditionalToSimplified(folded.toLowerCase());
+/**
+ * Normalise one side of a phonetic comparison.
+ *
+ * Compatibility fold, case fold and Traditional → Simplified run for every
+ * script. Kana and Hangul are then romanised (Hepburn and Revised
+ * Romanization); when either side of the comparison carries Japanese or Korean
+ * script, the Latin side is folded into the same canonical spelling so
+ * `Tarō`/`Tarou`/`たろう` and `Kim`/`Gim`/`김` reach one key. Hanzi stays for
+ * the pinyin table to read.
+ */
+function normalizePhoneticText(
+  text: string,
+  folds: { readonly japanese: boolean; readonly korean: boolean },
+): string {
+  return transliterateKanaHangulFolded(text, folds);
 }
 
 /**
@@ -140,8 +142,15 @@ export function cjkPinyinSimilarity(a: unknown, b: unknown): number {
   if (rawA === '' || rawB === '') return 0;
   if (rawA === rawB) return 1;
 
-  const unitsA = pinyinUnits(normalizePhoneticText(rawA));
-  const unitsB = pinyinUnits(normalizePhoneticText(rawB));
+  // Symmetric script context: both sides are folded the same way whenever
+  // either side is Japanese or Korean, so the score cannot depend on argument
+  // order.
+  const folds = {
+    japanese: hasKana(rawA) || hasKana(rawB),
+    korean: hasHangul(rawA) || hasHangul(rawB),
+  };
+  const unitsA = pinyinUnits(normalizePhoneticText(rawA, folds));
+  const unitsB = pinyinUnits(normalizePhoneticText(rawB, folds));
   if (unitsA.length === 0 || unitsB.length === 0) return 0;
   const formsA = pinyinForms(unitsA);
   const formsB = pinyinForms(unitsB);
