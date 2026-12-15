@@ -327,11 +327,12 @@ Real-world hospital aliases exercise the same scorer beyond the fixture. The
 `Chinese-Hospital-Aliases` board (`benchmarks/datasets/chinese-hospital-aliases`,
 346 registered institutions × 749 Hanzi aliases, CC BY 4.0 from
 `pppfff/cn-hospital-aliases` v1.0.0) uses `cjk_org` on `organization` with
-`token_set` on `city`/`province` and scores **0.8836** F1 (P 0.9637,
-R 0.8158) against 0.6736 for Splink and 0.4517 for GoldenMatch. The remaining
-errors are mostly colloquial abbreviations (`北肿`, `北医三院`, `301医院`),
-where no character overlap or affiliation prefix links the alias to the full
-name.
+`token_set` on `city`/`province` and scores **0.9231** F1 (P 1.0000,
+R 0.8571) against 0.6736 for Splink and 0.4517 for GoldenMatch. Conventional
+abbreviations (`浙大一院`, `南京鼓楼医院`, `上海六院`), campus qualifiers and
+list punctuation are matched by `cjk_org`; the remaining errors are mostly
+historical names, numeric PLA codes (`301医院`) and two-character initialisms
+(`北肿`) that share no surface form with the registered name.
 
 Japanese and Korean records use the same scorer with `cjk_romanize` blocking on
 the script-bearing fields:

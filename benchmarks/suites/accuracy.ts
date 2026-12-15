@@ -601,10 +601,14 @@ export function getDatasetPipelineConfig(name: string): any {
         blocking: {
           // `cjk_fold` token blocks share Hanzi bigrams across parallel names
           // and parenthetical aliases; the city pass catches aliases that
-          // share no institution word.
+          // share no institution word. City values are low-cardinality keys:
+          // token blocking's document-frequency ceiling prunes every large
+          // city (a token in >1% of records is treated as a stop word), so a
+          // composite city key is the pass that keeps same-city aliases in the
+          // candidate set.
           passes: [
             { fields: ['organization'], transforms: ['cjk_fold'], strategy: 'token' },
-            { fields: ['city'], transforms: ['cjk_fold'], strategy: 'token' },
+            { fields: ['city'], transforms: ['cjk_fold'], strategy: 'composite' },
           ],
         },
         matchThreshold: 0.5,

@@ -427,7 +427,7 @@ jobs:
           python -m spacy download en_core_web_sm
           python -m spacy download en_core_web_lg
 
-      - name: Run open-source opponents on tuned, hard and frontier
+      - name: Run open-source opponents on tuned, hard, frontier and adversarial
         run: |
           set -euo pipefail
           mkdir -p benchmarks/output
@@ -435,7 +435,8 @@ jobs:
           for pair in \
             "tuned:benchmarks/datasets/doc-extract/corpus.jsonl" \
             "hard:benchmarks/datasets/doc-extract/corpus-hard.jsonl" \
-            "frontier:benchmarks/datasets/doc-extract/corpus-frontier.jsonl"; do
+            "frontier:benchmarks/datasets/doc-extract/corpus-frontier.jsonl" \
+            "adversarial:benchmarks/datasets/doc-extract/corpus-adversarial.jsonl"; do
             name="${pair%%:*}"
             corpus="${pair#*:}"
             python benchmarks/presidio_extract.py --corpus "$corpus" --model en_core_web_sm \

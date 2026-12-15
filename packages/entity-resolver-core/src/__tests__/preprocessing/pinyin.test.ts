@@ -337,6 +337,93 @@ describe('cjkOrganizationSimilarity', () => {
     expect(cjkOrganizationSimilarity('北京科技', '北京科技北京')).toBeCloseTo(2 / 3, 5);
   });
 
+  it('splits Chinese list punctuation into alias components', () => {
+    expect(
+      cjkOrganizationSimilarity('宜兴市人民医院,宜兴市人民医院互联网医院', '宜兴市人民医院'),
+    ).toBe(1);
+    expect(
+      cjkOrganizationSimilarity('宁波大学附属康宁医院；宁波市康宁医院', '宁波大学附属康宁医院'),
+    ).toBe(1);
+    expect(
+      cjkOrganizationSimilarity(
+        '山东第二医科大学附属医院，山东第二医科大学附属医院互联网医院',
+        '山东第二医科大学附属医院',
+      ),
+    ).toBe(1);
+    expect(
+      cjkOrganizationSimilarity(
+        '绍兴市妇幼保健院（绍兴市妇女儿童医院，绍兴市妇幼保健院互联网医院）',
+        '绍兴市妇女儿童医院',
+      ),
+    ).toBe(1);
+    // Latin commas are not Chinese list punctuation: the legal-form test still
+    // strips both forms.
+    expect(cjkOrganizationSimilarity('Acme Co., Ltd.', 'Acme Limited')).toBe(1);
+  });
+
+  it('matches abbreviated university and ordinal hospital names', () => {
+    const pairs: [string, string][] = [
+      ['浙江大学医学院附属第一医院', '浙大一院'],
+      ['浙江大学医学院附属第二医院', '浙大二院'],
+      ['哈尔滨医科大学第三临床医学院', '哈医大三院'],
+      ['南京大学医学院附属鼓楼医院', '南京鼓楼医院'],
+      ['北京大学第一医院', '北大一院'],
+      ['安徽医科大学第一附属医院', '安医大一附院'],
+      ['上海市第六人民医院', '上海六院'],
+      ['上海交通大学医学院附属第九人民医院', '上海九院'],
+      ['河北医科大学第二医院', '河北二院'],
+      ['中国医科大学附属第一医院', '中国医大一院'],
+      ['天津医科大学总医院', '天津总医院'],
+      ['中山大学附属肿瘤医院', '中山大学肿瘤医院'],
+      ['复旦大学附属肿瘤医院', '复旦肿瘤医院'],
+    ];
+    for (const [long, short] of pairs) {
+      expect(cjkOrganizationSimilarity(long, short)).toBe(1);
+      expect(cjkOrganizationSimilarity(short, long)).toBe(1);
+    }
+  });
+
+  it('rejects abbreviation lookalikes that drop a body or change an ordinal', () => {
+    // A region-only name (`北京医院`) is not an abbreviation of every Beijing
+    // hospital that shares the head.
+    expect(cjkOrganizationSimilarity('北京医院', '北京协和医院')).toBeLessThan(0.6);
+    expect(cjkOrganizationSimilarity('北京医院', '北京朝阳医院')).toBeLessThan(0.6);
+    // A bare university abbreviation does not pick an arbitrary ordinal.
+    expect(cjkOrganizationSimilarity('北京大学第三医院', '北大医院')).toBeLessThan(0.6);
+    expect(cjkOrganizationSimilarity('北京大学第一医院', '北大三院')).toBeLessThan(0.6);
+    // An ordinal in the short form must agree with the long form's ordinal.
+    expect(cjkOrganizationSimilarity('中国医科大学附属盛京医院', '中国医大一院')).toBeLessThan(0.6);
+    // A different university with the same initial does not own the short form.
+    expect(cjkOrganizationSimilarity('广东药科大学附属第一医院', '广医一院')).toBeLessThan(0.6);
+    // A university abbreviation cannot omit the long form's distinctive body.
+    expect(cjkOrganizationSimilarity('北京大学肿瘤医院', '北大医院')).toBeLessThan(0.6);
+    // A non-affiliation abbreviation cannot omit a distinctive modifier.
+    expect(cjkOrganizationSimilarity('中日友好医院', '中日医院')).toBeLessThan(0.6);
+    // A body extension after the shared brand is a branch, not an alias.
+    expect(cjkOrganizationSimilarity('四川大学华西医院', '四川大学华西空港医院')).toBeLessThan(0.6);
+    expect(
+      cjkOrganizationSimilarity('中国医学科学院阜外医院', '中国医学科学院阜外心血管病医院'),
+    ).toBeLessThan(0.6);
+    // A generic all-filler body (`人民医院`) is not a university abbreviation.
+    expect(cjkOrganizationSimilarity('北京大学人民医院', '北大医院')).toBeLessThan(0.6);
+    // Same leading character but a different university modifier is rejected.
+    expect(cjkOrganizationSimilarity('浙江中医药大学附属第二医院', '浙大二院')).toBeLessThan(0.6);
+    // A research institute (`科学院`) is not an education affiliation prefix.
+    expect(cjkOrganizationSimilarity('北京肿瘤医院', '中国医学科学院肿瘤医院')).toBeLessThan(0.5);
+  });
+
+  it('maps campus qualifiers to the parent institution', () => {
+    expect(cjkOrganizationSimilarity('北京协和医院东单院区', '中国医学科学院北京协和医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('瑞金医院北部院区', '上海交通大学医学院附属瑞金医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('浙大二院滨江院区', '浙江大学医学院附属第二医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('浙大一院总部一期', '浙江大学医学院附属第一医院')).toBe(1);
+    // The district branch conflict still wins for sibling institutions.
+    expect(cjkOrganizationSimilarity('佛山市顺德区第一人民医院', '佛山市第一人民医院')).toBeCloseTo(
+      0.4,
+      6,
+    );
+  });
+
   it('is symmetric in argument order', () => {
     const pairs: [string, string][] = [
       ['上海凌云科技股份有限公司', 'Shanghai Lingyun Keji'],
@@ -348,6 +435,8 @@ describe('cjkOrganizationSimilarity', () => {
       ['佛山市第一人民医院', '佛山市顺德区第一人民医院'],
       ['第一附属医院', '第二附属医院'],
       ['上海瑞金医院', '上海交通大学医学院附属瑞金医院'],
+      ['浙江大学医学院附属第一医院', '浙大一院'],
+      ['北京协和医院东单院区', '中国医学科学院北京协和医院'],
     ];
     for (const [a, b] of pairs) {
       expect(cjkOrganizationSimilarity(a, b)).toBe(cjkOrganizationSimilarity(b, a));

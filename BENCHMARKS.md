@@ -61,7 +61,7 @@ them only to check that the gap has not moved.
 | Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 |    0.2582 |         0.3168 | entity-resolver |
 | Chinese-Variants |     240 |         90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
 | Japanese-Korean-Variants | 240 |      90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.1550 |         0.1010 | entity-resolver |
-| Chinese-Hospital-Aliases | 1,095 |    749 | **0.8836** ±0.0000 | 0.9637 | 0.8158 |    0.6736 |         0.4517 | entity-resolver |
+| Chinese-Hospital-Aliases | 1,095 |    749 | **0.9231** ±0.0000 | 1.0000 | 0.8571 |    0.6736 |         0.4517 | entity-resolver |
 | FEBRL-1000       |   1,200 |        200 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000       |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 
@@ -83,7 +83,7 @@ with `cjk_org` and removes the last Chinese false positive: Chinese-Variants
 moves from 0.9945 to **1.0000** and the other six boards stay at 0.9562 /
 0.5603 / 0.5330 / 1.0000 / 1.0000 / 1.0000 (see [Organisations compare brand
 cores](#organisations-compare-brand-cores-not-legal-forms)). The current run
-adds the real-world **Chinese-Hospital-Aliases** board (0.8836 F1; Splink
+adds the real-world **Chinese-Hospital-Aliases** board (0.9231 F1; Splink
 0.6736, GoldenMatch 0.4517) and hardens `cjk_org` on its failure classes; the
 other seven boards stay at 0.9562 / 0.5603 / 0.5330 / 1.0000 / 1.0000 / 1.0000
 / 1.0000 (see [Real-world Chinese hospital
@@ -201,30 +201,40 @@ The shipped configuration compares `organization` with `cjk_org`
 
 | Metric | entity-resolver | Splink 4.0.17 | GoldenMatch 3.23.2 |
 | --- | ---: | ---: | ---: |
-| F1 | **0.8836** | 0.6736 | 0.4517 |
-| Precision | **0.9637** | 0.6578 | 0.6086 |
-| Recall | **0.8158** | 0.6903 | 0.3591 |
-| Candidate pairs | 8,297 | 868 | 442 |
+| F1 | **0.9231** | 0.6736 | 0.4517 |
+| Precision | **1.0000** | 0.6578 | 0.6086 |
+| Recall | **0.8571** | 0.6903 | 0.3591 |
+| Predicted pairs | 642 | 786 | 442 |
 
-TP 611, FP 23, FN 138 at the F1-optimal weight cut of 9.33 bits. The board
-exposed several failure classes that a set Jaccard over phonetic units or a
-whole-string comparison could not separate, and `cjk_org` now handles them
-explicitly:
+TP 642, FP 0, FN 107 at the F1-optimal weight cut of 16.24 bits over 11,330
+scored candidate pairs. The board exposed failure classes that a set Jaccard
+over phonetic units or a whole-string comparison could not separate, and
+`cjk_org` now handles them explicitly:
 
 - **Parallel and parenthetical names** (`北京肿瘤医院、北京大学肿瘤医院、…`,
-  `天津市肿瘤医院（天津医科大学肿瘤医院）`) are split into components before
-  comparison, while Latin parentheses stay part of the name.
+  `天津市肿瘤医院（天津医科大学肿瘤医院）`, comma and semicolon lists) are
+  split into components before comparison, while Latin parentheses and commas
+  stay part of the name.
+- **Campus qualifiers** (`北京协和医院东单院区`, `瑞金医院北部院区`,
+  `浙大一院总部一期`) map to the parent institution; the district/county branch
+  rule still separates sibling hospitals.
 - **Multiset Jaccard** replaces set Jaccard as the fallback: a shared subset of
   syllables no longer scores 1 (`人民医院` is not every hospital with those
   syllables), and repeated syllables keep their multiplicity.
 - **Suffix-only containment** at phonetic-unit boundaries; a prefix match
   (`北京儿童医院` inside `北京儿童医院顺义妇儿医院`) is a separate branch.
+- **Conventional abbreviations** (`浙大一院`, `南京鼓楼医院`, `上海六院`,
+  `复旦肿瘤医院`, `天津总医院`) match an ordered character subsequence that
+  keeps the first and last character, skips at most two leading characters,
+  agrees on any ordinal (`第六` vs `三院` is rejected), abbreviates a
+  university-affiliated body or carries a matching ordinal, and names the long
+  form's distinctive body. A bare region name (`北京医院` vs `北京协和医院`)
+  is not an abbreviation of every hospital in that region.
 - **Numeric and ordinal conflicts** (`第一附属医院` vs `第二附属医院`,
   `北京301医院` vs `北京医院`, `附属医院` vs `第二附属医院`) cap the score at
   0.3, including suffix matches and parenthetical components; Chinese numerals
   normalise to the same markers as Arabic digits.
-- **Same-head body conflicts** (`…瑞金医院` vs `…松江医院`) cap at 0.4, with an
-  exemption when the distinctive body is shorter so abbreviations stay allowed.
+- **Same-head body conflicts** (`…瑞金医院` vs `…松江医院`) cap at 0.4.
 - **District/county branch qualifiers** (`佛山市第一人民医院` vs
   `佛山市顺德区第一人民医院`, `杭州市第一人民医院` vs
   `杭州市临安区第一人民医院`) cap at 0.4; a city spelling suffix (`上海` vs
@@ -232,13 +242,37 @@ explicitly:
 - **Region or education-affiliation prefixes** around a shared hospital brand
   (`北京宣武医院` / `首都医科大学宣武医院`, `上海瑞金医院` /
   `上海交通大学医学院附属瑞金医院`) return 1; a research-institute prefix
-  (`医科院肿瘤医院`) does not.
+  (`医科院肿瘤医院`, `中国医学科学院…`) does not.
 
-The remaining errors are dominated by colloquial abbreviations that share no
-characters with the registered name (`北肿`, `北医三院`, `301医院`) and
-historical names; those need lexical knowledge rather than string geometry.
-The other seven boards are unchanged at four decimals: 0.9562 / 0.5603 /
-0.5330 / 1.0000 / 1.0000 / 1.0000 / 1.0000.
+The remaining 107 false negatives are mostly historical names, old university
+renames (`华西医科大学`, `第四军医大学`), numeric PLA hospital codes
+(`301医院`, `302医院`) and two-character colloquial initialisms (`北肿`,
+`中肿`) with no surface overlap with the registered name; those need lexical
+knowledge rather than string geometry. The board's city blocking pass is a
+composite key rather than token blocking: token blocking's document-frequency
+ceiling prunes large-city tokens as stop words, and with it the blocking recall
+had been 96.1% even before scoring. The other seven boards are unchanged at
+four decimals: 0.9562 / 0.5603 / 0.5330 / 1.0000 / 1.0000 / 1.0000 / 1.0000.
+
+Ablation of the shipped configuration (same protocol as the tables above):
+
+| Variant | F1 | Δ F1 | Precision | Recall | Candidate pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Full configuration | **0.9231** | — | 1.0000 | 0.8571 | 11,330 |
+| Drop `organization` comparison | 0.2140 | −0.7090 | 0.1198 | 1.0000 | 11,330 |
+| Drop `city` comparison | 0.9283 | +0.0052 | 0.9909 | 0.8732 | 11,330 |
+| Drop `province` comparison | 0.9231 | 0.0000 | 1.0000 | 0.8571 | 11,330 |
+| Single comparison level per field | 0.9291 | +0.0060 | 0.9909 | 0.8745 | 11,330 |
+| Blocking first pass only | 0.8992 | −0.0239 | 0.9677 | 0.8398 | 7,183 |
+| Term-frequency correction on | 0.8174 | −0.1057 | 0.8938 | 0.7530 | 11,330 |
+
+Dropping the city comparison raises raw F1 by 52 points of a thousand because
+city is already enforced by blocking, but it adds six cross-city/campus false
+positives (`中山三院` against `中山市第三人民医院`, branch hospitals); the
+shipped configuration keeps city as an independent contradiction guard and
+reports precision 1.0000. Single-level scoring gains six points of a thousand
+on this corpus only; the graded ladder stays because it is what separates
+near-matches on the other boards.
 
 ### Missing values are a third outcome
 
@@ -1000,7 +1034,8 @@ It runs on a workstation rather than in CI on every push: the corpus is fixed,
 the engine is deterministic, and re-measuring a competitor on every commit would
 download a spaCy model to learn the same number. A dispatch-only workflow job
 (`opponents=true` on the `Benchmark` workflow, no API tokens) runs the full
-opponent matrix on a runner when a fresh record is wanted.
+opponent matrix (tuned, hard, frontier and adversarial boards) on a runner when
+a fresh record is wanted.
 
 ### The larger open-source opponents: spaCy lg and GLiNER
 

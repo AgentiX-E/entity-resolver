@@ -385,6 +385,34 @@ function isContainedAtBoundary(short: OrganizationKey, long: OrganizationKey): b
   return long.boundaries.has(at);
 }
 
+/** Chinese list separators that divide parallel registered names. */
+const CJK_LIST_SEPARATOR = /[、,，;；]/u;
+
+/** Whether a component contains Hanzi (the only script list-splitting applies to). */
+const HAS_HANZI = /[\u4e00-\u9fff]/u;
+
+/** Split one raw alias list into trimmed non-empty names. */
+function splitAliasList(text: string): string[] {
+  const pieces = HAS_HANZI.test(text) ? text.split(CJK_LIST_SEPARATOR) : [text];
+  return pieces.map((part) => part.trim()).filter((part) => part !== '');
+}
+
+/**
+ * Strip a trailing campus or headquarters qualifier from a registered name.
+ *
+ * `北京协和医院东单院区` and `浙大一院总部一期` name a campus of, and are
+ * registered under, the parent institution. The qualifier sits after an
+ * institution head (`医院`, `院`, `中心`, …) and is at most four characters
+ * before `院区`; the district/county branch rule still wins for sibling names
+ * like `佛山市顺德区第一人民医院`.
+ */
+function parentInstitution(text: string): string | undefined {
+  const campus = /^(.+?(?:医院|医学院|中心|大学|学院|院))[^医院]{1,4}院区$/u.exec(text);
+  if (campus) return campus[1];
+  const headquarters = /^(.+?(?:医院|医学院|中心|大学|学院|院))总部[一二三四]期$/u.exec(text);
+  return headquarters?.[1];
+}
+
 /** Split parallel names (`A、B` and `A（B、C）`) into comparable components. */
 function organizationComponents(raw: string): string[] {
   const components: string[] = [];
@@ -396,15 +424,17 @@ function organizationComponents(raw: string): string[] {
   // `Acme (Holdings) Ltd` keep their existing tokenisation.
   const parenthetical = /[（(]([^）)]*[\u4e00-\u9fff][^）)]*)[）)]/g;
   outer = outer.replace(parenthetical, (_match, inner: string) => {
-    for (const part of inner.split('、')) {
-      if (part.trim() !== '') components.push(part.trim());
-    }
+    for (const part of splitAliasList(inner)) components.push(part);
     return ' ';
   });
-  for (const part of outer.split('、')) {
-    if (part.trim() !== '') components.push(part.trim());
+  for (const part of splitAliasList(outer)) components.push(part);
+  const expanded: string[] = [];
+  for (const component of components) {
+    expanded.push(component);
+    const parent = parentInstitution(component);
+    if (parent !== undefined) expanded.push(parent);
   }
-  return components.length > 0 ? components : [raw];
+  return expanded;
 }
 
 /** Normalise Chinese numerals used in ordinals (`第一` → `1`). */
@@ -564,6 +594,10 @@ function regionCore(text: string): string {
 }
 
 function isAffiliationPrefix(remainder: string): boolean {
+  // `中国医学科学院` ends in `学院` but is a research institute, not an
+  // education affiliation; treating it as one made `北京肿瘤医院` match
+  // `中国医学科学院肿瘤医院`.
+  if (/(?:科学院|研究院|研究所)$/u.test(remainder)) return false;
   return AFFILIATION_MARKERS.some((marker) => remainder.endsWith(marker));
 }
 
@@ -667,10 +701,10 @@ function isSubsequence(short: readonly string[], long: readonly string[]): boole
  * prefix and the head; the only difference is the distinctive body. Bag
  * Jaccard stayed at 0.77 and matched two separate hospitals. The two
  * characters before the head are the body for the common `[region][affiliation]
- * [body][head]` pattern, so a mismatch is a contradiction. An abbreviation that
- * removes characters (`中日医院` for `中日友好医院`, `天津总医院` for
- * `天津医科大学总医院`) is exempt because its body is an ordered subsequence
- * of the longer body.
+ * [body][head]` pattern, so a mismatch is a contradiction. Abbreviations that
+ * remove characters are recognised separately by {@link isAbbreviationOf},
+ * which bypasses this cap only after checking ordinal, affiliation and body
+ * consistency.
  */
 function hasHeadTailConflict(a: string, b: string): boolean {
   const charsA = cjkChars(a);
@@ -691,6 +725,195 @@ function hasHeadTailConflict(a: string, b: string): boolean {
   return coreA.slice(-2).join('') !== coreB.slice(-2).join('');
 }
 
+/** Characters that close an institution head. */
+const INSTITUTION_HEAD_SUFFIX = /(?:医院|学院|大学|中心|研究所|研究院|委员会|学校|银行|院)$/u;
+
+/** Chinese numerals that can appear in an abbreviated ordinal. */
+const CHINESE_NUMERAL_CHARS = '零〇一二两三四五六七八九十百千';
+
+/** `第<Chinese numeral>` markers in a full institution name. */
+const CHINESE_ORDINAL_PATTERN = new RegExp(`第\\s*([${CHINESE_NUMERAL_CHARS}]+)`, 'gu');
+
+/** Bare numerals next to an institution head or at a short name's end. */
+const CHINESE_NUMERAL_PATTERN = new RegExp(`([${CHINESE_NUMERAL_CHARS}]+)(?=医?院|附|$)`, 'gu');
+
+/** Affiliation tokens that mark a university/college hospital name. */
+const AFFILIATION_TOKENS: readonly string[] = ['医科大学', '医学院', '大学', '学院', '医科'];
+
+/** Generic characters an ordinal-only abbreviation may omit. */
+const ORDINAL_SKIP_FILLER: ReadonlySet<string> = new Set([
+  '市',
+  '省',
+  '区',
+  '县',
+  '第',
+  '附',
+  '属',
+  '人',
+  '民',
+  '医',
+  '院',
+  '学',
+  '大',
+  '临',
+  '床',
+  '中',
+  '西',
+  '科',
+]);
+
+/** Greedy alignment of `short` inside `long`: matched indices and skipped chars. */
+interface ShortAlignment {
+  readonly positions: readonly number[];
+  readonly skipped: readonly string[];
+}
+
+function alignShortInLong(short: readonly string[], long: readonly string[]): ShortAlignment {
+  const positions: number[] = [];
+  const skipped: string[] = [];
+  let position = 0;
+  for (let index = 0; index < long.length; index++) {
+    const ch = long[index]!;
+    if (position < short.length && short[position] === ch) {
+      positions.push(index);
+      position++;
+    } else {
+      skipped.push(ch);
+    }
+  }
+  return { positions, skipped };
+}
+
+/** Generic characters in a hospital body that do not identify it. */
+const BODY_FILLER: ReadonlySet<string> = new Set([
+  '附',
+  '属',
+  '人',
+  '民',
+  '临',
+  '床',
+  '医',
+  '学',
+  '中',
+  '西',
+  '结',
+  '合',
+  '第',
+]);
+
+/** Ordinal values carried by a name, from `第N` or a bare abbreviated numeral. */
+function chineseOrdinalValues(text: string): string[] {
+  const folded = traditionalToSimplified(text.toLowerCase());
+  const values = new Set<string>();
+  for (const match of folded.matchAll(CHINESE_ORDINAL_PATTERN)) {
+    values.add(parseChineseNumber(match[1]!));
+  }
+  for (const match of folded.matchAll(CHINESE_NUMERAL_PATTERN)) {
+    values.add(parseChineseNumber(match[1]!));
+  }
+  return [...values];
+}
+
+/**
+ * First distinctive character of the body after the last university affiliation.
+ *
+ * `北京大学肿瘤医院` has body `肿瘤`; `复旦大学附属肿瘤医院` has body
+ * `肿瘤` after the `附属` marker. Comparing that first character stops
+ * `北大医院` from matching every Peking University hospital whose body it
+ * never mentions, while still accepting `复旦肿瘤医院` and inserted modifiers
+ * such as `阜外心血管病医院` / `阜外医院`.
+ */
+function institutionBody(long: string): string | undefined {
+  let end = -1;
+  for (const token of AFFILIATION_TOKENS) {
+    const index = long.lastIndexOf(token);
+    if (index >= 0) end = Math.max(end, index + token.length);
+  }
+  if (end < 0) return undefined;
+  const rest = long
+    .slice(end)
+    .replace(/^附属/u, '')
+    .replace(/(?:医院|中心|院)$/u, '');
+  if (rest === '') return undefined;
+  return Array.from(rest)
+    .filter((ch) => !BODY_FILLER.has(ch))
+    .join('');
+}
+
+/** Whether a short form names only a region plus an institution head. */
+function isRegionOnly(short: string): boolean {
+  return REGION_PREFIXES.has(regionCore(short.replace(INSTITUTION_HEAD_SUFFIX, '')));
+}
+
+/**
+ * Whether `short` is a conventional abbreviation of `long`.
+ *
+ * Accepts only an ordered character subsequence that keeps the first and last
+ * characters, is not a contiguous prefix/substring (the branch rule already
+ * owns those), and either abbreviates a university-affiliated name or keeps
+ * the long form's ordinal. A bare abbreviation of a region (`北京医院`) is
+ * not an abbreviation of every Beijing hospital, a mismatched ordinal is a
+ * different institution, and a body the short form never names rejects the
+ * match.
+ */
+function isAbbreviationOf(a: string, b: string): boolean {
+  const charsA = cjkChars(a);
+  const charsB = cjkChars(b);
+  if (charsA.length < 3 || charsB.length < 3) return false;
+  const aIsShort = charsA.length <= charsB.length;
+  const shortChars = aIsShort ? charsA : charsB;
+  const longChars = aIsShort ? charsB : charsA;
+  if (shortChars.length === longChars.length) return false;
+  if (
+    shortChars[0] !== longChars[0] ||
+    shortChars[shortChars.length - 1] !== longChars[longChars.length - 1]
+  ) {
+    return false;
+  }
+  const shortText = traditionalToSimplified((aIsShort ? a : b).toLowerCase());
+  const longText = traditionalToSimplified((aIsShort ? b : a).toLowerCase());
+  const shortHanzi = shortChars.join('');
+  if (longChars.join('').includes(shortHanzi)) return false;
+  if (!isSubsequence(shortChars, longChars)) return false;
+  const alignment = alignShortInLong(shortChars, longChars);
+  // An institution abbreviation keeps its leading character close to the
+  // second: `浙大二院` skips only the province name, not a modifier such as
+  // `浙江中医药大学`.
+  if (alignment.positions[1]! - alignment.positions[0]! > 3) return false;
+  if (isRegionOnly(shortText)) return false;
+  const shortOrdinals = chineseOrdinalValues(shortText);
+  const longOrdinals = chineseOrdinalValues(longText);
+  if (
+    (shortOrdinals.length > 0 || longOrdinals.length > 0) &&
+    !shortOrdinals.some((value) => longOrdinals.includes(value))
+  ) {
+    return false;
+  }
+  const hasAffiliation = AFFILIATION_TOKENS.some((token) => longText.includes(token));
+  const ordinalMatched = shortOrdinals.some((value) => longOrdinals.includes(value));
+  if (!hasAffiliation) {
+    if (!ordinalMatched) return false;
+    // Without a university affiliation to omit, the only characters an
+    // ordinal abbreviation may drop are administrative and institution
+    // fillers (`上海六院` omits `市`, `第`, `人民`, `医`).
+    if (alignment.skipped.some((ch) => !ORDINAL_SKIP_FILLER.has(ch))) {
+      return false;
+    }
+  } else {
+    const longBody = institutionBody(longText);
+    if (longBody !== undefined) {
+      if (longBody === '') return false;
+      const shortBody = institutionBody(shortText);
+      if (shortBody !== undefined) {
+        if (shortBody !== longBody) return false;
+      } else if (!shortHanzi.includes(longBody[0]!)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 /**
  * Organisation similarity that bridges scripts, abbreviations and legal forms.
  *
@@ -702,11 +925,14 @@ function hasHeadTailConflict(a: string, b: string): boolean {
  *
  * This scorer strips common Chinese/Japanese/Korean and Latin legal forms,
  * romanises with the same tables as `cjk_pinyin`, splits parallel names
- * (`A、B`) and Hanzi parenthetical aliases, and then:
+ * (`A、B`, `A,B`, `A；B`) and Hanzi parenthetical aliases, adds the parent
+ * institution for a campus qualifier (`…东单院区`, `…总部一期`), and then:
  * - returns 1 when the brand-core keys are equal across scripts or spellings;
  * - returns 1 for a trailing abbreviation at unit boundaries (`联信信息` inside
- *   `广州联信信息`) and for a region or education-affiliation prefix around a
- *   shared hospital brand (`北京宣武医院` / `首都医科大学宣武医院`);
+ *   `广州联信信息`), for a region or education-affiliation prefix around a
+ *   shared hospital brand (`北京宣武医院` / `首都医科大学宣武医院`), and for a
+ *   conventional abbreviation of a university or ordinal hospital name
+ *   (`浙大一院`, `南京鼓楼医院`, `上海六院`);
  * - caps similarity when numbers/ordinals conflict, when two same-head
  *   organisations differ in their distinctive body, or when one name inserts a
  *   district/county branch (`佛山市顺德区第一人民医院` vs `佛山市第一人民医院`);
@@ -752,18 +978,21 @@ export function cjkOrganizationSimilarity(a: unknown, b: unknown): number {
       const ordinalConflict = hasOrdinalInsertionConflict(componentA, componentB);
       const headTailConflict = hasHeadTailConflict(componentA, componentB);
       const branchConflict = hasBranchQualifierConflict(componentA, componentB);
-      if (!numericConflict) {
+      const hardConflict = numericConflict || ordinalConflict;
+      if (!hardConflict) {
         const charsA = foldedWordChars(componentA);
         const charsB = foldedWordChars(componentB);
         const [shorter, longer] =
           charsA.length <= charsB.length ? [charsA, charsB] : [charsB, charsA];
         const shortKey = shorter.join('');
         const longKey = longer.join('');
-        if (isSuffixDominant(shortKey, longKey) && !headTailConflict && !ordinalConflict) {
+        if (isSuffixDominant(shortKey, longKey) && !headTailConflict) {
+          return 1;
+        }
+        if (!rawNumericConflict && !branchConflict && isAbbreviationOf(componentA, componentB)) {
           return 1;
         }
       }
-      const hardConflict = numericConflict || ordinalConflict;
       const conflictCap =
         hardConflict || rawNumericConflict
           ? NUMERIC_CONFLICT_CAP

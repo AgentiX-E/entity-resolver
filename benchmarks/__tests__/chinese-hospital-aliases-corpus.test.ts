@@ -92,8 +92,8 @@ describe('Chinese-hospital-aliases linkage corpus', () => {
       if (score === 1) exact++;
       if (score >= 0.75) moderateOrBetter++;
     }
-    expect(exact).toBeGreaterThanOrEqual(585);
-    expect(moderateOrBetter).toBeGreaterThanOrEqual(590);
+    expect(exact).toBeGreaterThanOrEqual(645);
+    expect(moderateOrBetter).toBeGreaterThanOrEqual(650);
   });
 
   it('separates the failure classes the scorer was hardened for', () => {
@@ -113,5 +113,14 @@ describe('Chinese-hospital-aliases linkage corpus', () => {
     expect(cjkOrganizationSimilarity('上海市肺科医院', '上海肺科医院')).toBeGreaterThanOrEqual(
       0.75,
     );
+    // University and ordinal abbreviations of real aliases.
+    expect(cjkOrganizationSimilarity('浙江大学医学院附属第一医院', '浙大一院')).toBe(1);
+    expect(cjkOrganizationSimilarity('南京大学医学院附属鼓楼医院', '南京鼓楼医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('上海市第六人民医院', '上海六院')).toBe(1);
+    // A different university modifier or a different body is not an alias.
+    expect(cjkOrganizationSimilarity('浙江中医药大学附属第二医院', '浙大二院')).toBeLessThan(0.6);
+    expect(cjkOrganizationSimilarity('四川大学华西医院', '四川大学华西空港医院')).toBeLessThan(0.6);
+    // Campuses map to the parent institution.
+    expect(cjkOrganizationSimilarity('北京协和医院东单院区', '中国医学科学院北京协和医院')).toBe(1);
   });
 });
