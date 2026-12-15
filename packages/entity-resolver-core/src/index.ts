@@ -182,6 +182,7 @@ export type { EMOptions, EMResult } from './fellegi-sunter/em.js';
 export {
   estimateParameters,
   fieldFromKey,
+  levelRanksFromSpecs,
   calibrateLinear,
   computePairWeights,
 } from './fellegi-sunter/em.js';

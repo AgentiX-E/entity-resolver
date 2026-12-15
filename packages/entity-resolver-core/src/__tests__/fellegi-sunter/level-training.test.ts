@@ -251,6 +251,37 @@ describe('trainFromLevels', () => {
     );
   });
 
+  it('orders custom level labels by declaration instead of pooling them', () => {
+    const custom: ComparisonSpec[] = [
+      {
+        field: 'amount',
+        scorerName: 'numeric_diff',
+        levels: [
+          { label: 'very_close', threshold: 0.9 },
+          { label: 'close', threshold: 0.7 },
+          { label: 'same_order', threshold: 0.5 },
+        ],
+      },
+    ];
+    const rows: number[][] = [
+      ...Array.from({ length: 40 }, () => [0]),
+      ...Array.from({ length: 30 }, () => [1]),
+      ...Array.from({ length: 20 }, () => [2]),
+      ...Array.from({ length: 10 }, () => [NO_LEVEL]),
+    ];
+    const result = trainFromLevels(rows, custom)!;
+    const params = result.parameters;
+    expect(levelWeight(custom[0]!, 'very_close', params)).toBeGreaterThan(
+      levelWeight(custom[0]!, 'close', params),
+    );
+    expect(levelWeight(custom[0]!, 'close', params)).toBeGreaterThan(
+      levelWeight(custom[0]!, 'same_order', params),
+    );
+    expect(levelWeight(custom[0]!, 'same_order', params)).toBeGreaterThan(
+      levelWeight(custom[0]!, 'not_match', params),
+    );
+  });
+
   it('does not invent a missing key for specs with an explicit isNull level', () => {
     const explicit: ComparisonSpec[] = [
       {

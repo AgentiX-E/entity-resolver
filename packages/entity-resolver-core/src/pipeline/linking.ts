@@ -10,7 +10,7 @@ import { preprocessRecords } from '../preprocessing/cleaner.js';
 import { generateComparisonVectors } from '../matching/comparison.js';
 import { buildCorpusScorer } from './runner.js';
 import { computeAggregateMatchWeight } from '../fellegi-sunter/match-weight.js';
-import { estimateParameters } from '../fellegi-sunter/em.js';
+import { estimateParameters, levelRanksFromSpecs } from '../fellegi-sunter/em.js';
 import { standardBlocking } from '../blocking/standard.js';
 import { connectedComponents } from '../clustering/algorithms.js';
 
@@ -79,7 +79,9 @@ export async function gazetteerMatch(
   });
 
   // Estimate FS parameters from cross-set pairs
-  const emResult = estimateParameters(pairVectors);
+  const emResult = estimateParameters(pairVectors, {
+    levelRanks: levelRanksFromSpecs(config.comparisons),
+  });
   const params = emResult.parameters;
 
   // Compute match weights for each cross-set pair
@@ -194,7 +196,9 @@ export async function linkRecords(
     return generateComparisonVectors(a, b, config.comparisons, new Map(), corpus);
   });
 
-  const emResult = estimateParameters(pairVectors);
+  const emResult = estimateParameters(pairVectors, {
+    levelRanks: levelRanksFromSpecs(config.comparisons),
+  });
   const params = emResult.parameters;
 
   const scoredPairs: ScoredPair[] = [];

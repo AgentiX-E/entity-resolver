@@ -8,7 +8,12 @@
  * unknown level instead of NaN.
  */
 import { describe, it, expect } from 'vitest';
-import { estimateParameters } from '../../fellegi-sunter/em.js';
+import {
+  estimateFromKeyRows,
+  estimateParameters,
+  levelRanksFromSpecs,
+} from '../../fellegi-sunter/em.js';
+import type { ComparisonSpec } from '../../matching/comparison.js';
 import { computeAggregateMatchWeight } from '../../fellegi-sunter/match-weight.js';
 import type { ComparisonVector } from '../../matching/comparison.js';
 
@@ -158,5 +163,125 @@ describe('initialState', () => {
     const a = estimateParameters(DATASET, { initialState: { lambda: 0.3 }, numRestarts: 5 });
     const b = estimateParameters(DATASET, { initialState: { lambda: 0.3 }, numRestarts: 5 });
     expect(a.logLikelihood).toBe(b.logLikelihood);
+  });
+});
+
+describe('declared level ordering', () => {
+  // Custom labels the built-in name table cannot rank. Rows list the levels
+  // strongest-first, which is also how the estimator sees them when the
+  // declared order is supplied.
+  const specs: ComparisonSpec[] = [
+    {
+      field: 'amount',
+      scorerName: 'numeric_diff',
+      levels: [
+        { label: 'very_close', threshold: 0.9 },
+        { label: 'close', threshold: 0.7 },
+        { label: 'same_order', threshold: 0.5 },
+      ],
+    },
+  ];
+  const rows: string[][] = [
+    ...Array.from({ length: 40 }, () => ['amount:very_close']),
+    ...Array.from({ length: 30 }, () => ['amount:close']),
+    ...Array.from({ length: 20 }, () => ['amount:same_order']),
+    ...Array.from({ length: 10 }, () => ['amount:not_match']),
+  ];
+
+  it('ranks levels by declared position with not_match weaker than all of them', () => {
+    const ranks = levelRanksFromSpecs(specs);
+    expect(ranks.get('amount:very_close')).toBe(0);
+    expect(ranks.get('amount:close')).toBe(1);
+    expect(ranks.get('amount:same_order')).toBe(2);
+    expect(ranks.get('amount:not_match')).toBe(3);
+    expect(ranks.get('amount:missing')).toBe(4);
+  });
+
+  it('keeps custom levels distinct instead of pooling them with not_match', () => {
+    const result = estimateFromKeyRows(rows, {
+      maxIterations: 100,
+      levelRanks: levelRanksFromSpecs(specs),
+    });
+    const m = (level: string): number =>
+      result.parameters.mProbabilities.get(`amount:${level}`) ?? Number.NaN;
+    const u = (level: string): number =>
+      result.parameters.uProbabilities.get(`amount:${level}`) ?? Number.NaN;
+    const weight = (level: string): number => Math.log2(m(level) / u(level));
+
+    // Monotone in the declared direction: stronger evidence raises m and
+    // lowers probability of a chance agreement.
+    expect(m('very_close')).toBeGreaterThan(m('close'));
+    expect(m('close')).toBeGreaterThan(m('same_order'));
+    expect(m('same_order')).toBeGreaterThan(m('not_match'));
+    expect(weight('very_close')).toBeGreaterThan(weight('close'));
+    expect(weight('close')).toBeGreaterThan(weight('same_order'));
+    expect(weight('same_order')).toBeGreaterThan(weight('not_match'));
+  });
+
+  it('carries the declared ordering through estimateParameters', () => {
+    const vectors = rows.map((row) => [
+      {
+        field: 'amount',
+        level: row[0]!.split(':')[1]!,
+        score: 1,
+        scorer: 'numeric_diff',
+      },
+    ]);
+    const withRanks = estimateParameters(vectors, {
+      maxIterations: 20,
+      levelRanks: levelRanksFromSpecs(specs),
+    });
+    const keyRows = estimateFromKeyRows(rows, {
+      maxIterations: 20,
+      levelRanks: levelRanksFromSpecs(specs),
+    });
+    expect(withRanks.parameters.mProbabilities.get('amount:very_close')).toBeCloseTo(
+      keyRows.parameters.mProbabilities.get('amount:very_close')!,
+      12,
+    );
+  });
+
+  it('produces the same fit for custom and built-in labels of equal rank order', () => {
+    // Renaming the custom labels to the shipped vocabulary must not change the
+    // fitted distribution: only the declared order carries information.
+    const builtIn: ComparisonSpec[] = [
+      {
+        field: 'amount',
+        scorerName: 'numeric_diff',
+        levels: [
+          { label: 'strong_match', threshold: 0.9 },
+          { label: 'moderate_match', threshold: 0.7 },
+          { label: 'weak_match', threshold: 0.5 },
+        ],
+      },
+    ];
+    const renamed = rows.map((row) => {
+      const label = row[0]!.split(':')[1]!;
+      const mapped =
+        label === 'very_close'
+          ? 'strong_match'
+          : label === 'close'
+            ? 'moderate_match'
+            : label === 'same_order'
+              ? 'weak_match'
+              : label;
+      return [`amount:${mapped}`];
+    });
+    const custom = estimateFromKeyRows(rows, {
+      maxIterations: 40,
+      levelRanks: levelRanksFromSpecs(specs),
+    });
+    const built = estimateFromKeyRows(renamed, {
+      maxIterations: 40,
+      levelRanks: levelRanksFromSpecs(builtIn),
+    });
+    for (const level of ['very_close', 'close', 'same_order', 'not_match']) {
+      expect(custom.parameters.mProbabilities.get(`amount:${level}`)).toBeCloseTo(
+        built.parameters.mProbabilities.get(
+          `amount:${level === 'very_close' ? 'strong_match' : level === 'close' ? 'moderate_match' : level === 'same_order' ? 'weak_match' : 'not_match'}`,
+        )!,
+        12,
+      );
+    }
   });
 });

@@ -181,6 +181,13 @@ row is excluded from the monotonic level ordering, so absent evidence neither
 inflates nor dilutes a disagreement. The JavaScript and SQL paths test absence
 with the same trimmed-value rule.
 
+Levels are ordered strongest-first by their position in the comparison spec,
+followed by `not_match` and then `missing`. The monotonic projection (PAVA) uses
+that order to enforce higher `m` and lower `u` for stronger evidence; labels
+outside the built-in vocabulary such as `very_close`/`close`/`same_order` must
+therefore reach the estimator through `levelRanksFromSpecs`, which the pipeline
+entry points already do.
+
 ```typescript
 import { trainFromLevels, scoreLevelRow, priorLogOdds } from '@agentix-e/entity-resolver-core';
 
@@ -192,14 +199,18 @@ const weight = scoreLevelRow([2, 1], comparisons, trained.parameters); // log₂
 ```typescript
 import {
   estimateParameters,
+  levelRanksFromSpecs,
   computeMatchWeight,
   weightToProbability,
 } from '@agentix-e/entity-resolver-core';
 
 // EM estimation from comparison vectors
 const emResult = estimateParameters(comparisonVectors, {
-  maxIterations: 100,
-  convergenceTolerance: 1e-5,
+  maxIterations: 30,
+  epsilon: 1e-6,
+  // Custom level labels need their declared order for the monotonicity
+  // projection; pipelines derive it from their comparison specs.
+  levelRanks: levelRanksFromSpecs(comparisons),
 });
 
 // Compute match weight from parameters

@@ -23,6 +23,8 @@ export interface SqlEMOptions {
   readonly maxIterations?: number;
   readonly epsilon?: number;
   readonly tableName?: string;
+  /** Comparison-level ordering for PAVA; see {@link EMOptions.levelRanks}. */
+  readonly levelRanks?: ReadonlyMap<string, number>;
 }
 
 /** Result of SQL EM parameter estimation. */
@@ -121,6 +123,7 @@ export async function sqlEstimateParameters(
   const result = estimateParameters(pairVectors, {
     maxIterations: options.maxIterations ?? 30,
     epsilon: options.epsilon ?? 1e-6,
+    ...(options.levelRanks === undefined ? {} : { levelRanks: options.levelRanks }),
   });
 
   // Cleanup

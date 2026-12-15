@@ -22,7 +22,7 @@ import { NoopLogger } from '../interfaces/ILogger.js';
 import { ValidationError } from '../errors/hierarchy.js';
 import { preprocessRecords } from '../preprocessing/cleaner.js';
 import { standardBlocking } from '../blocking/standard.js';
-import { estimateParameters } from '../fellegi-sunter/em.js';
+import { estimateParameters, levelRanksFromSpecs } from '../fellegi-sunter/em.js';
 import type { EMOptions, EMResult } from '../fellegi-sunter/em.js';
 import { computeAggregateMatchWeight } from '../fellegi-sunter/match-weight.js';
 import {
@@ -254,6 +254,7 @@ export async function runPipeline(
     maxIterations: options?.maxEmIterations ?? 30,
     epsilon: options?.emEpsilon ?? 1e-6,
     ...(options?.maxEmPairs ? { maxPairs: options.maxEmPairs } : {}),
+    levelRanks: levelRanksFromSpecs(config.comparisons),
   };
   const emResult: EMResult = estimateParameters(pairVectors, emOpts);
   const params = emResult.parameters;

@@ -15,7 +15,8 @@
 // removes both. The numbers are unchanged; `em-contract.test.ts` pins that.
 
 import { ConvergenceError } from '../errors/hierarchy.js';
-import type { ComparisonVector } from '../matching/comparison.js';
+import { MISSING_LEVEL } from '../matching/comparison.js';
+import type { ComparisonSpec, ComparisonVector } from '../matching/comparison.js';
 import { createDefaultParameters, freezeParameters } from './parameters.js';
 import type { FSParameters } from './parameters.js';
 
@@ -57,6 +58,18 @@ export interface EMOptions {
     readonly m?: ReadonlyMap<string, number>;
     readonly u?: ReadonlyMap<string, number>;
   };
+  /**
+   * Explicit comparison-level ordering for the monotonicity projection.
+   *
+   * Keyed by `field:level`; lower ranks are stronger evidence and `not_match`
+   * is weaker than every configured level. Callers that own the comparison
+   * specs supply this because the declared array order is the only place the
+   * strength of a custom label such as `very_close` or `same_order` is known —
+   * a name table cannot rank labels it has never seen. Without it, an unknown
+   * label falls back to the lowest rank, which made PAVA pool it with
+   * `not_match` and lose the configured ordering entirely.
+   */
+  readonly levelRanks?: ReadonlyMap<string, number>;
 }
 
 /** Result of EM parameter estimation. */
@@ -132,6 +145,29 @@ export function estimateParameters(
 }
 
 /**
+ * Build the comparison-level ordering for {@link EMOptions.levelRanks} from the
+ * configured specs.
+ *
+ * The declared array order is the contract: levels are listed strongest first,
+ * `not_match` comes after all configured levels, and the implicit `missing`
+ * outcome last (it is excluded from PAVA but still needs a stable key). The
+ * name table used as a fallback only knows the shipped vocabulary, so configs
+ * with labels such as `very_close` or `same_order` must pass this map or PAVA
+ * treats those levels as tied with `not_match` and pools them.
+ */
+export function levelRanksFromSpecs(specs: readonly ComparisonSpec[]): Map<string, number> {
+  const ranks = new Map<string, number>();
+  for (const spec of specs) {
+    spec.levels.forEach((level, index) => {
+      ranks.set(`${spec.field}:${level.label}`, index);
+    });
+    ranks.set(`${spec.field}:not_match`, spec.levels.length);
+    ranks.set(`${spec.field}:${MISSING_LEVEL}`, spec.levels.length + 1);
+  }
+  return ranks;
+}
+
+/**
  * The estimator over pre-composed `field:level` rows.
  *
  * `trainFromLevels` already knows each pair's field and level index; making it
@@ -184,7 +220,7 @@ export function estimateFromKeyRows(
     effectiveVectors = pairKeyRows;
   }
 
-  const corpus = buildCorpus(effectiveVectors);
+  const corpus = buildCorpus(effectiveVectors, options.levelRanks);
   const keyCount = corpus.keys.length;
   const N = corpus.pairKeys.length;
 
@@ -362,7 +398,10 @@ export function computePairWeights(
  * to build its per-field priors, so preserving it is what keeps the
  * initialisation — and therefore every number that follows — identical.
  */
-function buildCorpus(pairKeyRows: readonly (readonly string[])[]): IndexedCorpus {
+function buildCorpus(
+  pairKeyRows: readonly (readonly string[])[],
+  configuredRanks?: ReadonlyMap<string, number>,
+): IndexedCorpus {
   const index = new Map<string, number>();
   const keys: string[] = [];
   const pairKeys: number[][] = [];
@@ -417,7 +456,8 @@ function buildCorpus(pairKeyRows: readonly (readonly string[])[]): IndexedCorpus
   }
 
   const rankOfKey = new Int32Array(keys.length);
-  for (let i = 0; i < keys.length; i++) rankOfKey[i] = levelRank(keys[i]!);
+  for (let i = 0; i < keys.length; i++)
+    rankOfKey[i] = configuredRanks?.get(keys[i]!) ?? levelRank(keys[i]!);
 
   return { keys, pairKeys, fieldKeys, fieldOfKey, rankOfKey, wildcardOfField };
 }

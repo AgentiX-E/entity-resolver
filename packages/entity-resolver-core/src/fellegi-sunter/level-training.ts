@@ -12,7 +12,7 @@
 // almost meaningless the score cannot separate matches from the candidate
 // population. EM learns the split from the candidates themselves.
 
-import { estimateFromKeyRows } from './em.js';
+import { estimateFromKeyRows, levelRanksFromSpecs } from './em.js';
 import type { EMOptions } from './em.js';
 import type { FSParameters } from './parameters.js';
 import { MISSING_LEVEL } from '../matching/comparison.js';
@@ -134,6 +134,7 @@ export function trainFromLevels(
   // pair, instead of one object plus one concatenation per field per pair.
   const keyRows = levelRowsToKeys(rows, specs);
   const m = levelFrequencies(rows, specs);
+  const levelRanks = levelRanksFromSpecs(specs);
   const lambda0 =
     initialMatchRate !== undefined && Number.isFinite(initialMatchRate)
       ? Math.min(0.5, Math.max(1 / (rows.length + 1), initialMatchRate))
@@ -152,6 +153,7 @@ export function trainFromLevels(
       epsilon: 1e-7,
       ...emOptions,
       ...(fixedU === undefined ? {} : { fixedU: true }),
+      levelRanks,
       initialState: {
         ...(fixedU === undefined ? {} : { u: fixedU }),
         ...(lambda0 === undefined ? {} : { lambda: lambda0 }),

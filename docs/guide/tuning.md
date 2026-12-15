@@ -456,13 +456,19 @@ The Expectation-Maximization algorithm estimates m/u probabilities from comparis
 ### Parameters
 
 ```typescript
-import { estimateParameters } from '@agentix-e/entity-resolver-core';
+import {
+  estimateParameters,
+  levelRanksFromSpecs,
+} from '@agentix-e/entity-resolver-core';
 
 const result = estimateParameters(comparisonVectors, {
-  maxIterations: 100,        // Default: 100. Max EM iterations before stopping.
-  convergenceTolerance: 1e-5, // Default: 1e-5. Stop when parameter change < this.
-  numRestarts: 3,             // Default: 1. Multiple random starts to avoid local optima.
-  maxPairs: 100000,           // Default: 100K. Sample size cap for EM estimation.
+  maxIterations: 30,   // Default: 30. Max EM iterations before stopping.
+  epsilon: 1e-6,       // Default: 1e-6. Stop when |Δ log-likelihood| < this.
+  numRestarts: 1,      // Default: 1. Multiple starts to avoid local optima.
+  seed: 42,            // Default: 42. Deterministic restart seed.
+  maxPairs: 100_000,   // Default: unlimited. Hash-sampled pair cap.
+  fixedU: false,       // Default: false. Hold u at a random-pair estimate.
+  levelRanks: levelRanksFromSpecs(comparisonSpecs), // Declared level order.
 });
 ```
 
@@ -471,9 +477,42 @@ const result = estimateParameters(comparisonVectors, {
 | Parameter | When to Increase | When to Decrease |
 |-----------|-----------------|------------------|
 | `maxIterations` | Parameters not converging (check `result.converged`) | Speed is more important than precision |
-| `convergenceTolerance` | — | Parameters oscillating without convergence |
+| `epsilon` | — | Parameters oscillating without convergence |
 | `numRestarts` | Results inconsistent between runs | Performance is critical |
 | `maxPairs` | Large datasets, good parameter estimates needed | Memory constrained |
+
+### Declared Level Ordering
+
+EM enforces the Fellegi-Sunter monotonicity constraint with Pool Adjacent
+Violators (PAVA): stronger levels must have higher `m` and lower `u` than weaker
+ones. The estimator can only know which label is stronger from the comparison
+spec, so callers that configure custom labels — such as `very_close`, `close`
+and `same_order` for a numeric price — should pass `levelRanks`:
+
+```typescript
+const specs = [
+  {
+    field: 'price',
+    scorerName: 'numeric_diff',
+    levels: [
+      { label: 'very_close', threshold: 0.995 },
+      { label: 'close', threshold: 0.95 },
+      { label: 'same_order', threshold: 0.8 },
+    ],
+  },
+];
+
+const result = estimateParameters(comparisonVectors, {
+  levelRanks: levelRanksFromSpecs(specs),
+});
+```
+
+Levels are ranked in declared order (index 0 is strongest), followed by
+`not_match` and then the implicit `missing` outcome. Pipeline entry points
+(`runPipeline`, `runLinkage`, `gazetteerMatch`, `trainFromLevels`,
+`runSqlPipeline` and the SQL runner) build this map from their comparison specs
+automatically; the built-in name table remains the fallback for standard labels
+when `estimateParameters` is called directly.
 
 ### Interpreting EM Output
 
@@ -482,10 +521,11 @@ console.log(`Converged: ${result.converged}`);
 console.log(`Iterations: ${result.iterations}`);
 console.log(`Log-likelihood: ${result.logLikelihood}`);
 
-// m-probabilities — how well this field agrees for true matches
-for (const [field, params] of Object.entries(result.parameters)) {
-  console.log(`${field}: m=${params.m.toFixed(3)} u=${params.u.toFixed(3)}`);
-  // High m (>0.8): reliable field, strong agreement for true matches
+// m-probabilities — how well a field:level agrees for true matches
+for (const [levelKey, m] of result.parameters.mProbabilities) {
+  const u = result.parameters.uProbabilities.get(levelKey) ?? 0;
+  console.log(`${levelKey}: m=${m.toFixed(3)} u=${u.toFixed(3)}`);
+  // High m (>0.8): reliable evidence for true matches
   // High u (>0.1): common values, weak signal for distinguishing matches
 }
 ```

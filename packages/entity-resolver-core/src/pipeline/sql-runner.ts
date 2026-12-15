@@ -31,7 +31,7 @@ import {
   patchUdfVectors,
   resolveScorerName,
 } from '../matching/sql-comparison.js';
-import { estimateParameters } from '../fellegi-sunter/em.js';
+import { estimateParameters, levelRanksFromSpecs } from '../fellegi-sunter/em.js';
 import {
   computeAggregateMatchWeight,
   weightToProbability,
@@ -268,6 +268,7 @@ export async function runPipelineFromSqlSource(
   // ── Stage 5: EM parameter estimation ──
   const emResult = estimateParameters(pairVectors, {
     maxIterations: config.options?.maxEmIterations ?? 30,
+    levelRanks: levelRanksFromSpecs(config.pipeline.comparisons),
   });
 
   // ── Stage 6: Compute match weights ──

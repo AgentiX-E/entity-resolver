@@ -444,6 +444,39 @@ describe('sqlEstimateParameters', () => {
     expect(backend.executed.at(-1)).toBe('DROP TABLE IF EXISTS __er_comparison_vectors');
   });
 
+  it('forwards declared level ordering to the estimator', async () => {
+    const custom: ComparisonVector[][] = [
+      ...Array.from({ length: 40 }, () => [
+        { field: 'amount', level: 'very_close', score: 1, scorer: 'numeric_diff' },
+      ]),
+      ...Array.from({ length: 30 }, () => [
+        { field: 'amount', level: 'close', score: 0.8, scorer: 'numeric_diff' },
+      ]),
+      ...Array.from({ length: 20 }, () => [
+        { field: 'amount', level: 'same_order', score: 0.6, scorer: 'numeric_diff' },
+      ]),
+      ...Array.from({ length: 10 }, () => [
+        { field: 'amount', level: 'not_match', score: 0, scorer: 'numeric_diff' },
+      ]),
+    ];
+    const levelRanks = new Map([
+      ['amount:very_close', 0],
+      ['amount:close', 1],
+      ['amount:same_order', 2],
+      ['amount:not_match', 3],
+      ['amount:missing', 4],
+    ]);
+    const ordered = await sqlEstimateParameters(new FakeSqlBackend(), custom, {
+      levelRanks,
+      maxIterations: 20,
+    });
+    const m = (level: string): number =>
+      ordered.parameters.mProbabilities.get(`amount:${level}`) ?? Number.NaN;
+    expect(m('very_close')).toBeGreaterThan(m('close'));
+    expect(m('close')).toBeGreaterThan(m('same_order'));
+    expect(m('same_order')).toBeGreaterThan(m('not_match'));
+  });
+
   it('honours a custom table name and quotes single quotes in field values', async () => {
     const backend = new FakeSqlBackend();
     const quoted: ComparisonVector[][] = [

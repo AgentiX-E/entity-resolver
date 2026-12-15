@@ -95,12 +95,18 @@ The organisation row is the one counter-intuitive result in the table and it is
 reported rather than smoothed over: swapping the organisation scorer to
 `jaro_winkler` removes the single remaining false positive (same name, same
 city, shared email local part, two different companies sharing a city/brand
-prefix), so F1 rises to 1.0000 instead of dropping. That is a one-pair effect on
-a generated fixture — recall does not move and no other dataset uses this
-scorer — so it is treated as a hypothesis for the next cross-corpus experiment,
-not as a reason to replace the CJK bigram/IDF scorer on the strength of one
-negative. The name, email, phone and city rows remain the large measured
-effects; `cjk_pinyin` alone is worth +15.7 to +15.2 F1 points.
+prefix), so F1 rises to 1.0000 instead of dropping. Inspecting the fitted
+parameters explains the row: on this 91-pair fixture the raw organisation `m`
+estimates are not monotone (`not_match` 0.739, `weak_match` 0.142,
+`moderate_match` 0.026, `strong_match` 0.093), so the monotonic PAVA projection
+pools all four levels to m = 0.250 and gives every positive organisation level
+nearly the same weight (+6.2 to +8.8). Changing the scorer then matters only
+through the one ambiguous pair, not through a better organisation model. That
+is a one-pair effect on a generated fixture — recall does not move and no other
+dataset uses this configuration — so it is treated as a hypothesis for the next
+cross-corpus experiment, not as a reason to replace the CJK bigram/IDF scorer
+on the strength of one negative. The name, email, phone and city rows remain the
+large measured effects; `cjk_pinyin` alone is worth +15.7 to +15.2 F1 points.
 
 ### Missing values are a third outcome
 
@@ -139,6 +145,40 @@ DBLP-ACM from 0.9560 to 0.9562, and FEBRL-1000 to 1.0000. The single remaining
 Chinese-Variants false positive is `cv-l-118`/`cv-r-118` (same name, same city,
 same email local part, different companies and phones); its organisation
 `idf_cosine` scores 0.489 and lands in `weak_match`.
+
+### Comparison levels are ordered by declaration
+
+Auditing the PAVA path behind the organisation row exposed a second defect that
+did not move these boards but affected any configuration with custom level
+labels. The monotonicity projection looked up each level's strength in a fixed
+name table (`exact_match`, `strong_match`, `weak_match`, …); an unknown label
+such as `very_close`, `close` or `same_order` received rank 99, the same rank as
+`not_match`. PAVA then pooled the custom levels as if they were tied with
+disagreement, flattening distinct `m` estimates into one value. The Abt-Buy and
+Amazon-Google `price` comparison declares exactly those three custom labels.
+
+`EMOptions.levelRanks` now carries the declared order explicitly. The helper
+`levelRanksFromSpecs` ranks levels by their position in the spec (index 0 is
+strongest), then `not_match`, then the implicit `missing` outcome, and every
+pipeline entry point (`runPipeline`, `runLinkage`, `gazetteerMatch`,
+`trainFromLevels`, `runSqlPipeline`, the SQL runner and `sqlEstimateParameters`)
+builds it from its comparison specs. With the map supplied, a fixture whose
+custom levels are declared `very_close > close > same_order` keeps all four
+`m` values distinct and monotone instead of pooling the custom levels to a
+single value. The six linkage scores are unchanged at four decimals after the
+fix (0.9562 / 0.5603 / 0.5330 / 0.9945 / 1.0000 / 1.0000), as expected for a
+correctness fix to configurations the boards already happened to order well.
+
+Two adjacent changes were measured and rejected rather than shipped:
+
+- **Weighted PAVA.** Using per-level candidate weights as PAVA block weights
+  regressed DBLP-ACM 0.9562 → 0.9551, Amazon-Google 0.5330 → 0.5308 and
+  Chinese-Variants 0.9945 → 0.9045, so pooling stays unweighted.
+- **Raising the organisation `weak_match` threshold from 0.4 to 0.5.** On this
+  fixture it separates the single false positive (`idf_cosine` 0.489) from all
+  true weak pairs (0.56–0.69), dropping its weight from 10.19 to 1.25. That is
+  a threshold fitted to one generated negative, so it is recorded as a
+  cross-corpus hypothesis only; no shipped configuration changed.
 
 Splink 4.0.17 and GoldenMatch 3.23.2 receive the same raw fields and the same
 exact PR-curve operating-point search. Both lack pinyin/S↔T normalization, so
