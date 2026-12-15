@@ -1985,3 +1985,30 @@ describe('boundary guards across deterministic shapes', () => {
     expect(findJobTitles('张三    车间主任').map((e) => e.value)).toEqual(['车间主任']);
   });
 });
+
+describe('pattern boundary fixes from the reasoning corpus', () => {
+  it('does not read a Chinese document heading as a person', () => {
+    const text =
+      '任职通知\n\n张伟明自 2026 年 1 月起担任杭州云启智能科技有限公司产品总监。\n邮箱：zwm@example.cn 电话：0571 8888 1188';
+    expect(findPersonNames(text).map((entry) => entry.value)).not.toContain('任职通知');
+  });
+
+  it('stops a prose role before its temporal clause', () => {
+    const text =
+      'Elena Marsh joined Brightwater Insight as a Senior Planner after spending four years at Holloway Logistics Ltd.';
+    expect(findJobTitles(text).map((entry) => entry.value)).toEqual(['Senior Planner']);
+  });
+
+  it('rejects a document heading that merely contains a role head word', () => {
+    expect(findJobTitles('Brightwater Insight — Team Note').map((entry) => entry.value)).toEqual(
+      [],
+    );
+  });
+
+  it('trims a Chinese predicate clause in front of an organization name', () => {
+    const text = '张伟明自 2026 年 1 月起担任杭州云启智能科技有限公司产品总监。';
+    expect(findOrganizations(text).map((entry) => entry.value)).toContain(
+      '杭州云启智能科技有限公司',
+    );
+  });
+});

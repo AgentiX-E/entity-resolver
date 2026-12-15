@@ -10,6 +10,7 @@ import {
   isValidCnId,
   isValidUscc,
   looksLikeDeskLabel,
+  looksLikeInternalUnit,
   looksLikeRoleNickname,
   looksMasked,
   normalizeDateValue,
@@ -670,5 +671,22 @@ describe('addressDedupeKey', () => {
 
   it('keeps a hyphen in a house number distinct', () => {
     expect(addressDedupeKey('1-3 Main St, Leeds')).not.toBe(addressDedupeKey('13 Main St, Leeds'));
+  });
+});
+
+describe('looksLikeInternalUnit', () => {
+  it('rejects generic English desks and departments as organizations', () => {
+    expect(looksLikeInternalUnit('Facilities')).toBe(true);
+    expect(looksLikeInternalUnit("Building manager's office")).toBe(true);
+    expect(looksLikeInternalUnit('HR')).toBe(true);
+    expect(looksLikeInternalUnit('Front desk')).toBe(true);
+    expect(looksLikeInternalUnit('园区环保办')).toBe(true);
+  });
+
+  it('keeps names that carry a legal form or a real brand', () => {
+    expect(looksLikeInternalUnit('Facilities Management Ltd')).toBe(false);
+    expect(looksLikeInternalUnit('Office Depot')).toBe(false);
+    expect(looksLikeInternalUnit('Northbridge Labs')).toBe(false);
+    expect(looksLikeInternalUnit('Halstead & Rowe Accountants')).toBe(false);
   });
 });

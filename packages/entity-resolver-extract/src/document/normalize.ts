@@ -555,7 +555,56 @@ const DESK_WORDS: ReadonlySet<string> = new Set([
   'compras',
   'recursos humanos',
   'ventas',
+  // English internal desks and departments. A bare `Facilities` in a memo
+  // header or a `Building manager's office` in a note is neither a job title
+  // nor the organization the document is about.
+  'accounts',
+  'accounting',
+  'admin',
+  'billing',
+  'facilities',
+  'facility management',
+  'finance',
+  'front desk',
+  'helpdesk',
+  'help desk',
+  'hr',
+  'human resources',
+  'it',
+  'legal',
+  'logistics',
+  'maintenance',
+  'operations',
+  'payroll',
+  'procurement',
+  'purchasing',
+  'reception',
+  'sales',
+  'security',
+  'support',
 ]);
+
+/**
+ * True when an organization candidate names an internal unit, a desk or a
+ * generic office rather than an organization.
+ *
+ * The pattern layer rejects a Chinese department abbreviation (`园区环保办`),
+ * and the model contract already excludes internal departments, but a
+ * reasoning model still returned `Facilities` and `Building manager's office`
+ * from a memo header and a note. Neither is an organization the document is
+ * about: they occur verbatim and pass grounding, so the verifier has to know
+ * their shape. A single desk word, a Chinese `…办`/`…办公室`, or a role's
+ * possessive office is rejected; a real name carrying a legal form
+ * (`Facilities Management Ltd`) is not a desk word and stays.
+ */
+export function looksLikeInternalUnit(value: string): boolean {
+  const trimmed = value.trim();
+  if (looksLikeDeskLabel(trimmed)) return true;
+  if (/^[\u4e00-\u9fa5]{2,12}(?:办公室|办)$/.test(trimmed)) return true;
+  return /^(?:[A-Za-z][A-Za-z'’-]*\s+){0,4}(?:manager|superintendent|landlord|caretaker|supervisor|coordinator)['’]s?\s+office$/i.test(
+    trimmed,
+  );
+}
 
 /**
  * True when a string names a desk or a department rather than a job title.

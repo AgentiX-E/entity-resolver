@@ -145,6 +145,10 @@ async function main(): Promise<void> {
 
   const weak = results.find((r) => r.mode === 'weak');
   const strong = results.find((r) => r.mode === 'strong');
+  const strongGate = flag('strong-gate') ?? 'protect';
+  if (strongGate !== 'protect' && strongGate !== 'require') {
+    throw new Error(`unknown --strong-gate: ${strongGate} (expected protect or require)`);
+  }
   if (weak && strong) {
     const delta = strong.microF1 - weak.microF1;
     console.log(
@@ -179,7 +183,26 @@ async function main(): Promise<void> {
      * model ever *does* win by more than the corpus can resolve, the shipped
      * default is leaving score on the table and the build must say so.
      */
-    if (delta > STRONG_TOLERANCE && significant) {
+    if (strongGate === 'require') {
+      // A headroom corpus asks the opposite question: this board exists to
+      // show that a reasoning model, given the same contract and pipeline,
+      // actually extracts better. Failing here is the signal that the corpus
+      // (or the pipeline's support for the stronger tier) has stopped proving
+      // it, so the gate requires a real, statistically significant gain.
+      if (delta <= STRONG_TOLERANCE || !significant) {
+        console.error(
+          `✗ strong gate requires the reasoning model to beat the weak one by more than ` +
+            `${STRONG_TOLERANCE} at p<0.05, got ${delta.toFixed(4)} at ` +
+            `p=${paired.pValue.toFixed(4)}`,
+        );
+        process.exitCode = 1;
+      } else {
+        console.log(
+          `✓ strong gate: the reasoning model beats the weak one by ${delta.toFixed(4)} ` +
+            `at McNemar p=${paired.pValue.toFixed(4)}`,
+        );
+      }
+    } else if (delta > STRONG_TOLERANCE && significant) {
       console.error(
         `✗ the reasoning model now beats the shipped default by ${delta.toFixed(4)} ` +
           `(tolerance ${STRONG_TOLERANCE}, McNemar p=${paired.pValue.toFixed(4)}): ` +

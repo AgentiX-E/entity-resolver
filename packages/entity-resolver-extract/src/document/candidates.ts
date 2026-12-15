@@ -1449,6 +1449,16 @@ function looksLikeCjkRoleHeading(raw: string): boolean {
 function startsLikeCjkSurname(value: string): boolean {
   if (!/^[\u4e00-\u9fa5]{2,4}$/.test(value)) return false;
   if (CJK_FIELD_LABELS.has(value)) return false;
+  // A four-character document heading (`任职通知`, `更名说明`) often starts
+  // with a surname character and sits beside contact details; the title noun
+  // at its end says it is a heading, not a person.
+  if (
+    /(?:通知|公告|说明|须知|合同|协议|纪要|申请|确认|回执|报告|方案|计划|名单|表格|清单|介绍|指南|办法|规定|章程)$/.test(
+      value,
+    )
+  ) {
+    return false;
+  }
   if (COMPOUND_SURNAMES.some((surname) => value.startsWith(surname))) return true;
   return COMMON_SURNAMES.has(value[0]!);
 }
@@ -2281,6 +2291,15 @@ const CJK_ORG_OPENER = /^(?:请|联系|致电|咨询|欢迎|详见|参见|如有
 function trimCjkClausePrefix(value: string): string {
   let index = 0;
   while (index < value.length - 1 && CJK_ORG_PARTICLE.test(value[index]!)) index++;
+  // A predicate verb in front of the name (`…起担任杭州云启智能科技有限公司`)
+  // means the window began in the sentence rather than at the name. English
+  // needs no equivalent because its suffix pattern is bounded by horizontal
+  // whitespace; Chinese runs without spaces.
+  const predicate =
+    /(?:担任|任职于|就职于|供职于|加入|创办|创立|设立|注册于|隶属于|位于|来自|迁至|更名为|委托|聘请|签约)/g;
+  let afterVerb = -1;
+  for (const match of value.matchAll(predicate)) afterVerb = match.index + match[0].length;
+  if (afterVerb > index) index = afterVerb;
   return value.slice(index);
 }
 /**
@@ -3499,6 +3518,10 @@ const EN_NOT_A_ROLE: ReadonlySet<string> = new Set([
 ]);
 const EN_STOP_TAIL =
   /\b(?:at|of|in|for|to|on|from|with|and|the|a|an|by|as|is|was|are|were|be|been|being)$/i;
+const EN_DOCUMENT_TAIL =
+  /\b(?:note|notes|minutes|memorandum|memo|letter|report|invoice|agenda|notice|schedule|summary|profile|record)\s*$/i;
+/** A clause that ends a role picked out of running prose. */
+const EN_ROLE_CLAUSE = /\s+(?:after|before|since|during|while|when|which|who)\b/i;
 const EN_SENTENCE_WORD =
   /\b(?:i|we|you|my|our|your|his|her|their|who|which|where|when|that|this)\b/i;
 
@@ -3520,6 +3543,9 @@ function looksLikeEnglishRole(raw: string): boolean {
   if (EN_NOT_A_ROLE.has(role.toLowerCase())) return false;
   if (EN_STOP_TAIL.test(role)) return false;
   if (EN_SENTENCE_WORD.test(role)) return false;
+  // A document title such as `Team Note` contains a role head (`team`) but is
+  // a heading, not somebody's role.
+  if (EN_DOCUMENT_TAIL.test(role)) return false;
   return EN_ROLE_HEAD_RE.test(role) || CYR_ROLE_HEAD_RE.test(role);
 }
 
@@ -3616,7 +3642,10 @@ export function findJobTitles(text: string): Candidate[] {
     match: RegExpMatchArray,
     confidence: number,
   ): void => {
-    const role = raw.trim().replace(/[.,;:]+$/, '');
+    const clause = EN_ROLE_CLAUSE.exec(raw);
+    const role = (clause === null ? raw : raw.slice(0, clause.index))
+      .trim()
+      .replace(/[.,;:]+$/, '');
     if (!looksLikeEnglishRole(role)) return;
     const matchStart = match.index!;
     if (isInstructionContext(text, matchStart, matchStart + match[0].length)) return;

@@ -455,6 +455,37 @@ describe('organization and title boundaries on long documents', () => {
     expect(result.fields.company?.value).toBeNull();
   });
 
+  it('rejects a generic English department or a role office as an organization', async () => {
+    const desk = await extractWith(
+      'MEMORANDUM\nTo: All staff\nFrom: Facilities\nDate: 12 August 2026',
+      { name: 'company', type: 'organization', description: 'x' },
+      'Facilities',
+      'From: Facilities',
+    );
+    expect(desk.fields.company?.status).toBe('invalid');
+    expect(desk.fields.company?.value).toBeNull();
+
+    const office = await extractWith(
+      "Building manager's office is on the ground floor, 2 Chapel Walks, Manchester M2 1HN.",
+      { name: 'company', type: 'organization', description: 'x' },
+      "Building manager's office",
+      "Building manager's office is on the ground floor",
+    );
+    expect(office.fields.company?.status).toBe('invalid');
+    expect(office.fields.company?.value).toBeNull();
+  });
+
+  it('keeps an organization whose name carries a legal form next to a desk word', async () => {
+    const result = await extractWith(
+      'Facilities Management Ltd, 4 Quay Street, Bristol BS1 4AA',
+      { name: 'company', type: 'organization', description: 'x' },
+      'Facilities Management Ltd',
+      'Facilities Management Ltd',
+    );
+    expect(result.fields.company?.status).toBe('ok');
+    expect(result.fields.company?.value).toBe('Facilities Management Ltd');
+  });
+
   it('strips a department prefix from a Chinese role', async () => {
     const result = await extractWith(
       '请联系环保办数据负责人魏岚。',

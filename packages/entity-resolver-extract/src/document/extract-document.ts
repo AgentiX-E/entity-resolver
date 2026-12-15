@@ -50,6 +50,7 @@ import {
   isScriptJoin,
   isScriptPair,
   looksLikeDeskLabel,
+  looksLikeInternalUnit,
   looksLikeRoleNickname,
   preferLetterheadName,
   looksMasked,
@@ -649,14 +650,15 @@ function verifyValue(
           missingReason: 'organization too short',
         };
       }
-      // A bare internal unit (`园区环保办`) is a department of the issuing
-      // body, not an organization the document is about.
-      if (/^[\u4e00-\u9fa5]{2,12}(?:办公室|办)$/.test(normalized)) {
+      // A bare internal unit (`园区环保办`, `Facilities`, `Building manager's
+      // office`) is a department or desk of the issuing body, not an
+      // organization the document is about.
+      if (looksLikeInternalUnit(normalized)) {
         return {
           status: 'invalid',
           value: null,
           confidence: 0,
-          missingReason: 'department abbreviation, not an organization',
+          missingReason: 'internal department, not an organization',
         };
       }
       return { status: 'ok', value: normalized, confidence: 1 };
