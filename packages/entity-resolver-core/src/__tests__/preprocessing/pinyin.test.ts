@@ -331,6 +331,18 @@ describe('cjkOrganizationSimilarity', () => {
     expect(cjkOrganizationSimilarity('北京肿瘤医院', '医科院肿瘤医院')).toBeLessThan(0.5);
   });
 
+  it('normalises an administrative suffix in the region before the coverage test', () => {
+    // A `市`/`省` suffix is part of the region prefix, not the distinctive
+    // body. It must not dilute a four-character body below the suffix-coverage
+    // floor: `上海市胸科医院` and `上海瑞金医院` are the same alias pattern.
+    expect(cjkOrganizationSimilarity('上海市胸科医院', '上海交通大学医学院附属胸科医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('上海市东方医院', '同济大学附属东方医院')).toBe(1);
+    // A different distinctive body is still a different institution, even
+    // with the same city and affiliation.
+    expect(cjkOrganizationSimilarity('上海市胸科医院', '上海市肺科医院')).toBeLessThan(0.5);
+    expect(cjkOrganizationSimilarity('上海市第六人民医院', '上海市第一人民医院')).toBeLessThan(0.5);
+  });
+
   it('requires suffix containment at unit boundaries without prefix matches', () => {
     expect(cjkOrganizationSimilarity('北京儿童医院', '北京儿童医院顺义妇儿医院')).toBeLessThan(0.8);
     expect(cjkOrganizationSimilarity('A B', 'XA B')).toBeCloseTo(1 / 3, 5);

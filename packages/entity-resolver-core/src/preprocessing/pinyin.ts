@@ -628,9 +628,20 @@ function isSuffixDominant(short: string, long: string): boolean {
   ) {
     shared++;
   }
-  if (shared < 3 || shared / short.length < SUFFIX_COVERAGE_MIN) return false;
+  if (shared < 3) return false;
   const shortRemainder = short.slice(0, short.length - shared);
   const longRemainder = long.slice(0, long.length - shared);
+  // A provincial region prefix may carry an administrative suffix (`上海市`,
+  // `浙江省`) that is a spelling variant of the bare region (`上海`, `浙江`).
+  // It is not part of the distinctive body, so it must not dilute the suffix
+  // coverage: `上海市胸科医院` must be judged like `上海胸科医院` (4/6, not
+  // 4/7). Normalise only when the remainder is a recognised region core.
+  const regionCoreRemainder = shortRemainder === '' ? '' : regionCore(shortRemainder);
+  const coverageBase =
+    REGION_PREFIXES.has(regionCoreRemainder) && regionCoreRemainder.length < shortRemainder.length
+      ? short.length - (shortRemainder.length - regionCoreRemainder.length)
+      : short.length;
+  if (shared / coverageBase < SUFFIX_COVERAGE_MIN) return false;
   if (shortRemainder === '' || longRemainder === '') return true;
   // Adding or omitting a provincial-level region before an affiliation is a
   // real alias pattern (`北京宣武医院` / `首都医科大学宣武医院`,

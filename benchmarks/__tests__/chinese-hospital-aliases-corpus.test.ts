@@ -92,8 +92,11 @@ describe('Chinese-hospital-aliases linkage corpus', () => {
       if (score === 1) exact++;
       if (score >= 0.75) moderateOrBetter++;
     }
-    expect(exact).toBeGreaterThanOrEqual(645);
-    expect(moderateOrBetter).toBeGreaterThanOrEqual(650);
+    // The administrative-suffix normalisation in `isSuffixDominant` lifts
+    // `上海市X医院` / `上海交通大学…附属X医院` aliases to exact; the floor
+    // is pinned so a regression in that rule fails the corpus test.
+    expect(exact).toBeGreaterThanOrEqual(652);
+    expect(moderateOrBetter).toBeGreaterThanOrEqual(657);
   });
 
   it('separates the failure classes the scorer was hardened for', () => {
