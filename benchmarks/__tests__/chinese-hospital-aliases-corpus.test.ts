@@ -97,7 +97,7 @@ describe('Chinese-hospital-aliases linkage corpus', () => {
     // spelling-variant rule lifts a plain region+hospital name (`上海市肺科医院`
     // / `上海肺科医院`) to exact too; the floor is pinned so a regression in
     // either rule fails the corpus test.
-    expect(exact).toBeGreaterThanOrEqual(655);
+    expect(exact).toBeGreaterThanOrEqual(656);
     expect(moderateOrBetter).toBeGreaterThanOrEqual(657);
   });
 
@@ -126,5 +126,7 @@ describe('Chinese-hospital-aliases linkage corpus', () => {
     expect(cjkOrganizationSimilarity('四川大学华西医院', '四川大学华西空港医院')).toBeLessThan(0.6);
     // Campuses map to the parent institution.
     expect(cjkOrganizationSimilarity('北京协和医院东单院区', '中国医学科学院北京协和医院')).toBe(1);
+    // A compass-direction campus attached to the head is the same pattern.
+    expect(cjkOrganizationSimilarity('中山大学附属第一医院东院', '中山大学附属第一医院')).toBe(1);
   });
 });

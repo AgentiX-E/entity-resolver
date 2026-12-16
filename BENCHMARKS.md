@@ -369,6 +369,25 @@ three pairs now score 1.0000 (exact 652 → 655 on the 749-pair board; `>=0.75`
 unchanged, and the fix costs zero model tokens. Opponent numbers stay at the
 recorded baselines (instruction 18).
 
+#### Iteration 55 — a compass direction is a campus, not a body
+
+The alias corpus registers `中山大学附属第一医院东院` to the parent
+`中山大学附属第一医院`, but the pair scored 0.8331: `parentInstitution` stripped
+a trailing `院区` or `总部N期` campus qualifier yet had no rule for a
+compass-direction suffix attached directly to the hospital head. `…医院东院`
+is the same "campus registered under the parent" pattern as `…医院东单院区`,
+so the scorer now also strips a `[东南西北中]院` qualifier after a recognised
+institution head and compares the parent. The head set deliberately excludes a
+bare `院` (which would truncate `医院` to `医`) and a direction inside the body
+(`东城医院`, `西城医院`) cannot match because no head precedes it. One true
+pair rises to 1.0000 (exact 655 → 656 on the 749-pair board; `>=0.75` 657 and
+`>=0.6` 663 unchanged, symmetry 0). A full 749×346 before/after readback found
+no true-pair loss and no new cross-pair at identity: five non-linked pairs that
+share a `[university]第一[医院]` tail rise only from ~0.43 to 0.50–0.53, far
+below the link cut and in different geography blocks, so the nine boards stay
+bit-identical (hospital 0.9254, precision 1.0000). The fix costs zero model
+tokens; opponent numbers stay at recorded baselines (instruction 18).
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is

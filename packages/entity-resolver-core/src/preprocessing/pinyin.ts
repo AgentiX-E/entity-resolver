@@ -401,16 +401,27 @@ function splitAliasList(text: string): string[] {
  * Strip a trailing campus or headquarters qualifier from a registered name.
  *
  * `北京协和医院东单院区` and `浙大一院总部一期` name a campus of, and are
- * registered under, the parent institution. The qualifier sits after an
- * institution head (`医院`, `院`, `中心`, …) and is at most four characters
- * before `院区`; the district/county branch rule still wins for sibling names
- * like `佛山市顺德区第一人民医院`.
+ * registered under, the parent institution. A compass-direction qualifier
+ * attached directly to the head (`中山大学附属第一医院东院`) is the same
+ * pattern: the direction is a campus label, not part of the hospital body.
+ * The qualifier sits after an institution head (`医院`, `院`, `中心`, …) and
+ * is at most four characters before `院区`; the district/county branch rule
+ * still wins for sibling names like `佛山市顺德区第一人民医院`.
  */
 function parentInstitution(text: string): string | undefined {
   const campus = /^(.+?(?:医院|医学院|中心|大学|学院|院))[^医院]{1,4}院区$/u.exec(text);
   if (campus) return campus[1];
   const headquarters = /^(.+?(?:医院|医学院|中心|大学|学院|院))总部[一二三四]期$/u.exec(text);
-  return headquarters?.[1];
+  if (headquarters) return headquarters[1];
+  // A compass direction immediately after the institution head names a campus
+  // registered under that parent (`…医院东院` → `…医院`). The head set omits a
+  // bare `院` on purpose: allowing it would let the regex consume the `院` of
+  // `医院` and return a body truncated by one character (`…医`). A direction
+  // inside the body (`东城医院`, `西城医院`) never matches because it is not
+  // preceded by a head, and no registered institution in the corpus ends in a
+  // compass direction as its own name.
+  const directional = /^(.+?(?:医院|医学院|中心|大学|学院))[东南西北中]院$/u.exec(text);
+  return directional?.[1];
 }
 
 /** Split parallel names (`A、B` and `A（B、C）`) into comparable components. */

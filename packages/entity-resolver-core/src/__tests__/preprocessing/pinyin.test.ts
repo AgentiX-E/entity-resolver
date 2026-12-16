@@ -529,6 +529,25 @@ describe('cjkOrganizationSimilarity', () => {
     );
   });
 
+  it('maps a directional campus suffix to the parent institution', () => {
+    // A compass-direction qualifier attached directly to a hospital head
+    // (`…医院东院`) names a campus registered under the parent, exactly as
+    // `…医院东单院区` already does. The alias corpus maps several such names
+    // to the parent institution (e.g. `中山大学附属第一医院东院`).
+    expect(cjkOrganizationSimilarity('中山大学附属第一医院', '中山大学附属第一医院东院')).toBe(1);
+    expect(cjkOrganizationSimilarity('中山大学附属第一医院东院', '中山大学附属第一医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('北京协和医院', '北京协和医院东院')).toBe(1);
+    expect(cjkOrganizationSimilarity('北京协和医院', '北京协和医院西院')).toBe(1);
+    // Only the compass qualifier is stripped: a different ordinal body or a
+    // different hospital is never an alias just because it ends in `东院`.
+    expect(
+      cjkOrganizationSimilarity('中山大学附属第一医院', '中山大学附属第二医院东院'),
+    ).toBeLessThan(0.6);
+    expect(cjkOrganizationSimilarity('北京协和医院东院', '中国医学科学院阜外医院')).toBeLessThan(
+      0.5,
+    );
+  });
+
   it('is symmetric in argument order', () => {
     const pairs: [string, string][] = [
       ['上海凌云科技股份有限公司', 'Shanghai Lingyun Keji'],
