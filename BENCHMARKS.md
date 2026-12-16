@@ -279,6 +279,21 @@ reports precision 1.0000. Single-level scoring gains six points of a thousand
 on this corpus only; the graded ladder stays because it is what separates
 near-matches on the other boards.
 
+#### Iteration 50 — administrative suffix in the region prefix
+
+A zero-token readback of all 749 true pairs found a counter-intuitive class:
+`上海瑞金医院` / `上海交通大学医学院附属瑞金医院` scored 1.0000 while
+`上海市胸科医院` / `上海交通大学医学院附属胸科医院` scored 0.4667, although
+both are the same "region + university affiliation + shared body" alias pattern.
+`isSuffixDominant` was dividing the shared body length by the full short name,
+so the `市` administrative suffix dropped `4/6 = 0.667` to `4/7 = 0.571` below
+the two-thirds coverage floor. The scorer now normalises the denominator when
+the non-shared remainder is a recognised region core with an administrative
+suffix. The shipped `cjk_org` move the board 0.9231 → **0.9254** at precision
+1.0000 (TP 642 → 645, FN 107 → 104, FP 0); the other eight linkage boards are
+unchanged. Opponent numbers stay at the recorded baselines (instruction 18), and
+the gain costs zero model tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
