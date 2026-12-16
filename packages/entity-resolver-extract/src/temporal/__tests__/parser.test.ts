@@ -92,12 +92,15 @@ describe('parseTemporal — absolute CJK dates', () => {
   });
 
   it('parses CJK numeral date 二〇二四年三月十五日', () => {
+    // 〇 is a digit zero in the numeral table and in the date pattern, so the
+    // whole year span is grounded and read digit by digit, not truncated.
     const results = parseTemporal('二〇二四年三月十五日出发');
-    // 二〇二四 is not in our numeral list (〇 = zero), so this may not parse
-    // This test verifies graceful handling of edge cases
-    if (results.length > 0) {
-      expect(results[0]!.date).toBeDefined();
-    }
+    const dateResult = results.find(
+      (r) => r.date !== null && r.matchedText.includes('年') && r.matchedText.includes('月'),
+    );
+    expect(dateResult).toBeDefined();
+    expect(dateResult!.date).toBe('2024-03-15');
+    expect(dateResult!.matchedText).toBe('二〇二四年三月十五日');
   });
 
   it('parses Japanese era 令和6年1月15日', () => {
@@ -178,6 +181,82 @@ describe('parseTemporal — absolute CJK dates', () => {
     );
     expect(leapDate).toBeDefined();
     expect(leapDate!.date).toBe('2024-02-29');
+  });
+
+  it('reads digit-spelled Chinese years as the stated year, not as a sum of digits', () => {
+    // A year spelled out digit by digit ("一九九八") is a number written in
+    // words, not an arithmetic expression: 1+9+9+8 is not 1998. The current
+    // accumulator sums the digits and then JS Date maps 27 to 1927, silently
+    // inventing a date seven decades away from the one in the document.
+    const cases: [string, string][] = [
+      ['会议：一九九八年三月十五日', '1998-03-15'],
+      ['会议：二零二四年一月十五日', '2024-01-15'],
+      ['会议：二〇二四年一月十五日', '2024-01-15'],
+      ['会议：二千零二十四年一月十五日', '2024-01-15'],
+      ['会议：二零零八年八月八日', '2008-08-08'],
+    ];
+    for (const [text, expected] of cases) {
+      const results = parseTemporal(text, { referenceDate: FIXED_NOW });
+      const dateResult = results.find(
+        (r) => r.date !== null && r.matchedText.includes('年') && r.matchedText.includes('月'),
+      );
+      expect(dateResult, `must emit a date for ${text}`).toBeDefined();
+      expect(dateResult!.date, text).toBe(expected);
+    }
+  });
+
+  it('keeps the whole digit-spelled Chinese year in matchedText', () => {
+    // The date pattern must consume 零/〇 as part of the year span. Otherwise
+    // "二零二四年" is truncated to "二四", and grounding cannot find the text
+    // the result claims to be grounded in.
+    const results = parseTemporal('会议：一九九八年三月十五日', { referenceDate: FIXED_NOW });
+    const dateResult = results.find(
+      (r) => r.date !== null && r.matchedText.includes('年') && r.matchedText.includes('月'),
+    );
+    expect(dateResult?.matchedText).toBe('一九九八年三月十五日');
+  });
+
+  it('does not invent a current-year month from a month inside an absolute date', () => {
+    // "三月" in "一九九八年三月十五日" belongs to 1998. Re-reading it as a
+    // relative month emits 2027-03-01 — a date the document never stated.
+    const embedded = parseTemporal('会议：一九九八年三月十五日', { referenceDate: FIXED_NOW });
+    expect(embedded.filter((r) => r.granularity === 'month' && r.date !== null)).toEqual([]);
+
+    // A month written on its own is still a legitimate relative month.
+    const standalone = parseTemporal('会议定在三月', { referenceDate: FIXED_NOW });
+    expect(standalone.some((r) => r.granularity === 'month' && r.date !== null)).toBe(true);
+  });
+
+  it('rejects unrepresentable years instead of emitting NaN', () => {
+    // 二亿 is 200,000,000, beyond JS Date's representable range; 零年 is not a
+    // Gregorian year. Large but representable years (一万年 = 10000) stay valid.
+    const impossible = ['会议：二亿年一月一日', '会议：零年一月一日'];
+    for (const text of impossible) {
+      const results = parseTemporal(text, { referenceDate: FIXED_NOW });
+      expect(
+        results.filter((r) => r.date !== null),
+        text,
+      ).toEqual([]);
+      expect(
+        results.some((r) => r.date?.includes('NaN')),
+        text,
+      ).toBe(false);
+    }
+    const representable = parseTemporal('会议：二萬年一月一日', { referenceDate: FIXED_NOW });
+    const dateResult = representable.find(
+      (r) => r.date !== null && r.matchedText.includes('年') && r.matchedText.includes('月'),
+    );
+    expect(dateResult!.date).toBe('20000-01-01');
+  });
+
+  it('does not recycle a rejected absolute date into a relative month', () => {
+    // 1998-02-30 does not exist. Refusing the date but then emitting "二月"
+    // as next February invents a date that the document never stated.
+    const results = parseTemporal('会议：一九九八年二月三十日', { referenceDate: FIXED_NOW });
+    expect(results.filter((r) => r.granularity === 'month' && r.date !== null)).toEqual([]);
+
+    const standalone = parseTemporal('会议定在二月', { referenceDate: FIXED_NOW });
+    expect(standalone.some((r) => r.granularity === 'month' && r.date !== null)).toBe(true);
   });
 });
 
@@ -447,5 +526,28 @@ describe('parseTemporal — CJK accuracy ≥ 95%', () => {
       accuracy,
       `CJK temporal accuracy: ${passed}/${allCases.length} = ${(accuracy * 100).toFixed(1)}%`,
     ).toBeGreaterThanOrEqual(0.95);
+  });
+});
+
+// ─── Sexagenary cycle ────────────────────────────────────────────────
+
+describe('parseTemporal — sexagenary years', () => {
+  it('maps a sexagenary name to its occurrence in the current cycle', () => {
+    // 1984 is 甲子; the next occurrence is 2044, which is nearer to the
+    // 2024 reference than the 1984 one.
+    const results = parseTemporal('甲子年', { referenceDate: FIXED_NOW });
+    const yearResult = results.find((r) => r.granularity === 'year');
+    expect(yearResult).toBeDefined();
+    expect(yearResult!.date).toBe('2044-01-01');
+    expect(yearResult!.confidence).toBe(0.7);
+    expect(yearResult!.matchedText).toBe('甲子');
+  });
+
+  it('keeps a sexagenary year that falls in the reference year', () => {
+    // 2024 is 甲辰 (1984 + 40), and it must not be pushed another 60 years.
+    const results = parseTemporal('甲辰年', { referenceDate: FIXED_NOW });
+    const yearResult = results.find((r) => r.granularity === 'year');
+    expect(yearResult).toBeDefined();
+    expect(yearResult!.date).toBe('2024-01-01');
   });
 });

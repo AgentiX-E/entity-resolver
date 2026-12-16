@@ -72,7 +72,10 @@ export function parseTemporal(text: string, options: ParseTemporalOptions = {}):
   const now = options.referenceDate ?? new Date();
 
   // ── Absolute CJK dates: "2024年1月15日", "令和6年1月15日" ──────────
-  parseAbsoluteCJKDate(text, now, results);
+  // Record the matched span even when the date is rejected: a month inside a
+  // rejected date still belongs to that date, not to the reference year.
+  const absoluteDateSpans: { start: number; end: number }[] = [];
+  parseAbsoluteCJKDate(text, now, results, absoluteDateSpans);
 
   // ── Absolute CJK times: "下午3点30分" ──────────────────────────────
   parseAbsoluteCJKTime(text, now, results);
@@ -84,7 +87,7 @@ export function parseTemporal(text: string, options: ParseTemporalOptions = {}):
   parseDayOfWeek(text, now, results);
 
   // ── Named months: "三月", "5月" ────────────────────────────────────
-  parseNamedMonths(text, now, results);
+  parseNamedMonths(text, now, results, absoluteDateSpans);
 
   // ── Sexagenary cycle: "甲子年" ─────────────────────────────────────
   parseSexagenaryYear(text, now, results);
@@ -110,36 +113,53 @@ export function parseTemporal(text: string, options: ParseTemporalOptions = {}):
  * one failure test (`Number.isNaN`) for both script families.
  */
 function parseChineseNumeral(str: string): number {
+  const text = str.trim();
   // Regular numeric string
-  if (/^\d+$/.test(str.trim())) {
-    return parseInt(str.trim(), 10);
+  if (/^\d+$/.test(text)) {
+    return parseInt(text, 10);
   }
 
-  let current = 0;
-  let section = 0;
+  const chars = Array.from(text);
+  if (chars.length === 0) return Number.NaN;
 
-  for (const char of str) {
+  const values: number[] = [];
+  for (const char of chars) {
     const val = CHINESE_NUMERALS[char];
     if (val === undefined) {
       // Unknown character — abort
       return Number.NaN;
     }
-
-    if (val >= 10000) {
-      // 万/亿 — multiply current section
-      section = (current + section) * val;
-      current = 0;
-    } else if (val >= 10) {
-      // 十/百/千
-      if (current === 0) current = 1;
-      current *= val;
-    } else {
-      // 0-9
-      current += val;
-    }
+    values.push(val);
   }
 
-  return section + current;
+  // A run of digit characters spells a number digit by digit — the convention
+  // on documents and forms ("一九九八" is 1998, "二〇二四" is 2024). Summing
+  // those digits would return 27 / 6, and JS Date would then map the year into
+  // 1927 / 1906, inventing a date the document never stated.
+  if (values.every((value) => value < 10)) {
+    return parseInt(values.join(''), 10);
+  }
+
+  // Quantity form: 十/百/千 scale the preceding digit within the current
+  // section; 万/亿 close that section into the total. An omitted digit before
+  // a scale means one ("十五" = 15), and 零/〇 between scales keeps the
+  // following digit in its own place ("二千零二十四" = 2024).
+  let total = 0;
+  let section = 0;
+  let digit = 0;
+  for (const value of values) {
+    if (value < 10) {
+      digit = value;
+    } else if (value < 10000) {
+      section += (digit === 0 ? 1 : digit) * value;
+      digit = 0;
+    } else {
+      total += (section + digit) * value;
+      section = 0;
+      digit = 0;
+    }
+  }
+  return total + section + digit;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────
@@ -206,9 +226,15 @@ function resolveDayOfWeek(now: Date, targetDow: number, direction: 'this' | 'nex
 
 // ─── Absolute CJK Date ───────────────────────────────────────────────
 
-function parseAbsoluteCJKDate(text: string, _now: Date, results: TemporalResult[]): void {
+function parseAbsoluteCJKDate(
+  text: string,
+  _now: Date,
+  results: TemporalResult[],
+  spans: { start: number; end: number }[],
+): void {
   const match = CJK_DATE_PATTERN.exec(text);
   if (!match) return;
+  spans.push({ start: match.index, end: match.index + match[0].length });
 
   const eraStr = match[1] ?? '';
   const year = parseChineseNumeral(match[2]!);
@@ -225,8 +251,10 @@ function parseAbsoluteCJKDate(text: string, _now: Date, results: TemporalResult[
     const era = JAPANESE_ERAS.find((e) => e.pattern.test(eraStr));
     if (era) {
       const gregYear = era.startYear + year - 1;
+      if (gregYear < 1) return;
       if (day > daysInMonth(gregYear, month)) return; // e.g. 令和6年2月30日
       date = new Date(gregYear, month - 1, day);
+      if (Number.isNaN(date.getTime())) return;
       if (date < new Date(era.startYear, era.startMonth - 1, era.startDay)) {
         return; // Before era start — invalid
       }
@@ -235,9 +263,14 @@ function parseAbsoluteCJKDate(text: string, _now: Date, results: TemporalResult[
     }
   }
 
-  // Regular year
+  // Year zero is not Gregorian; other years are checked against the Date
+  // constructor's representable range after construction.
+  if (year < 1) return;
   if (day > daysInMonth(year, month)) return; // e.g. 2026年2月30日, 4月31日
   date = new Date(year, month - 1, day);
+  // JS Date silently produces an Invalid Date above its representable range
+  // (二亿年 = 200,000,000), which toISODate would format as NaN-NaN-NaN.
+  if (Number.isNaN(date.getTime())) return;
   pushDateResult(results, date, match, 0.95, 'day');
 }
 
@@ -345,10 +378,23 @@ function parseDayOfWeek(text: string, now: Date, results: TemporalResult[]): voi
 
 // ─── Named Months ────────────────────────────────────────────────────
 
-function parseNamedMonths(text: string, now: Date, results: TemporalResult[]): void {
+function parseNamedMonths(
+  text: string,
+  now: Date,
+  results: TemporalResult[],
+  absoluteSpans: { start: number; end: number }[],
+): void {
   for (const month of NAMED_MONTHS_CJK) {
     const match = month.pattern.exec(text);
     if (!match) continue;
+
+    // A month spelled inside an absolute date takes its year from that date,
+    // not from the reference date. This also covers dates rejected as invalid:
+    // "一九九八年二月三十日" must not recycle "二月" into next February.
+    const insideAbsoluteDate = absoluteSpans.some(
+      (span) => match.index >= span.start && match.index + match[0].length <= span.end,
+    );
+    if (insideAbsoluteDate) continue;
 
     // Build a date for day 1 of that month in the current year
     const targetDate = new Date(now.getFullYear(), month.month - 1, 1);

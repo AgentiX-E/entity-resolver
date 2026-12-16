@@ -432,6 +432,24 @@ all nine linkage boards and the extraction board stay bit-identical (hospital
 0.9300), opponents remain at recorded baselines (instruction 18), and the fix
 spends zero model tokens.
 
+#### Iteration 58 — read digit-spelled Chinese years digit by digit
+
+The same public `parseTemporal()` audit found a second correctness class in
+`parseChineseNumeral`: a year written with Chinese digits (`一九九八`) was
+folded as an arithmetic sum (1+9+9+8 = 27), and JS `Date` then mapped 27 to
+1927, so `一九九八年三月十五日` was emitted as `1927-03-15`. The date pattern
+also omitted `零`/`〇` from its year character class, truncating `二零二四年`
+to `二四` and emitting 1906. The parser now distinguishes digit-spelled
+numbers, read position by position (`一九九八` = 1998, `二〇二四` = 2024,
+`二零二四` = 2024), from quantity-form numbers with positional units
+(`二千零二十四` = 2024, `一百二十三` = 123). Year zero and years beyond JS
+`Date`'s representable range are refused instead of emitted as `NaN-NaN-NaN`,
+while representable large years keep their existing contract (`一万年` =
+`10000-01-01`). A month inside an absolute date — valid or rejected — is no
+longer recycled into a fabricated current-year relative month. All nine linkage boards and the extraction boards
+stay bit-identical, opponents remain at recorded baselines (instruction 18),
+and the fix spends zero model tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is

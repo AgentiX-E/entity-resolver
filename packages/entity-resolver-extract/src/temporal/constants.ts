@@ -348,6 +348,7 @@ export const AFTER_PATTERN =
 /** Chinese numeral mapping (digit characters → numeric value) */
 export const CHINESE_NUMERALS: Record<string, number> = {
   零: 0,
+  〇: 0,
   一: 1,
   二: 2,
   两: 2,
@@ -420,7 +421,7 @@ export const CJK_TIME_PATTERN =
 
 /** CJK date: "2024年1月15日", "令和6年1月15日" */
 export const CJK_DATE_PATTERN =
-  /((?:令和|平成|昭和|大正|明治|れいわ|へいせい|しょうわ|たいしょう|めいじ|Reiwa|Heisei|Showa|Taisho|Meiji|단기|檀紀|Dangi)\s*)?(\d{1,4}|[一二两兩三四五六七八九十百千万萬]+)\s*年\s*(\d{1,2}|[一二两兩三四五六七八九十]+)\s*月\s*(\d{1,2}|[一二两兩三四五六七八九十廿卄]+)\s*日/iu;
+  /((?:令和|平成|昭和|大正|明治|れいわ|へいせい|しょうわ|たいしょう|めいじ|Reiwa|Heisei|Showa|Taisho|Meiji|단기|檀紀|Dangi)\s*)?(\d{1,4}|[零〇一二两兩三四五六七八九十百千万萬亿億]+)\s*年\s*(\d{1,2}|[零〇一二两兩三四五六七八九十]+)\s*月\s*(\d{1,2}|[零〇一二两兩三四五六七八九十廿卄]+)\s*日/iu;
 
 /** Lunar CJK date: "农历正月初一", "旧暦睦月一日" */
 export const LUNAR_DATE_PATTERN =
