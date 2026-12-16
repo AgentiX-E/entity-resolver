@@ -331,6 +331,20 @@ describe('cjkOrganizationSimilarity', () => {
     expect(cjkOrganizationSimilarity('北京肿瘤医院', '医科院肿瘤医院')).toBeLessThan(0.5);
   });
 
+  it('refuses a university affiliation that names a different region', () => {
+    // A province explicitly named inside the university prefix is the
+    // affiliation's location. When it disagrees with the short name's region,
+    // the two are same-body hospitals in different cities, not an alias —
+    // 北京协和医院 is not 福建医科大学附属协和医院. The branch comment in
+    // isSuffixDominant already promises "two different regions are not" an
+    // alias; this test makes that promise executable.
+    expect(cjkOrganizationSimilarity('北京协和医院', '福建医科大学附属协和医院')).toBeLessThan(0.5);
+    // Same-region and province-free affiliations remain valid aliases.
+    expect(cjkOrganizationSimilarity('上海瑞金医院', '上海交通大学医学院附属瑞金医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('广东省第一人民医院', '中山大学附属第一人民医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('北京协和医院', '中国医学科学院北京协和医院')).toBe(1);
+  });
+
   it('normalises an administrative suffix in the region before the coverage test', () => {
     // A `市`/`省` suffix is part of the region prefix, not the distinctive
     // body. It must not dilute a four-character body below the suffix-coverage

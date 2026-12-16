@@ -647,8 +647,21 @@ function isSuffixDominant(short: string, long: string): boolean {
   // real alias pattern (`北京宣武医院` / `首都医科大学宣武医院`,
   // `上海瑞金医院` / `上海交通大学医学院附属瑞金医院`); two different
   // regions are not.
-  const shortRegion = REGION_PREFIXES.has(regionCore(shortRemainder));
-  if (shortRegion && isAffiliationPrefix(longRemainder)) return true;
+  const shortRegionCore = regionCore(shortRemainder);
+  const shortRegion = REGION_PREFIXES.has(shortRegionCore);
+  if (shortRegion && isAffiliationPrefix(longRemainder)) {
+    // A university prefix can also name its own province/city explicitly
+    // (`福建医科大学附属`, `广东药科大学`). When that named region differs
+    // from the short name's region, the shared body belongs to two hospitals
+    // in different cities, not one alias: `北京协和医院` is not
+    // `福建医科大学附属协和医院`. "Two different regions are not" an alias.
+    // Only explicit region names are checked — a province-free affiliation
+    // (`首都医科大学`, `中山大学`) stays location-neutral.
+    const longNamesDifferentRegion = [...REGION_PREFIXES].some(
+      (region) => region !== shortRegionCore && longRemainder.includes(region),
+    );
+    if (!longNamesDifferentRegion) return true;
+  }
   // A remainder that extends the other is a hierarchical branch qualifier.
   if (shortRemainder.startsWith(longRemainder) || longRemainder.startsWith(shortRemainder)) {
     return false;
