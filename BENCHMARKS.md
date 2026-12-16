@@ -532,6 +532,24 @@ wall-clock timing drifted, and that was discarded). All nine linkage boards and
 the extraction boards stay bit-identical, opponents remain at recorded baselines
 (instruction 18), and the fix spends zero model tokens.
 
+#### Iteration 64 — a CJK time-of-day marker before the hour was discarded
+
+The built-in `time` matcher (public API via `registerBuiltins()`) recognised a
+time-of-day marker only after the hour (`3pm`), so the dominant CJK prefix order
+was silently dropped: `下午3`→`03:00`, `晚上8`→`08:00`, `下午 3:30`→`03:30`, and
+`夜里12`/`深夜12`→`12:00` (noon) instead of `00:00` — an hour the document did
+not mean, at confidence 0.85. The fix reuses `TIME_OF_DAY_MARKERS` from the
+temporal constants (the table `parseTemporal()` already uses) and applies the
+parser's two rules through a shared `adjustHour()`: a noon-or-later marker
+shifts a sub-12 hour forward, and a midnight marker reads a bare 12 as 00.
+Only a marker ending right before the number applies, so `晚上开会3点` stays a
+generic 03:00 while `上午开会下午3` picks the adjacent 15:00. English am/pm
+suffix order and 24-hour controls are unchanged. The six extraction gold fields
+contain no `time` field, so the deterministic replay stays bit-identical at
+F1 = 1.000 with zero tokens; all nine linkage boards and extraction boards are
+unchanged, opponents remain at recorded baselines, and the fix spends zero
+model tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is

@@ -434,4 +434,36 @@ describe('builtin time matcher', () => {
     const result = matcher.extract('just text');
     expect(result).toHaveLength(0);
   });
+
+  // A time-of-day marker written before the hour is the dominant CJK order
+  // ("下午3", "晚上8"). It must carry the same 12-hour semantics the temporal
+  // parser already applies to markers, or the value names an hour the document
+  // did not mean (afternoon read as morning, midnight read as noon).
+  it('applies a CJK PM prefix to the hour', () => {
+    expect(matcher.extract('会议下午3开始')[0]!.value).toBe('15:00:00');
+    expect(matcher.extract('晚上8')[0]!.value).toBe('20:00:00');
+    expect(matcher.extract('傍晚6')[0]!.value).toBe('18:00:00');
+    expect(matcher.extract('下午 3:30')[0]!.value).toBe('15:30:00');
+  });
+
+  it('reads a midnight-bearing CJK prefix 12 as 00, not noon', () => {
+    expect(matcher.extract('夜里12')[0]!.value).toBe('00:00:00');
+    expect(matcher.extract('深夜12')[0]!.value).toBe('00:00:00');
+    expect(matcher.extract('凌晨12')[0]!.value).toBe('00:00:00');
+    expect(matcher.extract('午夜12点'.replace('点', ''))[0]!.value).toBe('00:00:00');
+  });
+
+  it('keeps a noon-bearing CJK prefix 12 at noon and CJK AM unchanged', () => {
+    expect(matcher.extract('中午12')[0]!.value).toBe('12:00:00');
+    expect(matcher.extract('下午12')[0]!.value).toBe('12:00:00');
+    expect(matcher.extract('上午9')[0]!.value).toBe('09:00:00');
+    expect(matcher.extract('上午 9:15')[0]!.value).toBe('09:15:00');
+  });
+
+  it('keeps English am/pm suffix and bare 24h time unchanged', () => {
+    expect(matcher.extract('Dinner at 7:30 PM')[0]!.value).toBe('19:30:00');
+    expect(matcher.extract('Noon at 12 PM')[0]!.value).toBe('12:00:00');
+    expect(matcher.extract('Midnight at 12 AM')[0]!.value).toBe('00:00:00');
+    expect(matcher.extract('Meeting at 14:30')[0]!.value).toBe('14:30:00');
+  });
 });

@@ -22,6 +22,25 @@
 
 import type { PatternMatch, PatternMatcher } from './pattern-registry.js';
 import { daysInMonth } from '../normalization/calendar-days.js';
+import { TIME_OF_DAY_MARKERS } from '../temporal/constants.js';
+
+/** The marker features the temporal parser uses for the 12-hour adjustment. */
+interface HourAdjustment {
+  hourRange: [number, number];
+  twelveIsMidnight?: boolean;
+}
+
+/**
+ * Apply the same two 12-hour rules the temporal parser applies (R61): a
+ * marker whose day half starts at noon or later shifts a sub-12 hour forward,
+ * and an explicit midnight marker reads a bare 12 as 00 rather than noon.
+ */
+function adjustHour(hours: number, marker: HourAdjustment): number {
+  let h = hours;
+  if (marker.hourRange[0] >= 12 && h < 12) h += 12;
+  if (marker.twelveIsMidnight && h === 12) h = 0;
+  return h;
+}
 
 /**
  * Fail closed on a calendar date that never existed. `new Date('2024-02-30')`
@@ -415,8 +434,21 @@ const timeMatcher: PatternMatcher = {
 
     if (hours > 59) return []; // Not a valid time, likely a different kind of number
 
-    // AM/PM adjustment
-    if (ampm === 'pm' || ampm === '下午') {
+    // A time-of-day marker written before the hour is the dominant CJK word
+    // order ("下午3", "晚上8", "夜里12"). The temporal parser already carries
+    // the marker semantics; reuse them so both entry points agree. Only a
+    // marker ending right before the number (whitespace allowed) applies — a
+    // marker elsewhere in the line belongs to a different clause.
+    const prefix = text.slice(0, match.index);
+    const prefixMarker = TIME_OF_DAY_MARKERS.find((marker) => {
+      const found = marker.pattern.exec(prefix);
+      return found !== null && prefix.slice(found.index + found[0].length).trim().length === 0;
+    });
+
+    if (prefixMarker) {
+      hours = adjustHour(hours, prefixMarker);
+    } else if (ampm === 'pm' || ampm === '下午') {
+      // English/clipped suffix order ("3pm") and an explicit PM suffix.
       if (hours !== 12) hours += 12;
     } else if (ampm === 'am' || ampm === '上午') {
       if (hours === 12) hours = 0;
@@ -432,7 +464,7 @@ const timeMatcher: PatternMatcher = {
       String(seconds).padStart(2, '0');
 
     let confidence = 0.85;
-    if (ampm) confidence = 0.92;
+    if (prefixMarker || ampm) confidence = 0.92;
     if (seconds > 0) confidence += 0.03;
 
     return [
