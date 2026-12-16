@@ -585,6 +585,28 @@ const REGION_PREFIXES: ReadonlySet<string> = new Set([
   '澳门',
 ]);
 
+/**
+ * Broad region words embedded in university names and the provincial regions
+ * each covers (`华中` → 河南/湖北/湖南, `华东` → 上海/江苏/…). A university
+ * prefix carrying one of these words names its broad region. When the short
+ * name's province is outside that coverage, the shared hospital body belongs
+ * to two different institutions; a province inside the coverage stays
+ * location-neutral and may still be an alias (`华北` covers 北京). Keeping the
+ * mapping explicit and auditable avoids a "second region anywhere" rule that
+ * would break genuine branch hospitals such as
+ * `晋江市医院（上海市第六人民医院福建医院）`.
+ */
+const MACRO_REGION_PROVINCES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['东北', new Set(['辽宁', '吉林', '黑龙江'])],
+  ['华北', new Set(['北京', '天津', '河北', '山西', '内蒙古'])],
+  ['华东', new Set(['上海', '江苏', '浙江', '安徽', '福建', '江西', '山东', '台湾'])],
+  ['华中', new Set(['河南', '湖北', '湖南'])],
+  ['华南', new Set(['广东', '广西', '海南', '香港', '澳门'])],
+  ['西南', new Set(['四川', '贵州', '云南', '西藏', '重庆'])],
+  ['西北', new Set(['陕西', '甘肃', '青海', '宁夏', '新疆'])],
+  ['中南', new Set(['河南', '湖北', '湖南', '广东', '广西', '海南'])],
+]);
+
 /** Education affiliations that make a region prefix an optional qualifier. */
 const AFFILIATION_MARKERS: readonly string[] = ['大学', '学院', '附属'];
 
@@ -660,7 +682,14 @@ function isSuffixDominant(short: string, long: string): boolean {
     const longNamesDifferentRegion = [...REGION_PREFIXES].some(
       (region) => region !== shortRegionCore && longRemainder.includes(region),
     );
-    if (!longNamesDifferentRegion) return true;
+    // A broad region word in the university prefix carries location whenever
+    // the short province falls outside its coverage. `华中科技大学` means
+    // Wuhan, so a Beijing hospital is not 华中科技大学同济医学院附属协和医院.
+    // A covered province (`湖北`/`河南` for 华中, `北京` for 华北) stays an alias.
+    const longNamesDifferentMacroRegion = [...MACRO_REGION_PROVINCES].some(
+      ([macro, provinces]) => longRemainder.includes(macro) && !provinces.has(shortRegionCore),
+    );
+    if (!longNamesDifferentRegion && !longNamesDifferentMacroRegion) return true;
   }
   // A remainder that extends the other is a hierarchical branch qualifier.
   if (shortRemainder.startsWith(longRemainder) || longRemainder.startsWith(shortRemainder)) {

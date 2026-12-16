@@ -345,6 +345,34 @@ describe('cjkOrganizationSimilarity', () => {
     expect(cjkOrganizationSimilarity('北京协和医院', '中国医学科学院北京协和医院')).toBe(1);
   });
 
+  it('refuses a macro-region university affiliation in another region', () => {
+    // A broad region word (华中/华南/...) embedded in a university name is a
+    // region marker too. When the short name's province lies outside that
+    // macro-region's coverage, the shared body names two different hospitals:
+    // 北京协和医院 is not 华中科技大学同济医学院附属协和医院 (Wuhan).
+    const migrations: readonly (readonly [string, string])[] = [
+      ['北京协和医院', '华中科技大学同济医学院附属协和医院'],
+      ['北京协和医院', '华南理工大学附属协和医院'],
+      ['北京协和医院', '华东师范大学附属协和医院'],
+      ['北京协和医院', '西南交通大学附属协和医院'],
+      ['北京协和医院', '西北工业大学附属协和医院'],
+      ['北京协和医院', '东北大学附属协和医院'],
+      ['北京协和医院', '中南大学附属协和医院'],
+    ];
+    for (const [short, long] of migrations) {
+      expect(cjkOrganizationSimilarity(short, long)).toBeLessThan(0.5);
+      expect(cjkOrganizationSimilarity(long, short)).toBeLessThan(0.5);
+    }
+    // The gate is symmetric and scoped to the region+affiliation branch: a
+    // macro-region whose coverage contains the short province stays a valid
+    // alias (华北 covers 北京; 华中 covers 湖北/河南), as do province-free
+    // affiliations and same-region universities.
+    expect(cjkOrganizationSimilarity('北京协和医院', '华北电力大学附属协和医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('湖北协和医院', '华中科技大学同济医学院附属协和医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('广东协和医院', '华南理工大学附属协和医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('北京协和医院', '首都医科大学附属协和医院')).toBe(1);
+  });
+
   it('normalises an administrative suffix in the region before the coverage test', () => {
     // A `市`/`省` suffix is part of the region prefix, not the distinctive
     // body. It must not dilute a four-character body below the suffix-coverage

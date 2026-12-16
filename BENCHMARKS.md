@@ -311,6 +311,24 @@ precision 1.0000), and the change costs zero model tokens. This is a latent
 false-positive removal rather than a score gain. Opponent numbers stay at the
 recorded baselines (instruction 18).
 
+#### Iteration 52 — macro-region university affiliations
+
+Iteration 51 deferred the case where a university embeds a broad region word
+rather than a province: `华中`, `华东`, `华南`, `华北`, `西南`, `西北`, `东北`,
+`中南` are not `REGION_PREFIXES` entries, so `北京协和医院` /
+`华中科技大学同济医学院附属协和医院` (Beijing vs Wuhan) still scored 1.0000. An
+explicit, auditable `MACRO_REGION_PROVINCES` map (broad word → covered provinces)
+now extends the same region+affiliation gate: the accept is refused only when the
+short name's province falls **outside** the macro region's coverage. This keeps
+legitimate aliases intact (`华北` covers 北京, `华中` covers 湖北/河南,
+province-free `首都医科大学`) while the eight mismatched pairs drop to 0.21–0.45
+in both argument orders. A word-presence veto was rejected because it wrongly
+fails `华北`/北京. All 749 true pairs are retained (exact match 652, `>=0.75`
+657), every linkage board is unchanged (hospital 0.9254, precision 1.0000), and
+the change costs zero model tokens. The rule lives in the shared
+`cjkOrganizationSimilarity` used by both the JS scorer and the DuckDB `cjk_org`
+UDF. Opponent numbers stay at the recorded baselines (instruction 18).
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
