@@ -413,6 +413,25 @@ cross pairs, so precision is untouched. Unlike the correctness-only iterations
 bit-identical. Opponent numbers stay at recorded baselines (instruction 18),
 and the fix spends zero model tokens.
 
+#### Iteration 57 — reject calendar-invalid CJK dates instead of rolling them over
+
+A systematic audit of the public `parseTemporal()` API found a correctness bug:
+`parseAbsoluteCJKDate` constructed `new Date(year, month - 1, day)` directly and
+relied on JavaScript's silent rollover, so `2024年2月30日` was emitted as
+`2024-03-01`, `2026年2月30日` as `2026-03-02`, and `2026年4月31日` as
+`2026-05-01`. The old guard only rejected `day > 31` and `month > 12`, but a
+rolled-over date is a fact the document never stated — grounding cannot justify
+it, and a consumer of the date entity receives a wrong value. A Gregorian
+`daysInMonth` helper (leap-year aware) now validates the day before constructing
+the `Date`, in both the regular-year and Japanese-era branches; `2024年2月29日`
+(leap) and `令和6年2月29日` still parse, `令和5年2月29日` and `令和6年2月30日`
+are rejected. The helper is byte-identical to the leap rule already used by
+`normalizeDateValue`, so numeric and CJK date paths agree. This is a deterministic
+extraction-API fix: the extraction pipeline itself uses `normalizeDateValue`, so
+all nine linkage boards and the extraction board stay bit-identical (hospital
+0.9300), opponents remain at recorded baselines (instruction 18), and the fix
+spends zero model tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is

@@ -144,6 +144,22 @@ function parseChineseNumeral(str: string): number {
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
+/**
+ * Number of days in a Gregorian month, honoring leap years.
+ *
+ * JS `Date` silently rolls `new Date(2026, 1, 30)` into 2 March, which would
+ * have the parser emit a date the document never stated and that grounding
+ * cannot justify. Validating the day against the real month length before
+ * constructing the Date keeps the result faithful to the text — the same
+ * strict-readback rule `normalizeDateValue` applies to numeric dates.
+ */
+function daysInMonth(year: number, month: number): number {
+  const lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  if (month === 2 && isLeap) return 29;
+  return lengths[month - 1]!;
+}
+
 function toISODate(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -209,6 +225,7 @@ function parseAbsoluteCJKDate(text: string, _now: Date, results: TemporalResult[
     const era = JAPANESE_ERAS.find((e) => e.pattern.test(eraStr));
     if (era) {
       const gregYear = era.startYear + year - 1;
+      if (day > daysInMonth(gregYear, month)) return; // e.g. 令和6年2月30日
       date = new Date(gregYear, month - 1, day);
       if (date < new Date(era.startYear, era.startMonth - 1, era.startDay)) {
         return; // Before era start — invalid
@@ -219,6 +236,7 @@ function parseAbsoluteCJKDate(text: string, _now: Date, results: TemporalResult[
   }
 
   // Regular year
+  if (day > daysInMonth(year, month)) return; // e.g. 2026年2月30日, 4月31日
   date = new Date(year, month - 1, day);
   pushDateResult(results, date, match, 0.95, 'day');
 }

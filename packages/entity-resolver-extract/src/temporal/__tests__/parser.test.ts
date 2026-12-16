@@ -123,6 +123,62 @@ describe('parseTemporal — absolute CJK dates', () => {
       expect(results[0]!.confidence).toBeGreaterThan(0.9);
     }
   });
+
+  it('rejects calendar-invalid absolute dates instead of rolling them over', () => {
+    // JS Date silently rolls 2/30 into March and 4/31 into May. The parser
+    // must reject these: a date the document never stated is worse than no
+    // date at all, and a rolled-over value is grounded in text that says a
+    // different day.
+    const invalid = [
+      '会议：2024年2月30日', // non-leap February has 28 days
+      '会议：2026年2月30日', // non-leap February has 28 days
+      '会议：2026年4月31日', // April has 30 days
+      '会议：2026年6月31日', // June has 30 days
+    ];
+    for (const text of invalid) {
+      const results = parseTemporal(text, { referenceDate: FIXED_NOW });
+      const dateResult = results.find(
+        (r) => r.date !== null && r.matchedText.includes('年') && r.matchedText.includes('月'),
+      );
+      expect(dateResult, `must not emit a date for ${text}`).toBeUndefined();
+    }
+  });
+
+  it('keeps leap day and the last valid day of short months', () => {
+    const valid: [string, string][] = [
+      ['会议：2024年2月29日', '2024-02-29'], // leap day
+      ['会议：2024年2月28日', '2024-02-28'],
+      ['会议：2026年4月30日', '2026-04-30'],
+      ['会议：2024年12月31日', '2024-12-31'],
+    ];
+    for (const [text, expected] of valid) {
+      const results = parseTemporal(text, { referenceDate: FIXED_NOW });
+      const dateResult = results.find(
+        (r) => r.date !== null && r.matchedText.includes('年') && r.matchedText.includes('月'),
+      );
+      expect(dateResult).toBeDefined();
+      expect(dateResult!.date).toBe(expected);
+    }
+  });
+
+  it('validates the day against the era year calendar', () => {
+    // 令和6年 is 2024 (a leap year): 2月29日 is valid, 2月30日 is not.
+    // 令和5年 is 2023 (not a leap year): 2月29日 is not valid.
+    const invalid = ['令和6年2月30日', '令和5年2月29日', '令和6年4月31日'];
+    for (const text of invalid) {
+      const results = parseTemporal(text, { referenceDate: FIXED_NOW });
+      const dateResult = results.find(
+        (r) => r.date !== null && r.matchedText.includes('年') && r.matchedText.includes('月'),
+      );
+      expect(dateResult, `must not emit a date for ${text}`).toBeUndefined();
+    }
+    const leap = parseTemporal('令和6年2月29日', { referenceDate: FIXED_NOW });
+    const leapDate = leap.find(
+      (r) => r.date !== null && r.matchedText.includes('年') && r.matchedText.includes('月'),
+    );
+    expect(leapDate).toBeDefined();
+    expect(leapDate!.date).toBe('2024-02-29');
+  });
 });
 
 // ─── CJK Times ───────────────────────────────────────────────────────
