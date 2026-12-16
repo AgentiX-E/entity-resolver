@@ -1853,3 +1853,81 @@ describe('extractDocument — field scope', () => {
     expect(result.fields.company?.value).toEqual(['Riverside Gardens Management Office']);
   });
 });
+
+describe('extractDocument — employer-history job titles', () => {
+  it('refuses a CV role that only appears on a dated employer-first experience line', async () => {
+    const text = [
+      'MARCUS DEVEREAUX',
+      'Senior Backend Engineer',
+      'marcus.devereaux@gmail.com | (206) 555-0117 | Seattle, WA',
+      'SUMMARY',
+      'Eight years building payment infrastructure. Currently at Tidewater Financial.',
+      'EXPERIENCE',
+      'Tidewater Financial, Seattle - Staff Engineer, 2021 to present',
+      'Kestrel Payments, Portland - Backend Engineer, 2018 to 2021',
+    ].join('\n');
+    // The model quotes the headline, not the experience line. This is the
+    // evidence selection that let the cross-field veto slip in the strong run:
+    // the role must still be refused from the document structure alone.
+    const { provider } = scriptedProvider([
+      payload({
+        job_title: {
+          value: ['Senior Backend Engineer', 'Staff Engineer'],
+          evidence: 'Senior Backend Engineer',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'job_title', type: 'string', description: 'role', multi: true }],
+      provider,
+    });
+    expect(result.fields.job_title?.value).toEqual(['Senior Backend Engineer']);
+  });
+
+  it('keeps a title-first current role whose only occurrence is not employer-prefixed', async () => {
+    const text = [
+      'CURRICULUM VITAE',
+      'NATHALIE PROULX',
+      'nathalie.proulx@protonmail.com | +1 (514) 555-0156 | Montreal, QC',
+      'EXPERIENCE',
+      'Senior Data Scientist, Lumen Analytics (2022–present)',
+      'Built the platform team and the internal data catalogue.',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        job_title: {
+          value: ['Senior Data Scientist'],
+          evidence: 'Senior Data Scientist, Lumen Analytics (2022–present)',
+        },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'job_title', type: 'string', description: 'role', multi: true }],
+      provider,
+    });
+    expect(result.fields.job_title?.value).toEqual(['Senior Data Scientist']);
+  });
+
+  it('keeps a role repeated on the headline even when an experience line also carries it', async () => {
+    const text = [
+      'NATHALIE PROULX',
+      'Senior Data Engineer',
+      'nathalie.proulx@protonmail.com | Montreal, QC',
+      'PROFILE',
+      'Currently leads the platform team at Borealis Clearing Corp.',
+      'EXPERIENCE',
+      'Borealis Clearing Corp, Montreal — Senior Data Engineer, 2022 to present',
+      'Kestrel Payments, Toronto — Data Engineer, 2019 to 2022',
+    ].join('\n');
+    const { provider } = scriptedProvider([
+      payload({
+        job_title: { value: ['Senior Data Engineer'], evidence: 'Senior Data Engineer' },
+      }),
+    ]);
+    const result = await extractDocument(text, {
+      fields: [{ name: 'job_title', type: 'string', description: 'role', multi: true }],
+      provider,
+    });
+    expect(result.fields.job_title?.value).toEqual(['Senior Data Engineer']);
+  });
+});

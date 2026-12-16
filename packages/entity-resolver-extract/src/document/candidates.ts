@@ -4017,6 +4017,30 @@ export function looksLikeJobTitleField(field: FieldSpec): boolean {
 }
 
 /**
+ * True when `value` sits on an employer-first CV experience line: an employer
+ * and a location, a dash, the role, then an employment date range —
+ * `Tidewater Financial, Seattle - Staff Engineer, 2021 to present`.
+ *
+ * Such a line names a job held at that employer, not the person's headline
+ * title (which sits under the name). A `title`-first current entry
+ * (`Senior Data Scientist, Lumen (2022–present)`) does not match: the role is
+ * at the start of the line with no employer-before-dash, and it is a real gold
+ * title in the corpus. The two halves are checked independently so neither a
+ * bare `, 2021` nor a `Title - Other` line is mistaken for an experience entry.
+ */
+export function isEmployerHistoryRole(line: string, value: string): boolean {
+  const idx = line.indexOf(value);
+  if (idx < 0) return false;
+  const before = line.slice(0, idx);
+  const after = line.slice(idx + value.length);
+  // An employer+city comma and a dash immediately before the role.
+  const employerPrefix = /[,\uFF0C][^\n]{1,40}?\s[-–—]\s*$/.test(before);
+  // A date range immediately after the role: ", 2021 to present".
+  const datedSuffix = /^\s*[,\uFF0C]\s*(?:19|20)\d{2}/.test(after);
+  return employerPrefix && datedSuffix;
+}
+
+/**
  * Generate deterministic candidates for a field.
  *
  * Candidates are returned in descending confidence; the verifier merges them

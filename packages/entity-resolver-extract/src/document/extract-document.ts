@@ -28,6 +28,7 @@ import {
   candidatesForField,
   isInstructionContext,
   isIdentifierLabelBefore,
+  isEmployerHistoryRole,
   looksLikeJobTitleField,
   type Candidate,
 } from './candidates.js';
@@ -1118,11 +1119,42 @@ function parseModelResponse(
       }
       return found;
     };
+    /**
+     * A CV role that appears only on dated employer-first experience lines is
+     * a job held at that employer, not the person's headline title. The
+     * cross-field veto above depends on which span the model happened to
+     * quote, so the same over-inclusion came and went with evidence selection
+     * (the strong-tier stochastic value). This check reads the document
+     * structure instead, so it holds regardless of the quote. "Every
+     * occurrence" keeps a role that is also on the headline (`hd-022`);
+     * title-first current entries (`fr-024`, `rsn-007`) never match the
+     * employer-before-dash shape.
+     */
+    const onlyInEmployerHistory = (value: string): boolean => {
+      if (spec === undefined || !looksLikeJobTitleField(spec)) return false;
+      let found = false;
+      let offset = 0;
+      while (offset < doc.text.length) {
+        const alignment = alignEvidence(doc.text.slice(offset), value);
+        if (alignment.status !== 'ok') break;
+        const start = offset + alignment.charStart;
+        found = true;
+        const lineStart = doc.text.lastIndexOf('\n', start - 1) + 1;
+        let lineEnd = doc.text.indexOf('\n', start);
+        if (lineEnd < 0) lineEnd = doc.text.length;
+        if (!isEmployerHistoryRole(doc.text.slice(lineStart, lineEnd), value)) return false;
+        offset = start + Math.max(1, alignment.charEnd - alignment.charStart);
+      }
+      return found;
+    };
     // A cross-field spillover is not one of this field's answers at all, so it
     // is removed before the grounding score is computed: counting it against
     // the model would discount the values that really are supported.
     const items = rawItems.filter(
-      (item) => !onlyInForeignEvidence(item) && !onlyInIdentifierContext(item),
+      (item) =>
+        !onlyInForeignEvidence(item) &&
+        !onlyInIdentifierContext(item) &&
+        !onlyInEmployerHistory(item),
     );
     if (entry.evidence.length === 0) {
       // No quote was asked for, so the value's own occurrence is the evidence.

@@ -10,6 +10,7 @@ import {
   findPersonNames,
   findPhones,
   findUrls,
+  isEmployerHistoryRole,
   looksLikeJobTitleField,
   looksLikeOrganizationField,
   looksLikePersonField,
@@ -2060,5 +2061,45 @@ describe('pattern boundary fixes from the reasoning corpus', () => {
 describe('document headings that contain a role word', () => {
   it('does not read Team Directory as a job title', () => {
     expect(findJobTitles('Kestrel Analytics — Team Directory').map((c) => c.value)).toEqual([]);
+  });
+});
+
+describe('isEmployerHistoryRole — a dated employer entry is not a headline title', () => {
+  const value = 'Staff Engineer';
+
+  it('recognises an employer-first dated experience line', () => {
+    expect(
+      isEmployerHistoryRole(
+        'Tidewater Financial, Seattle - Staff Engineer, 2021 to present',
+        value,
+      ),
+    ).toBe(true);
+    expect(
+      isEmployerHistoryRole('Borealis Corp, Montreal — Staff Engineer, 2019 to 2022', value),
+    ).toBe(true);
+  });
+
+  it('keeps a title-first current entry (no employer before the dash)', () => {
+    expect(isEmployerHistoryRole('Staff Engineer, Lumen Analytics (2022–present)', value)).toBe(
+      false,
+    );
+  });
+
+  it('keeps a bare headline title with no employer or date', () => {
+    expect(isEmployerHistoryRole('Staff Engineer', value)).toBe(false);
+  });
+
+  it('keeps a role followed by a date but without an employer prefix', () => {
+    expect(isEmployerHistoryRole('Promoted to Staff Engineer, 2021', value)).toBe(false);
+  });
+
+  it('keeps an employer-dash line without a date range after the role', () => {
+    expect(isEmployerHistoryRole('Acme Corp, Seattle - Staff Engineer (lead)', value)).toBe(false);
+  });
+
+  it('is false when the line does not contain the value', () => {
+    expect(isEmployerHistoryRole('Acme Corp, Seattle - Architect, 2021 to present', value)).toBe(
+      false,
+    );
   });
 });
