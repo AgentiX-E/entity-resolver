@@ -13,6 +13,26 @@
  * to ONNX NER or LLM extraction for failed coercions.
  */
 
+import { daysInMonth } from './calendar-days.js';
+
+/**
+ * Strictly validate an ISO-shaped date prefix (`YYYY-MM-DD`, optionally
+ * followed by a time). Returns false only for a well-formed numeric date whose
+ * day exceeds that calendar month's real length — the cases JS `Date` silently
+ * rolls forward. Non-ISO strings are left to `new Date` unchanged so that
+ * previously accepted formats (e.g. `March 15, 2024`) are not regressed.
+ */
+function hasRolledCalendarDay(str: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/.exec(str);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  // For year 0 JS applies the 1900 offset; reject it rather than interpret it.
+  if (year < 1) return true;
+  return day > daysInMonth(year, month);
+}
+
 export type CoercionTarget =
   | 'string'
   | 'number'
@@ -165,6 +185,13 @@ function coerceDate(value: unknown): CoercionResult {
   const str = String(value).trim();
   // Handle null/empty
   if (str.length === 0) {
+    return { value: null, success: false, rawValue: value, targetType: 'date' };
+  }
+
+  // Reject an impossible calendar day before JS Date rolls it into the next
+  // month (2024-02-30 -> 2024-03-01). A failed coercion lets the caller hand
+  // the value to the ONNX/LLM fallback instead of trusting a fabricated date.
+  if (hasRolledCalendarDay(str)) {
     return { value: null, success: false, rawValue: value, targetType: 'date' };
   }
 

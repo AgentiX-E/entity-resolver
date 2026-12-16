@@ -10,6 +10,8 @@
  * rather than a plausible-looking guess.
  */
 
+import { daysInMonth } from '../normalization/calendar-days.js';
+
 /** Phone number classification used for confidence weighting. */
 export type PhoneKind = 'mobile' | 'landline' | 'service' | 'international' | 'unknown';
 
@@ -657,13 +659,6 @@ export function looksLikeRoleNickname(value: string): boolean {
  */
 export function looksMasked(value: string): boolean {
   return /[*×✕•]|#{2,}|[Xx]{2,}/.test(value);
-}
-
-function daysInMonth(year: number, month: number): number {
-  const lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  if (month === 2 && isLeap) return 29;
-  return lengths[month - 1]!;
 }
 
 function buildIso(year: number, month: number, day: number): string | null {

@@ -40,6 +40,7 @@ import {
   KOREAN_DANGI_OFFSET,
   KOREAN_DANGI_PATTERN,
 } from './constants.js';
+import { daysInMonth } from '../normalization/calendar-days.js';
 
 export interface TemporalResult {
   /** ISO 8601 date string (YYYY-MM-DD) */
@@ -163,22 +164,6 @@ function parseChineseNumeral(str: string): number {
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────
-
-/**
- * Number of days in a Gregorian month, honoring leap years.
- *
- * JS `Date` silently rolls `new Date(2026, 1, 30)` into 2 March, which would
- * have the parser emit a date the document never stated and that grounding
- * cannot justify. Validating the day against the real month length before
- * constructing the Date keeps the result faithful to the text — the same
- * strict-readback rule `normalizeDateValue` applies to numeric dates.
- */
-function daysInMonth(year: number, month: number): number {
-  const lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  if (month === 2 && isLeap) return 29;
-  return lengths[month - 1]!;
-}
 
 function toISODate(d: Date): string {
   const y = d.getFullYear();

@@ -173,6 +173,34 @@ describe('coerce', () => {
       const result = coerce('', 'date');
       expect(result.success).toBe(false);
     });
+
+    // Regression: JS Date silently rolls an impossible calendar day forward
+    // (2024-02-30 -> 2024-03-01). coerce() is the schema gate that decides
+    // whether a value is accepted from the cheap pattern tier or handed to the
+    // ONNX/LLM fallback. A rolled date must be rejected so the fallback runs,
+    // matching normalizeDateValue's strict-readback contract.
+    it('rejects calendar-invalid dates instead of rolling them over', () => {
+      const invalid = ['2024-02-30', '2023-02-29', '2026-04-31', '2024-02-30T10:00:00Z'];
+      for (const raw of invalid) {
+        const result = coerce(raw, 'date');
+        expect(result.success, raw).toBe(false);
+        expect(result.value, raw).toBeNull();
+      }
+      const datetime = coerce('2024-02-30T10:00:00Z', 'datetime');
+      expect(datetime.success).toBe(false);
+      expect(datetime.value).toBeNull();
+    });
+
+    // Control: the calendar-aware guard must not reject real leap days or
+    // otherwise valid ISO inputs — a naive month-length cap would be a regression.
+    it('accepts real leap days and valid ISO datetimes', () => {
+      const leap = coerce('2024-02-29', 'date');
+      expect(leap.success).toBe(true);
+      expect((leap.value as Date).toISOString().slice(0, 10)).toBe('2024-02-29');
+
+      const datetime = coerce('2024-01-15T14:30:00Z', 'datetime');
+      expect(datetime.success).toBe(true);
+    });
   });
 
   // ── Time ──

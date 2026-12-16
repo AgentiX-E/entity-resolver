@@ -450,6 +450,22 @@ longer recycled into a fabricated current-year relative month. All nine linkage 
 stay bit-identical, opponents remain at recorded baselines (instruction 18),
 and the fix spends zero model tokens.
 
+#### Iteration 59 — reject a rolled calendar day in schema coercion
+
+The third numeric-date path, `coerceDate` behind the exported `coerce()` /
+`coerceAll()` and used by both the pattern and LLM tiers, was still passing raw
+strings to `new Date(str)`: `2024-02-30` became a `success=true` `2024-03-01`.
+Because `coerce()` is the schema gate that routes a failed value to the ONNX/LLM
+fallback, a fabricated date was trusted and the fallback never ran — the
+opposite of its documented contract. The Gregorian month-length rule is now
+extracted into one shared helper (`calendar-days.ts`) used by `coerceDate`,
+`parseTemporal` and `normalizeDateValue`, eliminating the third copy; an ISO
+date prefix is strictly read back before `new Date`, so impossible days are
+refused while real leap days, month-ends, ISO datetimes, Date objects and
+non-ISO formats are unchanged. All nine linkage boards and the extraction
+boards stay bit-identical, opponents remain at recorded baselines (instruction
+18), and the fix spends zero model tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
