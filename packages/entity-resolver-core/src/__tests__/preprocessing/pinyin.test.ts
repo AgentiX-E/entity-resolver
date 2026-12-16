@@ -283,6 +283,31 @@ describe('cjkOrganizationSimilarity', () => {
     ).toBeGreaterThan(0.5);
   });
 
+  it('does not abbreviate a research institute to a numbered hospital', () => {
+    // 科学院/研究院/研究所 are research institutes, not education affiliations
+    // — isAffiliationPrefix already excludes them. isAbbreviationOf and
+    // institutionBody must agree: `医学科学院` must not be read as the
+    // affiliation token `学院` with an empty body, which would let any shared
+    // region + hospital head pass the abbreviation guard. These are different
+    // institutions (an academy of medical sciences vs a numbered hospital).
+    // Before the fix all three scored exactly 1.0 (an identity claim). After
+    // the fix only shared generic tokens remain, so they fall to weak-level
+    // similarity at most — never an exact or strong match.
+    expect(cjkOrganizationSimilarity('广东省医学科学院', '广东省177医院')).toBeLessThan(0.6);
+    expect(cjkOrganizationSimilarity('中国医学科学院', '中国101医院')).toBeLessThan(0.6);
+    expect(cjkOrganizationSimilarity('中国医学科学院肿瘤医院', '中国101肿瘤医院')).toBeLessThan(
+      0.6,
+    );
+    // The research institute itself still abbreviates (`医科院` for
+    // `医学科学院`), and real education-affiliation abbreviations stay exact.
+    expect(cjkOrganizationSimilarity('医科院肿瘤医院', '中国医学科学院肿瘤医院')).toBe(1);
+    expect(
+      cjkOrganizationSimilarity('中国医学科学院肿瘤医院', '中国医学科学院肿瘤医院（国家癌症中心）'),
+    ).toBe(1);
+    expect(cjkOrganizationSimilarity('浙江大学医学院附属第一医院', '浙大一院')).toBe(1);
+    expect(cjkOrganizationSimilarity('复旦大学附属肿瘤医院', '复旦肿瘤医院')).toBe(1);
+  });
+
   it('caps same-head names whose distinctive body differs', () => {
     expect(
       cjkOrganizationSimilarity('上海交通大学医学院附属瑞金医院', '上海交通大学医学院附属松江医院'),

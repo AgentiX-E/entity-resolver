@@ -610,6 +610,17 @@ const MACRO_REGION_PROVINCES: ReadonlyMap<string, ReadonlySet<string>> = new Map
 /** Education affiliations that make a region prefix an optional qualifier. */
 const AFFILIATION_MARKERS: readonly string[] = ['大学', '学院', '附属'];
 
+/**
+ * Blank out research-institute suffixes so their embedded `学院`/`大学` tokens
+ * are not misread as education affiliations. `isAffiliationPrefix` already
+ * excludes these from the region+affiliation alias rule; abbreviation detection
+ * must agree. Without this, `广东省医学科学院` reads as the affiliation
+ * `学院` with no body, letting `广东省177医院` match it at 1.0.
+ */
+function maskResearchInstitutes(text: string): string {
+  return text.replace(/(科学院|研究院|研究所)/gu, (match) => '\u0000'.repeat(match.length));
+}
+
 /** Province/city core without the administrative suffix (`上海市` → `上海`). */
 function regionCore(text: string): string {
   return text.replace(/(?:壮族自治区|回族自治区|维吾尔自治区|特别行政区|自治区|省|市)$/u, '');
@@ -877,9 +888,13 @@ function chineseOrdinalValues(text: string): string[] {
  * such as `阜外心血管病医院` / `阜外医院`.
  */
 function institutionBody(long: string): string | undefined {
+  // Research institutes (`医学科学院`) are not education affiliations; their
+  // embedded `学院` must not be treated as an affiliation boundary, otherwise
+  // the body is empty and every same-region hospital passes as an abbreviation.
+  const affiliationView = maskResearchInstitutes(long);
   let end = -1;
   for (const token of AFFILIATION_TOKENS) {
-    const index = long.lastIndexOf(token);
+    const index = affiliationView.lastIndexOf(token);
     if (index >= 0) end = Math.max(end, index + token.length);
   }
   if (end < 0) return undefined;
@@ -942,7 +957,8 @@ function isAbbreviationOf(a: string, b: string): boolean {
   ) {
     return false;
   }
-  const hasAffiliation = AFFILIATION_TOKENS.some((token) => longText.includes(token));
+  const affiliationView = maskResearchInstitutes(longText);
+  const hasAffiliation = AFFILIATION_TOKENS.some((token) => affiliationView.includes(token));
   const ordinalMatched = shortOrdinals.some((value) => longOrdinals.includes(value));
   if (!hasAffiliation) {
     if (!ordinalMatched) return false;
