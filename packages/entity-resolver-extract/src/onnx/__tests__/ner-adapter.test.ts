@@ -89,6 +89,51 @@ describe('onnxExtract', () => {
     expect(result.values).toBeNull();
   });
 
+  it('does not let an unknown-label span lower the confidence of an accepted span', async () => {
+    setOnnxLoader(() =>
+      Promise.resolve(
+        fakeWrapper([
+          { entity: 'person', text: '张三', score: 0.9 },
+          { entity: 'phone', text: '123', score: 0.01 },
+        ]),
+      ),
+    );
+    const result = await onnxExtract('张三 123', FIELDS);
+    expect(result.values).toEqual({ person: '张三' });
+    // Only the accepted 0.9 span counts; the discarded 0.01 span must not dilute it.
+    expect(result.confidence).toBeCloseTo(0.85, 5);
+  });
+
+  it('does not let a discarded duplicate span lower the confidence', async () => {
+    setOnnxLoader(() =>
+      Promise.resolve(
+        fakeWrapper([
+          { entity: 'person', text: '张三', score: 0.9 },
+          { entity: 'person', text: '李四', score: 0.01 },
+        ]),
+      ),
+    );
+    const result = await onnxExtract('张三 李四', FIELDS);
+    expect(result.values).toEqual({ person: '张三' });
+    // The second person span is discarded; its score must not enter the average.
+    expect(result.confidence).toBeCloseTo(0.85, 5);
+  });
+
+  it('reports zero confidence when no span maps to a declared field', async () => {
+    setOnnxLoader(() =>
+      Promise.resolve(
+        fakeWrapper([
+          { entity: 'phone', text: '123', score: 0.9 },
+          { entity: 'zip', text: '100000', score: 0.8 },
+        ]),
+      ),
+    );
+    const result = await onnxExtract('123 100000', FIELDS);
+    expect(result.values).toBeNull();
+    // An empty extraction must never advertise a high confidence.
+    expect(result.confidence).toBe(0);
+  });
+
   it('keeps the first span for duplicate labels', async () => {
     setOnnxLoader(() =>
       Promise.resolve(

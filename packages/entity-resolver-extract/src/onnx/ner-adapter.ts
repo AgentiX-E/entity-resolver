@@ -61,17 +61,29 @@ export async function onnxExtract(
     if (entities.length === 0) return { values: null, confidence: 0 };
 
     const values: Record<string, unknown> = {};
+    // Confidence must reflect only the spans that were actually accepted into
+    // `values`. Unknown labels and duplicate-label spans are discarded and
+    // must not dilute (or inflate) the reported score.
+    const acceptedScores: number[] = [];
     for (const entity of entities) {
       const label = entity.entity;
       const known = fields.some((field) => field.name === label);
-      if (known && !(label in values)) values[label] = entity.text;
+      if (known && !(label in values)) {
+        values[label] = entity.text;
+        acceptedScores.push(entity.score);
+      }
     }
 
-    const total = entities.reduce((sum, entity) => sum + entity.score, 0);
-    const average = total / entities.length;
+    const hasValues = Object.keys(values).length > 0;
+    // An extraction with no accepted span advertises zero confidence, never
+    // the ceiling — otherwise callers trust an empty result.
+    const average =
+      acceptedScores.length === 0
+        ? 0
+        : acceptedScores.reduce((sum, score) => sum + score, 0) / acceptedScores.length;
 
     return {
-      values: Object.keys(values).length > 0 ? values : null,
+      values: hasValues ? values : null,
       confidence: Math.min(average, CONFIDENCE_CEILING),
     };
   } catch {

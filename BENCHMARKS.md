@@ -550,6 +550,23 @@ F1 = 1.000 with zero tokens; all nine linkage boards and extraction boards are
 unchanged, opponents remain at recorded baselines, and the fix spends zero
 model tokens.
 
+#### Iteration 65 — ONNX confidence counted discarded spans
+
+`onnxExtract()` (public API via `index.ts`) averaged the score over **all**
+model spans but stored values only from spans whose label was declared and not
+a duplicate. A high-confidence accepted span was diluted by any discarded span:
+`person@0.9 + phone@0.01` reported 0.455 instead of 0.85, and a discarded
+duplicate `person@0.01` did the same. Worse, an extraction with no accepted
+span (`values: null`) advertised confidence 0.85 — callers were invited to
+trust an empty result, and `extractAsync()` copies that number onto each field.
+The fix accumulates scores only for spans accepted into `values`, averages
+those, and returns 0 when none were accepted. Confidence now reflects exactly
+what was delivered. The deterministic extraction path does not load the ONNX
+model (`patterns and normalization only`), so the replay stays bit-identical at
+F1 = 1.000 with zero tokens; all nine linkage and extraction boards are
+unchanged, opponents remain at recorded baselines, and the fix spends zero
+model tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
