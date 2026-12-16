@@ -349,6 +349,26 @@ linkage board is unchanged (hospital 0.9254, precision 1.0000), and the change
 costs zero model tokens. Opponent numbers stay at the recorded baselines
 (instruction 18).
 
+#### Iteration 54 — a city suffix is a spelling variant, not a branch
+
+A counter-intuitive audit found that `上海市肺科医院` / `上海肺科医院`,
+`上海市东方医院` / `上海东方医院` and `上海市胸科医院` / `上海胸科医院` — the
+same hospital with the administrative `市` dropped — stalled at 0.8571, while
+the identical variant carrying an ordinal (`广东省第二人民医院` /
+`广东第二人民医院`) or an affiliation (`上海市胸科医院` /
+`上海交通大学医学院附属胸科医院`) scored 1.0000. The inconsistency was in
+`isSuffixDominant`: its `startsWith` check rejected every remainder extension
+as a branch qualifier, but `hasBranchQualifierConflict` already treats a
+single administrative suffix (`上海` → `上海市`) as a spelling variant and only
+calls a ≥2-character district name (`顺德区`, `浦东新区`) a branch. A narrow
+`isAdministrativeSuffixVariant` guard now lets a recognised `REGION_PREFIXES`
+core plus a single `省`/`市`/自治区 suffix through — `regionCore` strips those
+but never `区`/`县`, so real branches and unknown prefixes stay rejected. The
+three pairs now score 1.0000 (exact 652 → 655 on the 749-pair board; `>=0.75`
+657 and `>=0.6` 663 unchanged), reasoning/ablation and all nine boards are
+unchanged, and the fix costs zero model tokens. Opponent numbers stay at the
+recorded baselines (instruction 18).
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
