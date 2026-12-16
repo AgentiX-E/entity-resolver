@@ -139,18 +139,65 @@ export function parseLLMResponse(response: string): Record<string, unknown> | nu
     }
   }
 
-  // Try to find a JSON object in the text
-  const jsonObject = /\{[\s\S]*\}/.exec(trimmed);
-  if (jsonObject) {
+  // Scan every brace-balanced top-level object and keep the last one that
+  // parses. A greedy `\{[\s\S]*\}` used to swallow every object in a reply into
+  // one invalid string, so a reasoning preface (`{"note":...}`) or a second
+  // object discarded the real answer. Reasoning models routinely emit a
+  // preamble before the final JSON, so the final valid object is the answer.
+  const candidates = extractBraceBalancedObjects(trimmed);
+  for (let i = candidates.length - 1; i >= 0; i--) {
     try {
-      const result: unknown = JSON.parse(jsonObject[0]);
+      const result: unknown = JSON.parse(candidates[i]!);
       if (typeof result === 'object' && result !== null && !Array.isArray(result)) {
         return result as Record<string, unknown>;
       }
     } catch {
-      // Failed
+      // This candidate was not a valid object; try the earlier one.
     }
   }
 
   return null;
+}
+
+/**
+ * Extract every top-level `{...}` span, tracking brace depth while ignoring
+ * braces that appear inside JSON string literals (including escaped quotes).
+ * Returns candidates in written order; nested objects stay inside their
+ * parent's span rather than becoming separate candidates.
+ */
+function extractBraceBalancedObjects(text: string): string[] {
+  const objects: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0 && start >= 0) {
+        objects.push(text.slice(start, i + 1));
+        start = -1;
+      } else if (depth < 0) {
+        depth = 0; // An unmatched closing brace cannot close an open object.
+      }
+    }
+  }
+  return objects;
 }

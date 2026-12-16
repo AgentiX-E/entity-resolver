@@ -115,4 +115,37 @@ describe('parseLLMResponse', () => {
     const result = parseLLMResponse('');
     expect(result).toBeNull();
   });
+
+  it('returns the last object when a reply contains two JSON objects', () => {
+    const result = parseLLMResponse('{"name":"Alice"} {"phone":"123"}');
+    // The reply is ambiguous; take the final object rather than dropping both.
+    expect(result).toEqual({ phone: '123' });
+  });
+
+  it('skips a reasoning/preface object and returns the final answer object', () => {
+    const result = parseLLMResponse(
+      'Thought {"note":"working"} then answer {"name":"Alice","phone":"123"}',
+    );
+    expect(result).toEqual({ name: 'Alice', phone: '123' });
+  });
+
+  it('keeps a brace inside a string value intact', () => {
+    const result = parseLLMResponse('pre {"text":"a } b","n":1} post');
+    expect(result).toEqual({ text: 'a } b', n: 1 });
+  });
+
+  it('handles escaped quotes inside a JSON string', () => {
+    const result = parseLLMResponse('Result {"a":"say \\"hi\\"","b":2}');
+    expect(result).toEqual({ a: 'say "hi"', b: 2 });
+  });
+
+  it('keeps a nested object within its parent span when scanning', () => {
+    const result = parseLLMResponse('pre {"person":{"name":"John","age":25}} post');
+    expect(result).toEqual({ person: { name: 'John', age: 25 } });
+  });
+
+  it('ignores a stray closing brace before the answer object', () => {
+    const result = parseLLMResponse('unexpected } here {"count":5}');
+    expect(result).toEqual({ count: 5 });
+  });
 });

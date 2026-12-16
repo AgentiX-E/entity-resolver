@@ -567,6 +567,22 @@ F1 = 1.000 with zero tokens; all nine linkage and extraction boards are
 unchanged, opponents remain at recorded baselines, and the fix spends zero
 model tokens.
 
+#### Iteration 66 — a greedy JSON scan discarded multi-object LLM replies
+
+`parseLLMResponse()` used a greedy `/\{[\s\S]*\}/` to find a JSON object in an
+LLM reply. Any reply containing two objects — a reasoning preface followed by
+the answer, which reasoning models produce routinely — was swallowed into one
+invalid string and returned `null`, discarding the answer and triggering a
+full retry (extra tokens). It is a brace-balanced scanner now that collects
+every top-level `{...}` span (string- and escape-aware) and returns the last
+valid object; code-block priority, array-inner extraction, nested objects and
+invalid-code-block → null are preserved. The deterministic extraction path
+uses patterns only and never calls the LLM, so the replay stays bit-identical
+at F1 = 1.000 with zero tokens; the weak/strong boards are unaffected except
+that previously-dropped answers now parse on the first attempt. All nine
+linkage and extraction boards are unchanged, opponents remain at recorded
+baselines, and the fix spends zero model tokens at audit time.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
