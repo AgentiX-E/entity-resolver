@@ -93,9 +93,11 @@ describe('Chinese-hospital-aliases linkage corpus', () => {
       if (score >= 0.75) moderateOrBetter++;
     }
     // The administrative-suffix normalisation in `isSuffixDominant` lifts
-    // `上海市X医院` / `上海交通大学…附属X医院` aliases to exact; the floor
-    // is pinned so a regression in that rule fails the corpus test.
-    expect(exact).toBeGreaterThanOrEqual(652);
+    // `上海市X医院` / `上海交通大学…附属X医院` aliases to exact, and the
+    // spelling-variant rule lifts a plain region+hospital name (`上海市肺科医院`
+    // / `上海肺科医院`) to exact too; the floor is pinned so a regression in
+    // either rule fails the corpus test.
+    expect(exact).toBeGreaterThanOrEqual(655);
     expect(moderateOrBetter).toBeGreaterThanOrEqual(657);
   });
 
@@ -112,10 +114,9 @@ describe('Chinese-hospital-aliases linkage corpus', () => {
     // Region or university prefix before a shared hospital brand is an alias.
     expect(cjkOrganizationSimilarity('上海瑞金医院', '上海交通大学医学院附属瑞金医院')).toBe(1);
     expect(cjkOrganizationSimilarity('北京宣武医院', '首都医科大学宣武医院')).toBe(1);
-    // An omitted city spelling suffix still matches.
-    expect(cjkOrganizationSimilarity('上海市肺科医院', '上海肺科医院')).toBeGreaterThanOrEqual(
-      0.75,
-    );
+    // An omitted city spelling suffix is an orthographic variant and matches
+    // exactly, like the ordinal/affiliation-carrying variants.
+    expect(cjkOrganizationSimilarity('上海市肺科医院', '上海肺科医院')).toBe(1);
     // University and ordinal abbreviations of real aliases.
     expect(cjkOrganizationSimilarity('浙江大学医学院附属第一医院', '浙大一院')).toBe(1);
     expect(cjkOrganizationSimilarity('南京大学医学院附属鼓楼医院', '南京鼓楼医院')).toBe(1);

@@ -702,12 +702,40 @@ function isSuffixDominant(short: string, long: string): boolean {
     );
     if (!longNamesDifferentRegion && !longNamesDifferentMacroRegion) return true;
   }
-  // A remainder that extends the other is a hierarchical branch qualifier.
-  if (shortRemainder.startsWith(longRemainder) || longRemainder.startsWith(shortRemainder)) {
+  // A remainder that extends the other is normally a hierarchical branch
+  // qualifier. A single administrative region suffix is an orthographic
+  // spelling variant instead (`上海市` is `上海`, `湖北省` is `湖北`) — the
+  // same "one-character variant, not a branch" distinction the branch-conflict
+  // rule makes — so it must not be rejected here. Without this, a plain
+  // region+hospital name (`上海市肺科医院` / `上海肺科医院`) stalled at 0.8571
+  // while the same variant carrying an ordinal or affiliation scored 1.0.
+  // shortRemainder is always the shorter of the two (both subtract the same
+  // shared suffix from names ordered by length), so it is the candidate base.
+  if (
+    (shortRemainder.startsWith(longRemainder) || longRemainder.startsWith(shortRemainder)) &&
+    !isAdministrativeSuffixVariant(shortRemainder, longRemainder)
+  ) {
     return false;
   }
   if (isSubsequence(Array.from(shortRemainder), Array.from(longRemainder))) return true;
   return false;
+}
+
+/**
+ * Whether one remainder is the other plus only an administrative region
+ * suffix (`上海` → `上海市`, `湖北` → `湖北省`).
+ *
+ * `regionCore` strips only provincial/administrative suffixes (省/市/自治区/
+ * 特别行政区), never district names (区/县), and `REGION_PREFIXES` holds only
+ * recognised regions. So a genuine branch remainder (`顺德区`, `浦东新区`) or
+ * an unrecognised prefix (`甲市`) never qualifies — those stay branch
+ * qualifiers, exactly as hasBranchQualifierConflict already decides.
+ */
+function isAdministrativeSuffixVariant(base: string, extended: string): boolean {
+  // The caller passes the shorter remainder as `base` and has established
+  // that `extended` starts with it.
+  if (!REGION_PREFIXES.has(regionCore(base))) return false;
+  return regionCore(extended) === regionCore(base);
 }
 
 /** Characters that close an administrative subdivision inside a Chinese name. */

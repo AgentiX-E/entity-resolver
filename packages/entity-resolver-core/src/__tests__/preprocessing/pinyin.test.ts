@@ -331,14 +331,40 @@ describe('cjkOrganizationSimilarity', () => {
       0.4,
       6,
     );
-    // A city spelling suffix is one character and not a branch qualifier.
-    expect(cjkOrganizationSimilarity('上海市肺科医院', '上海肺科医院')).toBeCloseTo(0.857142, 5);
+    // A city spelling suffix on a recognised region core (上海 → 上海市)
+    // is an orthographic variant, not a branch qualifier. It must reach the
+    // same identity as the other administrative-variant alias patterns
+    // (with an ordinal or affiliation), which already score 1.0.
+    expect(cjkOrganizationSimilarity('上海市肺科医院', '上海肺科医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('上海市东方医院', '上海东方医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('上海市胸科医院', '上海胸科医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('北京市协和医院', '北京协和医院')).toBe(1);
     // A two-character extension that is not an administrative subdivision is
     // not a branch conflict.
     expect(cjkOrganizationSimilarity('甲市第一人民医院', '甲市乙丙第一人民医院')).toBeCloseTo(
       0.8,
       6,
     );
+  });
+
+  it('treats a region administrative suffix as a spelling variant, not a branch', () => {
+    // The suffix must be a known region core spelling variant: stripping it
+    // yields exactly the short remainder. The branch rule already makes this
+    // distinction (a subdivision name is at least two characters, 顺德区 /
+    // 浦东新区). isSuffixDominant must agree, for both prefix positions.
+    expect(cjkOrganizationSimilarity('上海市肺科医院', '上海肺科医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('上海肺科医院', '上海市肺科医院')).toBe(1);
+    expect(cjkOrganizationSimilarity('广东省第二人民医院', '广东第二人民医院')).toBe(1);
+    // Genuine district/county branches stay far below identity — the extra
+    // text is a subdivision name that regionCore does not strip.
+    expect(
+      cjkOrganizationSimilarity('上海市第一人民医院', '上海市浦东新区第一人民医院'),
+    ).toBeLessThan(0.5);
+    expect(
+      cjkOrganizationSimilarity('佛山市第一人民医院', '佛山市顺德区第一人民医院'),
+    ).toBeLessThan(0.5);
+    // An unrecognised "region" prefix cannot claim the spelling-variant rule.
+    expect(cjkOrganizationSimilarity('甲市第一人民医院', '甲市乙丙第一人民医院')).toBeLessThan(1);
   });
 
   it('accepts a region or affiliation prefix around a shared organization name', () => {
