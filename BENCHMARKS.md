@@ -294,6 +294,23 @@ suffix. The shipped `cjk_org` move the board 0.9231 → **0.9254** at precision
 unchanged. Opponent numbers stay at the recorded baselines (instruction 18), and
 the gain costs zero model tokens.
 
+#### Iteration 51 — cross-region university affiliations
+
+A precision audit of the same scorer found that `isSuffixDominant`'s own
+comment — "two different regions are not" an alias — was not enforced: the
+region+affiliation branch checked only the short name's region, so
+`北京协和医院` / `福建医科大学附属协和医院` (Beijing vs Fujian, two hospitals
+sharing the generic body `协和医院`) scored 1.0000. The scorer now refuses the
+accept when the long university prefix names an explicit different region,
+while province-free affiliations (`首都医科大学`, `中山大学`) stay
+location-neutral. A broader "second region anywhere" rule was measured to break
+17 genuine branch hospitals (`晋江市医院（上海市第六人民医院福建医院）`) and
+was rejected. The false positive drops 1.0000 → 0.2857; all 749 true pairs are
+retained (exact match 652), every linkage board is unchanged (hospital 0.9254,
+precision 1.0000), and the change costs zero model tokens. This is a latent
+false-positive removal rather than a score gain. Opponent numbers stay at the
+recorded baselines (instruction 18).
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
