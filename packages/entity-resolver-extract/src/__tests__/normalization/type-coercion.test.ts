@@ -80,6 +80,41 @@ describe('coerce', () => {
       const result = coerce('hello', 'number');
       expect(result.success).toBe(false);
     });
+
+    // Regression: parseFloat accepts a valid numeric prefix and ignores the
+    // trailing junk (123abc -> 123). coerce() is the schema gate whose failure
+    // hands a value to the ONNX/LLM fallback; a prefix match makes the gate
+    // trust a value the source never stated. The cleaned string must be a
+    // complete number, not merely start with one.
+    it('rejects partially matched numeric junk instead of trusting a prefix', () => {
+      const junk = ['123abc', '3.14.15', '12px', '1e3xyz', '12,34x'];
+      for (const raw of junk) {
+        const result = coerce(raw, 'number');
+        expect(result.success, raw).toBe(false);
+        expect(result.value, raw).toBeNull();
+      }
+      const asInteger = coerce('3.14.15', 'integer');
+      expect(asInteger.success).toBe(false);
+      expect(asInteger.value).toBeNull();
+    });
+
+    // Control: legitimate formatting must keep working — a naive "digits only"
+    // guard would regress thousand separators, percent and currency forms.
+    it('accepts complete formatted numbers with no regression', () => {
+      const valid = [
+        ['1,234,567', 1234567],
+        ['25%', 0.25],
+        ['$99.99', 99.99],
+        ['-10', -10],
+        ['3.14', 3.14],
+        ['1e3', 1000],
+      ] as const;
+      for (const [raw, expected] of valid) {
+        const result = coerce(raw, 'number');
+        expect(result.success, raw).toBe(true);
+        expect(result.value, raw).toBe(expected);
+      }
+    });
   });
 
   // ── Integer ──

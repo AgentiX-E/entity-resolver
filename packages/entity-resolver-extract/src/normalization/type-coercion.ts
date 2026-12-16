@@ -120,10 +120,18 @@ function coerceNumber(value: unknown): CoercionResult {
     .replace(/[%]/g, '')
     .replace(/\p{Sc}/gu, '');
 
-  const num = parseFloat(cleaned);
-  if (isNaN(num)) {
+  // parseFloat accepts a valid numeric prefix and ignores trailing junk
+  // ("123abc" -> 123, "3.14.15" -> 3.14). coerce() is the schema gate whose
+  // failure hands a value to the ONNX/LLM fallback, so a partial match would
+  // make the gate trust a value the source never stated. Require the cleaned
+  // string to be a complete numeric literal (sign, decimal, exponent).
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(cleaned)) {
     return { value: null, success: false, rawValue: value, targetType: 'number' };
   }
+
+  // The regex above guarantees a complete numeric literal, so Number() cannot
+  // yield NaN here (no redundant isNaN branch — that was a dead path).
+  const num = Number(cleaned);
 
   // Handle percentage
   if (str.includes('%')) {

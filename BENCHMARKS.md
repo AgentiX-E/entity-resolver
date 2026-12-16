@@ -466,6 +466,22 @@ non-ISO formats are unchanged. All nine linkage boards and the extraction
 boards stay bit-identical, opponents remain at recorded baselines (instruction
 18), and the fix spends zero model tokens.
 
+#### Iteration 60 — require a complete numeric literal in schema coercion
+
+The same exported `coerce()` gate used `parseFloat` in `coerceNumber`, which
+accepts a valid numeric prefix and silently discards trailing junk:
+`123abc` became `success=true` `123`, `3.14.15` became `3.14`, `1e3xyz` became
+`1000`. As in iteration 59, the schema gate trusted a value the source never
+stated and skipped the ONNX/LLM fallback. After stripping formatting
+(commas, spaces, currency symbols, percent), the cleaned string must now match
+a complete numeric literal (sign, decimal, exponent) before `Number()` — a
+partial match is refused. Thousand separators, percent, currency symbols and
+scientific notation still parse; trailing junk is rejected. The regex makes
+the old `isNaN` check unreachable, so that dead branch was removed rather than
+covered with a synthetic test. All nine linkage boards and the extraction
+boards stay bit-identical, opponents remain at recorded baselines (instruction
+18), and the fix spends zero model tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
