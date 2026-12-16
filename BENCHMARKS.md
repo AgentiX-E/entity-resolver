@@ -498,6 +498,21 @@ false positives. All nine linkage boards and the extraction boards stay
 bit-identical, opponents remain at recorded baselines (instruction 18), and
 the fix spends zero model tokens.
 
+#### Iteration 62 — a two-digit month is not its one-digit tail
+
+The public `parseTemporal()` selected a named month by returning on the first
+matching pattern in lexicon order. Because the month-1 entry (`1月` / `一月`)
+also matches the tail of `11月` / `十一月`, `11月` and `十一月` were emitted as
+January and `12月` / `十二月` as February — a month the document never stated,
+the same fabrication class as iterations 41 and 58. The parser now collects
+every grounded month match and keeps the one with the smallest written offset;
+a two-digit month's longer span starts earlier and wins, while single-digit and
+ten-month controls are unchanged. An unreachable same-offset tie-break was
+removed rather than covered with a synthetic test. All nine linkage boards and
+the extraction boards stay bit-identical — `parseTemporal()` is a package-index
+export not called by the extraction pipeline — opponents remain at recorded
+baselines (instruction 18), and the fix spends zero model tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is

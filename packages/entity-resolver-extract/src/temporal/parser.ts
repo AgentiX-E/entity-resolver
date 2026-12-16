@@ -374,6 +374,12 @@ function parseNamedMonths(
   results: TemporalResult[],
   absoluteSpans: { start: number; end: number }[],
 ): void {
+  // Collect every grounded month match, then keep the leftmost one. Returning
+  // on the first pattern in vocabulary order is wrong for two-digit months:
+  // the month-1 entry (`1月` / `一月`) also matches the tail of `11月` /
+  // `十一月`, so a document that said November was reported as January. The
+  // written start offset, not the lexicon order, decides which month was meant.
+  let best: { month: number; match: RegExpExecArray } | null = null;
   for (const month of NAMED_MONTHS_CJK) {
     const match = month.pattern.exec(text);
     if (!match) continue;
@@ -386,17 +392,23 @@ function parseNamedMonths(
     );
     if (insideAbsoluteDate) continue;
 
-    // Build a date for day 1 of that month in the current year
-    const targetDate = new Date(now.getFullYear(), month.month - 1, 1);
-
-    // If the month has already passed this year, go to next year
-    if (targetDate < now) {
-      targetDate.setFullYear(targetDate.getFullYear() + 1);
+    // Leftmost written span wins. No two month entries can match the same
+    // start offset with different text, so no secondary tie-break is needed.
+    if (best === null || match.index < best.match.index) {
+      best = { month: month.month, match };
     }
-
-    pushDateResult(results, targetDate, match, 0.8, 'month');
-    return;
   }
+  if (best === null) return;
+
+  // Build a date for day 1 of that month in the current year
+  const targetDate = new Date(now.getFullYear(), best.month - 1, 1);
+
+  // If the month has already passed this year, go to next year
+  if (targetDate < now) {
+    targetDate.setFullYear(targetDate.getFullYear() + 1);
+  }
+
+  pushDateResult(results, targetDate, best.match, 0.8, 'month');
 }
 
 // ─── Sexagenary Year ─────────────────────────────────────────────────

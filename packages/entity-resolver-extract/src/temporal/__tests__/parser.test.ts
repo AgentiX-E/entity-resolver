@@ -409,6 +409,60 @@ describe('parseTemporal — named months', () => {
   });
 });
 
+// ─── Two-digit months (leftmost grounded span) ───────────────────────
+// A numeric month pattern such as "1月" or "一月" also matches the tail of
+// "11月" / "十一月". Returning on the first pattern in month order therefore
+// fabricates January/February for a document that said November/December.
+describe('parseTemporal — two-digit months', () => {
+  it('reads 11月 as November, not the 1月 tail', () => {
+    const [result] = parseTemporal('会议在11月', { referenceDate: FIXED_NOW });
+    expect(result?.date).toContain('-11-');
+    expect(result?.matchedText).toBe('11月');
+  });
+
+  it('reads 12月 as December, not the 2月 tail', () => {
+    const [result] = parseTemporal('会议在12月', { referenceDate: FIXED_NOW });
+    expect(result?.date).toContain('-12-');
+    expect(result?.matchedText).toBe('12月');
+  });
+
+  it('reads 十一月 as month 11, not the tail 一月', () => {
+    const [result] = parseTemporal('会议在十一月', { referenceDate: FIXED_NOW });
+    expect(result?.date).toContain('-11-');
+    expect(result?.matchedText).toBe('十一月');
+  });
+
+  it('reads 十二月 as month 12, not the tail 二月', () => {
+    const [result] = parseTemporal('会议在十二月', { referenceDate: FIXED_NOW });
+    expect(result?.date).toContain('-12-');
+    expect(result?.matchedText).toBe('十二月');
+  });
+
+  it('reads a two-digit month followed by a day', () => {
+    const [result] = parseTemporal('十一月十四日出发', { referenceDate: FIXED_NOW });
+    expect(result?.date).toContain('-11-');
+  });
+
+  it('uses the leftmost written month when two appear', () => {
+    const [result] = parseTemporal('十一月和一月', { referenceDate: FIXED_NOW });
+    expect(result?.date).toContain('-11-');
+  });
+
+  it('keeps the leftmost month even when a later one has a lower lexicon index', () => {
+    // 一月 is entry 1; 十一月 is entry 11. A later-vocabulary month written to
+    // the right must not replace the leftmost one already selected.
+    const [result] = parseTemporal('一月和十一月', { referenceDate: FIXED_NOW });
+    expect(result?.date).toContain('-01-');
+  });
+
+  it('keeps single-digit and ten-month controls unchanged', () => {
+    expect(parseTemporal('一月', { referenceDate: FIXED_NOW })[0]?.date).toContain('-01-');
+    expect(parseTemporal('1月', { referenceDate: FIXED_NOW })[0]?.date).toContain('-01-');
+    expect(parseTemporal('10月', { referenceDate: FIXED_NOW })[0]?.date).toContain('-10-');
+    expect(parseTemporal('十月', { referenceDate: FIXED_NOW })[0]?.date).toContain('-10-');
+  });
+});
+
 // ─── Korean ──────────────────────────────────────────────────────────
 
 describe('parseTemporal — Korean', () => {
