@@ -377,6 +377,13 @@ export interface TimeOfDayEntry {
   hourRange: [number, number];
   /** Default hour if no specific time given */
   defaultHour: number;
+  /**
+   * In the 12-hour clock, a bare "12" under this marker means midnight
+   * (00:00), not noon. True for the first half of the day (凌晨/上午) and the
+   * late-night half (午夜/深夜/晚上/夜里), whose 12 o'clock is 24:00 = 00:00.
+   * Left unset for 中午/下午/傍晚, where "12" is noon and stays 12.
+   */
+  twelveIsMidnight?: boolean;
 }
 
 export const TIME_OF_DAY_MARKERS: TimeOfDayEntry[] = [
@@ -384,12 +391,26 @@ export const TIME_OF_DAY_MARKERS: TimeOfDayEntry[] = [
     pattern: /(?:凌晨|早[晨上]?|清晨|morning|朝|あさ|오전\s*일찍)/iu,
     hourRange: [0, 12],
     defaultHour: 8,
+    twelveIsMidnight: true,
   },
-  { pattern: /(?:上午|午前|오전|ごぜん)/iu, hourRange: [0, 12], defaultHour: 9 },
+  {
+    pattern: /(?:上午|午前|오전|ごぜん)/iu,
+    hourRange: [0, 12],
+    defaultHour: 9,
+    twelveIsMidnight: true,
+  },
   { pattern: /(?:中午|正午|noon|正午|낮|ひる)/iu, hourRange: [11, 13], defaultHour: 12 },
   { pattern: /(?:下午|午后|午後|오후|ごご)/iu, hourRange: [12, 18], defaultHour: 14 },
   { pattern: /(?:傍晚|黄昏|evening|夕方|ゆうがた|저녁)/iu, hourRange: [17, 20], defaultHour: 18 },
-  { pattern: /(?:晚上|夜[里晚]?|night|夜|よる|밤)/iu, hourRange: [18, 24], defaultHour: 20 },
+  // Must precede the 晚上/夜 entry: the bare `夜` would otherwise match the
+  // second character of 午夜/深夜 and truncate the grounded matchedText.
+  { pattern: /(?:午夜|深夜)/iu, hourRange: [0, 12], defaultHour: 0, twelveIsMidnight: true },
+  {
+    pattern: /(?:晚上|夜[里晚]?|night|夜|よる|밤)/iu,
+    hourRange: [18, 24],
+    defaultHour: 20,
+    twelveIsMidnight: true,
+  },
 ];
 
 // ─── Temporal units ──────────────────────────────────────────────────
@@ -417,7 +438,7 @@ export const UNIT_PATTERNS: Record<TemporalUnit, RegExp> = {
  * both the simplified and traditional forms of 点 and 時.
  */
 export const CJK_TIME_PATTERN =
-  /((?:凌晨|早[晨上]?|清晨|morning|朝|あさ|上午|午前|오전|ごぜん|中午|正午|noon|正午|낮|ひる|下午|午后|午後|오후|ごご|傍晚|黄昏|evening|夕方|ゆうがた|저녁|晚上|夜[里晚]?|night|夜|よる|밤)\s*)?(\d{1,2}|[一二两兩三四五六七八九十]{1,3})\s*(?:[点點时時:：])\s*(?:(\d{1,2}|[一二两兩三四五六七八九十]{1,3})\s*(?:[分])\s*)?(?:(\d{1,2}|[一二两兩三四五六七八九十]{1,3})\s*(?:秒)\s*)?(?:[一1]?\s*(刻|quarter)\s*|(半)\s*)?/iu;
+  /((?:凌晨|早[晨上]?|清晨|morning|朝|あさ|上午|午前|오전|ごぜん|中午|正午|noon|正午|낮|ひる|下午|午后|午後|오후|ごご|傍晚|黄昏|evening|夕方|ゆうがた|저녁|晚上|夜[里晚]?|午夜|深夜|night|夜|よる|밤)\s*)?(\d{1,2}|[一二两兩三四五六七八九十]{1,3})\s*(?:[点點时時:：])\s*(?:(\d{1,2}|[一二两兩三四五六七八九十]{1,3})\s*(?:[分])\s*)?(?:(\d{1,2}|[一二两兩三四五六七八九十]{1,3})\s*(?:秒)\s*)?(?:[一1]?\s*(刻|quarter)\s*|(半)\s*)?/iu;
 
 /** CJK date: "2024年1月15日", "令和6年1月15日" */
 export const CJK_DATE_PATTERN =

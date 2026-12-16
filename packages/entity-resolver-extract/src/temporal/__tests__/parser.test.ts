@@ -312,6 +312,50 @@ describe('parseTemporal — CJK times', () => {
     expect(timeResult!.time).toBe('12:00:00');
   });
 
+  it('reads a night-marker 12 o\u{2019}clock as midnight (00:00), not noon', () => {
+    // 24-hour convention: 夜晚/午夜/深夜/夜里 12:00 = 24:00 = 00:00 of the
+    // next day. The reference date carries no date here, so assert on time.
+    const midnightCases = [
+      ['晚上12点', '00:00:00'],
+      ['午夜12点', '00:00:00'],
+      ['深夜12点', '00:00:00'],
+      ['夜里12点', '00:00:00'],
+    ] as const;
+    for (const [text, expected] of midnightCases) {
+      const hit = parseTemporal(text, { referenceDate: FIXED_NOW }).find((r) => r.time);
+      expect(hit, text).toBeDefined();
+      expect(hit!.time, text).toBe(expected);
+    }
+  });
+
+  it('keeps the whole night marker in matchedText (grounding)', () => {
+    // A truncated "夜12点" for input "午夜12点" claims grounding in text the
+    // document never wrote, the same failure mode as a clipped absolute year.
+    for (const text of ['午夜12点', '深夜12点'] as const) {
+      const hit = parseTemporal(text, { referenceDate: FIXED_NOW }).find((r) => r.time);
+      expect(hit!.matchedText, text).toBe(text);
+    }
+  });
+
+  it('keeps noon/afternoon 12 at 12:00 while morning 12 becomes 00:00', () => {
+    const noonCases = [
+      ['中午12点', '12:00:00'],
+      ['下午12点', '12:00:00'],
+    ] as const;
+    for (const [text, expected] of noonCases) {
+      const hit = parseTemporal(text, { referenceDate: FIXED_NOW }).find((r) => r.time);
+      expect(hit!.time, text).toBe(expected);
+    }
+    const morningCases = [
+      ['凌晨12点', '00:00:00'],
+      ['上午12点', '00:00:00'],
+    ] as const;
+    for (const [text, expected] of morningCases) {
+      const hit = parseTemporal(text, { referenceDate: FIXED_NOW }).find((r) => r.time);
+      expect(hit!.time, text).toBe(expected);
+    }
+  });
+
   it('parses Japanese 午後3時 (3 PM in Japanese)', () => {
     const results = parseTemporal('明日午後3時に会議');
     const timeResult = results.find((r) => r.time);

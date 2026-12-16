@@ -274,14 +274,19 @@ function parseAbsoluteCJKTime(text: string, _now: Date, results: TemporalResult[
 
   if (isNaN(hours) || isNaN(minutes) || isNaN(seconds)) return;
 
-  // Adjust for AM/PM / time-of-day markers
+  // Adjust for AM/PM / time-of-day markers. The marker order is significant:
+  // 午夜/深夜 are listed before the bare 夜 so their full span is grounded.
   if (ampmStr) {
     const marker = TIME_OF_DAY_MARKERS.find((m) => m.pattern.test(ampmStr));
     if (marker) {
       if (marker.hourRange[0] >= 12 && hours < 12) {
         hours += 12;
       }
-      if (marker.hourRange[1] <= 12 && hours === 12) {
+      // In the 12-hour clock, "12" means midnight under an explicit
+      // midnight marker (凌晨/上午/午夜/深夜/晚上/夜里), but noon under
+      // 中午/下午/傍晚. Deriving this from hourRange failed for the 18-24
+      // evening markers (晚上12点 -> noon); an explicit flag is unambiguous.
+      if (marker.twelveIsMidnight && hours === 12) {
         hours = 0;
       }
     }

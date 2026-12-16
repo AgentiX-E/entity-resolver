@@ -482,6 +482,22 @@ covered with a synthetic test. All nine linkage boards and the extraction
 boards stay bit-identical, opponents remain at recorded baselines (instruction
 18), and the fix spends zero model tokens.
 
+#### Iteration 61 — a night-marker 12 o'clock is midnight, not noon
+
+The public `parseTemporal()` derived its 12-hour adjustment from a marker's
+hour range. For the `18–24` evening markers that check never fired, so
+`晚上12点` / `深夜12点` were emitted as `12:00:00` (noon) instead of `00:00:00`
+(midnight), contradicting the standard 24-hour convention. Worse, `午夜12点`
+and `深夜12点` were not in the marker alternation at all: the bare `夜`
+branch consumed only the second character, grounding `matchedText="夜12点"`
+in text the document never wrote. Time-of-day markers now carry an explicit
+`twelveIsMidnight` flag (true for 凌晨/上午/午夜/深夜/晚上/夜里, unset for
+中午/下午/傍晚), and `午夜|深夜` precede the bare `夜` so the whole span is
+matched. Noon/afternoon 12 stays at 12:00 and 晚上8点 stays at 20:00 — no
+false positives. All nine linkage boards and the extraction boards stay
+bit-identical, opponents remain at recorded baselines (instruction 18), and
+the fix spends zero model tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
