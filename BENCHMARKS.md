@@ -2828,6 +2828,32 @@ Reading it:
   deliberation is worth paying for; use `--strong-gate=require` there to keep
   the claim measured.
 
+#### Iteration 49 — the last stochastic strong value
+
+The final sub-1.0 strong field was tuned `job_title`. On `doc-006` strong
+answered `["Senior Backend Engineer", "Staff Engineer"]`, but `Staff Engineer`
+occurs only on `Tidewater Financial, Seattle - Staff Engineer, 2021 to present`
+— a CV experience entry, not the person's headline title. ADR-030's veto only
+fires when the value lies inside *another field's* quoted span; the reply quoted
+the SUMMARY sentence for `organization`, so the value survived the located
+fallback. Its acceptance therefore flipped with evidence selection.
+
+`isEmployerHistoryRole` now recognises an employer-first dated line, and a
+`job_title` value whose *every* occurrence is such a line is refused in the
+verifier at zero tokens. The "every occurrence" condition keeps a role repeated
+on the headline, and title-first current entries never match the shape; audited
+against all 169 gold titles, none is experience-only. Zero-token replay of all
+nine recorded runs changed exactly one field (`doc-006 job_title`) and lifted
+tuned strong **0.9960 → 1.0000** with the other eight runs byte-identical.
+
+Fresh push run (`803588b`, run `49687036461`): tuned strong **1.0000** at
+1,858.5 tokens / $0.01435 (was 0.9960), all other tiers and boards unchanged,
+reasoning board deterministic 0.9072 / weak 0.9646 / strong **1.0000** with
+`--strong-gate=require` passing; nine linkage boards unchanged. Round spend
+≈ **$0.0539 ≈ ¥0.39**. The veto lives in the shared `parseModelResponse` that
+the benchmark calls through `extractDocument`, so the best measured
+configuration is the shipped one.
+
 ### Opponents on the reasoning board
 
 Run `49585759668` (dispatch `reasoningbaseline`, artifact

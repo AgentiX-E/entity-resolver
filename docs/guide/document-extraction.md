@@ -467,13 +467,13 @@ The pipeline is pattern-first by design, and the benchmark shows what that
 buys. Two boards in `benchmarks/datasets/doc-extract` bracket the task: the
 24-document tuned corpus, now saturated by all three modes, and the 48-document
 reasoning corpus, written with semantic traps so the model tiers still have
-headroom (run `49613235165`, artifact `extraction-reasoning-report`):
+headroom (run `49687036461`, artifact `extraction-reasoning-report`):
 
 | Mode | Micro F1 tuned | Micro F1 reasoning | Tokens/doc (tuned / reasoning) | Cost per document (reasoning) | Latency (reasoning) |
 |---|---:|---:|---:|---:|---:|
 | patterns only | 1.0000 | 0.9072 | 0 / 0 | $0.000000 | 3 ms |
-| `deepseek-chat` | 1.0000 | 0.9682 | 564.3 / 504.4 | $0.000105 | 0.7 s/doc |
-| `deepseek-reasoner` | 0.9960 | **1.0000** | 1,565.5 / 1,234.3 | $0.000386 | 3.2 s/doc (p95 11.4) |
+| `deepseek-chat` | 1.0000 | 0.9646 | 564.8 / 504.0 | $0.000105 | 0.7 s/doc |
+| `deepseek-reasoner` | 1.0000 | **1.0000** | 1,858.5 / 1,227.2 | $0.000376 | 3.2 s/doc (p95 11.4) |
 
 Model rows move between runs on an unchanged tree, so a single cell is one
 sample: the reasoning tier is exact on all 48 documents, and the weak tier now
@@ -502,13 +502,14 @@ their shape as well, at F1 1.0000 across all seven with zero tokens. The tokens
 are spent on names, titles and organizations.
 
 Whether the reasoning model earns its cost depends on whether the board still
-has headroom. On the tuned corpus the tier ties the chat model at 1.0000 (this
-run 0.9960 on one stochastic `Staff Engineer` over-inclusion) after the verifier
-stopped accepting a title that appeared only inside another field's quote and
-stopped treating purchase-order labels as roles. On the reasoning corpus it
-separates: **0.9682 → 1.0000** (+0.0318 micro F1, exact 0.6667 → 1.0000, paired
-17 slots won and 0 lost, exact McNemar p < 0.0001) at 2.4× the tokens, 3.7× the
-cost and 4.9× the wall clock. The entire gain is `full_name`: the weak tier
+has headroom. On the tuned corpus the tier ties the chat model at 1.0000: the
+verifier refuses a title that appeared only inside another field's quote,
+purchase-order labels used as roles, and — since iteration 49 — a dated
+employer-first CV line read as a headline title (it had caused one stochastic
+`Staff Engineer` over-inclusion). On the reasoning corpus it separates:
+**0.9646 → 1.0000** at 2.4× the tokens and 3.7× the cost (the last passing gate
+measured 0.9682 → 1.0000, +0.0318 micro F1, exact 0.6667 → 1.0000, paired
+17 slots won and 0 lost, exact McNemar p < 0.0001). The entire gain is `full_name`: the weak tier
 reads a club `Member:` as a contact, while the reasoning tier resolves that the
 adjacent membership number belongs to the club, not to the member. Identifier
 labelled phones are now refused by both tiers at zero tokens (the
