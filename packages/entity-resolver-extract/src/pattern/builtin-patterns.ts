@@ -21,6 +21,17 @@
  */
 
 import type { PatternMatch, PatternMatcher } from './pattern-registry.js';
+import { daysInMonth } from '../normalization/calendar-days.js';
+
+/**
+ * Fail closed on a calendar date that never existed. `new Date('2024-02-30')`
+ * silently rolls into the next month, so the written fields must be validated
+ * before constructing the Date. Shares the Gregorian rule used by the schema
+ * coercion and CJK temporal paths so all four date paths agree.
+ */
+function isRealCalendarDate(year: number, month: number, day: number): boolean {
+  return year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
+}
 
 // ─── Email ───────────────────────────────────────────────────────────
 
@@ -306,12 +317,15 @@ const dateMatcher: PatternMatcher = {
     const isoMatch = /\b(\d{4})-(\d{2})-(\d{2})(?:[Tt](\d{2}):(\d{2})(?::(\d{2}))?)?\b/.exec(text);
     if (isoMatch) {
       const [, year, month, day, hour, minute, second] = isoMatch;
+      if (!isRealCalendarDate(Number(year), Number(month), Number(day))) return [];
       const dateStr = `${year}-${month}-${day}`;
       if (hour !== undefined) {
         const timeStr = `${hour}:${minute ?? '00'}:${second ?? '00'}`;
+        const parsed = new Date(`${dateStr}T${timeStr}Z`);
+        if (Number.isNaN(parsed.getTime())) return []; // e.g. T25:00:00
         return [
           {
-            value: new Date(`${dateStr}T${timeStr}Z`),
+            value: parsed,
             confidence: 0.98,
             matchedText: isoMatch[0],
             offset: isoMatch.index,
@@ -332,6 +346,7 @@ const dateMatcher: PatternMatcher = {
     const slashMatch = /\b(\d{4})\/(\d{2})\/(\d{2})\b/.exec(text);
     if (slashMatch) {
       const [, year, month, day] = slashMatch;
+      if (!isRealCalendarDate(Number(year), Number(month), Number(day))) return [];
       return [
         {
           value: new Date(`${year}-${month}-${day}T00:00:00Z`),
@@ -362,8 +377,8 @@ const dateMatcher: PatternMatcher = {
         year = match[3]!;
       }
 
+      if (!isRealCalendarDate(Number(year), Number(month), Number(day))) continue;
       const parsed = new Date(`${year}-${month}-${day}T00:00:00Z`);
-      if (isNaN(parsed.getTime())) continue;
 
       return [
         {

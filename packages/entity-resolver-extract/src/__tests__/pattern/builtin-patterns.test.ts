@@ -317,6 +317,50 @@ describe('builtin date matcher', () => {
     const result = matcher.extract('hello world');
     expect(result).toHaveLength(0);
   });
+
+  // A date the document never wrote must not be fabricated by JS Date rolling.
+  // Every path (ISO, slash, named-month) must fail closed on a non-existent day.
+  it('rejects calendar-invalid ISO dates instead of rolling into the next month', () => {
+    expect(matcher.extract('Dated 2024-02-30')).toHaveLength(0);
+    expect(matcher.extract('Dated 2023-02-29')).toHaveLength(0); // non-leap year
+    expect(matcher.extract('Dated 2024-01-32')).toHaveLength(0);
+  });
+
+  it('rejects out-of-range ISO month and time instead of leaking an Invalid Date', () => {
+    for (const text of ['2024-13-01', '2024-00-10', '2024-01-15T25:00:00', '0000-01-01']) {
+      const result = matcher.extract(text);
+      expect(result).toHaveLength(0);
+    }
+  });
+
+  it('rejects calendar-invalid slash dates', () => {
+    expect(matcher.extract('Due: 2024/02/30')).toHaveLength(0);
+    expect(matcher.extract('Due: 2024/13/01')).toHaveLength(0);
+  });
+
+  it('rejects calendar-invalid named-month dates', () => {
+    expect(matcher.extract('Feb 30 2024')).toHaveLength(0);
+    expect(matcher.extract('February 30, 2024')).toHaveLength(0);
+    expect(matcher.extract('30 February 2024')).toHaveLength(0);
+  });
+
+  it('keeps valid leap days and ordinary dates across every format', () => {
+    const leap = matcher.extract('2024-02-29'); // 2024 is a leap year
+    expect(leap).toHaveLength(1);
+    expect((leap[0]!.value as Date).getUTCDate()).toBe(29);
+
+    for (const text of [
+      '2024-02-28',
+      '2024-01-15',
+      '2024/03/20',
+      'Jan 15 2024',
+      '15 January 2024',
+    ]) {
+      const result = matcher.extract(text);
+      expect(result).toHaveLength(1);
+      expect(Number.isNaN((result[0]!.value as Date).getTime())).toBe(false);
+    }
+  });
 });
 
 // ─── Time ────────────────────────────────────────────────────────────

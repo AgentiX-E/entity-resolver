@@ -513,6 +513,25 @@ the extraction boards stay bit-identical — `parseTemporal()` is a package-inde
 export not called by the extraction pipeline — opponents remain at recorded
 baselines (instruction 18), and the fix spends zero model tokens.
 
+#### Iteration 63 — a built-in date pattern must fail closed on an impossible day
+
+The built-in `date` matcher constructed `new Date(...)` directly from the written
+fields on all three paths (ISO, slash, named month). JavaScript silently rolled
+an out-of-range day into the next month, so `2024-02-30` and `2024/02/30` became
+`2024-03-01` and `Feb 30 2024` became `2024-03-01` — a day the document never
+wrote, emitted at confidence 0.90–0.98 — while a bad month or hour
+(`2024-13-01`, `2024-01-15T25:00:00`) leaked an `Invalid Date` object as the
+matched value. A single fail-closed guard `isRealCalendarDate(year, month, day)`,
+backed by the shared Gregorian `daysInMonth()` helper used by coercion,
+normalisation and the CJK temporal parser, now validates the written fields
+before constructing the Date on every path; a NaN guard covers out-of-range
+times on the ISO datetime path, and the named-month NaN check became a dead
+branch and was removed. A zero-token deterministic replay produced F1 = 1.000
+for all six extraction fields with a bit-identical accuracy payload (only
+wall-clock timing drifted, and that was discarded). All nine linkage boards and
+the extraction boards stay bit-identical, opponents remain at recorded baselines
+(instruction 18), and the fix spends zero model tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
