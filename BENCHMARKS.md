@@ -48,7 +48,7 @@ node --import tsx benchmarks/extract.ts    # document extraction (needs DEEPSEEK
 
 ## Linkage and deduplication results
 
-Latest run: 2026-12-15, Node 22, 3 runs per dataset (mean ± std dev), same
+Latest run: 2026-12-16, Node 22, 3 runs per dataset (mean ± std dev), same
 harness as the CI Benchmark workflow (`node --import tsx benchmarks/run.ts`).
 Splink 4.0.17 and GoldenMatch 3.23.2 are the pinned baselines recorded on
 2026-12-13; they are not re-tuned per iteration, and the harness re-measures
@@ -61,7 +61,7 @@ them only to check that the gap has not moved.
 | Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 |    0.2582 |         0.3168 | entity-resolver |
 | Chinese-Variants |     240 |         90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
 | Japanese-Korean-Variants | 240 |      90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.1550 |         0.1010 | entity-resolver |
-| Chinese-Hospital-Aliases | 1,095 |    749 | **0.9231** ±0.0000 | 1.0000 | 0.8571 |    0.6736 |         0.4517 | entity-resolver |
+| Chinese-Hospital-Aliases | 1,095 |    749 | **0.9254** ±0.0000 | 1.0000 | 0.8611 |    0.6736 |         0.4517 | entity-resolver |
 | Chinese-Field-Ambiguity | 200 |      100 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    1.0000 |         0.3846 | tie (Splink) |
 | FEBRL-1000       |   1,200 |        200 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000       |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
