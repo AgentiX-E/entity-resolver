@@ -93,12 +93,13 @@ describe('Chinese-hospital-aliases linkage corpus', () => {
       if (score >= 0.75) moderateOrBetter++;
     }
     // The administrative-suffix normalisation in `isSuffixDominant` lifts
-    // `上海市X医院` / `上海交通大学…附属X医院` aliases to exact, and the
-    // spelling-variant rule lifts a plain region+hospital name (`上海市肺科医院`
-    // / `上海肺科医院`) to exact too; the floor is pinned so a regression in
-    // either rule fails the corpus test.
-    expect(exact).toBeGreaterThanOrEqual(656);
-    expect(moderateOrBetter).toBeGreaterThanOrEqual(657);
+    // `上海市X医院` / `交通大学…附属X医院` aliases to exact, the spelling-variant
+    // rule lifts a plain region+hospital name (`上海市肺科医院` / `上海肺科医院`),
+    // and `isAbbreviationOf` lifts head-dropped abbreviations with a distinctive
+    // body (`北大肿瘤`, `苏大附一`); the floor is pinned so a regression in any
+    // rule fails the corpus test.
+    expect(exact).toBeGreaterThanOrEqual(662);
+    expect(moderateOrBetter).toBeGreaterThanOrEqual(663);
   });
 
   it('separates the failure classes the scorer was hardened for', () => {
@@ -128,5 +129,7 @@ describe('Chinese-hospital-aliases linkage corpus', () => {
     expect(cjkOrganizationSimilarity('北京协和医院东单院区', '中国医学科学院北京协和医院')).toBe(1);
     // A compass-direction campus attached to the head is the same pattern.
     expect(cjkOrganizationSimilarity('中山大学附属第一医院东院', '中山大学附属第一医院')).toBe(1);
+    // A head-dropped abbreviation with a distinctive body is an alias.
+    expect(cjkOrganizationSimilarity('苏州大学附属第一医院', '苏大附一')).toBe(1);
   });
 });

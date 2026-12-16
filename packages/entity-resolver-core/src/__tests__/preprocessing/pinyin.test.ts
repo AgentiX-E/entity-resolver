@@ -488,6 +488,36 @@ describe('cjkOrganizationSimilarity', () => {
     }
   });
 
+  it('matches an abbreviation that omits the institution head but keeps a distinctive body', () => {
+    // Same abbreviations as the head-carrying forms in the block above, with
+    // only the trailing `医院` / `中心` dropped. The body is distinctive, so
+    // they denote the same institution.
+    const pairs: [string, string][] = [
+      ['北京大学肿瘤医院', '北大肿瘤'],
+      ['复旦大学附属肿瘤医院', '复旦肿瘤'],
+      ['中山大学附属肿瘤医院', '中山肿瘤'],
+      ['苏州大学附属第一医院', '苏大附一'],
+      ['福建医科大学附属协和医院', '福建协和'],
+      ['中山大学附属第一医院', '中山附一'],
+    ];
+    for (const [long, short] of pairs) {
+      expect(cjkOrganizationSimilarity(long, short)).toBe(1);
+      expect(cjkOrganizationSimilarity(short, long)).toBe(1);
+    }
+    // A research-institute abbreviation keeps its head (`医科院肿瘤医院`);
+    // dropping it changes the leading character and stays a distant match.
+    expect(cjkOrganizationSimilarity('中国医学科学院肿瘤医院', '医科院肿瘤')).toBeLessThan(0.6);
+    // A generic all-filler body is still refused even with the head dropped.
+    expect(cjkOrganizationSimilarity('北京大学人民医院', '北大人民')).toBeLessThan(0.6);
+    expect(cjkOrganizationSimilarity('广东药科大学附属第一医院', '广医一院')).toBeLessThan(0.6);
+    // A different distinctive body never matches.
+    expect(cjkOrganizationSimilarity('北京大学肿瘤医院', '北大心脏')).toBeLessThan(0.6);
+    // Dropping the head does not license a different city or ordinal.
+    expect(cjkOrganizationSimilarity('福建医科大学附属协和医院', '福州协和')).toBeLessThan(0.6);
+    expect(cjkOrganizationSimilarity('中山大学附属第一医院', '中山附二')).toBeLessThan(0.6);
+    expect(cjkOrganizationSimilarity('苏州大学附属第一医院', '苏大附二')).toBeLessThan(0.6);
+  });
+
   it('rejects abbreviation lookalikes that drop a body or change an ordinal', () => {
     // A region-only name (`北京医院`) is not an abbreviation of every Beijing
     // hospital that shares the head.

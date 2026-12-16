@@ -971,14 +971,26 @@ function isAbbreviationOf(a: string, b: string): boolean {
   const shortChars = aIsShort ? charsA : charsB;
   const longChars = aIsShort ? charsB : charsA;
   if (shortChars.length === longChars.length) return false;
-  if (
-    shortChars[0] !== longChars[0] ||
-    shortChars[shortChars.length - 1] !== longChars[longChars.length - 1]
-  ) {
-    return false;
-  }
   const shortText = traditionalToSimplified((aIsShort ? a : b).toLowerCase());
   const longText = traditionalToSimplified((aIsShort ? b : a).toLowerCase());
+  if (shortChars[0] !== longChars[0]) return false;
+  if (shortChars[shortChars.length - 1] !== longChars[longChars.length - 1]) {
+    // A short alias may drop the institution head while keeping the body tail:
+    // `复旦肿瘤` / `北大肿瘤` are the same abbreviations as the accepted
+    // `复旦肿瘤医院` / `北大肿瘤医院`, with only the trailing `医院` omitted.
+    // Accept only when the dropped suffix is a known institution head and the
+    // short name's last character is the distinctive body's last character —
+    // a generic body (`人民医院`) is all filler and is still refused by the
+    // body guard below.
+    const bodyWithoutHead = cjkChars(longText.replace(INSTITUTION_HEAD_SUFFIX, ''));
+    if (
+      bodyWithoutHead.length === longChars.length ||
+      bodyWithoutHead.length === 0 ||
+      shortChars[shortChars.length - 1] !== bodyWithoutHead[bodyWithoutHead.length - 1]
+    ) {
+      return false;
+    }
+  }
   const shortHanzi = shortChars.join('');
   if (longChars.join('').includes(shortHanzi)) return false;
   if (!isSubsequence(shortChars, longChars)) return false;

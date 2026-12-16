@@ -61,7 +61,7 @@ them only to check that the gap has not moved.
 | Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 |    0.2582 |         0.3168 | entity-resolver |
 | Chinese-Variants |     240 |         90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
 | Japanese-Korean-Variants | 240 |      90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.1550 |         0.1010 | entity-resolver |
-| Chinese-Hospital-Aliases | 1,095 |    749 | **0.9254** ±0.0000 | 1.0000 | 0.8611 |    0.6736 |         0.4517 | entity-resolver |
+| Chinese-Hospital-Aliases | 1,095 |    749 | **0.9300** ±0.0000 | 1.0000 | 0.8692 |    0.6736 |         0.4517 | entity-resolver |
 | Chinese-Field-Ambiguity | 200 |      100 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    1.0000 |         0.3846 | tie (Splink) |
 | FEBRL-1000       |   1,200 |        200 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000       |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
@@ -387,6 +387,31 @@ share a `[university]第一[医院]` tail rise only from ~0.43 to 0.50–0.53, f
 below the link cut and in different geography blocks, so the nine boards stay
 bit-identical (hospital 0.9254, precision 1.0000). The fix costs zero model
 tokens; opponent numbers stay at recorded baselines (instruction 18).
+
+#### Iteration 56 — a head-dropped abbreviation keeps its distinctive body
+
+Another evidence-first readback found a consistency gap in `isAbbreviationOf`:
+`复旦肿瘤医院`, `北大肿瘤医院` and `中山肿瘤医院` score 1.0000 as conventional
+abbreviations, but the same names with the trailing institution head dropped —
+`复旦肿瘤`, `北大肿瘤`, `中山肿瘤`, `苏大附一`, `福建协和`, `中山附一` — stalled
+at 0.33–0.50. The only difference was the final-character check, which required
+the short alias to end in the long name's head (`医院`/`中心`). The check now
+also accepts a short form whose last character is the distinctive body's last
+character after a known institution head is stripped; a generic all-filler body
+(`人民医院`) is still refused by the body guard, and a different city or ordinal
+(`福州协和`, `中山附二`, `苏大附二`) stays below 0.3. Two other narrowing attempts
+were measured and rejected as false-positive sources: treating a numeral second
+character as a leading-close exemption made `浙江中医药大学附属第二医院` match
+`浙二医院` (0.31 → 1.0), and a broad head-drop rule would have promoted
+`医科院肿瘤` (a research-institute form that legitimately keeps its head).
+
+Six true pairs rise to 1.0000 (exact 656 → 662, `>=0.75` 657 → 663, `>=0.6`
+663 → 669, symmetry 0). A full 749×346 before/after scan found **zero** changed
+cross pairs, so precision is untouched. Unlike the correctness-only iterations
+50–55, this is a real board gain: Chinese-Hospital-Aliases F1 **0.9254 → 0.9300**
+(precision 1.0000, recall 0.8611 → 0.8692); the other eight boards are
+bit-identical. Opponent numbers stay at recorded baselines (instruction 18),
+and the fix spends zero model tokens.
 
 ### One field at a time
 
