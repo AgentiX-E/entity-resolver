@@ -329,6 +329,26 @@ the change costs zero model tokens. The rule lives in the shared
 `cjkOrganizationSimilarity` used by both the JS scorer and the DuckDB `cjk_org`
 UDF. Opponent numbers stay at the recorded baselines (instruction 18).
 
+#### Iteration 53 — research institutes are not education affiliations
+
+A precision audit found three counter-intuitive exact matches between an
+academy of medical sciences and a numbered hospital: `广东省医学科学院` /
+`广东省177医院`, `中国医学科学院` / `中国101医院`, and
+`中国医学科学院肿瘤医院` / `中国101肿瘤医院` all scored 1.0000. The root cause
+was an inconsistency: `isAffiliationPrefix` already excludes research institutes
+(`科学院`/`研究院`/`研究所`) from education affiliations, but `isAbbreviationOf`
+scanned the raw `AFFILIATION_TOKENS` list, so `医学科学院` read as the empty-body
+affiliation `学院` and the body-consistency guard was skipped. A length-preserving
+`maskResearchInstitutes` now applies the same exclusion in both
+`isAbbreviationOf` and `institutionBody`; the three pairs fall to 0.5–0.556
+(shared generic syllables only, never an identity claim) while genuine
+abbreviations (`医科院肿瘤医院`, `哈医大三院`, `浙大一院`, `复旦肿瘤医院`) stay at
+1.0000. An over-broad draft that regressed `哈医大三院` was measured and rejected.
+All 749 true pairs are retained (exact 652, `>=0.75` 657, `>=0.6` 663), every
+linkage board is unchanged (hospital 0.9254, precision 1.0000), and the change
+costs zero model tokens. Opponent numbers stay at the recorded baselines
+(instruction 18).
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
