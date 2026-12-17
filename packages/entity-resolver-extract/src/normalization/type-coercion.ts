@@ -16,20 +16,48 @@
 import { daysInMonth } from './calendar-days.js';
 
 /**
- * Strictly validate an ISO-shaped date prefix (`YYYY-MM-DD`, optionally
- * followed by a time). Returns false only for a well-formed numeric date whose
- * day exceeds that calendar month's real length — the cases JS `Date` silently
- * rolls forward. Non-ISO strings are left to `new Date` unchanged so that
- * previously accepted formats (e.g. `March 15, 2024`) are not regressed.
+ * True for a numeric date whose day exceeds its month's real length — the
+ * cases JS `Date` silently rolls forward (30 February becomes 1 March).
+ *
+ * `coerceDate()` is the schema gate that decides whether a value is trusted
+ * from the cheap pattern tier or handed to the ONNX/LLM fallback. JS accepts
+ * several numeric shapes beyond strict ISO and rolls impossible days in every
+ * one of them, so the guard has to cover all of them or a fabricated date
+ * slips past the gate and disagrees with the strict date normalizer:
+ *   - year-first:   `YYYY-M-D`, `YYYY/M/D`, `YYYY.M.D` (month/day 1-2 digits,
+ *                   optionally followed by a `T`/whitespace time suffix);
+ *   - month-first:  `M/D/YYYY`, `M.D.YYYY` (US order).
+ *
+ * Non-numeric forms (e.g. `March 15, 2024`) are left to `new Date()` unchanged
+ * so previously accepted month-name formats are not regressed. `new Date()`
+ * rejects such forms outright when they are impossible, so no roll is possible
+ * there.
  */
 function hasRolledCalendarDay(str: string): boolean {
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/.exec(str);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
+  let year: number;
+  let month: number;
+  let day: number;
+
+  // Year-first: the first group is a four-digit year.
+  const yearFirst = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/.exec(str);
+  if (yearFirst) {
+    year = Number(yearFirst[1]);
+    month = Number(yearFirst[2]);
+    day = Number(yearFirst[3]);
+  } else {
+    // US month-first: the last group is a four-digit year.
+    const monthFirst = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[T\s].*)?$/.exec(str);
+    if (!monthFirst) return false;
+    month = Number(monthFirst[1]);
+    day = Number(monthFirst[2]);
+    year = Number(monthFirst[3]);
+  }
+
   // For year 0 JS applies the 1900 offset; reject it rather than interpret it.
   if (year < 1) return true;
+  // A zero or out-of-range month cannot be a real date; daysInMonth is
+  // undefined there, so reject explicitly rather than comparing against it.
+  if (month < 1 || month > 12) return true;
   return day > daysInMonth(year, month);
 }
 

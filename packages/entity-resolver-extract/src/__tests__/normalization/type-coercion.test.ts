@@ -226,6 +226,34 @@ describe('coerce', () => {
       expect(datetime.value).toBeNull();
     });
 
+    // The rolling guard must cover every numeric date shape `new Date()` accepts,
+    // not only ISO hyphens. JS silently rolls an impossible day in slash-,
+    // dot- and US month-first forms too (2024/02/30 -> 1 March,
+    // 2023/02/29 -> 1 March), so those must be rejected at the schema gate as
+    // well — otherwise a fabricated date reaches the caller and the ONNX/LLM
+    // fallback never runs, disagreeing with normalizeDateValue's strict readback.
+    it('rejects impossible days in slash, dot and US month-first dates', () => {
+      const invalid = [
+        '2024/02/30', // year-first slash: 30 February
+        '2024.02.30', // year-first dot: 30 February
+        '2024/04/31', // year-first slash: 31 April
+        '2023/02/29', // year-first slash: leap day in a non-leap year
+        '02/30/2024', // US month-first: 30 February
+      ];
+      for (const raw of invalid) {
+        const result = coerce(raw, 'date');
+        expect(result.success, raw).toBe(false);
+        expect(result.value, raw).toBeNull();
+      }
+    });
+
+    // Guard the fix: real dates in the same numeric shapes must still pass.
+    it('accepts real dates in slash, dot and US month-first forms', () => {
+      for (const raw of ['2024/02/29', '2024/12/25', '2024.12.25', '12/25/2024']) {
+        expect(coerce(raw, 'date').success, raw).toBe(true);
+      }
+    });
+
     // Control: the calendar-aware guard must not reject real leap days or
     // otherwise valid ISO inputs — a naive month-length cap would be a regression.
     it('accepts real leap days and valid ISO datetimes', () => {

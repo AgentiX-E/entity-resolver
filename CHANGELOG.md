@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Impossible non-ISO dates no longer roll forward — 2026-12-17
+
+- `coerceDate()` now validates the calendar day in slash-, dot- and US
+  month-first numeric dates against the shared `daysInMonth()` gate, so
+  impossible days (`2024/02/30`, `02/30/2024`) are rejected at the schema gate
+  instead of being silently rolled into a fabricated valid date; real leap days
+  and valid dates in those forms remain accepted.
+
 ### Impossible birth dates rejected in resident ID validation — 2026-12-17
 
 - `isValidCnId()` now validates the `YYYYMMDD` birth-date segment with the

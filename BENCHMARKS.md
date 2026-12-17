@@ -651,6 +651,21 @@ No corpus document contains a checksum-valid ID with an impossible date, so
 all boards are unchanged and the deterministic replay remains bit-identical at
 F1 = 1.000 with zero tokens.
 
+#### Iteration 71 — impossible days in non-ISO dates no longer roll forward
+
+`coerceDate()` guards against `new Date()` silently rolling an impossible day
+into the next month (30 February → 1 March), but the guard only matched strict
+ISO `YYYY-MM-DD`. JS accepts and rolls the same impossible day in slash-, dot-
+and US month-first forms (`2024/02/30`, `2024.04.31`, `02/30/2024`,
+`2023/02/29`), so those fabricated dates passed the schema gate and bypassed the
+ONNX/LLM fallback — disagreeing with `normalizeDateValue()`, which already
+rejected them. The guard now extracts year/month/day from all three numeric
+shapes and validates against the shared `daysInMonth()` gate. Two TDD cases pin
+the five impossible forms and keep real leap days / valid slash, dot and US
+dates accepted. No corpus document contains such a rolled date, so all boards
+are unchanged and the deterministic replay remains bit-identical at F1 = 1.000
+with zero tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
