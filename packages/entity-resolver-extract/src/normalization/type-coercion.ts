@@ -26,7 +26,9 @@ import { daysInMonth } from './calendar-days.js';
  * slips past the gate and disagrees with the strict date normalizer:
  *   - year-first:   `YYYY-M-D`, `YYYY/M/D`, `YYYY.M.D` (month/day 1-2 digits,
  *                   optionally followed by a `T`/whitespace time suffix);
- *   - month-first:  `M/D/YYYY`, `M.D.YYYY` (US order).
+ *   - month-first:  `M/D/YYYY`, `M.D.YYYY` (US order);
+ *   - two-digit year: `M-D-YY`, `M/D/YY`, `YY-M-D` (V8's 00-68/69-99 century
+ *                   rule; reconstructed and read back to detect the roll).
  *
  * Non-numeric forms (e.g. `March 15, 2024`) are left to `new Date()` unchanged
  * so previously accepted month-name formats are not regressed. `new Date()`
@@ -47,7 +49,12 @@ function hasRolledCalendarDay(str: string): boolean {
   } else {
     // US month-first: the last group is a four-digit year.
     const monthFirst = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[T\s].*)?$/.exec(str);
-    if (!monthFirst) return false;
+    if (!monthFirst) {
+      // Neither four-digit shape matched. A two-digit-year numeric date is
+      // still a shape `Date()` accepts and rolls, so validate it before the
+      // value passes the gate; non-numeric forms are left to `Date()` below.
+      return hasRolledTwoDigitYear(str);
+    }
     month = Number(monthFirst[1]);
     day = Number(monthFirst[2]);
     year = Number(monthFirst[3]);
@@ -59,6 +66,57 @@ function hasRolledCalendarDay(str: string): boolean {
   // undefined there, so reject explicitly rather than comparing against it.
   if (month < 1 || month > 12) return true;
   return day > daysInMonth(year, month);
+}
+
+/**
+ * Fail-closed guard for numeric dates with a two-digit year (`M-D-YY`,
+ * `YY-M-D`), which the four-digit patterns above do not match. JS accepts
+ * these and silently rolls an impossible day into a date the document never
+ * stated (02-30-24 -> 1 March 2024, 99-02-30 -> 2 March 1999).
+ *
+ * Which end is the year is ambiguous from the shape alone, and V8's century
+ * inference for non-ISO input is not the familiar 00-68/69-99 rule (e.g. `68`
+ * becomes 1968). Rather than hard-code a mapping that can drift, let the
+ * parser decide the century, then read the written two-digit year back from
+ * `getFullYear() % 100` — this equals the source token for every two-digit
+ * input (00 -> 2000 % 100 = 0, 68 -> 1968 % 100 = 68). Matching that value
+ * against the first and last fields identifies `YY-M-D` vs `M-D-YY`. Rebuild
+ * with an explicit local constructor and read it back: a different year/month/
+ * day means the written date never existed. Parsing only the date part (not a
+ * `T`/space time suffix) keeps this independent of time zones.
+ */
+function hasRolledTwoDigitYear(str: string): boolean {
+  const match = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/.exec(str);
+  if (!match) return false;
+  const first = Number(match[1]);
+  const middle = Number(match[2]);
+  const last = Number(match[3]);
+  const dateOnly = str.replace(/[T\s].*$/, '');
+  const parsed = new Date(dateOnly);
+  if (Number.isNaN(parsed.getTime())) return true;
+  const inferredYear = parsed.getFullYear();
+  const inferredTwoDigits = inferredYear % 100;
+  let year: number;
+  let month: number;
+  let day: number;
+  // V8 derives the year of a two-digit numeric date from one of the two outer
+  // fields, so `inferredTwoDigits` equals `first` (YY-M-D) or `last` (M-D-YY).
+  // An exhaustive probe over every parsable 1-2-digit combination confirmed
+  // there is no third case; no dead fallback branch is kept.
+  if (first === inferredTwoDigits) {
+    year = inferredYear;
+    month = middle;
+    day = last;
+  } else {
+    year = inferredYear;
+    month = first;
+    day = middle;
+  }
+  if (month < 1 || month > 12) return true;
+  const rebuilt = new Date(year, month - 1, day);
+  return (
+    rebuilt.getFullYear() !== year || rebuilt.getMonth() !== month - 1 || rebuilt.getDate() !== day
+  );
 }
 
 export type CoercionTarget =

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Two-digit-year dates get the same rolling guard — 2026-12-17
+
+- `coerceDate()` now rejects impossible days in two-digit-year numeric dates
+  (`02-30-24`, `02-29-99`, `99-02-30`) that `Date()` silently rolls forward.
+- The guard derives the century from the parser (`getFullYear() % 100`) instead
+  of a hard-coded rule, so V8's non-ISO mapping (`68 → 1968`) is honoured.
+- Removed a mathematically unreachable "neither field matched" branch (de-gamification).
+
 ### Malformed comma groups no longer pass as numbers — 2026-12-17
 
 - `coerceNumber()` now validates thousands grouping (`^\d{1,3}(?:,\d{3})+$`)

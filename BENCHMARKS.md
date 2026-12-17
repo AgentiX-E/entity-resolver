@@ -681,6 +681,22 @@ groups, decimals, exponents, currency, percent and space grouping accepted.
 No corpus document contains a malformed comma group, so all boards stay
 bit-identical at zero tokens.
 
+#### Iteration 73 — two-digit-year dates get the same rolling guard
+
+`hasRolledCalendarDay()` required a four-digit year in both numeric shapes, so
+two-digit-year dates bypassed the guard and `new Date()` silently rolled an
+impossible day into a date the document never stated: `02-30-24` → 2024-03-01,
+`02-29-99` → 1999-03-01, `99-02-30` → 1999-03-02. These passed the schema gate,
+contradicting the strict `normalizeDateValue()` readback and skipping the ONNX/
+LLM fallback — the same fail-open class as R70/R71/R72. The guard now detects
+the three-field two-digit shape, lets V8 pick the century and reads the written
+year back via `getFullYear() % 100` (which equals the source token for every
+two-digit input, including V8's surprising `68 → 1968`), then rebuilds and reads
+back to catch any roll. Six TDD cases pin impossible days, unparseable shapes,
+month rollover, real leap days and four-digit controls. No corpus document
+contains an impossible two-digit-year date, so all boards stay bit-identical at
+zero tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
