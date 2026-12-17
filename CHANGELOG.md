@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Cache-aware cost in `llmExtract()` — 2026-12-17
+
+#### Fixed
+
+- `llmExtract()` now accumulates and exposes the provider's prompt-cache
+  hit/miss split and passes the full usage to `estimateCostUsd()`. A cached
+  prefix is billed at the cache rate instead of the full input rate, so the
+  reported USD estimate matches the provider's invoice. `LLMExtractResult.usage`
+  gains optional `cacheHitTokens`/`cacheMissTokens` fields (additive, backward
+  compatible).
+
+#### Measured
+
+- Four new TDD regression tests (split / fully-cached / cold / no-cache);
+  extract suite 1,404 passed + 1 skipped, coverage 98.42 / 96.33 / 99.58 / 99.42.
+  A cached probe dropped from 0.000301 to 0.0000742 USD (about 4×). No benchmark
+  uses this path; all boards and competitor baselines unchanged.
+
 ### Authoritative slot inheritance in `extract()` — 2026-12-17
 
 #### Fixed

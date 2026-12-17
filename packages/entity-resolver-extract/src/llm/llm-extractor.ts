@@ -22,6 +22,7 @@ import {
   createLLMProvider,
   estimateCostUsd,
   type LLMProvider,
+  type LLMUsage,
   type Pricing,
 } from '../document/providers.js';
 
@@ -80,7 +81,7 @@ export interface LLMExtractResult {
   readonly values: Record<string, unknown> | null;
   readonly confidence: number;
   readonly error?: string;
-  readonly usage?: { readonly promptTokens: number; readonly completionTokens: number };
+  readonly usage?: LLMUsage;
   readonly costUsd?: number;
   readonly providerId?: string;
 }
@@ -138,7 +139,19 @@ export async function llmExtract(
 
   let promptTokens = 0;
   let completionTokens = 0;
+  let cacheHitTokens = 0;
+  let cacheMissTokens = 0;
   let lastError = 'All extraction attempts failed';
+
+  // Accumulate the split the provider invoices. Collapsing a cached prefix
+  // into the full-rate prompt total would bill it at the wrong rate; keeping
+  // the split lets estimateCostUsd apply the cache price per provider.
+  const accumulatedUsage = (): LLMUsage => ({
+    promptTokens,
+    completionTokens,
+    ...(cacheHitTokens > 0 ? { cacheHitTokens } : {}),
+    ...(cacheMissTokens > 0 ? { cacheMissTokens } : {}),
+  });
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     const repair =
@@ -156,6 +169,8 @@ export async function llmExtract(
       });
       promptTokens += response.usage.promptTokens;
       completionTokens += response.usage.completionTokens;
+      cacheHitTokens += response.usage.cacheHitTokens ?? 0;
+      cacheMissTokens += response.usage.cacheMissTokens ?? 0;
 
       const parsed = parseLLMResponse(response.content);
       if (!parsed) {
@@ -174,7 +189,7 @@ export async function llmExtract(
       resetLLMCircuitBreaker();
       const filled = fields.filter((field) => values[field.name] !== undefined).length;
       const ratio = fields.length === 0 ? 0 : filled / fields.length;
-      const usage = { promptTokens, completionTokens };
+      const usage = accumulatedUsage();
       const result: LLMExtractResult = {
         attempted: true,
         values,
@@ -191,7 +206,7 @@ export async function llmExtract(
     }
   }
 
-  const usage = { promptTokens, completionTokens };
+  const usage = accumulatedUsage();
   const failure: LLMExtractResult = {
     attempted: true,
     values: null,

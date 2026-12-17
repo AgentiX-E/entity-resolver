@@ -599,6 +599,25 @@ stays bit-identical at F1 = 1.000 with zero tokens; all nine linkage and
 extraction boards are unchanged, opponents remain at recorded baselines, and
 the fix spends zero model tokens.
 
+#### Iteration 68 — `llmExtract()` billed cached tokens at the full rate
+
+`llmExtract()` is the text-level LLM fallback. Its provider reports a
+prompt-cache hit/miss split (DeepSeek's cached input is 0.028 vs 0.28 USD per
+million, a 10× difference), but the function accumulated only `promptTokens`
+and `completionTokens` before passing that collapsed usage to
+`estimateCostUsd()`. A cached prefix was therefore billed at the full input
+rate, overstating cost — in the measured probe 0.000301 USD instead of
+0.0000742 (about 4×). The sibling document-extraction path already kept the
+split, so the two paths disagreed. The fix accumulates `cacheHitTokens` and
+`cacheMissTokens` across attempts, exposes them on `LLMExtractResult.usage`
+(an additive, optional-field type extension) and lets `estimateCostUsd` apply
+the cache price. Four TDD cases cover split, fully-cached, cold and no-cache
+replies. No benchmark uses this path (weak/strong boards go through the
+document `invoke()` path, already correct), so all nine linkage boards and
+seven extraction corpora are unchanged, opponents stay at recorded baselines,
+and the deterministic replay remains bit-identical at F1 = 1.000 with zero
+tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
