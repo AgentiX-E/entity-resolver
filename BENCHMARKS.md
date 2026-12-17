@@ -712,6 +712,20 @@ faithfulness, allocated-prefix and non-Chinese controls; a 30-case sweep reports
 0 mismatches. No corpus document uses an unallocated mobile prefix, so all
 boards stay bit-identical at zero tokens.
 
+#### Iteration 76 — service numbers survive `defaultCountry: 'CN'`
+
+`withCountry()` assembled a `+86` E.164 before the service-number check ran, so
+a mainland 400/800 hotline with `defaultCountry: 'CN'` became a `landline`
+carrying `+864001234567` — an internationally undialable number emitted at
+confidence 0.95 — while the same number without a region was correctly
+`service` with no E.164. A single `isMainlandServiceNumber()` predicate now
+guards both paths: a 400/800 hotline stays `service` with no E.164 whatever the
+caller supplies, and a non-CN region keeps its own numbering plan. Seven TDD
+cases cover both hotline families, formatted digits, no-region agreement,
+real-landline and allocated-mobile controls, and a US-region control. The
+product path runs without `defaultCountry` and no corpus writes a hotline under
+one, so all boards stay bit-identical at zero tokens.
+
 #### Iteration 75 — `defaultCountry: 'CN'` obeys the allocation plan
 
 `withCountry()` classified an eleven-digit `1`-prefix under a mainland caller

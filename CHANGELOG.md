@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Service numbers survive `defaultCountry: 'CN'` — 2026-12-17
+
+- `withCountry()` no longer turns a mainland 400/800 hotline into a `+86`
+  landline when the caller supplies `defaultCountry: 'CN'`. A single shared
+  predicate now guards both the no-region and the caller-region paths, so a
+  domestic-only service number stays `service` with no E.164 on every path.
+- This closes the last path that attached a country code before the service
+  check ran; a caller region must not invent an internationally undialable
+  number that is then emitted at the highest confidence.
+
 ### `defaultCountry: 'CN'` obeys the allocation plan — 2026-12-17
 
 - `withCountry()` no longer labels an unallocated mainland mobile prefix

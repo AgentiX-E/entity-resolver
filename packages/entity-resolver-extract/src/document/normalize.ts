@@ -122,6 +122,16 @@ const CALLING_CODES: Readonly<Record<string, string>> = {
 /** E.164 allows at most fifteen digits including the country code. */
 const MAX_E164_DIGITS = 15;
 
+/**
+ * Mainland service hotlines (400/800) are domestic-only: they carry no
+ * international dialable form. A single predicate shared by the no-region and
+ * the `defaultCountry` paths keeps every path from inventing a `+86` E.164 for
+ * a number the plan says cannot be dialled internationally.
+ */
+function isMainlandServiceNumber(national: string): boolean {
+  return /^(400|800)\d{7}$/.test(national);
+}
+
 function international(digits: string, extension: string | null): NormalizedPhone | null {
   if (digits.length < 8 || digits.length > MAX_E164_DIGITS) return null;
   // A `+86` / `0086` number with a mainland shape is a mobile only when its
@@ -152,6 +162,15 @@ function withCountry(
 ): NormalizedPhone | null {
   const callingCode = CALLING_CODES[country];
   if (!callingCode) return null;
+
+  // A mainland hotline is domestic-only even when the caller names CN. Attach
+  // no country code and classify it as `service`, exactly as the no-region
+  // path does — a caller region must not turn a 400/800 hotline into a `+86`
+  // landline that cannot be dialled internationally. Checked before E.164 is
+  // assembled so no fabricated country code can reach the extractor.
+  if (country === 'CN' && isMainlandServiceNumber(digits)) {
+    return { e164: null, digits, extension, kind: 'service' };
+  }
 
   let national = digits;
   if (country === 'US' || country === 'CA') {
@@ -235,8 +254,9 @@ export function normalizePhoneValue(
   }
 
   // Service numbers are not dialable internationally; their digits are all the
-  // document can tell us.
-  if (/^(400|800)\d{7}$/.test(digits)) {
+  // document can tell us. The same predicate guards the defaultCountry path so
+  // the two cannot drift on what a mainland hotline is.
+  if (isMainlandServiceNumber(digits)) {
     return { e164: null, digits, extension, kind: 'service' };
   }
 
