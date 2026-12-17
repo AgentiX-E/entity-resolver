@@ -164,12 +164,17 @@ function withCountry(
 
   const e164 = `${callingCode}${national}`;
   if (e164.length > MAX_E164_DIGITS) return null;
-  const kind: PhoneKind =
-    country === 'CN' &&
-    /^1[3-9]\d{9}$/.test(national) &&
-    CN_MOBILE_PREFIXES.has(national.slice(0, 3))
-      ? 'mobile'
-      : 'landline';
+  // An eleven-digit `1`-prefix under a mainland caller region claims the mobile
+  // shape. The allocation plan, not digit shape, decides whether it is a real
+  // mobile (ADR-057): the bare and explicit `+`/`00` paths already consult
+  // CN_MOBILE_PREFIXES. This path must not be looser. An unallocated prefix is
+  // neither a mobile nor a landline — asserting either invents a number the
+  // plan says nobody owns — so withhold the class as `unknown`. The E.164 stays:
+  // the caller explicitly supplied the country, so `+86` is authorised.
+  let kind: PhoneKind = 'landline';
+  if (country === 'CN' && /^1[3-9]\d{9}$/.test(national)) {
+    kind = CN_MOBILE_PREFIXES.has(national.slice(0, 3)) ? 'mobile' : 'unknown';
+  }
   return { e164: `+${e164}`, digits: national, extension, kind };
 }
 

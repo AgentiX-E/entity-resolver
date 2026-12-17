@@ -712,6 +712,24 @@ faithfulness, allocated-prefix and non-Chinese controls; a 30-case sweep reports
 0 mismatches. No corpus document uses an unallocated mobile prefix, so all
 boards stay bit-identical at zero tokens.
 
+#### Iteration 75 — `defaultCountry: 'CN'` obeys the allocation plan
+
+`withCountry()` classified an eleven-digit `1`-prefix under a mainland caller
+region as `mobile` only when its prefix was allocated, but fell through to
+`landline` for every other shape — including an unallocated prefix such as
+`14100001234`. Because the caller supplied the country, that number also carried
+a faithful `+86` E.164 and was emitted at confidence 0.95, asserting a mainland
+landline the allocation plan says nobody owns. It was the last classification
+path that bypassed `CN_MOBILE_PREFIXES` after iteration 74. It now consults the
+same table: an allocated prefix is `mobile`, an unallocated mobile-shaped prefix
+is fail-closed to `unknown`, and a genuine leading-zero landline stays
+`landline`. The caller-authorised E.164 and written digits are kept — only the
+inferred class is withheld. Six TDD cases cover the unallocated prefixes
+(`140`–`144`, `154`), E.164 faithfulness, allocated-prefix and leading-zero
+landline controls, the bare path, and non-CN caller regions. No corpus document
+uses an unallocated mobile prefix with `defaultCountry`, so all boards stay
+bit-identical at zero tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is

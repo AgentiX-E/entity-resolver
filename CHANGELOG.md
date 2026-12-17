@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### `defaultCountry: 'CN'` obeys the allocation plan — 2026-12-17
+
+- `withCountry()` no longer labels an unallocated mainland mobile prefix
+  (`140`–`144`, `154`, ...) as `landline` when the caller supplies
+  `defaultCountry: 'CN'`. The last path that bypassed `CN_MOBILE_PREFIXES` now
+  consults it, so all three classification paths (bare, explicit `+`/`00`, and
+  caller-region) agree on what a mainland mobile is.
+- A mobile-shaped number whose prefix is unallocated now classifies as
+  `unknown` instead of a nonexistent `landline`, so it is no longer emitted at
+  the highest confidence. The E.164 the caller explicitly authorised and the
+  written digits are kept — only the inferred class is fail-closed.
+
 ### The `+86` path obeys the allocation plan — 2026-12-17
 
 - `normalizePhoneValue()` no longer labels an unallocated mainland mobile
