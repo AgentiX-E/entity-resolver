@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Date-shaped prefix no longer drops valid mobiles — 2026-12-17
+
+#### Fixed
+
+- `findPhones()` no longer discards an allocated mobile whose first eight
+  digits form a valid calendar date (e.g. `19900101123`, `19801231234`).
+  `isCalendarDate()` now requires the entire digit run to be a bare eight-digit
+  date code, so a longer mobile or identifier is never mistaken for a date.
+  Verified by TDD; deterministic extraction replay stays bit-identical at
+  F1 = 1.000 with zero tokens.
+
 ### Cache-aware cost in `llmExtract()` — 2026-12-17
 
 #### Fixed

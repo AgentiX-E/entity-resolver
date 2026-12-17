@@ -348,9 +348,18 @@ export function findUrls(text: string): Candidate[] {
   return out;
 }
 
-/** True when a digit run begins with a valid `YYYYMMDD` calendar date. */
+/**
+ * True when the whole digit run is a valid `YYYYMMDD` calendar date.
+ *
+ * A bare date code is exactly eight digits. Checking only the leading eight
+ * made an eleven-digit mainland mobile whose first eight digits happened to
+ * spell a date (`19900101123` -> `19900101`) look like a date and get dropped,
+ * even though the normalizer recognises the full run as an allocated mobile.
+ * A longer run is a phone or an identifier, never a plain date, so the whole
+ * run must be the date for this exclusion to apply.
+ */
 function isCalendarDate(digits: string): boolean {
-  if (digits.length < 8) return false;
+  if (digits.length !== 8) return false;
   const year = Number(digits.slice(0, 4));
   const month = Number(digits.slice(4, 6));
   const day = Number(digits.slice(6, 8));

@@ -618,6 +618,23 @@ seven extraction corpora are unchanged, opponents stay at recorded baselines,
 and the deterministic replay remains bit-identical at F1 = 1.000 with zero
 tokens.
 
+#### Iteration 69 — a date-shaped prefix dropped valid mobile numbers
+
+`findPhones()` refuses a digit run when `isCalendarDate()` says its leading
+eight digits are a valid `YYYYMMDD` date. But the helper checked only the first
+eight characters of any run of eight or more, so an eleven-digit mainland
+mobile whose leading eight digits happened to spell a real date — `19900101123`
+(`19900101`) and `19801231234` (`19801231`) — was classified as a date and
+dropped, even though `normalizePhoneValue()` recognises the full runs as
+allocated mobiles with E.164 forms. The fix requires the *whole* digit run to
+be a plain eight-digit date code: a bare date is exactly eight digits, and a
+nine-to-fifteen-digit run is a phone or identifier, never a date. A TDD case
+pins both mobiles while keeping the seven-digit local-number and eight-digit
+date exclusions. No corpus document contains such a date-prefixed mobile, so
+all nine linkage boards and seven extraction corpora are unchanged, opponents
+stay at recorded baselines, and the deterministic replay remains bit-identical
+at F1 = 1.000 with zero tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is

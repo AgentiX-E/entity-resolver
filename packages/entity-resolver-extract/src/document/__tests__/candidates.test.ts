@@ -70,6 +70,13 @@ describe('findPhones', () => {
     expect(findPhones('2026-03-05')).toEqual([]);
   });
 
+  it('keeps an 11-digit mobile whose leading eight digits form a valid date', () => {
+    // 19900101 and 19801231 are valid calendar dates, but the full runs are
+    // allocated mainland mobiles. Only the complete run may decide "date".
+    expect(findPhones('手机 19900101123').map((e) => e.value)).toEqual(['19900101123']);
+    expect(findPhones('手机 19801231234').map((e) => e.value)).toEqual(['19801231234']);
+  });
+
   it('ignores short digit runs', () => {
     expect(findPhones('order 12345')).toEqual([]);
   });
