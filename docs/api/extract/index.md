@@ -12,9 +12,6 @@ schema, so results are comparable no matter which layer produced them.
 
 ```bash
 npm install @agentix-e/entity-resolver
-
-# import from the subpath
-import { /* … */ } from '@agentix-e/entity-resolver/extract';
 ```
 
 ## Key Modules

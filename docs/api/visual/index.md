@@ -12,9 +12,6 @@ The visual entry point provides a 3-layer architecture for entity resolver visua
 
 ```bash
 npm install @agentix-e/entity-resolver
-
-# import from the subpath
-import { /* … */ } from '@agentix-e/entity-resolver/visual';
 ```
 
 ## Quick Example

@@ -6,9 +6,6 @@
 
 ```bash
 npm install @agentix-e/entity-resolver
-
-# import from the subpath
-import { /* … */ } from '@agentix-e/entity-resolver/server';
 ```
 
 ## Key Modules
