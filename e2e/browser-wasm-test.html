@@ -16,7 +16,7 @@
 
   try {
     // Dynamic import of the browser package
-    const { DuckDBWasmStore } = await import('/packages/entity-resolver-browser/dist/index.js');
+    const { DuckDBWasmStore } = await import('/packages/entity-resolver/dist/browser/index.js');
     record('import', true, 'Module loaded');
 
     // Test offline mode init

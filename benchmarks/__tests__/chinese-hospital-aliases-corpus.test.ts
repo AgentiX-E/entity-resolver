@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parse } from 'csv-parse/sync';
-import { cjkOrganizationSimilarity } from '../../packages/entity-resolver-core/dist/index.js';
+import { cjkOrganizationSimilarity } from '../../packages/entity-resolver/dist/index.js';
 
 const DIR = new URL('../datasets/chinese-hospital-aliases/', import.meta.url);
 

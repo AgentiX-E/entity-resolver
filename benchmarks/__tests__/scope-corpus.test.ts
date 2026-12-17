@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { retainSubjectScope } from '../../packages/entity-resolver-extract/dist/document/scope.js';
+import { retainSubjectScope } from '../../packages/entity-resolver/dist/extract/document/scope.js';
 
 interface CorpusDocument {
   readonly id: string;

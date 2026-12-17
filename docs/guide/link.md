@@ -1,6 +1,6 @@
 # Gazetteer Linking & Record Linkage
 
-The `@agentix-e/entity-resolver-core` package provides two forms of cross-dataset matching: **gazetteer matching** (query records against a reference index) and **record linkage** (linking records across two datasets).
+The `@agentix-e/entity-resolver` package provides two forms of cross-dataset matching: **gazetteer matching** (query records against a reference index) and **record linkage** (linking records across two datasets).
 
 ## What Is Gazetteer Linking
 
@@ -18,8 +18,8 @@ Common use cases:
 A gazetteer is simply an array of records — there's no special index class. The engine handles blocking and comparison internally:
 
 ```typescript
-import { gazetteerMatch } from '@agentix-e/entity-resolver-core';
-import type { GazetteerConfig } from '@agentix-e/entity-resolver-core';
+import { gazetteerMatch } from '@agentix-e/entity-resolver';
+import type { GazetteerConfig } from '@agentix-e/entity-resolver';
 
 // Reference knowledge base (the gazetteer)
 const productCatalog = [
@@ -76,8 +76,8 @@ for (const match of result.queryToIndexMatches.slice(0, 5)) {
 The `linkRecords()` API links two separate datasets (Left and Right). This is the standard "record linkage" workflow for joining tables without a common key:
 
 ```typescript
-import { linkRecords, blockOn } from '@agentix-e/entity-resolver-core';
-import type { RecordLinkConfig } from '@agentix-e/entity-resolver-core';
+import { linkRecords, blockOn } from '@agentix-e/entity-resolver';
+import type { RecordLinkConfig } from '@agentix-e/entity-resolver';
 
 const leftRecords = [
   { id: 'A1', company: 'Google LLC',          city: 'Mountain View' },
@@ -128,8 +128,8 @@ for (const pair of result.crossPairs) {
 For large datasets, use `runSqlLinkage()` to push comparisons into DuckDB:
 
 ```typescript
-import { runSqlLinkage, blockOn } from '@agentix-e/entity-resolver-core';
-import type { ISqlBackend } from '@agentix-e/entity-resolver-core';
+import { runSqlLinkage, blockOn } from '@agentix-e/entity-resolver';
+import type { ISqlBackend } from '@agentix-e/entity-resolver';
 
 async function largeScaleLinkage(
   left: Record<string, unknown>[],
@@ -176,8 +176,8 @@ async function largeScaleLinkage(
 After linking records across datasets, you often need to merge the matched entities into a single canonical record. The `buildGoldenRecord()` function handles this with field-level survivorship strategies:
 
 ```typescript
-import { buildGoldenRecord, linkRecords, blockOn } from '@agentix-e/entity-resolver-core';
-import type { GoldenRecordConfig } from '@agentix-e/entity-resolver-core';
+import { buildGoldenRecord, linkRecords, blockOn } from '@agentix-e/entity-resolver';
+import type { GoldenRecordConfig } from '@agentix-e/entity-resolver';
 
 // Records from two different CRMs — company names have different formats
 const crm1 = [
@@ -251,7 +251,7 @@ for (const entry of linkResult.clusters) {
 ### Customer Matching Against a Database
 
 ```typescript
-import { gazetteerMatch } from '@agentix-e/entity-resolver-core';
+import { gazetteerMatch } from '@agentix-e/entity-resolver';
 
 // Staged leads with messy data
 const newLeads = [
@@ -305,7 +305,7 @@ for (const match of result.queryToIndexMatches) {
 ### Product Catalog Linking
 
 ```typescript
-import { linkRecords, blockOn } from '@agentix-e/entity-resolver-core';
+import { linkRecords, blockOn } from '@agentix-e/entity-resolver';
 
 // Scraped products from a marketplace
 const scrapedProducts = [
@@ -361,8 +361,8 @@ This example demonstrates querying a customer database, linking matches, and bui
 import {
   gazetteerMatch,
   buildGoldenRecord,
-} from '@agentix-e/entity-resolver-core';
-import type { GoldenRecordConfig } from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
+import type { GoldenRecordConfig } from '@agentix-e/entity-resolver';
 
 async function main() {
   // ── Reference database ──

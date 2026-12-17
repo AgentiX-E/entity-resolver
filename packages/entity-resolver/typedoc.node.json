@@ -1,0 +1,12 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "extends": [
+    "../../typedoc.base.json"
+  ],
+  "entryPoints": [
+    "src/node/index.ts"
+  ],
+  "out": "../../docs/api/node",
+  "docsRoot": "../../docs",
+  "tsconfig": "tsconfig.build.json"
+}

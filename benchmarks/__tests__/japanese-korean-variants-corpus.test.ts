@@ -17,7 +17,7 @@ import {
   cjkRomanizeKey,
   hasHangul,
   hasKana,
-} from '../../packages/entity-resolver-core/dist/index.js';
+} from '../../packages/entity-resolver/dist/index.js';
 
 const DIR = new URL('../datasets/japanese-korean-variants/', import.meta.url);
 

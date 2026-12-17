@@ -90,28 +90,13 @@ jobs:
             fi
           done
 
-      # Publish in dependency order. `pnpm pack` rewrites workspace:* ranges to
-      # the release version; `npm publish` performs the OIDC exchange and
-      # provenance attestation for each tarball.
-      - name: Publish packages
+      # Publish the single package. `pnpm pack` produces the tarball; `npm
+      # publish` performs the OIDC exchange and provenance attestation.
+      - name: Publish package
         run: |
           set -euo pipefail
-          order=(
-            entity-resolver-core
-            entity-resolver-extract
-            entity-resolver-link
-            entity-resolver-browser
-            entity-resolver-node
-            entity-resolver-visual
-            entity-resolver-server
-            entity-resolver-cli
-            entity-resolver-studio
-            entity-resolver
-          )
           publish_dir="$(mktemp -d)"
-          for dir in "${order[@]}"; do
-            tarball="$(pnpm --dir "packages/${dir}" pack --pack-destination "${publish_dir}" | tail -n 1)"
-            echo "Publishing ${tarball} (${dir})"
-            npm publish "${tarball}" --access public --provenance --tag latest
-            rm -f "${tarball}"
-          done
+          tarball="$(pnpm --dir packages/entity-resolver pack --pack-destination "${publish_dir}" | tail -n 1)"
+          echo "Publishing ${tarball}"
+          npm publish "${tarball}" --access public --provenance --tag latest
+          rm -f "${tarball}"

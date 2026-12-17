@@ -10,7 +10,7 @@
  * Both are checked offline; the model comparison runs in CI where the keys are.
  */
 import { describe, it, expect } from 'vitest';
-import { canonicalize } from '../../packages/entity-resolver-extract/src/document/evaluate.js';
+import { canonicalize } from '../../packages/entity-resolver/src/extract/document/evaluate.js';
 import {
   BENCHMARK_FIELDS,
   EXTRACTION_MODES,

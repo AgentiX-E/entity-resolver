@@ -20,8 +20,8 @@ import {
   standardBlocking,
   buildCorpusStatistics,
   IdfCosineScorer,
-} from '../../packages/entity-resolver-core/src/index.js';
-import type { BlockingPass } from '../../packages/entity-resolver-core/src/blocking/types.js';
+} from '../../packages/entity-resolver/src/index.js';
+import type { BlockingPass } from '../../packages/entity-resolver/src/blocking/types.js';
 
 const ROOT = new URL('../datasets', import.meta.url).pathname;
 

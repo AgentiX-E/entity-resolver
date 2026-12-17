@@ -14,8 +14,8 @@ Jane, Doe, janedoe@yahoo.com, LA, 2024-03-22
 ## Step 1: Configure the Pipeline
 
 ```typescript
-import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver-core';
-import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
+import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver';
+import { NodeDuckDBBackend } from '@agentix-e/entity-resolver/node';
 
 const records = loadCSV('customers.csv');
 const { config } = autoConfigure(records);

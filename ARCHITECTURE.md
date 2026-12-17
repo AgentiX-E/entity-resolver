@@ -2,7 +2,7 @@
 
 ## Design Principle: Stateless Core
 
-The `entity-resolver-core` package is a **pure computation engine**. It defines all algorithm logic and DI (Dependency Injection) interface contracts, but performs zero I/O and holds zero mutable state.
+The root entry point (`@agentix-e/entity-resolver`) is a **pure computation engine**. It defines all algorithm logic and DI (Dependency Injection) interface contracts, but performs zero I/O and holds zero mutable state.
 
 ```
 f(records) → {clusters, matchPairs, scores, diagnostics}
@@ -12,7 +12,7 @@ This enables the same core to run in Node.js, browsers, Edge Functions, Deno, Bu
 
 ## Interface Contracts (DI)
 
-All I/O and persistence concerns are externalized through interfaces defined in `entity-resolver-core`:
+All I/O and persistence concerns are externalized through interfaces defined in the root entry point:
 
 ```typescript
 interface IDataSource {
@@ -64,10 +64,10 @@ interface IScorer {
 
 ### Persistence Layer
 
-`entity-resolver-core` also defines the runtime-neutral persistence resolution:
+The root entry point also defines the runtime-neutral persistence resolution:
 `StorageRegistry` (name → `IStorageProvider`) and `resolveEntityStore()`.
-Core imports no database driver. Platform packages ship built-in providers and a
-resolver around that policy:
+The core imports no database driver. The runtime subpaths ship built-in providers
+and a resolver around that policy:
 
 - **Node.js** (`resolveStorage`, `createNodeStorageRegistry`): `DuckDBStore`
   (`duckdb`), `PgEntityStore` (`postgres`), `MemoryEntityStore` (`memory`).
@@ -88,35 +88,34 @@ specific database. Resolution metadata (`backend`, `persistent`, `degraded`)
 always describes the store that is actually serving. See
 [docs/guide/storage-backends.md](docs/guide/storage-backends.md).
 
-## Package Dependency Graph
+## Entry-Point Dependency Graph
+
+One published package (`@agentix-e/entity-resolver`) exposes a stateless core at
+the root and one subpath per runtime or surface:
 
 ```
-entity-resolver-core       (stateless, zero I/O — DI interfaces + algorithms)
-  ↑      ↑      ↑      ↑
-  │      │      │      │
-  │      │      │  entity-resolver-visual  (framework-agnostic Web Components)
-  │      │      │
-  │      │  entity-resolver-extract        (pattern + ONNX + LLM cascade)
-  │      │  entity-resolver-link           (gazetteer-first private KB linking)
-  │      │
-  │  entity-resolver-node    entity-resolver-browser
-  │         ↑
-  │  entity-resolver-server  (REST/gRPC/MCP)
-  │         ↑
-  entity-resolver (umbrella facade — re-exports all)
+@agentix-e/entity-resolver                    (stateless, zero I/O — DI interfaces + algorithms)
+  ├── ./node                                  (DuckDB · PostgreSQL · SQL backends)
+  │     ├── ./server                          (REST + MCP service)
+  │     └── ./cli                             (command line, also uses ./extract)
+  ├── ./browser                               (IndexedDB · DuckDB WASM · worker pool)
+  │     └── ./studio                          (pair review; also uses ./visual types)
+  ├── ./extract                               (pattern + ONNX + LLM cascade)
+  └── ./visual                                (framework-agnostic Web Components; core types only)
 ```
 
-`entity-resolver-cli` depends on `entity-resolver-core` + `entity-resolver-extract`.
-`entity-resolver-visual` depends only on `entity-resolver-core` (type references).
+Every subpath imports the core through relative module paths inside the package;
+no subpath re-exports another runtime's adapter, so importing the root in a
+browser bundler never pulls in DuckDB Node or PostgreSQL.
 
 ## WASM Acceleration
 
-WASM acceleration is an **internal module** of `entity-resolver-core` (`core/src/matching/scorers/wasm/`). At startup, the `ScorerRegistry` auto-detects WASM availability:
+WASM acceleration is an **internal module** of the root entry point (`src/matching/scorers/wasm/`). At startup, the `ScorerRegistry` auto-detects WASM availability:
 
 - WASM available → Rust-accelerated scorers (~5x faster)
 - WASM unavailable → Pure JS fallback (transparent, zero-config)
 
-WASM binaries are distributed via platform-specific `optionalDependencies` (`@agentix-e/entity-resolver-core-linux-x64`, etc.). npm automatically installs the matching platform binary.
+The compiled WASM scorers ship inside the package under `dist/matching/scorers/wasm/scorers/`; no platform-specific optional package is installed.
 
 ## Fellegi-Sunter Probabilistic Model
 
@@ -187,12 +186,14 @@ Linkage rebases the right-hand pool's ids before prompting and maps the verdicts
 back, which is the same arithmetic the benchmark used to measure every linkage
 number.
 
-## Scorers (19)
+## Comparators (23 entries, 22 measures)
 
-`exact`, `levenshtein`, `damerauLevenshtein`, `jaro`, `jaroWinkler`, `dice`, `jaccard`, `overlap`, `lcs`, `soundex`, `doubleMetaphone`, `tokenSort`, `tfidfCosine`, `qgramTfIdf`, `ensemble`, `numericDiff`, `dateDiff`, `booleanMatch`, `radial`
+`exact`, `levenshtein`, `damerau_levenshtein`, `jaro`, `jaro_winkler`, `dice`, `jaccard`, `overlap`, `lcs`, `soundex`, `double_metaphone`, `token_sort`, `token_set`, `cjk_pinyin`, `cjk_org`, `tfidf_cosine`, `qgram_tfidf`, `qgram_jaccard`, `ensemble`, `numeric_diff`, `date_diff`, `boolean_match`, `radial`.
 
-`idf_cosine` is a twentieth comparison available to configurations, resolved from
-corpus statistics rather than the registry (above). All token-level scorers share
+Blocking transforms include `cjk_fold` and `cjk_romanize`.
+
+`idf_cosine` is a comparison available to configurations, resolved from corpus
+statistics rather than the registry (above). All token-level scorers share
 one tokenisation rule — lowercase, fold diacritics, split on non-alphanumerics,
 keep Unicode letters — implemented once in `matching/tokenize.ts` and once in the
 SQL generator, and pinned together by a parity test against a real engine.
@@ -219,12 +220,12 @@ All metrics verified against Python ER-Evaluation output (error < 1e-6).
 
 ## Visual Layer (Framework-Agnostic, Embeddable)
 
-The `entity-resolver-visual` package uses a progressive 3-layer design:
+The `./visual` entry point uses a progressive 3-layer design:
 
 - **Layer 1: Data API** — Pure functions returning typed JSON. Users render with D3/ECharts/Chart.js/Recharts.
 - **Layer 2: Headless Components** — Renderless state machines. Users provide their own rendering.
 - **Layer 3: Themeable Web Components** — `<er-waterfall>`, `<er-histogram>`, `<er-cluster-explorer>`, `<er-mu-chart>`, `<er-evaluation-radar>`. ≥20 CSS Custom Properties. Works in React, Vue, Svelte, vanilla HTML.
-- **Layer 4: Interactive Labeling** — `<er-labeling-session>`, `<er-pair-review>` (via dedicated `entity-resolver-studio` package, depends on core + visual + browser).
+- **Layer 4: Interactive Labeling** — `<er-labeling-session>`, `<er-pair-review>` (via the `./studio` entry point, which depends on the core, `./visual` and `./browser`).
 
 ## Iteration History (Complete — I0 through I19 + O1-O5)
 

@@ -43,8 +43,8 @@ function computeF1(pairs, truth, leftRecs, rightRecs, th) {
 }
 
 async function main() {
-  var {runSqlLinkage, runPipeline} = await import(resolve(import.meta.dirname||'.','../packages/entity-resolver-core/dist/index.js'));
-  var {NodeDuckDBBackend} = await import(resolve(import.meta.dirname||'.','../packages/entity-resolver-node/dist/duckdb-backend.js'));
+  var {runSqlLinkage, runPipeline} = await import(resolve(import.meta.dirname||'.','../packages/entity-resolver/dist/index.js'));
+  var {NodeDuckDBBackend} = await import(resolve(import.meta.dirname||'.','../packages/entity-resolver/dist/node/duckdb-backend.js'));
   var results=[];
 
   // 1. DBLP-ACM — SQL linkage, multi-level jaro_winkler

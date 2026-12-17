@@ -112,17 +112,17 @@ jobs:
       # the build must match it. Artifacts are verified, never committed: the
       # binary in the tree is reviewed like any other source change.
       - name: Rebuild the scorer bundle
-        working-directory: packages/entity-resolver-core/src/matching/scorers/wasm/rust-scorer
+        working-directory: packages/entity-resolver/src/matching/scorers/wasm/rust-scorer
         run: wasm-pack build --target nodejs --out-dir ../scorers --release
 
       - name: Install
         run: pnpm install --frozen-lockfile
 
       - name: Build
-        run: pnpm --filter @agentix-e/entity-resolver-core build
+        run: pnpm --filter @agentix-e/entity-resolver build
 
       - name: WASM carrier tests
-        run: pnpm --filter @agentix-e/entity-resolver-core exec vitest run src/__tests__/wasm-loader.test.ts
+        run: pnpm --filter @agentix-e/entity-resolver exec vitest run src/__tests__/wasm-loader.test.ts
 
   rust:
     name: Rust native crate

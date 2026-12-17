@@ -41,7 +41,7 @@ const DEFAULT_THRESHOLD = 0.3;
 
 /**
  * Run accuracy benchmarks for all standard datasets.
- * Requires entity-resolver-core and entity-resolver-node to be built.
+ * Requires packages/entity-resolver to be built.
  */
 export async function runEntityResolverAccuracyBenchmarks(
   entityResolverVersion: string,
@@ -49,9 +49,9 @@ export async function runEntityResolverAccuracyBenchmarks(
   const results: DatasetResult[] = [];
 
   // Dynamic imports — resolve from built dist
-  const coreUrl = new URL('../../packages/entity-resolver-core/dist/index.js', import.meta.url);
+  const coreUrl = new URL('../../packages/entity-resolver/dist/index.js', import.meta.url);
   const nodeBackendUrl = new URL(
-    '../../packages/entity-resolver-node/dist/duckdb-backend.js',
+    '../../packages/entity-resolver/dist/node/duckdb-backend.js',
     import.meta.url,
   );
 

@@ -20,8 +20,8 @@ The DBLP-ACM benchmark is the classic record linkage dataset. DBLP and ACM are t
 
 ```typescript
 import { readFileSync } from 'node:fs';
-import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
-import { runSqlLinkage, autoConfigure, evaluateClustering } from '@agentix-e/entity-resolver-core';
+import { NodeDuckDBBackend } from '@agentix-e/entity-resolver/node';
+import { runSqlLinkage, autoConfigure, evaluateClustering } from '@agentix-e/entity-resolver';
 
 // Load DBLP (2616 papers in benchmark)
 const dblpRaw = readFileSync('./benchmarks/datasets/DBLP-ACM/DBLP2.csv', 'utf-8');
@@ -195,7 +195,7 @@ const chineseVariantConfig = {
 ```
 
 The CJK tokenizer, Traditional → Simplified folding, pinyin readings and
-Hepburn/Revised-Romanization tables are embedded in `entity-resolver-core` (no
+Hepburn/Revised-Romanization tables are embedded in the core engine (no
 runtime I/O). `cjk_pinyin` and `cjk_org` run in memory and, on the SQL pipeline,
 through scalar UDFs registered by the backend (`NodeDuckDBBackend` implements
 `createFunction`). The Chinese-variants corpus in
@@ -248,8 +248,8 @@ or Hangul.
 ## 4. Running the Linkage with DuckDB
 
 ```typescript
-import { runSqlLinkage } from '@agentix-e/entity-resolver-core';
-import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
+import { runSqlLinkage } from '@agentix-e/entity-resolver';
+import { NodeDuckDBBackend } from '@agentix-e/entity-resolver/node';
 
 const backend = new NodeDuckDBBackend(':memory:');
 const start = performance.now();
@@ -336,7 +336,7 @@ if (result.diagnostics) {
 Compare your linkage result against the ground truth:
 
 ```typescript
-import { evaluateClustering } from '@agentix-e/entity-resolver-core';
+import { evaluateClustering } from '@agentix-e/entity-resolver';
 
 // Build predicted clusters from linkage pairs
 const predictedClusters = new Map<string, { memberIds: (string | number)[] }>();
@@ -371,7 +371,7 @@ console.log('╚═════════════════════�
 For robust evaluation, use k-fold cross-validation:
 
 ```typescript
-import { crossValidate } from '@agentix-e/entity-resolver-core';
+import { crossValidate } from '@agentix-e/entity-resolver';
 
 const allRecords = [...dblp, ...acm];
 const report = await crossValidate(allRecords, groundTruth, {
@@ -391,8 +391,8 @@ for (const [i, fold] of report.folds.entries()) {
 
 ```typescript
 import { readFileSync } from 'node:fs';
-import { runSqlLinkage, evaluateClustering, autoConfigure } from '@agentix-e/entity-resolver-core';
-import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
+import { runSqlLinkage, evaluateClustering, autoConfigure } from '@agentix-e/entity-resolver';
+import { NodeDuckDBBackend } from '@agentix-e/entity-resolver/node';
 
 async function main() {
   // 1. Load data

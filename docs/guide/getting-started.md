@@ -5,23 +5,33 @@ Get your first entity resolver pipeline running in under 5 minutes.
 ## Installation
 
 ```bash
-# Core computation engine (always required)
-npm install @agentix-e/entity-resolver-core
-
-# For Node.js (file I/O, DuckDB, PostgreSQL)
-npm install @agentix-e/entity-resolver-node
-
-# For browser (durable IndexedDB + DuckDB WASM)
-npm install @agentix-e/entity-resolver-browser
+npm install @agentix-e/entity-resolver
 ```
+
+One package ships every runtime adapter as a subpath entry point:
+
+| Import | Use it for |
+|--------|------------|
+| `@agentix-e/entity-resolver` | the computation engine (always available) |
+| `@agentix-e/entity-resolver/node` | Node.js file I/O, DuckDB, PostgreSQL, SQL backends |
+| `@agentix-e/entity-resolver/browser` | durable IndexedDB, DuckDB WASM, Web Workers |
+| `@agentix-e/entity-resolver/extract` | document and text entity extraction |
+| `@agentix-e/entity-resolver/visual` | diagnostic charts and Web Components |
+| `@agentix-e/entity-resolver/studio` | interactive pair-review UI |
+| `@agentix-e/entity-resolver/server` | stateless HTTP / MCP service |
+| `@agentix-e/entity-resolver/cli` | `entity-resolver` command-line tool |
+
+Optional model runtimes (`@xenova/transformers`, `@huggingface/transformers`,
+`gliner`, `@duckdb/duckdb-wasm`) are optional peers — install only the ones your
+workload uses.
 
 ## 5-Minute Quick Start
 
 ### Node.js: Deduplicate a CSV File
 
 ```typescript
-import { runPipeline } from '@agentix-e/entity-resolver-core';
-import { resolveStorage } from '@agentix-e/entity-resolver-node';
+import { runPipeline } from '@agentix-e/entity-resolver';
+import { resolveStorage } from '@agentix-e/entity-resolver/node';
 import { readFileSync } from 'node:fs';
 
 // 1. Read your data
@@ -72,7 +82,7 @@ for (const [cid, cluster] of result.clusters) {
 ### Browser: Deduplicate In-Memory Data
 
 ```typescript
-import { runPipeline } from '@agentix-e/entity-resolver-core';
+import { runPipeline } from '@agentix-e/entity-resolver';
 
 const records = [
   { name: 'John Smith',  dob: '1990-01-15', city: 'New York' },
@@ -102,8 +112,8 @@ const result = await runPipeline(records, {
 For datasets where records come from separate sources and should only match across sources (not within), use the linkage API:
 
 ```typescript
-import { runSqlLinkage } from '@agentix-e/entity-resolver-core';
-import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
+import { runSqlLinkage } from '@agentix-e/entity-resolver';
+import { NodeDuckDBBackend } from '@agentix-e/entity-resolver/node';
 
 const dblp = [
   { title: 'Deep Learning', authors: 'Y. LeCun', year: '2015' },

@@ -42,8 +42,8 @@ function generateData(n, seed = 42) {
 }
 
 async function runER(records) {
-  const corePath = resolve(import.meta.dirname || '.', '../packages/entity-resolver-core/dist/index.js');
-  const nodePath = resolve(import.meta.dirname || '.', '../packages/entity-resolver-node/dist/duckdb-backend.js');
+  const corePath = resolve(import.meta.dirname || '.', '../packages/entity-resolver/dist/index.js');
+  const nodePath = resolve(import.meta.dirname || '.', '../packages/entity-resolver/dist/node/duckdb-backend.js');
   const { runPipeline } = await import(corePath);
   const { NodeDuckDBBackend } = await import(nodePath);
 

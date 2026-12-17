@@ -54,10 +54,10 @@ export default tseslint.config(
       '@typescript-eslint/unbound-method': 'off',
     },
   },
-  // Server package — I33: no-unsafe-* rules now enabled.
+  // Server entry point — I33: no-unsafe-* rules now enabled.
   // Production code must have full type safety.
   {
-    files: ['packages/entity-resolver-server/src/**/*.ts'],
+    files: ['packages/entity-resolver/src/server/**/*.ts'],
     rules: {},
   },
   {

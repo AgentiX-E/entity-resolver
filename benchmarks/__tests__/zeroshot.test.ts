@@ -11,7 +11,7 @@ import { parseZeroShotReply, zeroShotExtract } from '../suites/zeroshot.js';
 import type {
   LLMProvider,
   LLMResponse,
-} from '../../packages/entity-resolver-core/dist/llm/providers.js';
+} from '../../packages/entity-resolver/dist/llm/providers.js';
 
 const FIELDS = [
   { name: 'full_name', description: 'every person the document names' },

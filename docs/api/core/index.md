@@ -1,13 +1,13 @@
-# @agentix-e/entity-resolver-core
+# @agentix-e/entity-resolver
 
 **Stateless computation engine with WASM acceleration and DI interface contracts.**
 
-The core package is the heart of the entity resolver system. It defines all algorithm logic and DI interface contracts, but performs **zero I/O** and holds **zero mutable state**.
+The root entry point is the heart of the entity resolver package. It defines all algorithm logic and DI interface contracts, but performs **zero I/O** and holds **zero mutable state**.
 
 ## Installation
 
 ```bash
-npm install @agentix-e/entity-resolver-core
+npm install @agentix-e/entity-resolver
 ```
 
 ## Key Modules
@@ -15,10 +15,10 @@ npm install @agentix-e/entity-resolver-core
 | Module | Description |
 |--------|-------------|
 | Pipeline | `runPipeline()` — main entry point for the ER pipeline |
-| Scorers | 19 built-in comparators (exact, levenshtein, jaro_winkler, ensemble, etc.) |
-| Blocking | 5 blocking strategies (standard, token, sorted neighborhood, multi-pass, meta) |
+| Scorers | 23 built-in comparators (exact, levenshtein, jaro_winkler, cjk_pinyin, ensemble, etc.) |
+| Blocking | 8 blocking strategies (standard, token, sorted neighborhood, multi-pass, meta-blocking, suffix arrays, extended q-grams, TF-IDF) |
 | Fellegi-Sunter | EM parameter estimation, match weight computation, TF adjustment |
-| Clustering | Connected components, DBSCAN, unique mapping |
+| Clustering | 12 algorithms (connected components, DBSCAN, unique mapping, 9 pyJedAI-ported) |
 | Evaluation | 12 metrics (pairwise P/R/F1, cluster P/R/F1, B³, ARI, FMI, V-measure) |
 | Preprocessing | Unicode repair, normalization, email/phone standardization |
 | PPRL | Privacy-preserving record linkage via Bloom filters |
@@ -32,7 +32,7 @@ npm install @agentix-e/entity-resolver-core
 ## Quick Example
 
 ```typescript
-import { runPipeline } from '@agentix-e/entity-resolver-core';
+import { runPipeline } from '@agentix-e/entity-resolver';
 
 const result = await runPipeline(records, {
   blocking: { passes: [{ fields: ['name'], transforms: ['strip', 'lowercase'] }] },

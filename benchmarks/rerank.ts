@@ -40,8 +40,8 @@ import {
   runSqlLinkage,
   runSqlPipeline,
   scoreWithLLM,
-} from '../packages/entity-resolver-core/dist/index.js';
-import { NodeDuckDBBackend } from '../packages/entity-resolver-node/dist/duckdb-backend.js';
+} from '../packages/entity-resolver/dist/index.js';
+import { NodeDuckDBBackend } from '../packages/entity-resolver/dist/node/duckdb-backend.js';
 import type { ClassificationMetrics } from './lib/types.js';
 
 /** Reporting rate for the CNY column; override with RMB_PER_USD. */

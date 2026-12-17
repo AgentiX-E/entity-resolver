@@ -15,7 +15,7 @@ import {
   cjkOrganizationSimilarity,
   cjkPinyinSimilarity,
   getScorer,
-} from '../../packages/entity-resolver-core/dist/index.js';
+} from '../../packages/entity-resolver/dist/index.js';
 
 const DIR = new URL('../datasets/chinese-field-ambiguity/', import.meta.url);
 

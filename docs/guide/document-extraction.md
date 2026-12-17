@@ -10,7 +10,7 @@ lines are the signature block, and returns a verified answer per field, with
 the source span it came from.
 
 ```ts
-import { extractDocument } from '@agentix-e/entity-resolver-extract';
+import { extractDocument } from '@agentix-e/entity-resolver/extract';
 
 const result = await extractDocument(letterText, {
   fields: [
@@ -410,7 +410,7 @@ Any OpenAI-compatible endpoint works; three presets ship with pricing and JSON
 mode already configured.
 
 ```ts
-import { createLLMProvider } from '@agentix-e/entity-resolver-extract';
+import { createLLMProvider } from '@agentix-e/entity-resolver/extract';
 
 const provider = createLLMProvider({
   kind: 'deepseek',
@@ -429,7 +429,7 @@ A custom provider is an object with two properties and one method — no base
 class, no registration:
 
 ```ts
-import type { LLMProvider } from '@agentix-e/entity-resolver-extract';
+import type { LLMProvider } from '@agentix-e/entity-resolver/extract';
 
 const provider: LLMProvider = {
   id: 'internal-gateway',
@@ -561,7 +561,7 @@ of many documents pays for it many times. `createBatchingProvider` wraps any
 provider and answers several documents in one call:
 
 ```ts
-import { extractDocument, createBatchingProvider, createLLMProvider } from '@agentix-e/entity-resolver-extract';
+import { extractDocument, createBatchingProvider, createLLMProvider } from '@agentix-e/entity-resolver/extract';
 
 const provider = createBatchingProvider({
   provider: createLLMProvider({ kind: 'deepseek', model: 'deepseek-chat', apiKey }),
@@ -725,7 +725,7 @@ scripts, and the prompt instructs the model to keep the original writing system.
 validates against is exported, so a second consumer cannot drift:
 
 ```ts
-import { buildExtractionSchema } from '@agentix-e/entity-resolver-extract';
+import { buildExtractionSchema } from '@agentix-e/entity-resolver/extract';
 const jsonSchema = buildExtractionSchema(fields);
 ```
 

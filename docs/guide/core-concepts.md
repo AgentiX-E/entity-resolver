@@ -4,7 +4,7 @@ Understand the architecture and algorithms that power `@agentix-e/entity-resolve
 
 ## Architecture: Stateless Pure Computation
 
-The core package (`entity-resolver-core`) is a **pure computation engine**. It defines all algorithm logic and DI interface contracts, but performs zero I/O and holds zero mutable state.
+The core entry point (`@agentix-e/entity-resolver`) is a **pure computation engine**. It defines all algorithm logic and DI interface contracts, but performs zero I/O and holds zero mutable state.
 
 ```
 f(records) → { clusters, scoredPairs, diagnostics }
@@ -45,7 +45,7 @@ import {
   normalizeEmail,
   normalizePhone,
   repairUnicode,
-} from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
 
 const cleaned = preprocessRecords(rawRecords, {
   lowercase: true,
@@ -71,7 +71,7 @@ import {
   standardBlocking,
   tokenBlocking,
   sortedNeighborhood,
-} from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
 
 // Standard: exact match on blocking key
 const pairs = standardBlocking(records, { fields: ['zipcode'] });
@@ -91,7 +91,7 @@ eight characters keeps only the second record's neighbours. A token pass emits
 one key per word instead, so any shared word can block:
 
 ```typescript
-import { runPipeline } from '@agentix-e/entity-resolver-core';
+import { runPipeline } from '@agentix-e/entity-resolver';
 
 const result = await runPipeline(records, {
   blocking: {
@@ -222,7 +222,7 @@ therefore reach the estimator through `levelRanksFromSpecs`, which the pipeline
 entry points already do.
 
 ```typescript
-import { trainFromLevels, scoreLevelRow, priorLogOdds } from '@agentix-e/entity-resolver-core';
+import { trainFromLevels, scoreLevelRow, priorLogOdds } from '@agentix-e/entity-resolver';
 
 // Level rows are what the SQL layer materialises: one level index per field.
 const trained = trainFromLevels(levelRows, comparisons, { randomRows });
@@ -235,7 +235,7 @@ import {
   levelRanksFromSpecs,
   computeMatchWeight,
   weightToProbability,
-} from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
 
 // EM estimation from comparison vectors
 const emResult = estimateParameters(comparisonVectors, {
@@ -300,7 +300,7 @@ import {
   connectedComponents,
   dbscanClustering,
   uniqueMapping,
-} from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
 
 // Connected Components: transitive closure
 const cc = connectedComponents(scoredPairs, 0.7);
@@ -315,7 +315,7 @@ const um = uniqueMapping(scoredPairs, 0.7);
 ### ⑥ Evaluation: 12 Metrics
 
 ```typescript
-import { evaluateClustering } from '@agentix-e/entity-resolver-core';
+import { evaluateClustering } from '@agentix-e/entity-resolver';
 
 const metrics = evaluateClustering(predictedClusters, groundTruthClusters);
 
@@ -362,7 +362,7 @@ interface IEntityStore {
 
 ## WASM Acceleration
 
-WASM is an **internal module** of `entity-resolver-core`. At startup, the scorer registry auto-detects WASM availability:
+WASM is an **internal module** of the core entry point. At startup, the scorer registry auto-detects WASM availability:
 
 - **WASM available** → Rust-accelerated scorers (~5x faster)
 - **WASM unavailable** → Pure JS fallback (transparent, zero-config)
@@ -374,7 +374,7 @@ Five scoring kernels are compiled from Rust to WASM: Levenshtein, Jaro, Jaro-Win
 For GDPR/HIPAA compliance, PPRL enables matching without sharing plaintext data:
 
 ```typescript
-import { encodeBloomFilter, diceCoefficient } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilter, diceCoefficient } from '@agentix-e/entity-resolver';
 
 const config = { filterSize: 1024, hashFunctions: 10, ngramSize: 2, hmacKey: 'my-secret-salt' };
 const bf1 = encodeBloomFilter({ name: 'John Smith' }, ['name'], config);

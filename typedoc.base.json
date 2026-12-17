@@ -1,6 +1,9 @@
 {
   "$schema": "https://typedoc.org/schema.json",
-  "plugin": ["typedoc-plugin-markdown", "typedoc-vitepress-theme"],
+  "plugin": [
+    "typedoc-plugin-markdown",
+    "typedoc-vitepress-theme"
+  ],
   "cleanOutputDir": false,
   "hidePageHeader": true,
   "hidePageTitle": true,
@@ -10,7 +13,9 @@
   "excludeProtected": false,
   "includeVersion": false,
   "categorizeByGroup": true,
-  "sort": ["source-order"],
+  "sort": [
+    "source-order"
+  ],
   "kindSortOrder": [
     "Class",
     "Interface",
@@ -27,14 +32,9 @@
   "indexFormat": "table",
   "outputFileStrategy": "modules",
   "entryFileName": "reference",
-  "modulesFileName": "modules",
+  "modulesFileName": "reference",
   "mergeReadme": false,
   "flattenOutputFiles": true,
   "entryPointStrategy": "expand",
-  "sidebar": {
-    "autoConfiguration": true,
-    "format": "vitepress",
-    "pretty": true,
-    "collapsed": false
-  }
+  "readme": "none"
 }

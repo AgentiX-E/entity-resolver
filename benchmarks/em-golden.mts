@@ -10,8 +10,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { estimateParameters } from '../packages/entity-resolver-core/dist/index.js';
-import type { ComparisonVector } from '../packages/entity-resolver-core/dist/index.js';
+import { estimateParameters } from '../packages/entity-resolver/dist/index.js';
+import type { ComparisonVector } from '../packages/entity-resolver/dist/index.js';
 
 const FIELDS = ['title', 'authors', 'venue', 'year'] as const;
 const LEVELS: Record<string, string[]> = {
@@ -88,7 +88,7 @@ const cases = [
 
 const out = path.join(
   process.cwd(),
-  'packages/entity-resolver-core/src/__tests__/fellegi-sunter/__fixtures__/em-golden.json',
+  'packages/entity-resolver/src/__tests__/fellegi-sunter/__fixtures__/em-golden.json',
 );
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, `${JSON.stringify(cases, null, 2)}\n`);

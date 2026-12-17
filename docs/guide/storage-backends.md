@@ -4,11 +4,11 @@ Choose, configure, or inject the persistence layer for your entity resolver depl
 
 ## Persistence Layer Architecture
 
-Persistence is contract-first. `entity-resolver-core` defines the interfaces and the
+Persistence is contract-first. The core entry point defines the interfaces and the
 runtime-neutral resolution policy, and performs **no database I/O**:
 
 ```typescript
-import type { IEntityStore, IStorageProvider, StorageRegistry } from '@agentix-e/entity-resolver-core';
+import type { IEntityStore, IStorageProvider, StorageRegistry } from '@agentix-e/entity-resolver';
 
 interface IEntityStore {
   readonly degraded?: boolean;
@@ -29,14 +29,14 @@ interface IStorageProvider<TConfig = unknown> {
 ```
 
 `StorageRegistry` maps provider names to `IStorageProvider` entries, and
-`resolveEntityStore()` implements the shared resolution policy. Platform packages
+`resolveEntityStore()` implements the shared resolution policy. Runtime entry points (`./node`, `./browser`)
 ship built-in providers and a thin resolver around that policy:
 
 | Package | Resolver | Built-in providers |
 |---------|----------|--------------------|
-| `@agentix-e/entity-resolver-node` | `resolveStorage()` | `memory`, `duckdb`, `postgres` |
-| `@agentix-e/entity-resolver-browser` | `resolveBrowserStorage()` | `memory`, `indexeddb`, `duckdb-wasm` |
-| `@agentix-e/entity-resolver-core` | `resolveEntityStore()` (host supplies a registry) | — (`MemoryEntityStore` is always available) |
+| `@agentix-e/entity-resolver/node` | `resolveStorage()` | `memory`, `duckdb`, `postgres` |
+| `@agentix-e/entity-resolver/browser` | `resolveBrowserStorage()` | `memory`, `indexeddb`, `duckdb-wasm` |
+| `@agentix-e/entity-resolver` | `resolveEntityStore()` (host supplies a registry) | — (`MemoryEntityStore` is always available) |
 
 The computation engine never imports a database driver. A host can therefore:
 
@@ -102,7 +102,7 @@ Start Here
 **Best for**: prototyping, testing, serverless functions, small datasets.
 
 ```typescript
-import { resolveStorage } from '@agentix-e/entity-resolver-node';
+import { resolveStorage } from '@agentix-e/entity-resolver/node';
 
 const { store } = await resolveStorage({ backend: 'memory' });
 await store.upsertEntity({ clusterId: '1', memberIds: [10, 11], cohesion: 0.8 });
@@ -121,7 +121,7 @@ const entity = await store.getEntity('1');
 This is the Node environment default when no backend is named.
 
 ```typescript
-import { resolveStorage } from '@agentix-e/entity-resolver-node';
+import { resolveStorage } from '@agentix-e/entity-resolver/node';
 
 // Embedded engine with an explicit durable file:
 const { store, persistent, degraded } = await resolveStorage({
@@ -132,7 +132,7 @@ await store.upsertEntity({ clusterId: '1', memberIds: [10, 11], cohesion: 0.8 })
 await store.applyMerge('2', '1');
 
 // Lower-level construction (equivalent):
-import { DuckDBStore } from '@agentix-e/entity-resolver-node';
+import { DuckDBStore } from '@agentix-e/entity-resolver/node';
 const direct = await DuckDBStore.create({ path: './er.duckdb' });
 ```
 
@@ -162,7 +162,7 @@ CREATE TABLE IF NOT EXISTS er_entities (
 **Best for**: production multi-tenant deployments, high availability, large scale.
 
 ```typescript
-import { resolveStorage, PgEntityStore, buildPoolConfig } from '@agentix-e/entity-resolver-node';
+import { resolveStorage, PgEntityStore, buildPoolConfig } from '@agentix-e/entity-resolver/node';
 
 const tls = {
   ca: '/etc/ssl/ca.pem',
@@ -226,7 +226,7 @@ WASM download.
 import {
   IndexedDbEntityStore,
   resolveBrowserStorage,
-} from '@agentix-e/entity-resolver-browser';
+} from '@agentix-e/entity-resolver/browser';
 
 // Environment default (durable IndexedDB):
 const resolved = await resolveBrowserStorage();
@@ -263,7 +263,7 @@ set `persistence: 'opfs'` to open a durable file in the origin-private
 filesystem.
 
 ```typescript
-import { resolveBrowserStorage, DuckDBWasmStore } from '@agentix-e/entity-resolver-browser';
+import { resolveBrowserStorage, DuckDBWasmStore } from '@agentix-e/entity-resolver/browser';
 
 // Explicit DuckDB WASM (worker memory):
 const resolved = await resolveBrowserStorage({ backend: 'duckdb-wasm' });
@@ -338,8 +338,8 @@ pipeline or core knowing about it. There are three injection levels.
 ### 1. Inject a ready store
 
 ```typescript
-import { resolveStorage } from '@agentix-e/entity-resolver-node';
-import { MemoryEntityStore } from '@agentix-e/entity-resolver-core';
+import { resolveStorage } from '@agentix-e/entity-resolver/node';
+import { MemoryEntityStore } from '@agentix-e/entity-resolver';
 
 const store = new MemoryEntityStore();
 const resolved = await resolveStorage({
@@ -352,8 +352,8 @@ const resolved = await resolveStorage({
 ### 2. Inject an `IStorageProvider`
 
 ```typescript
-import type { IStorageProvider } from '@agentix-e/entity-resolver-core';
-import { resolveStorage } from '@agentix-e/entity-resolver-node';
+import type { IStorageProvider } from '@agentix-e/entity-resolver';
+import { resolveStorage } from '@agentix-e/entity-resolver/node';
 
 const hostProvider: IStorageProvider<{ url: string }> = {
   name: 'host-ledger',
@@ -375,7 +375,7 @@ When `backend` is omitted, the singular `provider` is selected. To keep an
 engine selectable by name, register it with the built-in registry:
 
 ```typescript
-import { createNodeStorageRegistry, resolveStorage } from '@agentix-e/entity-resolver-node';
+import { createNodeStorageRegistry, resolveStorage } from '@agentix-e/entity-resolver/node';
 
 const registry = createNodeStorageRegistry().extend([hostProvider]);
 const resolved = await resolveStorage({ backend: 'host-ledger', registry });
@@ -387,11 +387,11 @@ built-ins).
 
 ### 3. Replace or extend the registry
 
-`StorageRegistry` is exported from `@agentix-e/entity-resolver-core` for hosts
+`StorageRegistry` is exported from `@agentix-e/entity-resolver` for hosts
 that need to own the full provider list:
 
 ```typescript
-import { StorageRegistry } from '@agentix-e/entity-resolver-core';
+import { StorageRegistry } from '@agentix-e/entity-resolver';
 
 const registry = new StorageRegistry([memoryProvider, hostProvider]);
 const resolved = await resolveStorage({ backend: 'host-ledger', registry });
@@ -407,7 +407,7 @@ Registration rules (fail-closed):
 ### Metadata Contract
 
 ```typescript
-import { resolveStorage } from '@agentix-e/entity-resolver-node';
+import { resolveStorage } from '@agentix-e/entity-resolver/node';
 
 const resolved = await resolveStorage({ backend: 'duckdb', duckdbPath: '/data/er.duckdb' });
 if (resolved.degraded || !resolved.persistent) {

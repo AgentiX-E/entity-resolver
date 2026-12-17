@@ -39,7 +39,7 @@ The default threshold of **0.5** balances precision and recall for most use case
 ### How matchThreshold Relates to F1
 
 ```typescript
-import { runPipeline, evaluateClustering } from '@agentix-e/entity-resolver-core';
+import { runPipeline, evaluateClustering } from '@agentix-e/entity-resolver';
 
 // Sweep thresholds to find the optimal F1
 const thresholds = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
@@ -76,7 +76,7 @@ import {
   sortedNeighborhood,
   multiPassBlocking,
   metaBlocking,
-} from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
 
 // Standard: exact match on clean fields like zipcode, state, or ID prefix
 const pairs1 = standardBlocking(records, {
@@ -125,7 +125,7 @@ const pairs5 = metaBlocking(pairs4, {
 Use the built-in blocking analyzer to verify your strategy captures enough true matches:
 
 ```typescript
-import { analyzeBlockingRule, verifyBlockingRecall } from '@agentix-e/entity-resolver-core';
+import { analyzeBlockingRule, verifyBlockingRecall } from '@agentix-e/entity-resolver';
 
 // Check reduction ratio (lower is better — fewer pairs to compare)
 const analysis = analyzeBlockingRule(records, {
@@ -397,7 +397,7 @@ kana/Hangul. Full ablation rows and the corpus definition are in
 When one scorer isn't enough, combine multiple scorers with weights:
 
 ```typescript
-import { ensembleScorer } from '@agentix-e/entity-resolver-core';
+import { ensembleScorer } from '@agentix-e/entity-resolver';
 
 const scorer = ensembleScorer({
   scorers: [
@@ -450,7 +450,7 @@ P(match) = 2^totalWeight / (1 + 2^totalWeight)
 ### Example: e-commerce product matching
 
 ```typescript
-import { computeMatchWeight, weightToProbability } from '@agentix-e/entity-resolver-core';
+import { computeMatchWeight, weightToProbability } from '@agentix-e/entity-resolver';
 
 // Product A:  "iPhone 14 Pro 256GB Black" ($999)
 // Product B:  "Apple iPhone 14 Pro 256GB" ($989)
@@ -488,7 +488,7 @@ Turn it on per field. It applies to the in-memory pipeline and to both SQL paths
 (`runSqlPipeline`, `runSqlLinkage`):
 
 ```typescript
-import type { PipelineConfig } from '@agentix-e/entity-resolver-core';
+import type { PipelineConfig } from '@agentix-e/entity-resolver';
 
 const config: PipelineConfig = {
   comparisons: [
@@ -526,7 +526,7 @@ import {
   buildTermFrequencies,
   computeTermFrequencyCorrection,
   TFAdjustmentLookup,
-} from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
 
 // The second argument is a list of fields, not a single field.
 const frequencies = buildTermFrequencies(records, ['last_name']);
@@ -556,7 +556,7 @@ The Expectation-Maximization algorithm estimates m/u probabilities from comparis
 import {
   estimateParameters,
   levelRanksFromSpecs,
-} from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
 
 const result = estimateParameters(comparisonVectors, {
   maxIterations: 30,   // Default: 30. Max EM iterations before stopping.
@@ -639,8 +639,8 @@ for (const [levelKey, m] of result.parameters.mProbabilities) {
 ### Performance Characteristics
 
 ```typescript
-import { runPipeline } from '@agentix-e/entity-resolver-core';
-import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
+import { runPipeline } from '@agentix-e/entity-resolver';
+import { NodeDuckDBBackend } from '@agentix-e/entity-resolver/node';
 
 // In-memory: fast for small datasets, simple setup
 const result1 = await runPipeline(records, config);
@@ -714,7 +714,7 @@ SQL pushdown is significantly more memory-efficient because:
 ### Memory Monitoring
 
 ```typescript
-import { checkMemory, isMemoryHigh } from '@agentix-e/entity-resolver-core';
+import { checkMemory, isMemoryHigh } from '@agentix-e/entity-resolver';
 
 // Check if memory is above threshold
 if (isMemoryHigh(0.85)) {
@@ -729,7 +729,7 @@ const snapshot = checkMemory({
 console.log(snapshot);
 
 // Estimate memory for blocking
-import { estimateBlockingMemory } from '@agentix-e/entity-resolver-core';
+import { estimateBlockingMemory } from '@agentix-e/entity-resolver';
 const est = estimateBlockingMemory(records, { passes: [{ fields: ['name'] }] });
 console.log(`Estimated blocking memory: ${(est / 1024 / 1024).toFixed(1)} MB`);
 ```

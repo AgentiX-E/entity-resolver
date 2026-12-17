@@ -29,7 +29,7 @@ import {
   scoreFields,
   type FieldGold,
   type FieldPrediction,
-} from '../packages/entity-resolver-extract/dist/document/evaluate.js';
+} from '../packages/entity-resolver/dist/extract/document/evaluate.js';
 import { loadCorpus } from './suites/extraction.js';
 
 const OUTPUT_DIR = resolve(new URL('.', import.meta.url).pathname, 'output');

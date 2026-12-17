@@ -18,8 +18,8 @@ import { describe, expect, it } from 'vitest';
 import {
   canonicalize,
   scoreFields,
-} from '../../packages/entity-resolver-extract/dist/document/evaluate.js';
-import { extractDocument } from '../../packages/entity-resolver-extract/dist/document/extract-document.js';
+} from '../../packages/entity-resolver/dist/extract/document/evaluate.js';
+import { extractDocument } from '../../packages/entity-resolver/dist/extract/document/extract-document.js';
 import { BENCHMARK_FIELDS, loadCorpus } from '../suites/extraction.js';
 
 const REASONING = new URL('../datasets/doc-extract/corpus-reasoning.jsonl', import.meta.url);

@@ -16,8 +16,8 @@
  */
 import { loadCsvViaPython, ensureIds } from '../lib/csv.js';
 import { loadGroundTruth } from '../lib/metrics.js';
-import { getScorer } from '../../packages/entity-resolver-core/src/index.js';
-import type { FieldMetadata } from '../../packages/entity-resolver-core/src/types/core.js';
+import { getScorer } from '../../packages/entity-resolver/src/index.js';
+import type { FieldMetadata } from '../../packages/entity-resolver/src/types/core.js';
 
 const ROOT = new URL('../datasets', import.meta.url).pathname;
 

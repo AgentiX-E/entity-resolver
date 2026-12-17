@@ -62,7 +62,7 @@ async function main(): Promise<void> {
   }
 
   const extractModuleUrl = new URL(
-    '../packages/entity-resolver-extract/dist/document/extract-document.js',
+    '../packages/entity-resolver/dist/extract/document/extract-document.js',
     import.meta.url,
   );
   const { extractDocument } = (await import(extractModuleUrl.href)) as {

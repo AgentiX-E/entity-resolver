@@ -1,8 +1,8 @@
-# @agentix-e/entity-resolver-visual
+# @agentix-e/entity-resolver/visual
 
 **Framework-agnostic, embeddable diagnostic components.**
 
-The visual package provides a 3-layer architecture for entity resolver visualization and diagnostics:
+The visual entry point provides a 3-layer architecture for entity resolver visualization and diagnostics:
 
 1. **Data API** — Framework-agnostic data layer
 2. **Headless** — Logic layer with state machines
@@ -11,7 +11,10 @@ The visual package provides a 3-layer architecture for entity resolver visualiza
 ## Installation
 
 ```bash
-npm install @agentix-e/entity-resolver-visual
+npm install @agentix-e/entity-resolver
+
+# import from the subpath
+import { /* … */ } from '@agentix-e/entity-resolver/visual';
 ```
 
 ## Quick Example
@@ -21,7 +24,7 @@ import {
   buildWaterfallData,
   buildHistogramData,
   registerAllElements,
-} from '@agentix-e/entity-resolver-visual';
+} from '@agentix-e/entity-resolver/visual';
 
 // Layer 1: framework-agnostic JSON for your own renderer
 const waterfall = buildWaterfallData(result, 0);

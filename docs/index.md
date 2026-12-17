@@ -46,7 +46,7 @@ features:
 ## Quick Example
 
 ```typescript
-import { runPipeline } from '@agentix-e/entity-resolver-core';
+import { runPipeline } from '@agentix-e/entity-resolver';
 
 const records = [
   { name: 'John Smith',  dob: '1990-01-15', city: 'New York' },
@@ -75,8 +75,8 @@ console.log(result.diagnostics);   // waterfall, histograms, m/u charts
 
 | Metric | Value |
 |--------|-------|
-| Packages | 10 |
-| Scorers | 19 (exact, levenshtein, damerau_levenshtein, jaro, jaro_winkler, dice, jaccard, overlap, lcs, soundex, double_metaphone, token_sort, tfidf_cosine, qgram_tfidf, ensemble, numeric_diff, date_diff, boolean_match, radial) |
+| Entry points | 8 (root + `extract`, `node`, `browser`, `visual`, `studio`, `server`, `cli`) |
+| Scorers | 23 entries, 22 measures (exact, levenshtein, damerau_levenshtein, jaro, jaro_winkler, dice, jaccard, overlap, lcs, soundex, double_metaphone, token_sort, token_set, cjk_pinyin, cjk_org, tfidf_cosine, qgram_tfidf, qgram_jaccard, ensemble, numeric_diff, date_diff, boolean_match, radial) |
 | Blocking Strategies | 8 (Standard, Token, Sorted Neighborhood, Multi-pass, Meta-blocking, Suffix Arrays, Extended Q-Grams, TF-IDF) |
 | Clustering Algorithms | 12 (Connected Components, DBSCAN, Unique Mapping + 9 pyJedAI algorithms) |
 | Evaluation Metrics | 12 (Pairwise, Cluster, B³, ARI, FMI, V-measure) |
@@ -84,6 +84,6 @@ console.log(result.diagnostics);   // waterfall, histograms, m/u charts
 | Storage Backends | 5 (Memory, IndexedDB, DuckDB, PostgreSQL, DuckDB WASM) |
 | Benchmarked Datasets | 9 (FEBRL 5000, DBLP-ACM, Abt-Buy, Amazon-Google, WDC Products, WDC Offers, iTunes-Amazon, Cora + Synthetic 1M) |
 | Scalability | Linear O(N) scaling verified 1K→1M at ~400K rec/s (20% dup) |
-| Test Coverage (core) | 97.85% statements, 89.77% branches |
-| Total Tests | 1,100+ across all packages |
+| Test Coverage (package) | 98.92% statements, 96.54% branches, 98.94% functions, 99.41% lines |
+| Total Tests | 4,600+ |
 | Linkage Mode | ✅ Two-source matching for Leipzig clean-clean datasets |

@@ -42,7 +42,7 @@ const result = await runPipeline(records, {
 **C) Debug with blocking analysis:**
 
 ```typescript
-import { analyzeBlockingRule } from '@agentix-e/entity-resolver-core';
+import { analyzeBlockingRule } from '@agentix-e/entity-resolver';
 
 const analysis = analyzeBlockingRule(records, config.blocking);
 console.log(`Generated ${analysis.totalPairs} candidate pairs`);
@@ -99,8 +99,8 @@ const config = {
 **Fix: Switch from in-memory to DuckDB SQL pushdown.**
 
 ```typescript
-import { runPipeline } from '@agentix-e/entity-resolver-core';
-import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
+import { runPipeline } from '@agentix-e/entity-resolver';
+import { NodeDuckDBBackend } from '@agentix-e/entity-resolver/node';
 
 // BEFORE: in-memory pipeline — OOM on large datasets
 // const result = await runPipeline(records, config);
@@ -123,8 +123,8 @@ await backend.close();
 **Diagnostic checklist:**
 
 ```typescript
-import { runPipeline } from '@agentix-e/entity-resolver-core';
-import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
+import { runPipeline } from '@agentix-e/entity-resolver';
+import { NodeDuckDBBackend } from '@agentix-e/entity-resolver/node';
 
 // Check if DuckDB is being used
 const backend = new NodeDuckDBBackend(':memory:');
@@ -149,7 +149,7 @@ await backend.close();
 
 ```bash
 npm ls @duckdb/node-api
-# @agentix-e/entity-resolver-node
+# @agentix-e/entity-resolver/node
 # └── @duckdb/node-api@1.5.5-r.3  ✓
 ```
 
@@ -158,7 +158,7 @@ backend that implements `createFunction`. `NodeDuckDBBackend` registers those
 UDFs; `DuckDbSqlBackend` is the lighter path-config backend used by `DuckDBStore`.
 
 ```typescript
-import { initScorers, getScorer } from '@agentix-e/entity-resolver-core';
+import { initScorers, getScorer } from '@agentix-e/entity-resolver';
 
 await initScorers();
 const scorer = getScorer('jaro_winkler');
@@ -188,14 +188,14 @@ location /wasm/ {
 **CDN fallback URLs:**
 
 ```typescript
-import { tryLoadWasmScorers } from '@agentix-e/entity-resolver-core';
+import { tryLoadWasmScorers } from '@agentix-e/entity-resolver';
 
 // Use a CDN fallback if the primary URL fails
 await tryLoadWasmScorers({
   primaryUrl: '/wasm/scorers.wasm',
   fallbackUrls: [
-    'https://cdn.jsdelivr.net/npm/@agentix-e/entity-resolver-core@latest/wasm/scorers.wasm',
-    'https://unpkg.com/@agentix-e/entity-resolver-core@latest/wasm/scorers.wasm',
+    'https://cdn.jsdelivr.net/npm/@agentix-e/entity-resolver@latest/wasm/scorers.wasm',
+    'https://unpkg.com/@agentix-e/entity-resolver@latest/wasm/scorers.wasm',
   ],
 });
 ```
@@ -213,7 +213,7 @@ different configuration between parties (different `hmacKey`, `filterSize`,
 **Fix: use the same configuration and the actual exported functions.**
 
 ```typescript
-import { encodeBloomFilter, diceCoefficient } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilter, diceCoefficient } from '@agentix-e/entity-resolver';
 
 const config = {
   filterSize: 1024,
@@ -237,7 +237,7 @@ reads pairs but `rejected: 0`.
 key in:
 
 ```typescript
-import { runPipeline } from '@agentix-e/entity-resolver-core';
+import { runPipeline } from '@agentix-e/entity-resolver';
 
 const result = await runPipeline(records, {
   ...config,
@@ -278,7 +278,7 @@ The default is 900.
 recall is unaffected. Reset it if the provider recovered:
 
 ```typescript
-import { resetCircuitBreaker } from '@agentix-e/entity-resolver-core';
+import { resetCircuitBreaker } from '@agentix-e/entity-resolver';
 resetCircuitBreaker();
 ```
 
@@ -335,10 +335,10 @@ curl -H "Authorization: Bearer sk-your-api-key" \
 
 **Common fixes:**
 
-**A) Interface contract violations.** The core package defines DI interfaces; implementations must conform exactly:
+**A) Interface contract violations.** The core entry point defines DI interfaces; implementations must conform exactly:
 
 ```typescript
-import type { IScorer, FieldMetadata } from '@agentix-e/entity-resolver-core';
+import type { IScorer, FieldMetadata } from '@agentix-e/entity-resolver';
 
 // CORRECT: implements the interface contract
 class MyScorer implements IScorer {
@@ -351,17 +351,17 @@ class MyScorer implements IScorer {
 }
 ```
 
-**B) DI boundary issues.** Don't mix Node.js and Browser packages in the same context:
+**B) DI boundary issues.** Don't mix Node.js and browser entry points in the same context:
 
 ```typescript
 // WRONG: importing browser adapter in Node.js
-// import { DuckDBWasmStore } from '@agentix-e/entity-resolver-browser';
+// import { DuckDBWasmStore } from '@agentix-e/entity-resolver/browser';
 
-// CORRECT: use the appropriate package
-import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
+// CORRECT: use the appropriate entry point
+import { NodeDuckDBBackend } from '@agentix-e/entity-resolver/node';
 
 // CORRECT for universal code: use core interfaces
-import type { ISqlBackend } from '@agentix-e/entity-resolver-core';
+import type { ISqlBackend } from '@agentix-e/entity-resolver';
 function processData(backend: ISqlBackend) {
   // works with any backend implementation
 }

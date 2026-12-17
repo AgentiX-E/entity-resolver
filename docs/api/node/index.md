@@ -1,11 +1,14 @@
-# @agentix-e/entity-resolver-node
+# @agentix-e/entity-resolver/node
 
 **Node.js runtime adapter — storage backends with mTLS and DuckDB.**
 
 ## Installation
 
 ```bash
-npm install @agentix-e/entity-resolver-node
+npm install @agentix-e/entity-resolver
+
+# import from the subpath
+import { /* … */ } from '@agentix-e/entity-resolver/node';
 ```
 
 ## Key Modules
@@ -20,7 +23,7 @@ npm install @agentix-e/entity-resolver-node
 ## Quick Example
 
 ```typescript
-import { resolveStorage } from '@agentix-e/entity-resolver-node';
+import { resolveStorage } from '@agentix-e/entity-resolver/node';
 
 const { store, backend, persistent, degraded } = await resolveStorage({
   duckdbPath: './er.duckdb',

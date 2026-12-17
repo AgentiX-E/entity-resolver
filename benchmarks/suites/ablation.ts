@@ -181,11 +181,9 @@ function loadDataset(name: string) {
  */
 export async function runAblationSuite(repeats = 2): Promise<AblationRow[]> {
   const here = new URL('.', import.meta.url).pathname;
-  const core = (await import(
-    resolve(here, '../../packages/entity-resolver-core/dist/index.js')
-  )) as any;
+  const core = (await import(resolve(here, '../../packages/entity-resolver/dist/index.js'))) as any;
   const nodeMod = (await import(
-    resolve(here, '../../packages/entity-resolver-node/dist/duckdb-backend.js')
+    resolve(here, '../../packages/entity-resolver/dist/node/duckdb-backend.js')
   )) as any;
   const { runSqlLinkage } = core;
   const { NodeDuckDBBackend } = nodeMod;

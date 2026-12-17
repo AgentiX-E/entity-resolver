@@ -5,8 +5,27 @@
 Identifies duplicate records across datasets without unique identifiers. Runs Fellegi-Sunter probabilistic matching with DuckDB SQL pushdown. Verified linear O(N) scaling from 1K to 1M records at ~400K rec/s (20% duplication rate).
 
 ```bash
-npm install @agentix-e/entity-resolver-core @agentix-e/entity-resolver-node
+npm install @agentix-e/entity-resolver
 ```
+
+One package, one install. Features are exposed as subpath entry points so you only
+pull in the code your runtime needs:
+
+| Import | Runtime | Adds |
+|--------|---------|------|
+| `@agentix-e/entity-resolver` | any JS runtime | core engine: pipeline, scorers, blocking, clustering, evaluation, PPRL, active learning |
+| `@agentix-e/entity-resolver/node` | Node.js | DuckDB / PostgreSQL stores, `resolveStorage`, SQL backends |
+| `@agentix-e/entity-resolver/browser` | browser | IndexedDB + DuckDB WASM stores, `resolveBrowserStorage`, worker pool |
+| `@agentix-e/entity-resolver/extract` | any JS runtime | document and text entity extraction (patterns + ONNX + LLM) |
+| `@agentix-e/entity-resolver/visual` | browser / DOM | diagnostic data API, headless state machines, Web Components |
+| `@agentix-e/entity-resolver/studio` | browser / DOM | interactive pair-review session for human-in-the-loop labeling |
+| `@agentix-e/entity-resolver/server` | Node.js | stateless HTTP / MCP service |
+| `@agentix-e/entity-resolver/cli` | Node.js (bin: `entity-resolver`) | command-line tool |
+
+Optional model runtimes (`@xenova/transformers`, `@huggingface/transformers`,
+`gliner`, `@duckdb/duckdb-wasm`) are optional peer dependencies; install only the
+ones your workload uses. The package never loads them unless you call the
+corresponding feature.
 
 ## Performance
 
@@ -21,8 +40,8 @@ npm install @agentix-e/entity-resolver-core @agentix-e/entity-resolver-node
 ## Quick Start
 
 ```ts
-import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver-core';
-import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
+import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver';
+import { NodeDuckDBBackend } from '@agentix-e/entity-resolver/node';
 
 const records = [
   { name: 'John Smith', city: 'NYC' },
@@ -44,13 +63,13 @@ await be.close();
 
 ## Persistence Layer
 
-Persistence is contract-first: `entity-resolver-core` defines `IEntityStore` and
+Persistence is contract-first: the root entry point defines `IEntityStore` and
 `IStorageProvider` plus `StorageRegistry`/`resolveEntityStore`, and imports no
-database driver. Runtime packages provide environment defaults and allow hosts to
-inject their own engine without coupling the pipeline to a database:
+database driver. The runtime entry points provide environment defaults and allow
+hosts to inject their own engine without coupling the pipeline to a database:
 
 ```ts
-import { resolveStorage } from '@agentix-e/entity-resolver-node';
+import { resolveStorage } from '@agentix-e/entity-resolver/node';
 
 // Node default: embedded DuckDB (in-memory unless duckdbPath is set)
 const { store, persistent, degraded } = await resolveStorage();
@@ -66,7 +85,7 @@ const pg = await resolveStorage({
 const custom = await resolveStorage({ store: myEntityStore, backend: 'my-engine', persistent: true });
 ```
 
-The browser package mirrors the same contract with `resolveBrowserStorage()`
+The `browser` entry point mirrors the same contract with `resolveBrowserStorage()`
 (`memory` / `indexeddb` / `duckdb-wasm`), defaulting `'auto'` to durable
 IndexedDB. DuckDB WASM gains opt-in OPFS persistence (`persistence: 'opfs'`).
 Resolution results report `backend`, `persistent` and `degraded`; failed engines
@@ -93,7 +112,7 @@ See [docs/guide/storage-backends.md](docs/guide/storage-backends.md).
 - Chinese-hospital-aliases benchmark: 0.9231 F1 vs Splink 0.6736 and GoldenMatch 0.4517
 - Chinese-field-ambiguity benchmark: 1.0000 F1; every dropped comparison costs 0.2857 F1 (Splink 1.0000, GoldenMatch 0.3846)
 
-**Non-templated document extraction (`entity-resolver-extract`):**
+**Non-templated document extraction (`@agentix-e/entity-resolver/extract`):**
 - Pattern-first extraction of `full_name`, `organization`, `job_title`, `email`, `phone`, `address` from free-form documents; the model is asked only for fields the pattern layer cannot resolve, and every value is verified against the text
 - Deterministic layer 1.0000 micro F1 on six labelled corpora at zero tokens; on the 48-document semantic-trap reasoning corpus the weak tier scores 0.9646 and the reasoning tier 1.0000 (+0.0354, `--strong-gate=require` passed), against 0.9444 for a one-prompt zero-shot chat baseline and 0.41–0.51 for four open-source NER engines; identifier-labelled phone numbers and dated employer-first CV roles are refused at zero tokens in every tier
 - Provider-agnostic `LlmProvider`/`EmbeddingProvider` contracts with weak and reasoning tiers measured on the same pipeline
@@ -109,30 +128,26 @@ See [docs/guide/storage-backends.md](docs/guide/storage-backends.md).
 - Privacy-Preserving Record Linkage (PPRL)
 - MCP integration for AI-assisted matching
 
-## Packages
-
-| Package | Role |
-|---------|------|
-| `entity-resolver-core` | Pipeline, algorithms, types — zero I/O |
-| `entity-resolver-node` | DuckDB Node + PostgreSQL backends |
-| `entity-resolver-browser` | IndexedDB + DuckDB WASM stores + Web Worker pool |
-| `entity-resolver-studio` | Web UI for interactive ER |
-| `entity-resolver-server` | REST API |
-| `entity-resolver-cli` | Command-line interface |
-| `entity-resolver-link` | Pairwise linkage |
-| `entity-resolver-extract` | Document entity extraction (patterns + LLM) |
-| `entity-resolver-visual` | Chart components |
-
 ## Architecture
 
+One package, layered modules. The root entry point is the stateless engine and
+depends on no runtime or database driver; each subpath adds one environment or
+surface and is only pulled in when imported.
+
 ```
-entity-resolver-core (contracts only)
-    ├── entity-resolver-node     (DuckDB Node · PostgreSQL)
-    └── entity-resolver-browser  (IndexedDB · DuckDB WASM · Web Workers)
-            ├── entity-resolver-server
-            ├── entity-resolver-studio
-            └── entity-resolver-cli
+@agentix-e/entity-resolver                     core engine (zero I/O, DI contracts)
+├── ./node                                     DuckDB · PostgreSQL · SQL backends
+├── ./browser                                  IndexedDB · DuckDB WASM · Web Workers
+├── ./extract                                  pattern + ONNX + LLM extraction cascade
+├── ./visual                                   data API · headless · Web Components
+│   └── ./studio                               interactive pair-review
+├── ./server                                   REST + MCP (depends on node)
+└── ./cli                                      command-line (bin: entity-resolver)
 ```
+
+WASM scorer binaries are bundled inside the package and loaded at runtime with a
+transparent pure-JS fallback. The Rust source lives in `packages/entity-resolver-native`
+and is built for contributors; consumers never install a native package.
 
 ## Benchmark
 
@@ -148,6 +163,8 @@ python3 benchmarks/staged_bench.py  # Splink comparison
 | Synthetic 500K (20% dup) | 600,000 | 1.5s | 0.6s |
 | Synthetic 1M (20% dup) | 1,200,000 | 3.0s | — |
 
+See [BENCHMARKS.md](BENCHMARKS.md) for the full, protocol-defined results.
+
 ## vs Splink
 
 | | entity-resolver | Splink |
@@ -155,8 +172,8 @@ python3 benchmarks/staged_bench.py  # Splink comparison
 | Browser/WASM | ✅ | ❌ |
 | PPRL | ✅ | ❌ |
 | MCP | ✅ | ❌ |
-| Comparison types | 19 | 19 |
-| Visual diagnostics | ⏳ | ✅ |
+| Comparison types | 23 | 19 |
+| Visual diagnostics | ✅ | ✅ |
 | Backends | DuckDB + PG | 5 |
 
 ## License

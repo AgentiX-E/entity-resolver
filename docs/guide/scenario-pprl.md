@@ -43,7 +43,7 @@ Organization A                Organization B
 
 ## 2. Configuration
 
-The PPRL API is exported from `@agentix-e/entity-resolver-core`:
+The PPRL API is exported from `@agentix-e/entity-resolver`:
 
 ```typescript
 import {
@@ -55,8 +55,8 @@ import {
   autoTuneFilter,
   averageFieldLength,
   tokenizeForCLK,
-} from '@agentix-e/entity-resolver-core';
-import type { BloomFilterConfig } from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
+import type { BloomFilterConfig } from '@agentix-e/entity-resolver';
 
 const config: BloomFilterConfig = {
   filterSize: 1024,     // Bloom filter bits (default: 1024)
@@ -86,7 +86,7 @@ an optional `hmacKey` prefix, so the same function works in Node.js, browsers,
 and edge runtimes with no crypto module dependency.
 
 ```typescript
-import { encodeBloomFilter, diceCoefficient } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilter, diceCoefficient } from '@agentix-e/entity-resolver';
 
 const config = {
   filterSize: 1024,
@@ -110,7 +110,7 @@ console.log(`"John Smith" ≈ "Jon Smyth": ${similarity.toFixed(3)}`);
 `encodeBloomFilters(records, fields, config)` encodes a whole array in one call:
 
 ```typescript
-import { encodeBloomFilters } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilters } from '@agentix-e/entity-resolver';
 
 const filters = encodeBloomFilters(
   [
@@ -142,7 +142,7 @@ Encode both records with the same `fields` list and configuration, then compare
 with `diceCoefficient` (single filter) or `diceMatrix` (many-to-many):
 
 ```typescript
-import { encodeBloomFilter, diceCoefficient, diceMatrix } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilter, diceCoefficient, diceMatrix } from '@agentix-e/entity-resolver';
 
 const recordA = { first_name: 'John', last_name: 'Smith', city: 'New York' };
 const recordB = { first_name: 'Jon', last_name: 'Smyth', city: 'NYC' };
@@ -186,7 +186,7 @@ const matrix = diceMatrix([bfA], [bfB]);
 ### Implementation
 
 ```typescript
-import { encodeBloomFilters, diceCoefficient } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilters, diceCoefficient } from '@agentix-e/entity-resolver';
 
 // ── Organization A ──
 const aRecords = [{ name: 'John Smith' }, { name: 'Jane Doe' }];
@@ -272,7 +272,7 @@ import {
   autoTuneFilter,
   averageFieldLength,
   estimateThreshold,
-} from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
 
 const records = [{ name: 'Emmanuel Macron' }, { name: 'Emanuel Macrøn' }];
 

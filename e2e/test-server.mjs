@@ -1,6 +1,6 @@
 // E2E test server — compiled wrapper to avoid tsconfig references issue.
 // Import the built dist directly, bypassing TypeScript project references.
-import { createApp } from '../packages/entity-resolver-server/dist/index.js';
+import { createApp } from '../packages/entity-resolver/dist/server/index.js';
 import { createServer } from 'node:http';
 
 const app = createApp();

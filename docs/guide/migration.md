@@ -87,7 +87,7 @@ import {
   runPipeline,
   blockOn,
   COMPARISON_LEVELS,
-} from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
 
 const records = [
   { first_name: 'John', surname: 'Smith', date_of_birth: '1990-01-01',
@@ -175,8 +175,8 @@ import {
   linkRecords,
   runSqlLinkage,
   blockOn,
-} from '@agentix-e/entity-resolver-core';
-import type { ISqlBackend } from '@agentix-e/entity-resolver-core';
+} from '@agentix-e/entity-resolver';
+import type { ISqlBackend } from '@agentix-e/entity-resolver';
 
 // In-memory linkage (no SQL backend needed)
 const result = await linkRecords(leftRecords, rightRecords, {
@@ -295,8 +295,8 @@ The SQL pushdown path (`runSqlPipeline`) provides the biggest gains for large da
 | Entity extraction | No | Yes | `extractEntities()` — text → structured |
 | CJK preprocessing | Limited | First-class | `normalizeCJK()`, lunar calendar |
 | WASM acceleration | N/A | Yes | ~5x string scoring speedup |
-| Browser runtime | No | Yes | `@agentix-e/entity-resolver-browser` |
-| MCP protocol | No | Yes | `@agentix-e/entity-resolver-server` |
+| Browser runtime | No | Yes | `@agentix-e/entity-resolver/browser` |
+| MCP protocol | No | Yes | `@agentix-e/entity-resolver/server` |
 | CLI tool | No | Yes | `entity-resolver dedupe/link/gazetteer` |
 | TUI renderers | Yes (via chart) | Yes | `renderWaterfallTUI()`, etc. |
 | Field auto-detection | No | Yes | `autoConfigure(records)`, `detectFields()` |

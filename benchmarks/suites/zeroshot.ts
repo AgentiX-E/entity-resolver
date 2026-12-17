@@ -15,7 +15,7 @@
  * comparison shares the runner, the token accounting and the per-document rows
  * instead of growing a second harness that could drift from the first.
  */
-import type { LLMProvider } from '../../packages/entity-resolver-core/dist/llm/providers.js';
+import type { LLMProvider } from '../../packages/entity-resolver/dist/llm/providers.js';
 
 /** One field the baseline is asked for, as the harness declares it. */
 interface FieldSpecLike {

@@ -1,11 +1,14 @@
-# @agentix-e/entity-resolver-server
+# @agentix-e/entity-resolver/server
 
 **Deployable HTTP/gRPC/MCP API service (stateless by default).**
 
 ## Installation
 
 ```bash
-npm install @agentix-e/entity-resolver-server
+npm install @agentix-e/entity-resolver
+
+# import from the subpath
+import { /* … */ } from '@agentix-e/entity-resolver/server';
 ```
 
 ## Key Modules
@@ -20,7 +23,7 @@ npm install @agentix-e/entity-resolver-server
 ## Quick Example
 
 ```typescript
-import { createApp } from '@agentix-e/entity-resolver-server';
+import { createApp } from '@agentix-e/entity-resolver/server';
 
 const app = createApp({
   port: 3000,

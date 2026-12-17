@@ -1,11 +1,14 @@
-# @agentix-e/entity-resolver-cli
+# @agentix-e/entity-resolver/cli
 
 **Command-line tool for deduplication, matching, and diagnostics.**
 
 ## Installation
 
 ```bash
-npm install @agentix-e/entity-resolver-cli
+npm install @agentix-e/entity-resolver
+
+# import from the subpath
+import { /* … */ } from '@agentix-e/entity-resolver/cli';
 ```
 
 ## Quick Example

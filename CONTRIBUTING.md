@@ -23,20 +23,21 @@ pnpm lint       # lint only
 pnpm format     # format check
 ```
 
-## Monorepo Structure
+## Repository Structure
 
 ```
 packages/
-├── entity-resolver-core/      # Stateless computation engine
-├── entity-resolver-extract/   # Schema-driven entity extraction
-├── entity-resolver-link/      # Gazetteer-first KB linking
-├── entity-resolver-node/      # Node.js adapters
-├── entity-resolver-browser/   # Browser adapters
-├── entity-resolver-server/    # HTTP/gRPC/MCP API
-├── entity-resolver-cli/       # CLI tool
-├── entity-resolver-visual/    # Framework-agnostic visualization
-└── entity-resolver/           # Umbrella facade
+├── entity-resolver/           # The published package (core + subpath entry points)
+│   ├── src/                   # Engine at the root, one folder per subpath:
+│   │                          #   extract/ node/ browser/ visual/ studio/ server/ cli/
+│   └── demo/                  # Browser demo of the studio entry point
+└── entity-resolver-native/    # Rust WASM scorers (source only, built into dist/)
 ```
+
+Inside `packages/entity-resolver`, each subpath maps to the matching `src/<name>/index.ts`
+through `package.json` `exports`; build config is `tsconfig.build.json` (tests and
+specs excluded), and the single Vitest run enforces the 95% four-dimension coverage
+gate across the whole package.
 
 ## CI Gate
 
@@ -46,7 +47,7 @@ Every PR and push to `master` must pass **all** checks. No `continue-on-error` o
 |-------|-------------|
 | `lint` | ESLint zero errors |
 | `typecheck` | `tsc --noEmit` zero errors (strict mode) |
-| `test` | All tests pass + coverage meets per-package thresholds (core/extract/link/studio ≥95% statements; see BENCHMARKS.md for full breakdown) |
+| `test` | All tests pass + coverage meets the package threshold (≥95% statements / branches / functions / lines; see `vitest.config.ts`) |
 | `format` | Prettier check passes |
 
 ## Code Style
@@ -56,7 +57,7 @@ Every PR and push to `master` must pass **all** checks. No `continue-on-error` o
 - No `any`, no `@ts-ignore`, no `@ts-nocheck`
 - Use `const` type imports: `import type { Foo } from './types.js'`
 - Pure functions in core — zero side effects
-- DI interface contracts in core, implementations in node/browser
+- DI interface contracts in the core, implementations in the `node` / `browser` subpaths
 
 ## Commit Convention
 

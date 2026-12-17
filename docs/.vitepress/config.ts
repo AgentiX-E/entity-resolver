@@ -17,15 +17,16 @@ export default defineConfig({
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'API Reference', link: '/api/core/' },
       {
-        text: 'Packages',
+        text: 'Entry Points',
         items: [
           { text: 'core', link: '/api/core/' },
           { text: 'node', link: '/api/node/' },
           { text: 'browser', link: '/api/browser/' },
+          { text: 'extract', link: '/api/extract/' },
+          { text: 'visual', link: '/api/visual/' },
+          { text: 'studio', link: '/api/studio/' },
           { text: 'server', link: '/api/server/' },
           { text: 'cli', link: '/api/cli/' },
-          { text: 'visual', link: '/api/visual/' },
-          { text: 'extract', link: '/api/extract/' },
         ],
       },
       {
@@ -59,21 +60,22 @@ export default defineConfig({
       ],
       '/api/': [
         {
-          text: 'Packages',
+          text: 'Entry Points',
           items: [
-            { text: 'core — Computation Engine', link: '/api/core/' },
-            { text: 'node — Node.js Adapters', link: '/api/node/' },
-            { text: 'browser — Browser Adapters', link: '/api/browser/' },
-            { text: 'server — HTTP/gRPC/MCP API', link: '/api/server/' },
-            { text: 'cli — Command-Line Tool', link: '/api/cli/' },
+            { text: 'core — root (@agentix-e/entity-resolver)', link: '/api/core/' },
+            { text: 'node — Node.js adapters', link: '/api/node/' },
+            { text: 'browser — Browser adapters', link: '/api/browser/' },
+            { text: 'extract — Extraction engine', link: '/api/extract/' },
             { text: 'visual — Visualization', link: '/api/visual/' },
-            { text: 'extract — Extraction Engine', link: '/api/extract/' },
+            { text: 'studio — Pair review', link: '/api/studio/' },
+            { text: 'server — HTTP / MCP API', link: '/api/server/' },
+            { text: 'cli — Command-line tool', link: '/api/cli/' },
           ],
         },
       ],
       '/api/core/': [
         {
-          text: '@agentix-e/entity-resolver-core',
+          text: '@agentix-e/entity-resolver',
           items: [
             { text: 'Overview', link: '/api/core/' },
             { text: 'API Reference', link: '/api/core/reference' },
@@ -82,7 +84,7 @@ export default defineConfig({
       ],
       '/api/node/': [
         {
-          text: '@agentix-e/entity-resolver-node',
+          text: '@agentix-e/entity-resolver/node',
           items: [
             { text: 'Overview', link: '/api/node/' },
             { text: 'API Reference', link: '/api/node/reference' },
@@ -91,7 +93,7 @@ export default defineConfig({
       ],
       '/api/browser/': [
         {
-          text: '@agentix-e/entity-resolver-browser',
+          text: '@agentix-e/entity-resolver/browser',
           items: [
             { text: 'Overview', link: '/api/browser/' },
             { text: 'API Reference', link: '/api/browser/reference' },
@@ -100,7 +102,7 @@ export default defineConfig({
       ],
       '/api/server/': [
         {
-          text: '@agentix-e/entity-resolver-server',
+          text: '@agentix-e/entity-resolver/server',
           items: [
             { text: 'Overview', link: '/api/server/' },
             { text: 'API Reference', link: '/api/server/reference' },
@@ -109,7 +111,7 @@ export default defineConfig({
       ],
       '/api/cli/': [
         {
-          text: '@agentix-e/entity-resolver-cli',
+          text: '@agentix-e/entity-resolver/cli',
           items: [
             { text: 'Overview', link: '/api/cli/' },
             { text: 'API Reference', link: '/api/cli/reference' },
@@ -118,7 +120,7 @@ export default defineConfig({
       ],
       '/api/visual/': [
         {
-          text: '@agentix-e/entity-resolver-visual',
+          text: '@agentix-e/entity-resolver/visual',
           items: [
             { text: 'Overview', link: '/api/visual/' },
             { text: 'API Reference', link: '/api/visual/reference' },
@@ -127,10 +129,19 @@ export default defineConfig({
       ],
       '/api/extract/': [
         {
-          text: '@agentix-e/entity-resolver-extract',
+          text: '@agentix-e/entity-resolver/extract',
           items: [
             { text: 'Overview', link: '/api/extract/' },
             { text: 'API Reference', link: '/api/extract/reference' },
+          ],
+        },
+      ],
+      '/api/studio/': [
+        {
+          text: '@agentix-e/entity-resolver/studio',
+          items: [
+            { text: 'Overview', link: '/api/studio/' },
+            { text: 'API Reference', link: '/api/studio/reference' },
           ],
         },
       ],

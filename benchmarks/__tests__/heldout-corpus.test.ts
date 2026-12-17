@@ -15,7 +15,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { canonicalize } from '../../packages/entity-resolver-extract/dist/document/evaluate.js';
+import { canonicalize } from '../../packages/entity-resolver/dist/extract/document/evaluate.js';
 import { BENCHMARK_FIELDS, loadCorpus } from '../suites/extraction.js';
 
 const HELDOUT = new URL('../datasets/doc-extract/corpus-heldout.jsonl', import.meta.url);

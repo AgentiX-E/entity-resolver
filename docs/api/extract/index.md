@@ -1,8 +1,8 @@
-# @agentix-e/entity-resolver-extract
+# @agentix-e/entity-resolver/extract
 
 **Schema-driven entity extraction from unstructured text — pattern first, LLM last.**
 
-The extract package turns free text (an email, a résumé, an OCR'd invoice) into
+The extract entry point turns free text (an email, a résumé, an OCR'd invoice) into
 typed values keyed by the fields you declare. It runs a cascade so that most
 fields cost nothing: deterministic patterns answer first, an optional NER model
 answers second, and an optional LLM answers last — always against the same field
@@ -11,7 +11,10 @@ schema, so results are comparable no matter which layer produced them.
 ## Installation
 
 ```bash
-npm install @agentix-e/entity-resolver-extract
+npm install @agentix-e/entity-resolver
+
+# import from the subpath
+import { /* … */ } from '@agentix-e/entity-resolver/extract';
 ```
 
 ## Key Modules
@@ -33,7 +36,7 @@ npm install @agentix-e/entity-resolver-extract
 ## Quick Example
 
 ```typescript
-import { extractDocument } from '@agentix-e/entity-resolver-extract';
+import { extractDocument } from '@agentix-e/entity-resolver/extract';
 
 const result = await extractDocument(text, {
   fields: [

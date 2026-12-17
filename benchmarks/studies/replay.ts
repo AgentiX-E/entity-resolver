@@ -29,8 +29,8 @@ import {
   scoreFields,
   type FieldGold,
   type FieldPrediction,
-} from '../../packages/entity-resolver-extract/dist/document/evaluate.js';
-import type { LLMProvider } from '../../packages/entity-resolver-core/dist/llm/providers.js';
+} from '../../packages/entity-resolver/dist/extract/document/evaluate.js';
+import type { LLMProvider } from '../../packages/entity-resolver/dist/llm/providers.js';
 
 interface RecordedRow {
   readonly id: string;
@@ -106,7 +106,7 @@ async function main(): Promise<void> {
   const recorded = JSON.parse(readFileSync(resultPath, 'utf8')) as RecordedRun;
 
   const { extractDocument } =
-    (await import('../../packages/entity-resolver-extract/dist/document/extract-document.js')) as unknown as {
+    (await import('../../packages/entity-resolver/dist/extract/document/extract-document.js')) as unknown as {
       extractDocument: (
         text: string,
         options: Record<string, unknown>,

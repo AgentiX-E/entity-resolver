@@ -1,6 +1,6 @@
 # Entity Extraction
 
-The `@agentix-e/entity-resolver-extract` package pulls structured entities from unstructured text using a 3-layer cascade: Pattern Match, ONNX NER, and LLM Fallback. This ensures 90% of extractions cost $0 while maintaining 100% coverage.
+The `@agentix-e/entity-resolver/extract` entry point pulls structured entities from unstructured text using a 3-layer cascade: Pattern Match, ONNX NER, and LLM Fallback. This ensures 90% of extractions cost $0 while maintaining 100% coverage.
 
 ## What Is Entity Extraction
 
@@ -62,8 +62,8 @@ The synchronous `extract()` function uses a registry of built-in pattern matcher
 ### Basic Usage
 
 ```typescript
-import { extract } from '@agentix-e/entity-resolver-extract';
-import type { FieldDescriptor, ExtractionResult } from '@agentix-e/entity-resolver-extract';
+import { extract } from '@agentix-e/entity-resolver/extract';
+import type { FieldDescriptor, ExtractionResult } from '@agentix-e/entity-resolver/extract';
 
 const text = 'Send the report to alice@company.com by 2026-03-15 or call +1-555-0199';
 
@@ -90,8 +90,8 @@ console.log(result.confidence);
 For fields without built-in patterns (names, organizations, locations), use the ONNX Named Entity Recognition layer. It runs zero-shot NER locally — no API calls, no data leaves your machine.
 
 ```typescript
-import { extractAsync } from '@agentix-e/entity-resolver-extract';
-import type { FieldDescriptor } from '@agentix-e/entity-resolver-extract';
+import { extractAsync } from '@agentix-e/entity-resolver/extract';
+import type { FieldDescriptor } from '@agentix-e/entity-resolver/extract';
 
 const text = 'Sarah Chen from OpenAI will present at the Moscone Center in San Francisco';
 
@@ -117,7 +117,7 @@ console.log(result.provenance);
 Check ONNX availability before enabling:
 
 ```typescript
-import { isOnnxAvailable, getOnnxError } from '@agentix-e/entity-resolver-extract';
+import { isOnnxAvailable, getOnnxError } from '@agentix-e/entity-resolver/extract';
 
 if (isOnnxAvailable()) {
   console.log('ONNX runtime ready');
@@ -153,7 +153,7 @@ When the model cannot be downloaded or initialised the ONNX layer degrades to
 When neither patterns nor ONNX can extract a field, the LLM layer provides a final safety net:
 
 ```typescript
-import { extractAsync } from '@agentix-e/entity-resolver-extract';
+import { extractAsync } from '@agentix-e/entity-resolver/extract';
 
 const result = await extractAsync(
   'The quarterly report shows a 15% increase in revenue driven by the APAC region',
@@ -232,7 +232,7 @@ The `--fields` flag accepts comma-separated `name:type` pairs where type can be:
 Pattern matching only — returns immediately, costs nothing:
 
 ```typescript
-import { extract } from '@agentix-e/entity-resolver-extract';
+import { extract } from '@agentix-e/entity-resolver/extract';
 
 const result = extract(
   'Order #12345 for $299.99 placed by jane@shop.com on 2026-01-15',
@@ -257,7 +257,7 @@ const result = extract(
 Full cascade including ONNX and LLM:
 
 ```typescript
-import { extractAsync } from '@agentix-e/entity-resolver-extract';
+import { extractAsync } from '@agentix-e/entity-resolver/extract';
 
 const result = await extractAsync(
   'Meeting with Dr. Patel at Memorial Hospital about the clinical trial results',
@@ -275,7 +275,7 @@ const result = await extractAsync(
 Built-in patterns are registered automatically. For coercion of extracted values:
 
 ```typescript
-import { coerce, coerceAll } from '@agentix-e/entity-resolver-extract';
+import { coerce, coerceAll } from '@agentix-e/entity-resolver/extract';
 
 // Coerce a single value to a target type
 const phoneResult = coerce('+1-555-0199', 'phone');
@@ -298,7 +298,7 @@ The `parseTemporal` function handles natural-language date and time expressions 
 ### Western Dates
 
 ```typescript
-import { parseTemporal } from '@agentix-e/entity-resolver-extract';
+import { parseTemporal } from '@agentix-e/entity-resolver/extract';
 
 const results = parseTemporal('Submit by January 15, 2026');
 console.log(results[0]);
@@ -353,8 +353,8 @@ console.log(results[0]);
 Use intent context to boost extraction accuracy for specific domains:
 
 ```typescript
-import { extract, applyDefaults } from '@agentix-e/entity-resolver-extract';
-import type { FieldDescriptor } from '@agentix-e/entity-resolver-extract';
+import { extract, applyDefaults } from '@agentix-e/entity-resolver/extract';
+import type { FieldDescriptor } from '@agentix-e/entity-resolver/extract';
 
 // Intent-enhanced alarm extraction
 const text = '明天早上7点叫我起床';
@@ -384,7 +384,7 @@ console.log(result.confidence);
 ### Slot Inheritance Across Conversational Turns
 
 ```typescript
-import { extract, inheritSlots, buildExtractionContext } from '@agentix-e/entity-resolver-extract';
+import { extract, inheritSlots, buildExtractionContext } from '@agentix-e/entity-resolver/extract';
 
 // Turn 1: Set an alarm
 const turn1 = extract('明天上午8点开会', [
@@ -414,7 +414,7 @@ console.log(turn2.values);
 Extend the built-in registry with your own patterns:
 
 ```typescript
-import { PatternRegistry, registerBuiltins } from '@agentix-e/entity-resolver-extract';
+import { PatternRegistry, registerBuiltins } from '@agentix-e/entity-resolver/extract';
 
 const registry = new PatternRegistry();
 registerBuiltins(registry);
@@ -435,7 +435,7 @@ registry.register('order_id', {
 }, 10); // Higher priority than built-ins (default: 0)
 
 // Use the custom registry
-import { extract } from '@agentix-e/entity-resolver-extract';
+import { extract } from '@agentix-e/entity-resolver/extract';
 
 const result = extract(
   'Your order ORD-123456 has shipped',

@@ -15,7 +15,7 @@
     try {
       const wasmUrl = new URLSearchParams(window.location.search).get('wasmUrl') || '';
       // Dynamic import from the served dist directory
-      const mod = await import('/packages/entity-resolver-browser/dist/index.js');
+      const mod = await import('/packages/entity-resolver/dist/browser/index.js');
 
       // Offline mode
       const offlineStore = new mod.DuckDBWasmStore({ offline: true });

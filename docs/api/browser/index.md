@@ -1,11 +1,14 @@
-# @agentix-e/entity-resolver-browser
+# @agentix-e/entity-resolver/browser
 
 **Browser adapters — durable IndexedDB default, DuckDB WASM with optional OPFS persistence, and pluggable storage resolution.**
 
 ## Installation
 
 ```bash
-npm install @agentix-e/entity-resolver-browser
+npm install @agentix-e/entity-resolver
+
+# import from the subpath
+import { /* … */ } from '@agentix-e/entity-resolver/browser';
 ```
 
 ## Key Modules
@@ -21,7 +24,7 @@ npm install @agentix-e/entity-resolver-browser
 ## Quick Example
 
 ```typescript
-import { resolveBrowserStorage } from '@agentix-e/entity-resolver-browser';
+import { resolveBrowserStorage } from '@agentix-e/entity-resolver/browser';
 
 const { store, persistent, degraded } = await resolveBrowserStorage();
 await store.upsertEntity({ clusterId: '1', memberIds: [10, 11], cohesion: 0.9 });

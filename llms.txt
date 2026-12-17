@@ -5,7 +5,7 @@
 ## Quick Start
 
 ```typescript
-import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver-core';
+import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver';
 const config = autoConfigure(records);
 const result = await runPipeline(records, config);
 // result.clusters, result.scoredPairs, result.diagnostics

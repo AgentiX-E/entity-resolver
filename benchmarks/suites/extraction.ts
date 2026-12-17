@@ -30,7 +30,7 @@ import {
   PROVIDER_PRESETS,
   type LLMProvider,
   type Pricing,
-} from '../../packages/entity-resolver-core/dist/llm/providers.js';
+} from '../../packages/entity-resolver/dist/llm/providers.js';
 import {
   canonicalizeValue,
   scoreFields,
@@ -38,7 +38,7 @@ import {
   mcnemarExact,
   type FieldGold,
   type FieldPrediction,
-} from '../../packages/entity-resolver-extract/dist/document/evaluate.js';
+} from '../../packages/entity-resolver/dist/extract/document/evaluate.js';
 
 /** One labelled document in the corpus. */
 export interface CorpusDocument {
@@ -435,7 +435,7 @@ export async function runExtractionMode(
       // being built when the suite is type-checked, the same way the runner
       // loads `extractDocument`.
       const batchingUrl = new URL(
-        '../../packages/entity-resolver-extract/dist/document/batching.js',
+        '../../packages/entity-resolver/dist/extract/document/batching.js',
         import.meta.url,
       );
       const { createBatchingProvider } = (await import(batchingUrl.href)) as {

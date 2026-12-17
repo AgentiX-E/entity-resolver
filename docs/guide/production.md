@@ -1,6 +1,6 @@
 # Production Deployment
 
-This guide covers deploying `@agentix-e/entity-resolver-server` in production environments with best practices for security, monitoring, and reliability.
+This guide covers deploying the `./server` entry point of `@agentix-e/entity-resolver` in production environments with best practices for security, monitoring, and reliability.
 
 ## 1. Docker — Single Container
 
@@ -29,23 +29,26 @@ RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 WORKDIR /app
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 RUN pnpm install --frozen-lockfile
-COPY packages/ ./packages/
-RUN pnpm --filter @agentix-e/entity-resolver-core build
-RUN pnpm --filter @agentix-e/entity-resolver-node build
-RUN pnpm --filter @agentix-e/entity-resolver-server build
+COPY .npmrc ./
+COPY packages/entity-resolver/ ./packages/entity-resolver/
+RUN pnpm --filter @agentix-e/entity-resolver build
 
-# Stage 2: Runner — minimal production image
+# Stage 2: Production dependencies only
+FROM builder AS deps
+RUN pnpm --prod --filter @agentix-e/entity-resolver deploy /prod
+
+# Stage 3: Runner — minimal production image
 FROM node:22-alpine AS runner
 RUN addgroup -S eruser && adduser -S eruser -G eruser
 WORKDIR /app
-COPY --from=builder /app/packages/entity-resolver-server/dist ./dist
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/packages/entity-resolver-core/dist ./packages/entity-resolver-core/dist
-COPY --from=builder /app/packages/entity-resolver-core/package.json ./packages/entity-resolver-core/package.json
+COPY --from=deps /prod/node_modules ./node_modules
+COPY --from=deps /prod/package.json ./package.json
+COPY --from=builder /app/packages/entity-resolver/dist ./dist
 ENV NODE_ENV=production
+ENV PORT=3000
 EXPOSE 3000
 USER eruser
-CMD ["node", "dist/index.js"]
+CMD ["node", "dist/server/index.js"]
 ```
 
 Key security points:
@@ -68,12 +71,12 @@ docker run -d \
 
 ## 2. Docker Compose — With PostgreSQL
 
-The API server package is **stateless**: it does not open a database connection
+The server entry point is **stateless**: it does not open a database connection
 itself. Persistence is configured by the host application that embeds the
-resolver, through `resolveStorage()` from `@agentix-e/entity-resolver-node`:
+resolver, through `resolveStorage()` from `@agentix-e/entity-resolver/node`:
 
 ```typescript
-import { resolveStorage } from '@agentix-e/entity-resolver-node';
+import { resolveStorage } from '@agentix-e/entity-resolver/node';
 
 const { store, degraded, persistent } = await resolveStorage({
   backend: 'postgres',
@@ -464,7 +467,7 @@ readinessProbe:
 ### Custom Health Components
 
 ```typescript
-import { registerHealthComponent } from '@agentix-e/entity-resolver-server';
+import { registerHealthComponent } from '@agentix-e/entity-resolver/server';
 
 // Register a database connectivity check
 registerHealthComponent('database', async () => {
@@ -562,7 +565,7 @@ openssl x509 -req -days 365 -in client.csr -CA ca.crt -CAkey ca.key -out client.
 The server supports dual authentication: API keys and JWT.
 
 ```typescript
-import { createApp } from '@agentix-e/entity-resolver-server';
+import { createApp } from '@agentix-e/entity-resolver/server';
 
 const app = createApp({
   auth: {

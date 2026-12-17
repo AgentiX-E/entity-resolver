@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Single-package layout with subpath entry points — 2026-12-17
+
+- Collapses the nine workspace packages (`core`, `node`, `browser`, `extract`,
+  `visual`, `studio`, `server`, `cli`, `link`) into one publishable package,
+  `@agentix-e/entity-resolver`, keeping the core engine at the root and exposing
+  each runtime or surface as a subpath export: `./extract`, `./node`,
+  `./browser`, `./visual`, `./studio`, `./server`, `./cli`. Consumers install
+  once (`npm install @agentix-e/entity-resolver`) and import only the entry
+  points they use; the CLI ships as the package's `entity-resolver` bin.
+- Removes the placeholder `@agentix-e/entity-resolver-link` package: its
+  gazetteer-first API (`linkRecords`, `gazetteerMatch`) already lives in the
+  core engine, so the interface-only package added a second name for no
+  behaviour.
+- Optional model runtimes (`@xenova/transformers`, `@huggingface/transformers`,
+  `gliner`, `@duckdb/duckdb-wasm`) move to optional peer dependencies and are
+  loaded lazily by the features that need them; required runtime dependencies
+  (`@duckdb/node-api`, `pg`, `hono`, `jose`, `pino`, `zod`, `strsimkit`,
+  `fastest-levenshtein`) ship with the package.
+- Merges the test suites into one Vitest run (node default, jsdom per browser
+  test file) with a single 95% four-dimension coverage gate; `tsconfig.build.json`
+  excludes tests from `dist`, and one TypeDoc config per entry point regenerates
+  the eight API references. Docs, READMEs, architecture diagrams, Dockerfile,
+  CI, benchmark scripts, and the npm publish workflow are aligned with the
+  single-package layout.
+- Patches TypeDoc 0.28.20's glob helper to use minimatch 11's `match(path,
+  partial)` API (the `matchOne` method was removed in minimatch 11, which is
+  pinned by the security override), restoring `pnpm docs:api`; the generator
+  now fails loudly instead of masking TypeDoc errors and no longer leaves empty
+  sidebar files behind.
+
 ### Browser durability and continuous dependency monitoring — 2026-12-17
 
 - Release metadata: every publishable package declares `repository` (with a

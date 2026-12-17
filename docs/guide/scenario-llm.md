@@ -30,7 +30,7 @@ default. Start with `deepseek-chat`.
 ## The gate
 
 ```typescript
-import { runPipeline } from '@agentix-e/entity-resolver-core';
+import { runPipeline } from '@agentix-e/entity-resolver';
 
 const result = await runPipeline(records, {
   blocking: { passes: [{ fields: ['city'], transforms: ['lowercase'] }] },
@@ -157,7 +157,7 @@ Recall is never spent on a failure the model did not express an opinion about.
 step — a custom rule, a different cut, an audit report.
 
 ```typescript
-import { scoreWithLLM } from '@agentix-e/entity-resolver-core';
+import { scoreWithLLM } from '@agentix-e/entity-resolver';
 
 const verdicts = await scoreWithLLM(pairs, records, {
   apiKey: process.env['DEEPSEEK_API_KEY']!,
@@ -185,7 +185,7 @@ Each verdict carries:
 If you select your own boundary, use the same rule the gate uses:
 
 ```typescript
-import { selectBoundaryPairs, applyGate } from '@agentix-e/entity-resolver-core';
+import { selectBoundaryPairs, applyGate } from '@agentix-e/entity-resolver';
 
 const boundary = selectBoundaryPairs(result.scoredPairs, 0.7, 50);
 const verdicts = await scoreWithLLM(boundary, records, { apiKey, model: 'deepseek-chat' });
@@ -205,7 +205,7 @@ Each side's ids are pool-local, so the gate rebases the right-hand ids internall
 and maps the verdicts back. Nothing changes in the call:
 
 ```typescript
-import { runSqlLinkage } from '@agentix-e/entity-resolver-core';
+import { runSqlLinkage } from '@agentix-e/entity-resolver';
 
 const linked = await runSqlLinkage(leftRecords, rightRecords, config, backend);
 // linked.pairs — filtered by the gate

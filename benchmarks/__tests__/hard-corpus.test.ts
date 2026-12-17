@@ -9,11 +9,11 @@
  * represented so a system that always guesses still loses.
  */
 import { describe, expect, it } from 'vitest';
-import { canonicalize } from '../../packages/entity-resolver-extract/dist/document/evaluate.js';
+import { canonicalize } from '../../packages/entity-resolver/dist/extract/document/evaluate.js';
 import {
   chunkDocument,
   irFromText,
-} from '../../packages/entity-resolver-extract/dist/document/chunker.js';
+} from '../../packages/entity-resolver/dist/extract/document/chunker.js';
 import { BENCHMARK_FIELDS, loadCorpus } from '../suites/extraction.js';
 
 const HARD = new URL('../datasets/doc-extract/corpus-hard.jsonl', import.meta.url);
