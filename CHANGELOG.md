@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Browser durability and continuous dependency monitoring — 2026-12-17
 
+- Release metadata: every publishable package declares `repository` (with a
+  monorepo `directory`), `homepage`, and `bugs` for npm provenance, and package
+  descriptions are specific instead of generic placeholders.
 - `@agentix-e/entity-resolver-browser` adds `IndexedDbEntityStore` — a durable
   `IEntityStore` backed by the standard IndexedDB transaction API (`databaseName`,
   `storeName`, optional injected `factory`). Merge and split run in a single

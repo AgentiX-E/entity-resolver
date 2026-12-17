@@ -4,6 +4,15 @@
   "description": "entity-resolver-studio — Interactive labeling and cluster review application",
   "license": "MIT",
   "author": "Lambertyan",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AgentiX-E/entity-resolver.git",
+    "directory": "packages/entity-resolver-studio"
+  },
+  "homepage": "https://github.com/AgentiX-E/entity-resolver#readme",
+  "bugs": {
+    "url": "https://github.com/AgentiX-E/entity-resolver/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

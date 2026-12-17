@@ -1,9 +1,18 @@
 {
   "name": "@agentix-e/entity-resolver-browser",
   "version": "0.1.0",
-  "description": "entity-resolver-browser — Entity Resolver sub-package",
+  "description": "Browser runtime for Entity Resolver — durable IndexedDB/OPFS storage and WebAssembly-backed resolution",
   "license": "MIT",
   "author": "Lambertyan",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AgentiX-E/entity-resolver.git",
+    "directory": "packages/entity-resolver-browser"
+  },
+  "homepage": "https://github.com/AgentiX-E/entity-resolver#readme",
+  "bugs": {
+    "url": "https://github.com/AgentiX-E/entity-resolver/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
