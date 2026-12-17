@@ -244,12 +244,16 @@ export function extract(
 
     const inherited = inheritSlots(values, confidence, previousCtx, normalizedText);
 
-    // Merge inherited values
+    // inheritSlots() is the authority for conflict resolution: it rejects a
+    // low-confidence replacement, keeps the previous value for non-target
+    // fields during an explicit modification, and discards cancellation.
+    // Adopt every resolved field unconditionally — applying the inherited
+    // value only when the field is undefined would silently let a rejected
+    // fresh extraction win. Internal marker fields (prefixed with '_') stay
+    // out of the public value map.
     for (const key of Object.keys(inherited.values)) {
       if (!key.startsWith('_')) {
-        if (!(key in values) || values[key] === undefined) {
-          values[key] = inherited.values[key];
-        }
+        values[key] = inherited.values[key];
       }
     }
   }

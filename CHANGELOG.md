@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Authoritative slot inheritance in `extract()` — 2026-12-17
+
+#### Fixed
+
+- `extract()` now adopts every field resolved by `inheritSlots()`, not only the
+  fields it failed to extract in the current turn. A low-confidence replacement
+  can no longer overwrite a trusted previous value, and a non-target field
+  extracted during an explicit "change X" modification can no longer replace
+  the carried-over slot. Internal `_`-prefixed markers stay out of the public
+  value map.
+
+#### Measured
+
+- Two new TDD regression tests (red → green) at the extractor merge layer;
+  extract suite 1,399 passed + 1 skipped, coverage 98.42 / 96.32 / 99.58 / 99.42
+  (all four dimensions ≥95%). Deterministic extraction replay bit-identical at
+  F1 = 1.000 with zero tokens; all boards and competitor baselines unchanged.
+
 ### An address is a shape, not a model call — 2026-12-14
 
 #### Added

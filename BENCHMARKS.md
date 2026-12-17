@@ -583,6 +583,22 @@ that previously-dropped answers now parse on the first attempt. All nine
 linkage and extraction boards are unchanged, opponents remain at recorded
 baselines, and the fix spends zero model tokens at audit time.
 
+#### Iteration 67 — extractor discarded the authoritative inheritance result
+
+`inheritSlots()` resolves multi-turn conflicts: it rejects a replacement whose
+confidence is far below the previous value, keeps the previous value for
+non-target fields during an explicit "change X" modification, and cancels on
+request. `extract()` merged that result only for fields it failed to extract
+this turn (`values[key] === undefined`). Any field extracted in the current
+turn bypassed the resolution, so a low-confidence replacement silently
+overwrote a trusted previous value and a non-target field extracted during a
+modification replaced the carried-over slot. The merge now adopts every
+resolved field unconditionally (excluding internal `_`-prefixed markers). The
+deterministic extraction path never passes a previous context, so the replay
+stays bit-identical at F1 = 1.000 with zero tokens; all nine linkage and
+extraction boards are unchanged, opponents remain at recorded baselines, and
+the fix spends zero model tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
