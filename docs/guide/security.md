@@ -57,6 +57,27 @@ Two rules follow:
 
 Alert state is not a build gate. The graph, not the badge, is the record; a workflow that fails on an open alert on a branch that has already moved is failing on a stale opinion.
 
+### Continuous monitoring
+
+The `Dependency Monitor` workflow (`.github/workflows/dependency-monitor.yml`)
+runs daily, on `workflow_dispatch`, and on pushes that touch the lockfile or any
+manifest. It executes `pnpm deps:monitor` (`scripts/dependency-monitor.ts`),
+which:
+
+1. runs `pnpm audit --json --audit-level=high` against the installed lockfile
+   and writes the full severity table to the workflow summary, exiting non-zero
+   when the lockfile has high or critical advisories;
+2. reads `GET /repos/{owner}/{repo}/dependabot/alerts?state=open` with the
+   workflow token and lists open alerts for reconciliation — these are reported
+   as warnings, never as a gate;
+3. records an unavailable or disabled Dependabot API as a visibility warning
+   instead of pretending there are zero alerts.
+
+Run the same report locally with `GITHUB_REPOSITORY=AgentiX-E/entity-resolver
+GITHUB_TOKEN=... pnpm deps:monitor`. CI additionally runs `pnpm audit
+--audit-level=high` on every push, so a lockfile advisory blocks a PR before it
+reaches the scheduled monitor.
+
 ## API Key Management
 
 API keys are NEVER stored in code or committed to version control.

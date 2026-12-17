@@ -35,7 +35,7 @@ ship built-in providers and a thin resolver around that policy:
 | Package | Resolver | Built-in providers |
 |---------|----------|--------------------|
 | `@agentix-e/entity-resolver-node` | `resolveStorage()` | `memory`, `duckdb`, `postgres` |
-| `@agentix-e/entity-resolver-browser` | `resolveBrowserStorage()` | `memory`, `duckdb-wasm` |
+| `@agentix-e/entity-resolver-browser` | `resolveBrowserStorage()` | `memory`, `indexeddb`, `duckdb-wasm` |
 | `@agentix-e/entity-resolver-core` | `resolveEntityStore()` (host supplies a registry) | — (`MemoryEntityStore` is always available) |
 
 The computation engine never imports a database driver. A host can therefore:
@@ -50,7 +50,7 @@ The computation engine never imports a database driver. A host can therefore:
 | Runtime | Call | Default (`backend` omitted or `'auto'`) | On engine failure |
 |---------|------|----------------------------------------|-------------------|
 | Node.js 22+ | `resolveStorage()` | `duckdb` (in-memory unless `duckdbPath` is set) | memory fallback, `degraded: true` |
-| Browser | `resolveBrowserStorage()` | `duckdb-wasm` | memory fallback, `degraded: true` |
+| Browser | `resolveBrowserStorage()` | `indexeddb` (durable) | memory fallback, `degraded: true` |
 | Host-defined | `resolveEntityStore(options, defaults)` | `defaults.autoBackend` | `defaults.fallbackProvider`, `degraded: true` |
 
 Every resolver returns the same metadata shape:
@@ -73,9 +73,10 @@ instead of degrading to memory.
 | Backend | Provider name | Package | Environment | Persistence | Scale | Dependencies |
 |---------|---------------|---------|-------------|-------------|-------|--------------|
 | **In-Memory** | `memory` | `core` | Universal | ❌ None | < 100K entities | None |
+| **IndexedDB** | `indexeddb` | `browser` | Browser / Worker | ✅ Durable database | < 1M entities | None (Web API) |
 | **DuckDB Embedded** | `duckdb` | `node` | Node.js 22+ | ✅ File when `duckdbPath` is set (default `:memory:`) | < 10M entities | `@duckdb/node-api` |
 | **PostgreSQL** | `postgres` | `node` | Node.js 22+ | ✅ Durable database | > 100M entities | `pg` |
-| **DuckDB WASM** | `duckdb-wasm` | `browser` | Browser | ❌ Worker-scoped memory (no durable storage across reloads) | < 1M entities | `@duckdb/duckdb-wasm` |
+| **DuckDB WASM** | `duckdb-wasm` | `browser` | Browser | ⚙️ Opt-in: OPFS file when `persistence: 'opfs'`; otherwise worker-scoped memory | < 1M entities | `@duckdb/duckdb-wasm` |
 
 ## Decision Tree
 
@@ -86,7 +87,9 @@ Start Here
   │   ├─ No → In-Memory (zero deps, instant setup) or DuckDB in-memory
   │   └─ Yes →
   │       ├─ Browser environment?
-  │       │   └─ Inject a host provider backed by IndexedDB / OPFS (see Custom Providers)
+  │       │   ├─ Default → IndexedDB (`backend` omitted; durable, no WASM download)
+  │       │   ├─ SQL / analytics in-page → DuckDB WASM with `persistence: 'opfs'`
+  │       │   └─ Remote sync / other engine → inject a host provider (see Custom Providers)
   │       └─ Node.js environment?
   │           ├─ < 10M entities, single process?
   │           │   └─ DuckDB Embedded with `duckdbPath`
@@ -144,7 +147,7 @@ resolver reports `degraded: true`, `persistent: false`.
 | SQL queryable | < 10M entities practical limit |
 | Columnar storage | |
 
-Table layout (also used by the browser store, with members stored as JSON text):
+Table layout (also used by the DuckDB WASM store, with members stored as JSON text):
 
 ```sql
 CREATE TABLE IF NOT EXISTS er_entities (
@@ -212,34 +215,92 @@ CREATE INDEX IF NOT EXISTS idx_er_entities_updated
   ON er_entities (updated_at DESC);
 ```
 
+## IndexedDB (Browser default)
+
+**Best for**: durable client-side ER in browsers and workers, offline-capable web
+apps, and the browser environment default (`resolveBrowserStorage()` with no
+backend named). IndexedDB is broadly available, transactional, and requires no
+WASM download.
+
+```typescript
+import {
+  IndexedDbEntityStore,
+  resolveBrowserStorage,
+} from '@agentix-e/entity-resolver-browser';
+
+// Environment default (durable IndexedDB):
+const resolved = await resolveBrowserStorage();
+console.log(resolved.backend, resolved.persistent, resolved.degraded);
+
+// Configure the database/store names:
+const configured = await resolveBrowserStorage({
+  indexedDb: { databaseName: 'my-app', storeName: 'entities' },
+});
+
+// Lower-level construction:
+const store = await IndexedDbEntityStore.create({ databaseName: 'my-app' });
+await store.upsertEntity({ clusterId: '1', memberIds: [10, 11], cohesion: 0.8 });
+await store.close();
+```
+
+Records use the `clusterId` key path; merge and split run in a single read-write
+transaction, and member IDs are cloned on read/write. `IndexedDbEntityStore.create`
+rejects with `IOError` when IndexedDB is unavailable or the open request fails;
+the resolver turns that into a memory fallback with `degraded: true`,
+`persistent: false` unless `fallbackToMemory: false`.
+
+| Pro | Con |
+|-----|-----|
+| Durable across reloads, no WASM download | Browser-only storage quota/eviction policy |
+| Transactional merge/split | No SQL engine |
+| Works in window and worker scopes | Larger datasets need DuckDB + OPFS |
+
 ## DuckDB WASM (Browser)
 
-**Best for**: client-side ER in the browser, offline-capable web apps, and
-in-page matching on uploaded files.
+**Best for**: SQL/analytical in-page ER, offline-capable web apps, and in-page
+matching on uploaded files. By default the database is worker-scoped memory;
+set `persistence: 'opfs'` to open a durable file in the origin-private
+filesystem.
 
 ```typescript
 import { resolveBrowserStorage, DuckDBWasmStore } from '@agentix-e/entity-resolver-browser';
 
-// Environment default (DuckDB WASM):
-const resolved = await resolveBrowserStorage();
-console.log(resolved.backend, resolved.degraded);
+// Explicit DuckDB WASM (worker memory):
+const resolved = await resolveBrowserStorage({ backend: 'duckdb-wasm' });
+console.log(resolved.backend, resolved.persistent, resolved.degraded);
+
+// Durable OPFS-backed database (survives reloads where OPFS is available):
+const durable = await resolveBrowserStorage({
+  backend: 'duckdb-wasm',
+  duckdbWasm: { wasmUrl: '/assets/duckdb-eh.wasm', persistence: 'opfs' },
+});
 
 // Offline/air-gapped: skip WASM download and use the memory fallback.
-const offline = await resolveBrowserStorage({ duckdbWasm: { offline: true } });
+const offline = await resolveBrowserStorage({
+  backend: 'duckdb-wasm',
+  duckdbWasm: { offline: true },
+});
 
 // Lower-level construction:
 const store = new DuckDBWasmStore({
   wasmUrl: 'https://cdn.example.com/duckdb-eh.wasm',
   wasmFallbackUrls: ['https://cdn2.example.com/duckdb-eh.wasm'],
+  persistence: 'opfs', // optional; default is 'memory'
+  opfsPath: 'er.duckdb', // optional; default 'entity-resolver.duckdb'
 });
 const init = await store.init();
+const state = store.getInitResult(); // tier, wasmActive, status
+const durableReady = store.persistent; // true only when OPFS is active
 const degraded = store.degraded; // true while serving from the memory fallback
 ```
 
-> **Durability note:** `DuckDBWasmStore` runs a DuckDB WASM database in a worker
-> scoped to the current page. It does **not** register OPFS or IndexedDB files,
-> so data is lost on reload (`persistent: false`). Inject a host provider backed
-> by durable browser storage when you need cross-reload persistence.
+> **Durability note:** with the default `persistence: 'memory'` the database is
+> scoped to the page's worker and data is lost on reload (`persistent: false`).
+> With `persistence: 'opfs'` the store opens `opfs://<opfsPath>` before
+> connecting; `opfsPath` must be a single filename (no separators/traversal) or
+> construction throws `ConfigurationError`. If OPFS open fails, the store
+> releases the failed database, tries the remaining bundle tiers, and finally
+> degrades to memory with `degraded: true`, `persistent: false`.
 
 ### 5-Tier Enterprise Distribution
 
@@ -265,8 +326,8 @@ const state = store.getInitResult(); // tier, wasmActive, status
 | Pro | Con |
 |-----|-----|
 | Client-side, zero server cost | ~5ms latency |
-| Offline-capable via memory fallback | No durable browser storage in this release |
-| 5-tier enterprise distribution | WASM bundle ~30MB |
+| Optional OPFS durability across reloads | WASM bundle ~30MB |
+| 5-tier enterprise distribution | OPFS needs a supported dedicated worker/secure context |
 | Never crashes on missing WASM | < 1M entities practical limit |
 
 ## Custom Providers — Host Injection
@@ -321,7 +382,8 @@ const resolved = await resolveStorage({ backend: 'host-ledger', registry });
 ```
 
 `createBrowserStorageRegistry()` offers the same entry point in the browser
-package (`resolveBrowserStorage` + `memory` / `duckdb-wasm` built-ins).
+package (`resolveBrowserStorage` + `memory` / `indexeddb` / `duckdb-wasm`
+built-ins).
 
 ### 3. Replace or extend the registry
 
@@ -356,6 +418,11 @@ if (resolved.degraded || !resolved.persistent) {
 | Situation | `backend` | `persistent` | `degraded` |
 |-----------|-----------|--------------|------------|
 | Headless `memory` provider | `memory` | `false` | `false` |
+| Browser default, IndexedDB ready | `indexeddb` | `true` | `false` |
+| Browser default, IndexedDB unavailable | `memory` | `false` | `true` |
+| DuckDB WASM, memory mode (or offline) | `duckdb-wasm` | `false` | `false` (WASM active) / `true` (fallback) |
+| DuckDB WASM, `persistence: 'opfs'`, OPFS open succeeded | `duckdb-wasm` | `true` | `false` |
+| DuckDB WASM, OPFS open failed on every tier | `duckdb-wasm` | `false` | `true` |
 | DuckDB `:memory:` (default) | `duckdb` | `false` | `false` |
 | DuckDB file path, engine ready | `duckdb` | `true` | `false` |
 | DuckDB path unusable | `duckdb` | `false` | `true` |

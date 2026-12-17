@@ -1,6 +1,6 @@
 # @agentix-e/entity-resolver-browser
 
-**Browser adapters — DuckDB WASM store with 5-tier bundle distribution and pluggable storage resolution.**
+**Browser adapters — durable IndexedDB default, DuckDB WASM with optional OPFS persistence, and pluggable storage resolution.**
 
 ## Installation
 
@@ -12,8 +12,9 @@ npm install @agentix-e/entity-resolver-browser
 
 | Module | Description |
 |--------|-------------|
-| DuckDB WASM Store | In-page DuckDB WASM store with 5-tier bundle resolution and memory fallback |
-| Storage Resolver | `resolveBrowserStorage()` — environment default (`duckdb-wasm`) with provider injection |
+| IndexedDB Store | `IndexedDbEntityStore` — durable default store, survives reloads |
+| DuckDB WASM Store | In-page DuckDB WASM store with 5-tier bundle resolution, memory fallback, and opt-in OPFS persistence |
+| Storage Resolver | `resolveBrowserStorage()` — environment default (`indexeddb`) with provider injection |
 | Worker Pool | `BrowserWorkerPool` for parallel scoring |
 | Embedding | `BrowserApiEmbeddingProvider` over an HTTP API |
 
@@ -22,7 +23,7 @@ npm install @agentix-e/entity-resolver-browser
 ```typescript
 import { resolveBrowserStorage } from '@agentix-e/entity-resolver-browser';
 
-const { store, degraded } = await resolveBrowserStorage();
+const { store, persistent, degraded } = await resolveBrowserStorage();
 await store.upsertEntity({ clusterId: '1', memberIds: [10, 11], cohesion: 0.9 });
 const entity = await store.getEntity('1');
 ```

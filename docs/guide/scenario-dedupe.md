@@ -18,8 +18,8 @@ import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver-core';
 import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
 
 const records = loadCSV('customers.csv');
-const config = autoConfigure(records);
-// autoConfigure detects field types and suggests blocking+comparisons
+const { config } = autoConfigure(records);
+// autoConfigure detects field types and suggests blocking+comparisons in `config`
 ```
 
 ## Step 2: Choose a Pipeline Mode

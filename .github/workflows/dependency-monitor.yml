@@ -1,0 +1,51 @@
+name: Dependency Monitor
+
+# Continuous monitoring for the two vulnerability auditors (see
+# docs/guide/security.md). The lockfile audit runs against the exact graph CI
+# installs and blocks on high/critical advisories; GitHub Dependabot alerts are
+# reported for reconciliation and never gate the build, because alert state can
+# lag the default-branch dependency graph.
+on:
+  schedule:
+    - cron: '17 3 * * *' # daily 03:17 UTC = 11:17 Asia/Shanghai
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - 'packages/**/package.json'
+      - 'scripts/dependency-monitor.ts'
+      - '.github/workflows/dependency-monitor.yml'
+
+permissions:
+  contents: read
+  security-events: read
+
+concurrency:
+  group: dependency-monitor
+  cancel-in-progress: true
+
+jobs:
+  monitor:
+    name: Monitor lockfile audit and Dependabot alerts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Run dependency monitor
+        run: pnpm deps:monitor
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}

@@ -11,7 +11,7 @@ npm install @agentix-e/entity-resolver-core
 # For Node.js (file I/O, DuckDB, PostgreSQL)
 npm install @agentix-e/entity-resolver-node
 
-# For browser (DuckDB WASM)
+# For browser (durable IndexedDB + DuckDB WASM)
 npm install @agentix-e/entity-resolver-browser
 ```
 
@@ -123,7 +123,7 @@ await backend.close();
 - [Core Concepts](/guide/core-concepts) — Deep-dive into FS model, blocking, and scoring
 - [Scenario: Customer Deduplication](/guide/scenario-dedupe) — Practical walkthrough with code
 - [Scenario: Product Catalog Linking](/guide/scenario-linkage) — Cross-source matching
-- [Storage Backends](/guide/storage-backends) — DuckDB, PostgreSQL, WASM
+- [Storage Backends](/guide/storage-backends) — Memory, IndexedDB, DuckDB, PostgreSQL, WASM
 - [Production Deployment](/guide/production) — Docker, mTLS, auth, monitoring
 - [API Reference](/api/core/) — Full type-safe API documentation
 - [Migrating from Splink](/guide/migration) — Migration guide for Splink users

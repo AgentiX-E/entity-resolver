@@ -5,9 +5,10 @@
 Pure computation. Zero I/O. Runs anywhere JavaScript runs.
 
 ```typescript
-import { dedupe } from '@agentix-e/entity-resolver-core';
+import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver-core';
 
-const result = await dedupe(records);
+const { config } = autoConfigure(records);
+const result = await runPipeline(records, config);
 // { clusters, scoredPairs, statistics, diagnostics }
 ```
 
@@ -37,7 +38,7 @@ This package defines **only interfaces** — no I/O, no side effects. All persis
 ```typescript
 import {
   runPipeline, runPipelineFromSource,
-  autoConfigure, dedupe, linkRecords, gazetteerMatch,
+  autoConfigure, linkRecords, gazetteerMatch,
   sqlBlocking, sqlEstimateParameters,
   buildGoldenRecord,
   scoreWithLLM, encodeBloomFilter, diceCoefficient,

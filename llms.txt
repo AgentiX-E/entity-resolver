@@ -15,7 +15,7 @@ const result = await runPipeline(records, config);
 
 - **Core**: Stateless engine `f(records) → {clusters, scores, diagnostics}`. Zero I/O, runs anywhere JS runs. Defines IEntityStore/IStorageProvider/StorageRegistry/resolveEntityStore contracts.
 - **Node**: DuckDBStore, PgEntityStore, MemoryEntityStore via resolveStorage (auto → duckdb); SQL backends DuckDbSqlBackend, NodeDuckDBBackend, PgSqlBackend
-- **Browser**: DuckDBWasmStore + MemoryEntityStore via resolveBrowserStorage (auto → duckdb-wasm); BrowserWorkerPool; BrowserApiEmbeddingProvider
+- **Browser**: IndexedDbEntityStore (durable default) + DuckDBWasmStore (memory or OPFS with persistence:'opfs') + MemoryEntityStore via resolveBrowserStorage (auto → indexeddb); BrowserWorkerPool; BrowserApiEmbeddingProvider
 - **Storage layer**: core contracts + StorageRegistry; hosts inject a custom IEntityStore, IStorageProvider, or StorageRegistry; results carry backend/persistent/degraded metadata
 - **Server**: Hono REST + MCP JSON-RPC 2.0 + SSE transport (stateless)
 - **CLI**: dedupe, match, link, gazetteer, benchmark, autoconfigure

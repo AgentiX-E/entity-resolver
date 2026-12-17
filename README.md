@@ -31,7 +31,7 @@ const records = [
 ];
 
 // Auto-detect fields and blocking strategy
-const config = autoConfigure(records);
+const { config } = autoConfigure(records);
 
 // Fast path: in-memory pipeline (<10K records)
 const result = await runPipeline(records, config);
@@ -67,8 +67,10 @@ const custom = await resolveStorage({ store: myEntityStore, backend: 'my-engine'
 ```
 
 The browser package mirrors the same contract with `resolveBrowserStorage()`
-(`memory` / `duckdb-wasm`). Resolution results report `backend`, `persistent` and
-`degraded`; failed engines fall back to memory unless `fallbackToMemory: false`.
+(`memory` / `indexeddb` / `duckdb-wasm`), defaulting `'auto'` to durable
+IndexedDB. DuckDB WASM gains opt-in OPFS persistence (`persistence: 'opfs'`).
+Resolution results report `backend`, `persistent` and `degraded`; failed engines
+fall back to memory unless `fallbackToMemory: false`.
 See [docs/guide/storage-backends.md](docs/guide/storage-backends.md).
 
 ## Features
@@ -102,7 +104,7 @@ See [docs/guide/storage-backends.md](docs/guide/storage-backends.md).
 - SQL-native via DuckDB UDFs
 
 **Uniquely Browser-Capable:**
-- DuckDB WASM embedded storage
+- Durable IndexedDB storage and DuckDB WASM with optional OPFS persistence
 - Web Worker pool for parallel scoring
 - Privacy-Preserving Record Linkage (PPRL)
 - MCP integration for AI-assisted matching
@@ -113,7 +115,7 @@ See [docs/guide/storage-backends.md](docs/guide/storage-backends.md).
 |---------|------|
 | `entity-resolver-core` | Pipeline, algorithms, types — zero I/O |
 | `entity-resolver-node` | DuckDB Node + PostgreSQL backends |
-| `entity-resolver-browser` | DuckDB WASM + Web Worker pool |
+| `entity-resolver-browser` | IndexedDB + DuckDB WASM stores + Web Worker pool |
 | `entity-resolver-studio` | Web UI for interactive ER |
 | `entity-resolver-server` | REST API |
 | `entity-resolver-cli` | Command-line interface |
@@ -126,7 +128,7 @@ See [docs/guide/storage-backends.md](docs/guide/storage-backends.md).
 ```
 entity-resolver-core (contracts only)
     ├── entity-resolver-node     (DuckDB Node · PostgreSQL)
-    └── entity-resolver-browser  (DuckDB WASM · Web Workers)
+    └── entity-resolver-browser  (IndexedDB · DuckDB WASM · Web Workers)
             ├── entity-resolver-server
             ├── entity-resolver-studio
             └── entity-resolver-cli

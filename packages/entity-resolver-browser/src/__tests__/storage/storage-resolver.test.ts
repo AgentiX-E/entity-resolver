@@ -4,9 +4,12 @@
  * Custom providers are real in-test implementations; no module mocks.
  */
 import { describe, it, expect } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
 import { createBrowserStorageRegistry, resolveBrowserStorage } from '../../storage-resolver.js';
+import { IndexedDbEntityStore } from '../../storage/indexeddb-store.js';
 import { ConfigurationError, MemoryEntityStore } from '@agentix-e/entity-resolver-core';
 import type {
+  ICloseableStore,
   IEntityStore,
   IStorageProvider,
   StorageRegistry,
@@ -16,21 +19,67 @@ class DegradedMemoryStore extends MemoryEntityStore implements IEntityStore {
   readonly degraded = true;
 }
 
+async function closeStore(store: IEntityStore): Promise<void> {
+  await (store as unknown as ICloseableStore).close();
+}
+
 describe('resolveBrowserStorage — environment default', () => {
-  it('selects DuckDB WASM in the browser when no backend is named', async () => {
-    const resolved = await resolveBrowserStorage({ duckdbWasm: { offline: true } });
+  it('selects durable IndexedDB when no backend is named', async () => {
+    const resolved = await resolveBrowserStorage({
+      indexedDb: { factory: new IDBFactory(), databaseName: 'default-indexeddb' },
+    });
+    expect(resolved.backend).toBe('indexeddb');
+    expect(resolved.store).toBeInstanceOf(IndexedDbEntityStore);
+    expect(resolved.degraded).toBe(false);
+    expect(resolved.persistent).toBe(true);
+    await closeStore(resolved.store);
+  });
+
+  it('honours an explicit auto request', async () => {
+    const resolved = await resolveBrowserStorage({
+      backend: 'auto',
+      indexedDb: { factory: new IDBFactory(), databaseName: 'auto-indexeddb' },
+    });
+    expect(resolved.backend).toBe('indexeddb');
+    expect(resolved.persistent).toBe(true);
+    await closeStore(resolved.store);
+  });
+
+  it('degrades honestly to memory when IndexedDB is unavailable', async () => {
+    const resolved = await resolveBrowserStorage();
+    expect(resolved.backend).toBe('memory');
+    expect(resolved.degraded).toBe(true);
+    expect(resolved.persistent).toBe(false);
+  });
+
+  it('keeps DuckDB WASM selectable explicitly', async () => {
+    const resolved = await resolveBrowserStorage({
+      backend: 'duckdb-wasm',
+      duckdbWasm: { offline: true },
+    });
     expect(resolved.backend).toBe('duckdb-wasm');
     // Offline WASM mode serves from the internal memory fallback.
     expect(resolved.degraded).toBe(true);
     expect(resolved.persistent).toBe(false);
   });
 
-  it('honours an explicit auto request', async () => {
-    const resolved = await resolveBrowserStorage({
-      backend: 'auto',
-      duckdbWasm: { offline: true },
+  it('persists through the resolver across independent resolutions', async () => {
+    const factory = new IDBFactory();
+    const first = await resolveBrowserStorage({
+      indexedDb: { factory, databaseName: 'resolver-durable' },
     });
-    expect(resolved.backend).toBe('duckdb-wasm');
+    await first.store.upsertEntity({ clusterId: 'r1', memberIds: [4, 5], cohesion: 0.6 });
+    await closeStore(first.store);
+
+    const second = await resolveBrowserStorage({
+      indexedDb: { factory, databaseName: 'resolver-durable' },
+    });
+    expect(await second.store.getEntity('r1')).toStrictEqual({
+      clusterId: 'r1',
+      memberIds: [4, 5],
+      cohesion: 0.6,
+    });
+    await closeStore(second.store);
   });
 
   it('selects memory when requested explicitly', async () => {
@@ -63,6 +112,16 @@ describe('resolveBrowserStorage — host provider injection', () => {
     expect(resolved.persistent).toBe(true);
     expect(resolved.degraded).toBe(false);
     expect(seen).toStrictEqual([{ namespace: 'entities' }]);
+  });
+
+  it('selects the built-in indexeddb provider with provider-specific config', async () => {
+    const resolved = await resolveBrowserStorage({
+      backend: 'indexeddb',
+      config: { indexedDb: { factory: new IDBFactory(), databaseName: 'explicit-idb' } },
+    });
+    expect(resolved.backend).toBe('indexeddb');
+    expect(resolved.persistent).toBe(true);
+    await closeStore(resolved.store);
   });
 
   it('selects an injected provider by name from the providers list', async () => {
@@ -174,7 +233,7 @@ describe('resolveBrowserStorage — direct store injection', () => {
 describe('createBrowserStorageRegistry', () => {
   it('registers the built-in browser engines in order', () => {
     const registry = createBrowserStorageRegistry();
-    expect(registry.list()).toStrictEqual(['memory', 'duckdb-wasm']);
+    expect(registry.list()).toStrictEqual(['memory', 'indexeddb', 'duckdb-wasm']);
   });
 
   it('returns independent registries', () => {

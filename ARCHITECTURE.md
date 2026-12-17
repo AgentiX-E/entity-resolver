@@ -74,8 +74,9 @@ resolver around that policy:
   Default for `'auto'` is `duckdb`; failures fall back to memory with
   `degraded: true`.
 - **Browser** (`resolveBrowserStorage`, `createBrowserStorageRegistry`):
-  `DuckDBWasmStore` (`duckdb-wasm`), `MemoryEntityStore` (`memory`). Default for
-  `'auto'` is `duckdb-wasm`.
+  `IndexedDbEntityStore` (`indexeddb`, durable default for `'auto'`),
+  `DuckDBWasmStore` (`duckdb-wasm`, worker memory or OPFS-backed database when
+  `persistence: 'opfs'`), `MemoryEntityStore` (`memory`).
 - **Memory (core)**: `MemoryEntityStore`, `MemoryConfigStore` — pure JS reference
   implementations.
 - **SQL engines**: `DuckDbSqlBackend`, `NodeDuckDBBackend`, `PgSqlBackend`

@@ -33,7 +33,7 @@ const PACKAGES: PackageEntry[] = [
     name: 'browser',
     dir: 'packages/entity-resolver-browser',
     description:
-      'Browser adapters — DuckDB WASM store with 5-tier bundle distribution and storage resolver.',
+      'Browser adapters — durable IndexedDB store, DuckDB WASM with optional OPFS persistence, and storage resolver.',
   },
   {
     name: 'server',

@@ -20,15 +20,20 @@ import {
 } from '@agentix-e/entity-resolver-core';
 import { DuckDBWasmStore } from './storage/duckdb-wasm-store.js';
 import type { DuckDBWasmOptions } from './storage/duckdb-wasm-store.js';
+import { IndexedDbEntityStore } from './storage/indexeddb-store.js';
+import type { IndexedDbOptions } from './storage/indexeddb-store.js';
+
+export { DEFAULT_OPFS_DATABASE } from './storage/duckdb-wasm-store.js';
 
 /** Built-in backends plus 'auto' for environment-based selection. */
-export type BuiltinBrowserStorageBackend = 'auto' | 'duckdb-wasm' | 'memory';
+export type BuiltinBrowserStorageBackend = 'auto' | 'indexeddb' | 'duckdb-wasm' | 'memory';
 
 /** Backend name: a built-in or any provider registered by the host. */
 export type BrowserStorageBackend = BuiltinBrowserStorageBackend | (string & {});
 
 /** Configuration understood by the built-in browser providers. */
 export interface BrowserStorageConfig {
+  readonly indexedDb?: IndexedDbOptions;
   readonly duckdbWasm?: DuckDBWasmOptions;
 }
 
@@ -36,12 +41,16 @@ export interface BrowserStorageConfig {
 export interface BrowserStorageResolverOptions {
   /**
    * Backend name. Omitted or 'auto' selects the browser environment default
-   * (`duckdb-wasm`); `'memory'` is an explicit zero-dependency choice.
+   * (`indexeddb` — durable across reloads); `'duckdb-wasm'` selects the WASM
+   * engine (durable only with `persistence: 'opfs'`); `'memory'` is an explicit
+   * zero-dependency choice.
    */
   readonly backend?: BrowserStorageBackend;
+  /** Options forwarded to IndexedDbEntityStore. */
+  readonly indexedDb?: IndexedDbOptions;
   /** Options forwarded to DuckDBWasmStore. */
   readonly duckdbWasm?: DuckDBWasmOptions;
-  /** Provider-specific configuration; defaults to `{ duckdbWasm }`. */
+  /** Provider-specific configuration; defaults to `{ indexedDb, duckdbWasm }`. */
   readonly config?: unknown;
   /** Inject a ready store directly; bypasses all engine initialization. */
   readonly store?: IEntityStore;
@@ -63,12 +72,22 @@ const memoryProvider: IStorageProvider = {
   create: () => Promise.resolve(new MemoryEntityStore()),
 };
 
+const indexedDbProvider: IStorageProvider<BrowserStorageConfig> = {
+  name: 'indexeddb',
+  persistent: true,
+  create: async (config) => {
+    const store = await IndexedDbEntityStore.create(config?.indexedDb);
+    return store;
+  },
+};
+
 const duckdbWasmProvider: IStorageProvider<BrowserStorageConfig> = {
   name: 'duckdb-wasm',
-  // The WASM database lives in the page's worker memory; it does not survive a
-  // reload. Hosts that need durability inject a provider backed by durable
-  // browser storage instead of assuming the WASM store persists.
+  // Worker memory unless the caller explicitly opens an OPFS database file;
+  // an opfs-backed store that failed to open reports degraded=true, which the
+  // resolver turns into persistent=false.
   persistent: false,
+  isPersistent: (config) => config?.duckdbWasm?.persistence === 'opfs',
   create: async (config) => {
     const store = new DuckDBWasmStore(config?.duckdbWasm);
     await store.init();
@@ -76,17 +95,24 @@ const duckdbWasmProvider: IStorageProvider<BrowserStorageConfig> = {
   },
 };
 
-const DEFAULT_BROWSER_REGISTRY = new Registry([memoryProvider, duckdbWasmProvider]);
+const DEFAULT_BROWSER_REGISTRY = new Registry([
+  memoryProvider,
+  indexedDbProvider,
+  duckdbWasmProvider,
+]);
 
 /** Create a fresh registry containing the built-in browser providers. */
 export function createBrowserStorageRegistry(): StorageRegistry {
-  return new Registry([memoryProvider, duckdbWasmProvider]);
+  return new Registry([memoryProvider, indexedDbProvider, duckdbWasmProvider]);
 }
 
 function providerConfig(options: BrowserStorageResolverOptions): BrowserStorageConfig | undefined {
   if (options.config !== undefined) return options.config as BrowserStorageConfig;
-  if (options.duckdbWasm === undefined) return undefined;
-  return { duckdbWasm: options.duckdbWasm };
+  if (options.indexedDb === undefined && options.duckdbWasm === undefined) return undefined;
+  return {
+    ...(options.indexedDb !== undefined ? { indexedDb: options.indexedDb } : {}),
+    ...(options.duckdbWasm !== undefined ? { duckdbWasm: options.duckdbWasm } : {}),
+  };
 }
 
 /**
@@ -94,8 +120,8 @@ function providerConfig(options: BrowserStorageResolverOptions): BrowserStorageC
  *
  * Selection logic mirrors resolveStorage in the Node package: an injected
  * store wins, an injected provider is selected when no backend is named,
- * `'auto'` selects `duckdb-wasm`, and creation failures fall back to memory
- * with `degraded: true`.
+ * `'auto'` selects `indexeddb` (durable across reloads), and creation failures
+ * fall back to memory with `degraded: true`.
  */
 export async function resolveBrowserStorage(
   options: BrowserStorageResolverOptions = {},
@@ -118,7 +144,7 @@ export async function resolveBrowserStorage(
     {
       registry: DEFAULT_BROWSER_REGISTRY,
       defaultBackend: 'auto',
-      autoBackend: 'duckdb-wasm',
+      autoBackend: 'indexeddb',
       fallbackProvider: memoryProvider,
       logger,
     },

@@ -1,41 +1,59 @@
 # @agentix-e/entity-resolver-browser
 
 **Browser adapters** for entity-resolver-core. Entity resolution in the browser
-with DuckDB WASM, a Web Worker pool, and pluggable storage resolution.
+with IndexedDB and DuckDB WASM storage, a Web Worker pool, and pluggable
+storage resolution.
 
 ## Backends
 
 | Export | Purpose |
 |--------|---------|
-| `DuckDBWasmStore` | DuckDB WASM in-page store (worker-scoped memory, 5-tier bundle resolution) |
-| `resolveBrowserStorage(options?, logger?)` | Select/initialize a store; default `'auto'` → `duckdb-wasm` |
-| `createBrowserStorageRegistry()` | Fresh `StorageRegistry` with `memory`, `duckdb-wasm` |
+| `IndexedDbEntityStore` | Durable IndexedDB store (`create({ databaseName?, storeName?, factory? })`) |
+| `DuckDBWasmStore` | DuckDB WASM in-page store (worker memory by default; OPFS-backed with `persistence: 'opfs'`) |
+| `resolveBrowserStorage(options?, logger?)` | Select/initialize a store; default `'auto'` → `indexeddb` |
+| `createBrowserStorageRegistry()` | Fresh `StorageRegistry` with `memory`, `indexeddb`, `duckdb-wasm` |
 | `BrowserWorkerPool` | Parallel scoring worker pool |
 | `BrowserApiEmbeddingProvider` | Embedding provider over an HTTP API |
 
 `resolveBrowserStorage` accepts the same host injection options as the Node
 resolver (`store`, `provider`, `providers`, `registry`, `fallbackToMemory`), so
-a host can plug in durable browser storage (IndexedDB, OPFS, remote sync) by
-implementing `IStorageProvider` from `@agentix-e/entity-resolver-core`.
+a host can plug in remote sync or another engine by implementing
+`IStorageProvider` from `@agentix-e/entity-resolver-core`.
 
 ```typescript
-import { resolveBrowserStorage } from '@agentix-e/entity-resolver-browser';
+import {
+  IndexedDbEntityStore,
+  DuckDBWasmStore,
+  resolveBrowserStorage,
+} from '@agentix-e/entity-resolver-browser';
 
-// Environment default: DuckDB WASM
-const { store, degraded } = await resolveBrowserStorage();
+// Environment default: durable IndexedDB (survives reloads)
+const { store, backend, persistent, degraded } = await resolveBrowserStorage();
 
-// Air-gapped / offline: skip the WASM download and use the memory fallback
-const offline = await resolveBrowserStorage({ duckdbWasm: { offline: true } });
+// Explicit DuckDB WASM, worker memory (non-durable)
+const wasmMemory = await resolveBrowserStorage({
+  backend: 'duckdb-wasm',
+  duckdbWasm: { wasmUrl: '/assets/duckdb-eh.wasm' },
+});
+
+// DuckDB WASM with OPFS persistence (survives reloads in browsers with OPFS)
+const wasmDurable = await resolveBrowserStorage({
+  backend: 'duckdb-wasm',
+  duckdbWasm: { wasmUrl: '/assets/duckdb-eh.wasm', persistence: 'opfs' },
+});
 
 // Low-level construction
-import { DuckDBWasmStore } from '@agentix-e/entity-resolver-browser';
+const idb = await IndexedDbEntityStore.create({ databaseName: 'my-app' });
 const wasm = new DuckDBWasmStore({ wasmUrl: '/assets/duckdb-eh.wasm' });
 await wasm.init();
 ```
 
-> `DuckDBWasmStore` keeps its database in worker memory: data is not persisted
-> across page reloads (`persistent: false`). For durability, inject a provider
-> backed by durable browser storage.
+> `DuckDBWasmStore` defaults to worker-scoped memory (`persistent: false`). Set
+> `persistence: 'opfs'` (optional `opfsPath`, default `entity-resolver.duckdb`)
+> for a durable OPFS database; if OPFS is unavailable the store degrades to its
+> memory fallback and reports `degraded: true`, `persistent: false`. IndexedDB
+> is the browser default because it is durable, broadly available, and needs no
+> WASM download.
 
 ## License
 

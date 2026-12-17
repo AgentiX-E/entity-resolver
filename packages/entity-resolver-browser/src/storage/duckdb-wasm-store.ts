@@ -15,7 +15,22 @@ import type { EntityId } from '@agentix-e/entity-resolver-core';
 import type { IEntityStore, ICloseableStore, EntityRecord } from '@agentix-e/entity-resolver-core';
 import { MemoryEntityStore } from '@agentix-e/entity-resolver-core';
 import type { ILogger } from '@agentix-e/entity-resolver-core';
-import { NoopLogger } from '@agentix-e/entity-resolver-core';
+import { ConfigurationError, NoopLogger } from '@agentix-e/entity-resolver-core';
+
+/** Default filename for an OPFS-backed DuckDB WASM database. */
+export const DEFAULT_OPFS_DATABASE = 'entity-resolver.duckdb';
+
+/** Pattern for a single filename inside the origin-private filesystem. */
+const OPFS_FILENAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+function validateOpfsPath(path: string): string {
+  if (!OPFS_FILENAME_PATTERN.test(path) || path.includes('..')) {
+    throw new ConfigurationError(`Invalid OPFS database path "${path}"`, {
+      details: { pattern: OPFS_FILENAME_PATTERN.source },
+    });
+  }
+  return path;
+}
 
 /**
  * Configuration for DuckDB WASM initialization.
@@ -52,6 +67,22 @@ export interface DuckDBWasmOptions {
    * Useful for diagnosing network/CDN issues in enterprise environments.
    */
   readonly debug?: boolean;
+
+  /**
+   * Storage mode for the WASM database. Default: `'memory'` (worker-scoped,
+   * lost on reload). `'opfs'` opens the database file in the origin-private
+   * filesystem so entities survive reloads; requires a browser with OPFS
+   * synchronous access handles (dedicated workers). If OPFS is unavailable the
+   * store degrades honestly to the memory fallback (`degraded: true`).
+   */
+  readonly persistence?: 'memory' | 'opfs';
+
+  /**
+   * Database filename inside OPFS when `persistence: 'opfs'`.
+   * Must be a single filename (no path separators or traversal).
+   * Default: {@link DEFAULT_OPFS_DATABASE}.
+   */
+  readonly opfsPath?: string;
 }
 
 /** Result of WASM initialization — provides status for monitoring. */
@@ -78,8 +109,14 @@ interface DuckDBWasmConnection {
 }
 
 /** DuckDB WASM database interface (subset of DuckDBWasm API). */
+interface DuckDBWasmOpenConfig {
+  path: string;
+  accessMode?: number;
+}
+
 interface DuckDBWasmDatabase {
   instantiate(mainModule: string): Promise<void>;
+  open(config: DuckDBWasmOpenConfig): Promise<void>;
   connect(): Promise<DuckDBWasmConnection>;
   terminate(): Promise<void>;
 }
@@ -100,11 +137,26 @@ export class DuckDBWasmStore implements IEntityStore, ICloseableStore {
   };
 
   private opts: DuckDBWasmOptions;
+  private readonly opfsPath: string | null;
 
   constructor(options?: DuckDBWasmOptions, logger: ILogger = NoopLogger) {
     this.fallback = new MemoryEntityStore();
     this.opts = options ?? {};
     this.logger = logger;
+    const persistence: unknown = this.opts.persistence;
+    if (persistence !== undefined && persistence !== 'memory' && persistence !== 'opfs') {
+      throw new ConfigurationError(
+        `Unsupported DuckDB WASM persistence mode ${JSON.stringify(persistence)}`,
+        {
+          details: { supported: ['memory', 'opfs'] },
+        },
+      );
+    }
+    if (persistence === 'opfs') {
+      this.opfsPath = validateOpfsPath(this.opts.opfsPath ?? DEFAULT_OPFS_DATABASE);
+    } else {
+      this.opfsPath = null;
+    }
   }
 
   /** Get initialization result for health monitoring. */
@@ -118,6 +170,14 @@ export class DuckDBWasmStore implements IEntityStore, ICloseableStore {
    */
   get degraded(): boolean {
     return !this.initResult.wasmActive;
+  }
+
+  /**
+   * True only when the WASM engine is active on an OPFS-backed database file,
+   * so entities survive page reloads.
+   */
+  get persistent(): boolean {
+    return this.initResult.wasmActive && this.opfsPath !== null;
   }
 
   /**
@@ -146,7 +206,12 @@ export class DuckDBWasmStore implements IEntityStore, ICloseableStore {
         this.log(`Trying ${tier}: ${url}`);
         const result = await this.tryInitWithUrl(duckdb, url);
         if (result) {
-          this.initResult = { tier, wasmActive: true, status: `WASM active via ${tier}` };
+          const suffix = this.opfsPath ? ` (OPFS ${this.opfsPath})` : '';
+          this.initResult = {
+            tier,
+            wasmActive: true,
+            status: `WASM active via ${tier}${suffix}`,
+          };
           this.log(`WASM initialized via ${tier}`);
           return this.initResult;
         }
@@ -213,7 +278,23 @@ export class DuckDBWasmStore implements IEntityStore, ICloseableStore {
       this.db = new AsyncDuckDB(logger, worker);
       // The download and compile step is the only truly slow part of the tier,
       // so the timeout belongs here rather than on worker construction.
-      if (!(await this.instantiateWithTimeout(this.db, bundle.mainModule, timeout))) return false;
+      if (!(await this.instantiateWithTimeout(this.db, bundle.mainModule, timeout))) {
+        await this.disposeDatabase();
+        return false;
+      }
+      if (this.opfsPath !== null) {
+        try {
+          await this.db.open({ path: `opfs://${this.opfsPath}`, accessMode: 1 });
+        } catch (error) {
+          this.logger.debug('OPFS database open failed for URL tier', {
+            operation: 'DuckDBWasmStore.tryInitWithUrl',
+            url,
+            cause: String(error),
+          });
+          await this.disposeDatabase();
+          return false;
+        }
+      }
       this.conn = await this.db.connect();
 
       await this.conn.query(`CREATE TABLE IF NOT EXISTS er_entities (
@@ -227,8 +308,32 @@ export class DuckDBWasmStore implements IEntityStore, ICloseableStore {
         url,
         cause: String(err),
       });
+      await this.disposeDatabase();
       // SAFE: intentional tier fallback — this URL failed, the caller tries the next tier
       return false;
+    }
+  }
+
+  /** Release a partially initialized connection/database after a failed tier. */
+  private async disposeDatabase(): Promise<void> {
+    const conn = this.conn;
+    const db = this.db;
+    this.conn = null;
+    this.db = null;
+    this.ready = false;
+    if (conn) {
+      try {
+        await conn.close();
+      } catch {
+        // Best-effort cleanup of a connection that never became usable.
+      }
+    }
+    if (db) {
+      try {
+        await db.terminate();
+      } catch {
+        // Best-effort cleanup of a database that failed to open.
+      }
     }
   }
 
@@ -416,7 +521,6 @@ export class DuckDBWasmStore implements IEntityStore, ICloseableStore {
   }
 
   async close(): Promise<void> {
-    if (this.conn) await this.conn.close();
-    if (this.db) await this.db.terminate();
+    await this.disposeDatabase();
   }
 }

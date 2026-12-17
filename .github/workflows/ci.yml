@@ -48,6 +48,9 @@ jobs:
       - name: Typecheck benchmark harness
         run: pnpm typecheck:bench
 
+      - name: Typecheck maintenance scripts
+        run: pnpm typecheck:scripts
+
       - name: Lint
         run: pnpm lint
 
@@ -64,6 +67,11 @@ jobs:
       # protocol cannot ship as "just a benchmark change".
       - name: Benchmark harness tests
         run: pnpm test:bench
+
+      # The dependency monitor decides when a lockfile advisory blocks a
+      # release; its parsing and policy rules are pinned by unit tests.
+      - name: Maintenance script tests
+        run: pnpm test:scripts
 
       # Zero tokens, so it costs nothing to run on every push: the patterns-only
       # extractor is fed eight documents that try to dictate its output, and the

@@ -2,7 +2,7 @@
   "name": "@agentix-e/entity-resolver",
   "version": "0.0.0",
   "private": true,
-  "description": "Entity Resolver for Node.js and browser — stateless pure computation engine with WASM acceleration",
+  "description": "Entity Resolver for Node.js and browser \u2014 stateless pure computation engine with WASM acceleration",
   "repository": {
     "type": "git",
     "url": "https://github.com/AgentiX-E/entity-resolver.git"
@@ -28,7 +28,10 @@
     "docs:api": "tsx docs/scripts/generate-api.ts",
     "changeset": "changeset",
     "ci": "pnpm lint && pnpm typecheck && pnpm test && pnpm format",
-    "typecheck:bench": "tsc -p tsconfig.bench.json"
+    "typecheck:bench": "tsc -p tsconfig.bench.json",
+    "deps:monitor": "node --import tsx scripts/dependency-monitor.ts",
+    "test:scripts": "vitest run --config vitest.scripts.config.ts",
+    "typecheck:scripts": "tsc -p tsconfig.scripts.json"
   },
   "devDependencies": {
     "@changesets/cli": "^3.1.0",

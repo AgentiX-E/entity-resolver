@@ -36,8 +36,8 @@ features:
     title: 12 Evaluation Metrics
     details: Pairwise P/R/F1, cluster P/R/F1, B³ P/R/F1, ARI, FMI, V-measure. Full diagnostic waterfall with histograms and m/u charts.
   - icon: 🗄️
-    title: 4 Storage Backends
-    details: In-memory (zero-dependency), DuckDB embedded (Node.js), PostgreSQL with mTLS, DuckDB WASM (browser) with 5-tier bundle distribution. Contracts live in core; hosts can inject their own IStorageProvider.
+    title: 5 Storage Backends
+    details: In-memory (zero-dependency), IndexedDB (durable browser default), DuckDB embedded (Node.js), PostgreSQL with mTLS, DuckDB WASM (browser, worker memory or OPFS persistence) with 5-tier bundle distribution. Contracts live in core; hosts can inject their own IStorageProvider.
   - icon: 🚀
     title: Production Ready
     details: Docker images, Hono REST API, MCP tools, auth middleware, rate limiting, health monitoring, incremental update engine.
@@ -81,7 +81,7 @@ console.log(result.diagnostics);   // waterfall, histograms, m/u charts
 | Clustering Algorithms | 12 (Connected Components, DBSCAN, Unique Mapping + 9 pyJedAI algorithms) |
 | Evaluation Metrics | 12 (Pairwise, Cluster, B³, ARI, FMI, V-measure) |
 | WASM Kernels | 5 (Rust → WASM, ~5x speedup) |
-| Storage Backends | 4 (Memory, DuckDB, PostgreSQL, DuckDB WASM) |
+| Storage Backends | 5 (Memory, IndexedDB, DuckDB, PostgreSQL, DuckDB WASM) |
 | Benchmarked Datasets | 9 (FEBRL 5000, DBLP-ACM, Abt-Buy, Amazon-Google, WDC Products, WDC Offers, iTunes-Amazon, Cora + Synthetic 1M) |
 | Scalability | Linear O(N) scaling verified 1K→1M at ~400K rec/s (20% dup) |
 | Test Coverage (core) | 97.85% statements, 89.77% branches |

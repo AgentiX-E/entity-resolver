@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Browser durability and continuous dependency monitoring — 2026-12-17
+
+- `@agentix-e/entity-resolver-browser` adds `IndexedDbEntityStore` — a durable
+  `IEntityStore` backed by the standard IndexedDB transaction API (`databaseName`,
+  `storeName`, optional injected `factory`). Merge and split run in a single
+  read-write transaction, member IDs are cloned on read/write, and the browser
+  resolver now defaults `'auto'` to `indexeddb` (durable across reloads) with
+  built-ins `memory` / `indexeddb` / `duckdb-wasm`.
+- `DuckDBWasmStore` gains opt-in OPFS persistence: `persistence: 'opfs'` opens
+  `opfs://<opfsPath>` (default `entity-resolver.duckdb`) before connecting,
+  exposes `persistent: true` only while the OPFS database is active, validates
+  filenames against path traversal, releases failed database handles on each
+  tier, and degrades to memory with `degraded: true` when OPFS is unavailable.
+- Adds the `Dependency Monitor` workflow and `pnpm deps:monitor`
+  (`scripts/dependency-monitor.ts`): a scheduled lockfile audit
+  (`pnpm audit --json --audit-level=high`, high/critical blocks) reconciled with
+  GitHub Dependabot alerts (reported as warnings, never a build gate), with unit
+  tests wired into CI and documented in `docs/guide/security.md`.
+- Syncs browser/storage documentation, API references, READMEs, `llms.txt`, and
+  architecture diagrams with the durable browser default and OPFS mode, and
+  repairs stale examples that called a non-existent `dedupe()` helper or passed
+  `autoConfigure()`'s wrapper object directly to `runPipeline()`.
+
 ### Persistence layer contracts and pluggable storage resolution — 2026-12-17
 
 - `entity-resolver-core` now defines `IStorageProvider`, `StorageRegistry`, and

@@ -5,7 +5,10 @@
 Stateless pure-computation engine with WASM acceleration. One import, all packages.
 
 ```typescript
-import { dedupe, linkRecords, autoConfigure } from '@agentix-e/entity-resolver';
+import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver';
+
+const { config } = autoConfigure(records);
+const result = await runPipeline(records, config);
 ```
 
 ## Packages Included
@@ -14,7 +17,7 @@ import { dedupe, linkRecords, autoConfigure } from '@agentix-e/entity-resolver';
 |---------|--------|
 | `entity-resolver-core` | Algorithm engine, types, DI contracts, memory stores |
 | `entity-resolver-node` | DuckDB / PostgreSQL stores, storage resolver, SQL backends |
-| `entity-resolver-browser` | DuckDB WASM store, storage resolver, worker pool |
+| `entity-resolver-browser` | IndexedDB + DuckDB WASM stores, storage resolver, worker pool |
 | `entity-resolver-server` | REST + MCP API (stateless) |
 | `entity-resolver-cli` | Command-line tool |
 | `entity-resolver-visual` | Diagnostic components |

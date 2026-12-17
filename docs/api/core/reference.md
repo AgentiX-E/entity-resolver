@@ -5,16 +5,17 @@
 Pure computation. Zero I/O. Runs anywhere JavaScript runs.
 
 ```typescript
-import { dedupe } from '@agentix-e/entity-resolver-core';
+import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver-core';
 
-const result = await dedupe(records);
+const { config } = autoConfigure(records);
+const result = await runPipeline(records, config);
 // { clusters, scoredPairs, statistics, diagnostics }
 ```
 
 ## Features
 
 - **Fellegi-Sunter** probabilistic model with EM parameter estimation
-- **19 scorers** — exact, levenshtein, jaro_winkler, dice, soundex, +14 more
+- **23 scorers** (22 measures) — exact, levenshtein, jaro_winkler, cjk_pinyin, cjk_org, token_set, +17 more
 - **12 clustering algorithms** — Connected Components, DBSCAN, 9 pyJedAI algorithms
 - **8 blocking strategies** — Standard, Token, Sorted Neighborhood, Meta-blocking
 - **WASM acceleration** — ~5x faster for string scorers (auto-fallback to pure JS)
@@ -37,7 +38,7 @@ This package defines **only interfaces** — no I/O, no side effects. All persis
 ```typescript
 import {
   runPipeline, runPipelineFromSource,
-  autoConfigure, dedupe, linkRecords, gazetteerMatch,
+  autoConfigure, linkRecords, gazetteerMatch,
   sqlBlocking, sqlEstimateParameters,
   buildGoldenRecord,
   scoreWithLLM, encodeBloomFilter, diceCoefficient,
