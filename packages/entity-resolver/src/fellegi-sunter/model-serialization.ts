@@ -83,7 +83,7 @@ export function serializeModel(
   const model: SerializedModel = {
     version: MODEL_VERSION,
     serializedAt: new Date().toISOString(),
-    producedBy: '0.1.0',
+    producedBy: '1.0.0',
     parameters: serializeFSParams(emResult.parameters),
     comparisons: comparisons.map(serializeComparisonSpec),
     blocking: serializeBlockingConfig(blocking),

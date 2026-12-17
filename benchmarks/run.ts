@@ -11,7 +11,7 @@
  * All paths are repo-relative (resolve from import.meta.url).
  * Results are written to benchmarks/output/.
  */
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { BenchmarkReport, ComparisonMatrix, ComparisonCell } from './lib/types.js';
 import { generateHtmlReport, generateJsonReport } from './lib/reporter.js';
@@ -19,7 +19,11 @@ import { runEntityResolverAccuracyBenchmarks } from './suites/accuracy.js';
 import { runSplinkBenchmarks, runGoldenMatchBenchmarks } from './suites/competitors.js';
 
 const OUTPUT_DIR = resolve(new URL('.', import.meta.url).pathname, 'output');
-const ENTITY_RESOLVER_VERSION = '0.1.0-beta'; // TODO: read from package.json
+const ENTITY_RESOLVER_VERSION = (
+  JSON.parse(
+    readFileSync(new URL('../packages/entity-resolver/package.json', import.meta.url), 'utf8'),
+  ) as { version: string }
+).version;
 
 async function main(): Promise<void> {
   mkdirSync(OUTPUT_DIR, { recursive: true });

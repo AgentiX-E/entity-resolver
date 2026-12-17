@@ -14,4 +14,4 @@ export type { StudioState, StudioAction } from './state-machine.js';
 
 export { StudioPairReviewElement } from './components/pair-review.js';
 
-export const studioVersion = '0.1.0';
+export const studioVersion = '1.0.0';

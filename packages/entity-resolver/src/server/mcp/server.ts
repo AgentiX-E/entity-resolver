@@ -26,7 +26,7 @@ import { getHealth } from '../logging/health.js';
 // ═══════════════════════════════════════════════════════════
 
 /** Server version. */
-const SERVER_VERSION = '0.1.0';
+const SERVER_VERSION = '1.0.0';
 const SERVER_NAME = '@agentix-e/entity-resolver';
 
 /** Track initialization state for MCP lifecycle. */

@@ -1,6 +1,6 @@
 {
   "name": "@agentix-e/entity-resolver",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Entity resolution for Node.js and the browser — matching, blocking, clustering, extraction, storage adapters, CLI, HTTP/MCP server, and visual diagnostics in one package",
   "keywords": [
     "entity-resolution",
