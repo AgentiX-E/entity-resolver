@@ -450,6 +450,23 @@ describe('isValidCnId', () => {
     expect(isValidCnId('1101051949123100XX')).toBe(false);
     expect(isValidCnId('1101051949123100')).toBe(false);
   });
+
+  it('rejects an impossible birth month even when the checksum is valid', () => {
+    // Body "11010519491331002" encodes month 13; its recomputed check digit is
+    // "1", so the checksum alone accepts it. A resident ID must carry a real
+    // YYYYMMDD birth date, not merely a checksum-valid 17-digit body.
+    expect(isValidCnId('110105194913310021')).toBe(false);
+  });
+
+  it('rejects an impossible birth day even when the checksum is valid', () => {
+    // 2024-02-30 never existed; the check digit still validates the body.
+    expect(isValidCnId('110105202402300021')).toBe(false);
+  });
+
+  it('accepts a leap-day birth date with a valid checksum', () => {
+    // Guard the fix: 2024-02-29 is a real date and must stay accepted.
+    expect(isValidCnId('11010520240229002X')).toBe(true);
+  });
 });
 
 describe('normalizePhoneValue — country inference', () => {

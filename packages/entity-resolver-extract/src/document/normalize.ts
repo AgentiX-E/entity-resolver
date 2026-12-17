@@ -722,6 +722,17 @@ export function isValidCnId(value: string): boolean {
   const code = value.normalize('NFKC').trim().toUpperCase();
   if (code.length !== 18) return false;
   if (!/^\d{17}[\dX]$/.test(code)) return false;
+  // Positions 7-14 encode a real YYYYMMDD birth date. A checksum-valid body
+  // carrying an impossible date (month 13, 30 February, ...) is not a resident
+  // identity number and must not be extracted as one. buildIso is the single
+  // calendar gate shared by every numeric-date path in this module, so the ID
+  // validator cannot drift from the date normalizer's notion of a real day.
+  if (
+    buildIso(Number(code.slice(6, 10)), Number(code.slice(10, 12)), Number(code.slice(12, 14))) ===
+    null
+  ) {
+    return false;
+  }
   let sum = 0;
   for (let i = 0; i < 17; i++) {
     sum += Number(code[i]) * CN_ID_WEIGHTS[i]!;

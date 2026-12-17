@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Impossible birth dates rejected in resident ID validation — 2026-12-17
+
+- `isValidCnId()` now validates the `YYYYMMDD` birth-date segment with the
+  shared `buildIso()` calendar gate, so a checksum-valid body carrying an
+  impossible date (month 13, 30 February) is no longer extracted as a valid ID;
+  leap-day birth dates remain accepted.
+
 ### Date-shaped prefix no longer drops valid mobiles — 2026-12-17
 
 #### Fixed

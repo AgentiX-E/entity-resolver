@@ -635,6 +635,22 @@ all nine linkage boards and seven extraction corpora are unchanged, opponents
 stay at recorded baselines, and the deterministic replay remains bit-identical
 at F1 = 1.000 with zero tokens.
 
+#### Iteration 70 — impossible birth dates no longer pass as resident IDs
+
+`isValidCnId()` verified only the GB 11643 check digit, character set and
+length — never the `YYYYMMDD` birth date in positions 7-14. A body such as
+`11010519491331002` (month 13) or `11010520240230002` (30 February) with a
+correctly recomputed check digit was accepted and extracted by
+`findIdentifiers()` and `extract-document.ts` at confidence 0.99 as a valid
+resident identity number. The fix routes the birth-date segment through
+`buildIso()` — the same single calendar gate every numeric-date path in the
+module already uses — so the ID validator can no longer disagree with the date
+normalizer about which days exist. Three TDD cases pin the month-13 and
+30-February rejections plus a leap-day birth date that must stay accepted.
+No corpus document contains a checksum-valid ID with an impossible date, so
+all boards are unchanged and the deterministic replay remains bit-identical at
+F1 = 1.000 with zero tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
