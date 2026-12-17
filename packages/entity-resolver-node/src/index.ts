@@ -15,12 +15,21 @@ export type { DuckDBStoreConfig } from './storage/duckdb-store.js';
 export { DuckDBStore } from './storage/duckdb-store.js';
 
 // Storage resolution
-export type { ResolvedStorage } from './storage-resolver.js';
-export { resolveStorage } from './storage-resolver.js';
+export type {
+  BuiltinStorageBackend,
+  DuckDBOptions,
+  NodeStorageConfig,
+  PgOptions,
+  ResolvedStorage,
+  StorageBackend,
+  StorageResolverOptions,
+} from './storage-resolver.js';
+export { createNodeStorageRegistry, resolveStorage } from './storage-resolver.js';
 
 // SQL Backend
 export type { DuckDbSqlBackendConfig } from './storage/duckdb-sql-backend.js';
 export { DuckDbSqlBackend } from './storage/duckdb-sql-backend.js';
+export { NodeDuckDBBackend } from './duckdb-backend.js';
 export type { PgSqlBackendConfig } from './storage/pg-sql-backend.js';
 export { PgSqlBackend } from './storage/pg-sql-backend.js';
 // Embedding providers

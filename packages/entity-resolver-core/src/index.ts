@@ -20,7 +20,16 @@ export type {
 // Interfaces
 export type { IScorer, ScorerFactory } from './interfaces/IScorer.js';
 export type { IEntityStore, ICloseableStore, EntityRecord } from './interfaces/IEntityStore.js';
+export type { IStorageProvider } from './interfaces/IStorageProvider.js';
 export type { IConfigStore, StoredConfig } from './interfaces/IConfigStore.js';
+
+// Persistence layer — registry and runtime-neutral resolution policy
+export { StorageRegistry, resolveEntityStore } from './storage/storage-registry.js';
+export type {
+  StorageResolution,
+  ResolveStorageOptions,
+  StorageResolverDefaults,
+} from './storage/storage-registry.js';
 export type { ILogger, LogLevel, LogContext } from './interfaces/ILogger.js';
 export { NoopLogger } from './interfaces/ILogger.js';
 export type { IDataSource, ReadOptions } from './interfaces/IDataSource.js';

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Persistence layer contracts and pluggable storage resolution — 2026-12-17
+
+- `entity-resolver-core` now defines `IStorageProvider`, `StorageRegistry`, and
+  `resolveEntityStore()` — the runtime-neutral policy for resolving an
+  `IEntityStore`. Core still imports no database driver; hosts can inject a
+  ready `store`, a single `provider`, extra `providers`, or a full `registry`.
+- `@agentix-e/entity-resolver-node` `resolveStorage()` now selects the Node
+  environment default (`duckdb`) for `'auto'`/omitted backend, accepts custom
+  provider names, exposes `createNodeStorageRegistry()`, and propagates
+  `persistent`/`degraded` metadata. `DuckDBStore` reports `degraded` when serving
+  from its memory fallback.
+- `@agentix-e/entity-resolver-browser` gains the matching
+  `resolveBrowserStorage()` / `createBrowserStorageRegistry()` API, defaulting
+  `'auto'` to `duckdb-wasm` with `DuckDBWasmStore.degraded` reporting.
+- Exported `NodeDuckDBBackend` from the node package (previously only reachable
+  via an internal dist path) and synced all storage, PPRL, visual, and package
+  documentation with the real exports and behavior.
+
 ### Service numbers survive `defaultCountry: 'CN'` — 2026-12-17
 
 - `withCountry()` no longer turns a mainland 400/800 hotline into a `+86`

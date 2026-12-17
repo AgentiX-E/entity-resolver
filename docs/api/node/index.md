@@ -12,19 +12,23 @@ npm install @agentix-e/entity-resolver-node
 
 | Module | Description |
 |--------|-------------|
-| DuckDB Store | DuckDB embedded store with JSON-based member storage |
+| DuckDB Store | Embedded DuckDB store (`DuckDBStore.create({ path })`) |
 | PostgreSQL Store | PostgreSQL store with mTLS support and connection pooling |
-| Storage Resolver | Auto-detection of available backends with graceful degradation |
+| Storage Resolver | `resolveStorage()` — environment default (`duckdb`) with provider injection, memory fallback, and `persistent`/`degraded` metadata |
+| SQL Backends | `DuckDbSqlBackend`, `NodeDuckDBBackend` (UDF support), `PgSqlBackend` |
 
 ## Quick Example
 
 ```typescript
 import { resolveStorage } from '@agentix-e/entity-resolver-node';
 
-const storage = await resolveStorage({ prefer: 'duckdb', fallback: 'memory' });
-await storage.upsertEntity({ id: '1', fields: { name: 'John' } });
+const { store, backend, persistent, degraded } = await resolveStorage({
+  duckdbPath: './er.duckdb',
+});
+await store.upsertEntity({ clusterId: '1', memberIds: [10, 11], cohesion: 0.9 });
+const entity = await store.getEntity('1');
 ```
 
 ## Complete API Reference
 
-→ [Full auto-generated API reference](/api/node/reference)
+→ [Full API reference](/api/node/reference)

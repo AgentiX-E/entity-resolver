@@ -392,11 +392,12 @@ describe('PgEntityStore CRUD operations', () => {
 // ══════════════════════════════════════════════════════════════
 
 describe('resolveStorage', () => {
-  it('resolves to memory by default', async () => {
+  it('resolves to the Node environment default (embedded DuckDB)', async () => {
     const result = await resolveStorage();
-    expect(result.backend).toBe('memory');
+    expect(result.backend).toBe('duckdb');
     expect(result.store).toBeDefined();
-  });
+    await (result.store as unknown as { close(): Promise<void> }).close();
+  }, 10000);
 
   it('resolves to memory when explicitly requested', async () => {
     const result = await resolveStorage({ backend: 'memory' });

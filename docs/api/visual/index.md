@@ -17,10 +17,18 @@ npm install @agentix-e/entity-resolver-visual
 ## Quick Example
 
 ```typescript
-import { createWaterfallChart, createHistogram } from '@agentix-e/entity-resolver-visual';
+import {
+  buildWaterfallData,
+  buildHistogramData,
+  registerAllElements,
+} from '@agentix-e/entity-resolver-visual';
 
-const chart = createWaterfallChart(diagnostics.matchWeightBins);
-document.body.appendChild(chart);
+// Layer 1: framework-agnostic JSON for your own renderer
+const waterfall = buildWaterfallData(result, 0);
+const histogram = buildHistogramData(result, 0.7);
+
+// Layer 3: register the web components (<er-waterfall> etc.)
+registerAllElements();
 ```
 
 ## Complete API Reference

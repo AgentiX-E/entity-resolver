@@ -27,12 +27,13 @@ const PACKAGES: PackageEntry[] = [
     name: 'node',
     dir: 'packages/entity-resolver-node',
     description:
-      'Node.js adapters — DuckDB embedded store, PostgreSQL store with mTLS, storage resolver.',
+      'Node.js adapters — DuckDB embedded store, PostgreSQL store with mTLS, pluggable storage resolver.',
   },
   {
     name: 'browser',
     dir: 'packages/entity-resolver-browser',
-    description: 'Browser adapters — DuckDB WASM store with 4-tier enterprise distribution.',
+    description:
+      'Browser adapters — DuckDB WASM store with 5-tier bundle distribution and storage resolver.',
   },
   {
     name: 'server',

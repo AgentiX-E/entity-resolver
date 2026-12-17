@@ -113,6 +113,14 @@ export class DuckDBWasmStore implements IEntityStore, ICloseableStore {
   }
 
   /**
+   * True while the store is serving from the memory fallback because the WASM
+   * engine is not active (before init, offline mode, or failed init).
+   */
+  get degraded(): boolean {
+    return !this.initResult.wasmActive;
+  }
+
+  /**
    * Initialize DuckDB WASM with enterprise distribution model.
    *
    * Resolution order:

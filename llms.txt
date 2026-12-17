@@ -13,10 +13,11 @@ const result = await runPipeline(records, config);
 
 ## Architecture
 
-- **Core**: Stateless engine `f(records) → {clusters, scores, diagnostics}`. Zero I/O, runs anywhere JS runs.
-- **Node**: FileDataSource, SqliteEntityStore, FileConfigStore
-- **Browser**: FetchDataSource, IndexedDBEntityStore, LocalStorageConfigStore
-- **Server**: Hono REST + MCP JSON-RPC 2.0 + SSE transport
+- **Core**: Stateless engine `f(records) → {clusters, scores, diagnostics}`. Zero I/O, runs anywhere JS runs. Defines IEntityStore/IStorageProvider/StorageRegistry/resolveEntityStore contracts.
+- **Node**: DuckDBStore, PgEntityStore, MemoryEntityStore via resolveStorage (auto → duckdb); SQL backends DuckDbSqlBackend, NodeDuckDBBackend, PgSqlBackend
+- **Browser**: DuckDBWasmStore + MemoryEntityStore via resolveBrowserStorage (auto → duckdb-wasm); BrowserWorkerPool; BrowserApiEmbeddingProvider
+- **Storage layer**: core contracts + StorageRegistry; hosts inject a custom IEntityStore, IStorageProvider, or StorageRegistry; results carry backend/persistent/degraded metadata
+- **Server**: Hono REST + MCP JSON-RPC 2.0 + SSE transport (stateless)
 - **CLI**: dedupe, match, link, gazetteer, benchmark, autoconfigure
 - **Visual**: 3-layer (Data API + Headless + Web Components)
 
@@ -39,10 +40,12 @@ const result = await runPipeline(records, config);
 ## Interfaces
 
 ```typescript
-interface IDataSource { read(): AsyncIterable<Record<string, unknown>> }
-interface IEntityStore { getEntity, queryNeighbors, upsertEntity, applyMerge, applySplit }
-interface IConfigStore { load, save, list }
-interface IScorer { readonly name; score(a, b, field): number }
+interface IDataSource { read(options?: ReadOptions): AsyncIterable<Record<string, unknown>>; estimatedCount(): Promise<number> }
+interface IEntityStore { readonly degraded?: boolean; getEntity, queryNeighbors, upsertEntity, deleteEntity, applyMerge, applySplit }
+interface IConfigStore { load, save, list, delete }
+interface IStorageProvider<TConfig = unknown> { readonly name; readonly persistent; isPersistent?; create(config?): Promise<IEntityStore> }
+interface StorageRegistry { register, has, get, list, extend }
+interface IScorer { readonly name; readonly kernelized; score(a, b, field): number }
 interface ILogger { debug, info, warn, error }
 ```
 

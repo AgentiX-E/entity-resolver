@@ -1,10 +1,15 @@
 # Scenario: Privacy-Preserving Record Linkage (PPRL)
 
-This guide covers matching records across organizations without sharing plaintext personally identifiable information (PII).
+This guide covers matching records across organizations without sharing plaintext
+personally identifiable information (PII).
 
 ## 1. What is PPRL and When to Use It
 
-Privacy-Preserving Record Linkage (PPRL) allows two parties to identify matching records without revealing the underlying data. Instead of sharing raw names, emails, or addresses, each party encodes their data into Bloom filters — compact bit vectors that preserve similarity while preventing reverse-engineering.
+Privacy-Preserving Record Linkage (PPRL) allows two parties to identify matching
+records without revealing the underlying data. Instead of sharing raw names,
+emails, or addresses, each party encodes their records into Bloom filter hex
+strings — compact bit vectors that preserve similarity while preventing
+reverse-engineering.
 
 ### When to Use PPRL
 
@@ -24,28 +29,40 @@ Organization A                Organization B
   ├─ Raw records                  ├─ Raw records
   │  {name: "John Smith", ...}    │  {name: "Jon Smyth", ...}
   │                               │
-  ├─ encodePPRL(secretKey)        ├─ encodePPRL(secretKey)
-  │  → BloomFilter (hex/b64)      │  → BloomFilter (hex/b64)
+  ├─ encodeBloomFilter(record,    ├─ encodeBloomFilter(record,
+  │    fields, config)            │    fields, config)
+  │  → hex string                 │  → hex string
   │                               │
   └───────────┬───────────────────┘
               │
-    Compare filtered bit vectors
-    using Dice coefficient
+    Compare Bloom filter hex strings
+    using diceCoefficient()
               │
-    Result: "John Smith" ≈ "Jon Smyth" (Dice = 0.87)
-    WITHOUT either party seeing the raw name
+    Result: similarity score without either party seeing the raw name
 ```
 
-## 2. Setting Up: PPRL Configuration
+## 2. Configuration
+
+The PPRL API is exported from `@agentix-e/entity-resolver-core`:
 
 ```typescript
-import { PPRLConfig, BloomFilter } from '@agentix-e/entity-resolver-core';
+import {
+  encodeBloomFilter,
+  encodeBloomFilters,
+  diceCoefficient,
+  diceMatrix,
+  estimateThreshold,
+  autoTuneFilter,
+  averageFieldLength,
+  tokenizeForCLK,
+} from '@agentix-e/entity-resolver-core';
+import type { BloomFilterConfig } from '@agentix-e/entity-resolver-core';
 
-const config: PPRLConfig = {
-  secretKey: 'organization-shared-secret-2025', // Must be identical for both parties
-  filterSize: 1024,   // Bloom filter bits (default: 1024)
-  numHashes: 15,      // Hash functions per q-gram (default: 15)
-  qgramSize: 2,       // Bigrams (default: 2)
+const config: BloomFilterConfig = {
+  filterSize: 1024,     // Bloom filter bits (default: 1024)
+  hashFunctions: 15,    // Hash functions per q-gram (default: 15)
+  ngramSize: 2,         // Q-gram size (default: 2)
+  hmacKey: 'organization-shared-secret-2025', // Identical for both parties
 };
 ```
 
@@ -53,177 +70,148 @@ const config: PPRLConfig = {
 
 | Parameter | Small Value | Large Value |
 |-----------|:----------:|:-----------:|
-| `filterSize` | Faster, higher false positive rate | Slower, lower false positive rate |
-| `numHashes` | Faster, higher false positive rate | Slower, lower false positive rate |
-| `qgramSize` | More tokens, better for short strings | Fewer tokens, better for long strings |
+| `filterSize` | Faster, higher collision chance | Larger payload, lower collision chance |
+| `hashFunctions` | Faster, higher collision chance | Better separation, more bits set per token |
+| `ngramSize` | More tokens, better for short strings | Fewer tokens, better for long strings |
+| `hmacKey` | — | Must match on both sides; omit only for internal tests |
 
-For `filterSize=1024` and `numHashes=15`, the false positive rate for a random q-gram collision is approximately `(1 - e^(-k·n/m))^k` where k = numHashes, n = q-grams, m = filterSize. With typical name lengths (15 q-grams for a 16-character name with bigrams), the false positive rate is ~0.01% per q-gram.
+`autoTuneFilter(avgLen)` returns a starting configuration for a field's average
+length (`<8`: 512/15/hash, `<20`: 1024/20, otherwise 2048/25), and
+`averageFieldLength(records, fields)` computes `avgLen` from a sample.
 
-## 3. Encoding: encodePPRL() and encodePPRLAsync()
+## 3. Encoding
 
-### Node.js (Synchronous)
+Encoding is synchronous and pure JavaScript — it uses an FNV-1a-style hash with
+an optional `hmacKey` prefix, so the same function works in Node.js, browsers,
+and edge runtimes with no crypto module dependency.
 
 ```typescript
-import { encodePPRL, BloomFilter } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilter, diceCoefficient } from '@agentix-e/entity-resolver-core';
 
 const config = {
-  secretKey: 'shared-secret-abc',
   filterSize: 1024,
-  numHashes: 15,
-  qgramSize: 2,
+  hashFunctions: 15,
+  ngramSize: 2,
+  hmacKey: 'shared-secret-abc',
 };
 
-// Encode a single field
-const bf1 = encodePPRL('John Smith', config);
-const bf2 = encodePPRL('Jon Smyth', config);
+// Encode records (one hex string per record covering all listed fields)
+const bf1 = encodeBloomFilter({ name: 'John Smith' }, ['name'], config);
+const bf2 = encodeBloomFilter({ name: 'Jon Smyth' }, ['name'], config);
 
-// Compare Bloom filters
-const similarity = bf1.similarity(bf2);
+// Each 1024-bit filter is 256 hex characters
+console.log(bf1.length); // 256
+
+const similarity = diceCoefficient(bf1, bf2);
 console.log(`"John Smith" ≈ "Jon Smyth": ${similarity.toFixed(3)}`);
-// → "John Smith" ≈ "Jon Smyth": 0.871
+// → 0.647 (with the default config above)
 ```
 
-`encodePPRL()` uses Node.js `crypto.createHash('sha256')` for fast synchronous hashing.
-
-### Browser (Async)
+`encodeBloomFilters(records, fields, config)` encodes a whole array in one call:
 
 ```typescript
-import { encodePPRLAsync } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilters } from '@agentix-e/entity-resolver-core';
 
-// Browser requires async API (Web Crypto)
-const bf1 = await encodePPRLAsync('Jane Doe', config);
-const bf2 = await encodePPRLAsync('Jane M. Doe', config);
-
-const similarity = bf1.similarity(bf2);
-console.log(`"Jane Doe" ≈ "Jane M. Doe": ${similarity.toFixed(3)}`);
-// → "Jane Doe" ≈ "Jane M. Doe": 0.753
+const filters = encodeBloomFilters(
+  [
+    { name: 'John Smith', city: 'New York' },
+    { name: 'Jane Doe', city: 'Boston' },
+  ],
+  ['name', 'city'],
+  config,
+);
 ```
-
-`encodePPRLAsync()` uses Web Crypto `subtle.digest('SHA-256')` and falls back to Node.js crypto or a simple FNV-1a hash in restricted environments.
 
 ### Serialization for Transmission
 
+Each encoded filter is already a hex string, so it can be sent over HTTP,
+WebSocket, or stored as text without a separate serialization step:
+
 ```typescript
-// Export as hex string (transfer via HTTP, WebSocket, etc.)
-const bf = encodePPRL('Alice Johnson', config);
-const hex = bf.toHex();
-// → "a3f01c8b2d..." (256 hex chars for 1024-bit filter)
+const hex = encodeBloomFilter({ name: 'Alice Johnson' }, ['name'], config);
+// → "a3f01c8b2d..." (256 hex chars for a 1024-bit filter)
 
-// Import on the other side
-const importedBf = BloomFilter.fromHex(hex, 1024, 15);
-
-// Or use base64 for more compact transmission
-const b64 = bf.toBase64();
-const importedFromB64 = BloomFilter.fromBase64(b64, 1024, 15);
+// The receiver compares against its own encoded value:
+const other = encodeBloomFilter({ name: 'Alicia Johnson' }, ['name'], config);
+const dice = diceCoefficient(hex, other);
 ```
 
-## 4. Matching: matchPPRL() with Two Records
+## 4. Matching Two Records
+
+Encode both records with the same `fields` list and configuration, then compare
+with `diceCoefficient` (single filter) or `diceMatrix` (many-to-many):
 
 ```typescript
-import { matchPPRL, matchPPRLAsync } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilter, diceCoefficient, diceMatrix } from '@agentix-e/entity-resolver-core';
+
+const recordA = { first_name: 'John', last_name: 'Smith', city: 'New York' };
+const recordB = { first_name: 'Jon', last_name: 'Smyth', city: 'NYC' };
 
 const config = {
-  secretKey: 'shared-key-for-matching',
   filterSize: 1024,
-  numHashes: 15,
-  qgramSize: 2,
+  hashFunctions: 15,
+  ngramSize: 2,
+  hmacKey: 'shared-key-for-matching',
 };
 
-// Node.js: synchronous
-const recordA = {
-  first_name: 'John',
-  last_name: 'Smith',
-  city: 'New York',
-};
+// Combine fields into one filter by passing the field list:
+const bfA = encodeBloomFilter(recordA, ['first_name', 'last_name', 'city'], config);
+const bfB = encodeBloomFilter(recordB, ['first_name', 'last_name', 'city'], config);
+const similarity = diceCoefficient(bfA, bfB);
+console.log(`Combined similarity: ${(similarity * 100).toFixed(1)}%`);
 
-const recordB = {
-  first_name: 'Jon',
-  last_name: 'Smyth',
-  city: 'NYC',
-};
+// Or compute per-field scores by encoding one field at a time:
+const fieldScores: Record<string, number> = {};
+for (const field of ['first_name', 'last_name', 'city']) {
+  const a = encodeBloomFilter(recordA, [field], config);
+  const b = encodeBloomFilter(recordB, [field], config);
+  fieldScores[field] = diceCoefficient(a, b);
+}
+console.log(fieldScores);
 
-const scores = matchPPRL(recordA, recordB, config);
-console.log(scores);
-// {
-//   first_name: 0.688,   // "John" vs "Jon"
-//   last_name:  0.832,   // "Smith" vs "Smyth"
-//   city:       0.412,   // "New York" vs "NYC"
-// }
-
-const avgScore = Object.values(scores).reduce((a, b) => a + b, 0) / Object.values(scores).length;
-console.log(`Average PPRL score: ${(avgScore * 100).toFixed(1)}%`);
-// → Average PPRL score: 64.4%
-
-// Browser: async
-const scoresAsync = await matchPPRLAsync(recordA, recordB, config);
+// Many-to-many matrix:
+const matrix = diceMatrix([bfA], [bfB]);
 ```
 
 ## 5. Cross-Organization: Sharing Bloom Filters Instead of PII
 
 ### Protocol
 
-1. **Setup**: Both organizations agree on `secretKey`, `filterSize`, `numHashes`, `qgramSize`
-2. **Encode**: Each organization encodes their records into Bloom filter hex strings
+1. **Setup**: Both organizations agree on `hmacKey`, `filterSize`, `hashFunctions`, `ngramSize`, and the field list
+2. **Encode**: Each organization encodes records into Bloom filter hex strings
 3. **Share**: Exchange only the hex strings — no plaintext PII
 4. **Compare**: Compute Dice similarity on the received Bloom filters
-5. **Match**: Pairs with similarity above threshold are considered matches
+5. **Match**: Pairs with similarity above a threshold are considered matches
 
 ### Implementation
 
 ```typescript
-import { encodePPRL, BloomFilter } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilters, diceCoefficient } from '@agentix-e/entity-resolver-core';
 
 // ── Organization A ──
-const aRecords = [
-  { name: 'John Smith', dob: '1990-01-15', email: 'john@example.com' },
-  { name: 'Jane Doe', dob: '1985-06-20', email: 'jane@example.com' },
-];
+const aRecords = [{ name: 'John Smith' }, { name: 'Jane Doe' }];
 
-const sharedSecret = 'org-a-org-b-agreed-secret-2025';
-const pprlConfig = { secretKey: sharedSecret, filterSize: 1024, numHashes: 15, qgramSize: 2 };
+const pprlConfig = {
+  filterSize: 1024,
+  hashFunctions: 15,
+  ngramSize: 2,
+  hmacKey: 'org-a-org-b-agreed-secret-2025',
+};
 
-// Encode all fields for each record
-const aEncoded = aRecords.map(rec => ({
-  name: encodePPRL(rec.name, pprlConfig).toHex(),
-  dob: encodePPRL(rec.dob, pprlConfig).toHex(),
-  email: encodePPRL(rec.email, pprlConfig).toHex(),
-}));
-
-// Send aEncoded to Organization B (NO raw PII transmitted!)
-
+// Send only the encoded hex strings to Organization B (no PII transmitted)
+const aEncoded = encodeBloomFilters(aRecords, ['name'], pprlConfig);
 
 // ── Organization B ──
-const bRecords = [
-  { name: 'Jon Smyth', dob: '1990-01-15', email: 'john.smith@gmail.com' },
-  { name: 'J. Doe', dob: '1985-07-20', email: 'janed@yahoo.com' },
-];
+const bRecords = [{ name: 'Jon Smyth' }, { name: 'J. Doe' }];
+const bEncoded = encodeBloomFilters(bRecords, ['name'], pprlConfig);
 
-const bEncoded = bRecords.map(rec => ({
-  name: encodePPRL(rec.name, pprlConfig).toHex(),
-  dob: encodePPRL(rec.dob, pprlConfig).toHex(),
-  email: encodePPRL(rec.email, pprlConfig).toHex(),
-}));
-
-// Send bEncoded to Organization A
-
-
-// ── Either Organization (after receiving the other's data) ──
+// ── Either Organization (after receiving the other's encoded list) ──
 const matches: { aIdx: number; bIdx: number; score: number }[] = [];
 
 for (let i = 0; i < aEncoded.length; i++) {
   for (let j = 0; j < bEncoded.length; j++) {
-    const aBf = BloomFilter.fromHex(aEncoded[i]!.name, 1024, 15);
-    const bBf = BloomFilter.fromHex(bEncoded[j]!.name, 1024, 15);
-    const nameScore = aBf.similarity(bBf);
-
-    const aDob = BloomFilter.fromHex(aEncoded[i]!.dob, 1024, 15);
-    const bDob = BloomFilter.fromHex(bEncoded[j]!.dob, 1024, 15);
-    const dobScore = aDob.similarity(bDob);
-
-    const avgScore = (nameScore + dobScore) / 2;
-    if (avgScore > 0.6) {
-      matches.push({ aIdx: i, bIdx: j, score: avgScore });
-    }
+    const score = diceCoefficient(aEncoded[i]!, bEncoded[j]!);
+    if (score > 0.6) matches.push({ aIdx: i, bIdx: j, score });
   }
 }
 
@@ -231,24 +219,20 @@ console.log('Matches found:');
 for (const m of matches) {
   console.log(`  A[${m.aIdx}] ↔ B[${m.bIdx}] — score: ${(m.score * 100).toFixed(1)}%`);
 }
-// →
-// Matches found:
-//   A[0] ↔ B[0] — score: 92.3%  (John Smith ↔ Jon Smyth)
 ```
+
+`estimateThreshold(filtersA, filtersB)` samples random cross-pairs and returns a
+threshold between 0.75 and 0.95 — useful as a starting point before manual
+calibration.
 
 ## 6. Security Analysis
 
 ### False Positive Rate
 
-The probability that two unrelated records produce a high Dice similarity by chance:
-
-```
-P(false_match) ≈ 1 - CDF_Beta(0.5, k/2, k/2)
-```
-
-where `k` is the effective degree of freedom (number of populated bits / 2).
-
-With `filterSize=1024` and `numHashes=15`, the expected false positive rate for a single field comparison at threshold 0.7 is approximately **0.001%** — one false positive per 100,000 random comparisons.
+With `filterSize=1024` and `hashFunctions=15`, a random unrelated pair rarely
+produces a high Dice similarity; the threshold from `estimateThreshold()`
+(starting at 0.75) filters the bulk of chance collisions. Treat PPRL scores as
+probabilistic evidence and validate thresholds on a sample.
 
 ### Brute Force Resistance
 
@@ -256,67 +240,51 @@ With `filterSize=1024` and `numHashes=15`, the expected false positive rate for 
 
 **Defense mechanisms:**
 
-1. **Salted hashing**: The `secretKey` is prepended to every q-gram before hashing. Without the secret, the adversary cannot compute which q-grams map to which bits.
-
-2. **One-way property**: SHA-256 is a cryptographic hash — infeasible to invert.
-
-3. **Information loss**: The Bloom filter only stores a compressed bit representation, not the original q-grams. Multiple different strings can map to the same bit positions.
-
-4. **Entropy analysis**: A 1024-bit filter with 15 hash functions for ~15 q-grams has approximately `log₂(C(1024, 225))` possible bit patterns. The actual information content is bounded by the number of distinct q-grams in the input string, typically 50-100 bits for a name.
+1. **Keyed hashing**: `hmacKey` is prefixed to every q-gram before hashing. Without the key, the adversary cannot reproduce which q-grams map to which bits.
+2. **Information loss**: The Bloom filter only stores a compressed bit representation, not the original q-grams. Multiple different strings can map to the same bit positions.
+3. **No raw comparison**: Only hex strings leave the organization.
 
 ### Best Practices
 
 | Practice | Rationale |
 |----------|-----------|
-| Rotate `secretKey` periodically | Limits exposure if key is compromised |
+| Rotate `hmacKey` periodically | Limits exposure if the key is compromised |
 | Use `filterSize >= 1024` | Larger filters reduce collision probability |
-| Use `numHashes >= 10` | More hash functions improve collision resistance |
+| Use `hashFunctions >= 10` | Better separation between unrelated values |
 | Never transmit raw data | Only share encoded Bloom filters |
 | Client-side encoding | Encode before data leaves the browser |
 | Validate match results | Treat PPRL scores as probabilistic, not deterministic |
+| Keep `hmacKey` out of source and logs | Pass it from configuration or a secret manager |
 
 ### Limitations
 
 - **Short strings**: Names shorter than 3 characters generate few q-grams, reducing entropy
-- **Identical values**: Two identical short strings produce identical Bloom filters (by design)
-- **No ordering**: Q-gram encoding loses positional information (e.g., "ab cd" has same q-grams as "cd ab")
+- **Identical values**: Two identical values produce identical Bloom filters (by design)
+- **No ordering**: Q-gram encoding loses positional information (e.g., "ab cd" has the same q-grams as "cd ab")
 - **Collision risk**: With very large datasets (> 1M records), consider increasing `filterSize`
 
 ## Complete Runnable Example
 
 ```typescript
-import { encodePPRL, encodePPRLAsync, matchPPRL, BloomFilter } from '@agentix-e/entity-resolver-core';
+import {
+  encodeBloomFilter,
+  diceCoefficient,
+  autoTuneFilter,
+  averageFieldLength,
+  estimateThreshold,
+} from '@agentix-e/entity-resolver-core';
 
-async function pprlDemo() {
-  const config = {
-    secretKey: 'demo-shared-key',
-    filterSize: 1024,
-    numHashes: 15,
-    qgramSize: 2,
-  };
+const records = [{ name: 'Emmanuel Macron' }, { name: 'Emanuel Macrøn' }];
 
-  // Node.js: synchronous encoding
-  const bfSync = encodePPRL('Emmanuel Macron', config);
-  console.log('Sync encoded:', bfSync.toHex().slice(0, 32) + '...');
+const avgLen = averageFieldLength(records, ['name']);
+const config = { ...autoTuneFilter(avgLen), hmacKey: 'demo-shared-key' };
 
-  // Browser: async encoding
-  const bfAsync = await encodePPRLAsync('Emanuel Macrøn', config);
-  console.log('Async encoded:', bfAsync.toHex().slice(0, 32) + '...');
+const bfA = encodeBloomFilter(records[0]!, ['name'], config);
+const bfB = encodeBloomFilter(records[1]!, ['name'], config);
 
-  // Similarity — typo-tolerant comparison
-  const similarity = bfSync.similarity(bfAsync);
-  console.log(`Similarity: ${(similarity * 100).toFixed(1)}%`);
-  // → Similarity: ~78.5% (high similarity despite typos)
+console.log('Encoded:', bfA.slice(0, 32) + '...');
+console.log(`Similarity: ${(diceCoefficient(bfA, bfB) * 100).toFixed(1)}%`);
 
-  // Full record matching
-  const scores = matchPPRL(
-    { name: 'John Smith', city: 'NYC' },
-    { name: 'Jon Smyth', city: 'New York' },
-    config,
-  );
-  console.log('Field scores:', scores);
-  // → { name: 0.832, city: 0.451 }
-}
-
-pprlDemo().catch(console.error);
+const threshold = estimateThreshold([bfA, bfB], [bfB, bfA]);
+console.log(`Suggested threshold: ${threshold.toFixed(2)}`);
 ```

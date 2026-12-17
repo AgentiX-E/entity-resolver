@@ -12,10 +12,10 @@ import { dedupe, linkRecords, autoConfigure } from '@agentix-e/entity-resolver';
 
 | Package | Weight |
 |---------|--------|
-| `entity-resolver-core` | Algorithm engine, types, interfaces |
-| `entity-resolver-node` | DuckDB, PostgreSQL, file I/O |
-| `entity-resolver-browser` | DuckDB WASM, IndexedDB |
-| `entity-resolver-server` | REST + MCP API |
+| `entity-resolver-core` | Algorithm engine, types, DI contracts, memory stores |
+| `entity-resolver-node` | DuckDB / PostgreSQL stores, storage resolver, SQL backends |
+| `entity-resolver-browser` | DuckDB WASM store, storage resolver, worker pool |
+| `entity-resolver-server` | REST + MCP API (stateless) |
 | `entity-resolver-cli` | Command-line tool |
 | `entity-resolver-visual` | Diagnostic components |
 

@@ -254,7 +254,7 @@ import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';
 const backend = new NodeDuckDBBackend(':memory:');
 const start = performance.now();
 
-const result = await runSqlLinkage(dblp, acm, config, { backend });
+const result = await runSqlLinkage(dblp, acm, config, backend);
 
 console.log(`Linkage completed in ${(performance.now() - start).toFixed(0)}ms`);
 console.log(`Total cross-source pairs: ${result.pairs.length}`);
@@ -405,7 +405,7 @@ async function main() {
 
   // 3. Run linkage
   const backend = new NodeDuckDBBackend(':memory:');
-  const result = await runSqlLinkage(dblp, acm, autoResult.config, { backend });
+  const result = await runSqlLinkage(dblp, acm, autoResult.config, backend);
 
   // 4. Report results
   console.log(`Found ${result.pairs.length} cross-source matches`);

@@ -42,6 +42,35 @@ const sqlResult = await runPipeline(records, config, { sqlBackend: be });
 await be.close();
 ```
 
+## Persistence Layer
+
+Persistence is contract-first: `entity-resolver-core` defines `IEntityStore` and
+`IStorageProvider` plus `StorageRegistry`/`resolveEntityStore`, and imports no
+database driver. Runtime packages provide environment defaults and allow hosts to
+inject their own engine without coupling the pipeline to a database:
+
+```ts
+import { resolveStorage } from '@agentix-e/entity-resolver-node';
+
+// Node default: embedded DuckDB (in-memory unless duckdbPath is set)
+const { store, persistent, degraded } = await resolveStorage();
+
+// Durable embedded file, or PostgreSQL
+const durable = await resolveStorage({ backend: 'duckdb', duckdbPath: './er.duckdb' });
+const pg = await resolveStorage({
+  backend: 'postgres',
+  pgConfig: { host: 'pg.internal', database: 'er', user: 'er', password: process.env.PG_PASSWORD },
+});
+
+// Host-defined engine: inject a ready store or an IStorageProvider
+const custom = await resolveStorage({ store: myEntityStore, backend: 'my-engine', persistent: true });
+```
+
+The browser package mirrors the same contract with `resolveBrowserStorage()`
+(`memory` / `duckdb-wasm`). Resolution results report `backend`, `persistent` and
+`degraded`; failed engines fall back to memory unless `fallbackToMemory: false`.
+See [docs/guide/storage-backends.md](docs/guide/storage-backends.md).
+
 ## Features
 
 **Pipeline:**

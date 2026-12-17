@@ -287,7 +287,7 @@ The SQL pushdown path (`runSqlPipeline`) provides the biggest gains for large da
 | Cross-validation | Yes | Yes | `crossValidate()` |
 | Evaluation metrics | Yes | Yes | `evaluateClustering()` (12 metrics) |
 | Model serialization | Yes | Yes | `serializeModel()`, `deserializeModel()` |
-| PPRL (privacy-preserving) | External | Built-in | `encodePPRL()`, `matchPPRL()` |
+| PPRL (privacy-preserving) | External | Built-in | `encodeBloomFilter()`, `diceCoefficient()` |
 | Active learning | Yes (v4) | Yes | `selectUncertainPairs()`, `trainLogisticClassifier()` |
 | LLM-assisted scoring | No | Yes | `scoreWithLLM()` |
 | Golden records | External | Built-in | `buildGoldenRecord()` |

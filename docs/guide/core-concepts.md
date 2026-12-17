@@ -374,10 +374,10 @@ Five scoring kernels are compiled from Rust to WASM: Levenshtein, Jaro, Jaro-Win
 For GDPR/HIPAA compliance, PPRL enables matching without sharing plaintext data:
 
 ```typescript
-import { BloomFilter, encodePPRL, matchPPRL } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilter, diceCoefficient } from '@agentix-e/entity-resolver-core';
 
-const config = { size: 1024, numHashes: 10, qgramSize: 2 };
-const bf1 = encodePPRL('John Smith', 'my-secret-salt', config);
-const bf2 = encodePPRL('Jon Smyth', 'my-secret-salt', config);
-const similarity = matchPPRL(bf1, bf2); // Dice coefficient on Bloom filters
+const config = { filterSize: 1024, hashFunctions: 10, ngramSize: 2, hmacKey: 'my-secret-salt' };
+const bf1 = encodeBloomFilter({ name: 'John Smith' }, ['name'], config);
+const bf2 = encodeBloomFilter({ name: 'Jon Smyth' }, ['name'], config);
+const similarity = diceCoefficient(bf1, bf2); // Dice coefficient on Bloom filters
 ```

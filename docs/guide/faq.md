@@ -145,18 +145,17 @@ await backend.close();
 
 **Symptoms:** `DuckDBError: Catalog Error`, `Binder Error`, or `version mismatch`.
 
-**Version requirement:** DuckDB >= 1.0.0 is required:
+**Native binding:** DuckDB runs through `@duckdb/node-api` (the Neo API). The legacy `duckdb` npm package is no longer a dependency:
 
 ```bash
-npm ls duckdb
+npm ls @duckdb/node-api
 # @agentix-e/entity-resolver-node
-# └── duckdb@1.4.4  ✓
-
-# If you see duckdb@0.x, upgrade:
-npm install duckdb@latest
+# └── @duckdb/node-api@1.5.5-r.3  ✓
 ```
 
-**Function availability errors:** Some SQL operations require UDF support. Ensure the scorer is registered:
+**Function availability errors:** Some SQL scorers (CJK and ensemble) require a
+backend that implements `createFunction`. `NodeDuckDBBackend` registers those
+UDFs; `DuckDbSqlBackend` is the lighter path-config backend used by `DuckDBStore`.
 
 ```typescript
 import { initScorers, getScorer } from '@agentix-e/entity-resolver-core';
@@ -201,35 +200,33 @@ await tryLoadWasmScorers({
 });
 ```
 
-## 7. "PPRL in browser" — encodePPRL throws crypto error
+## 7. "PPRL in browser" — encoding fails or similarities do not match
 
-**Symptoms:** `ReferenceError: crypto is not defined` or `createHash is not a function` in browser.
+**Symptoms:** wrong similarity scores, `encodeBloomFilter` is not a function, or
+two parties disagree on matches.
 
-**Root cause:** `encodePPRL()` uses Node.js `crypto.createHash('sha256')` synchronously. Browsers only support async Web Crypto API.
+**Root cause:** the PPRL API is synchronous and pure JavaScript (no Node.js
+`crypto` dependency), so it works in browsers as-is. Mismatches come from
+different configuration between parties (different `hmacKey`, `filterSize`,
+`hashFunctions`, `ngramSize`, or field lists) or from using outdated API names.
 
-**Fix: Use the async API in browser contexts.**
+**Fix: use the same configuration and the actual exported functions.**
 
 ```typescript
-import { encodePPRLAsync, matchPPRLAsync } from '@agentix-e/entity-resolver-core';
+import { encodeBloomFilter, diceCoefficient } from '@agentix-e/entity-resolver-core';
 
-// WRONG — Node.js only, sync crypto
-// const bf = encodePPRL('John Smith', config);
-
-// CORRECT — Browser-compatible async API
 const config = {
-  secretKey: 'shared-secret-key',
   filterSize: 1024,
-  numHashes: 15,
-  qgramSize: 2,
+  hashFunctions: 15,
+  ngramSize: 2,
+  hmacKey: 'shared-secret-key',
 };
 
-const bf1 = await encodePPRLAsync('John Smith', config);
-const bf2 = await encodePPRLAsync('Jon Smyth', config);
-const dice = bf1.similarity(bf2);
+const bf1 = encodeBloomFilter({ name: 'John Smith' }, ['name'], config);
+const bf2 = encodeBloomFilter({ name: 'Jon Smyth' }, ['name'], config);
+const dice = diceCoefficient(bf1, bf2); // hex strings in, Dice similarity out
 console.log(`PPRL similarity: ${dice.toFixed(3)}`);
 ```
-
-The async functions use Web Crypto `subtle.digest('SHA-256')` with Node.js fallback.
 
 ## 8. "The gate never calls the model" — or it calls it and nothing changes
 
@@ -358,7 +355,7 @@ class MyScorer implements IScorer {
 
 ```typescript
 // WRONG: importing browser adapter in Node.js
-// import { BrowserDuckDBBackend } from '@agentix-e/entity-resolver-browser';
+// import { DuckDBWasmStore } from '@agentix-e/entity-resolver-browser';
 
 // CORRECT: use the appropriate package
 import { NodeDuckDBBackend } from '@agentix-e/entity-resolver-node';

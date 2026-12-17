@@ -37,7 +37,7 @@ features:
     details: Pairwise P/R/F1, cluster P/R/F1, B³ P/R/F1, ARI, FMI, V-measure. Full diagnostic waterfall with histograms and m/u charts.
   - icon: 🗄️
     title: 4 Storage Backends
-    details: In-memory (zero-dependency), DuckDB embedded (Node.js), PostgreSQL with mTLS, DuckDB WASM (browser) with 4-tier enterprise distribution.
+    details: In-memory (zero-dependency), DuckDB embedded (Node.js), PostgreSQL with mTLS, DuckDB WASM (browser) with 5-tier bundle distribution. Contracts live in core; hosts can inject their own IStorageProvider.
   - icon: 🚀
     title: Production Ready
     details: Docker images, Hono REST API, MCP tools, auth middleware, rate limiting, health monitoring, incremental update engine.

@@ -1,42 +1,108 @@
 # Storage Backends
 
-Choose the right storage backend for your entity resolver deployment.
+Choose, configure, or inject the persistence layer for your entity resolver deployment.
+
+## Persistence Layer Architecture
+
+Persistence is contract-first. `entity-resolver-core` defines the interfaces and the
+runtime-neutral resolution policy, and performs **no database I/O**:
+
+```typescript
+import type { IEntityStore, IStorageProvider, StorageRegistry } from '@agentix-e/entity-resolver-core';
+
+interface IEntityStore {
+  readonly degraded?: boolean;
+  getEntity(id: EntityId): Promise<EntityRecord | null>;
+  queryNeighbors(id: EntityId, hops?: number): Promise<EntityRecord[]>;
+  upsertEntity(entity: EntityRecord): Promise<void>;
+  deleteEntity(id: EntityId): Promise<void>;
+  applyMerge(from: EntityId, into: EntityId): Promise<void>;
+  applySplit(entityId: EntityId, memberGroups: EntityId[][]): Promise<void>;
+}
+
+interface IStorageProvider<TConfig = unknown> {
+  readonly name: string;
+  readonly persistent: boolean;
+  isPersistent?(config?: TConfig): boolean;
+  create(config?: TConfig): Promise<IEntityStore>;
+}
+```
+
+`StorageRegistry` maps provider names to `IStorageProvider` entries, and
+`resolveEntityStore()` implements the shared resolution policy. Platform packages
+ship built-in providers and a thin resolver around that policy:
+
+| Package | Resolver | Built-in providers |
+|---------|----------|--------------------|
+| `@agentix-e/entity-resolver-node` | `resolveStorage()` | `memory`, `duckdb`, `postgres` |
+| `@agentix-e/entity-resolver-browser` | `resolveBrowserStorage()` | `memory`, `duckdb-wasm` |
+| `@agentix-e/entity-resolver-core` | `resolveEntityStore()` (host supplies a registry) | — (`MemoryEntityStore` is always available) |
+
+The computation engine never imports a database driver. A host can therefore:
+
+1. Use the environment default (selected by the runtime resolver),
+2. Choose a built-in engine by name and configure it, or
+3. Inject its own `IEntityStore`, `IStorageProvider`, or `StorageRegistry` with no
+   changes to the pipeline.
+
+### Environment Defaults
+
+| Runtime | Call | Default (`backend` omitted or `'auto'`) | On engine failure |
+|---------|------|----------------------------------------|-------------------|
+| Node.js 22+ | `resolveStorage()` | `duckdb` (in-memory unless `duckdbPath` is set) | memory fallback, `degraded: true` |
+| Browser | `resolveBrowserStorage()` | `duckdb-wasm` | memory fallback, `degraded: true` |
+| Host-defined | `resolveEntityStore(options, defaults)` | `defaults.autoBackend` | `defaults.fallbackProvider`, `degraded: true` |
+
+Every resolver returns the same metadata shape:
+
+```typescript
+interface StorageResolution {
+  readonly backend: string;    // provider that produced `store`
+  readonly store: IEntityStore;
+  readonly persistent: boolean; // durable AND not degraded
+  readonly degraded: boolean;   // running on fallback or self-reported degradation
+}
+```
+
+`degraded` and `persistent` always describe the store that is actually serving —
+never just the requested engine. Pass `fallbackToMemory: false` to fail closed
+instead of degrading to memory.
 
 ## Backend Comparison
 
-| Backend | Package | Environment | Persistence | Scale | Latency | Dependencies |
-|---------|---------|-------------|-------------|-------|---------|-------------|
-| **In-Memory** | `core` | Universal | ❌ None | < 100K entities | < 1ms | None |
-| **DuckDB Embedded** | `node` | Node.js | ✅ File | < 10M entities | ~1ms | duckdb |
-| **PostgreSQL** | `node` | Node.js | ✅ Database | > 100M entities | ~5ms | pg |
-| **DuckDB WASM** | `browser` | Browser | ✅ OPFS | < 1M entities | ~5ms | @duckdb/duckdb-wasm |
+| Backend | Provider name | Package | Environment | Persistence | Scale | Dependencies |
+|---------|---------------|---------|-------------|-------------|-------|--------------|
+| **In-Memory** | `memory` | `core` | Universal | ❌ None | < 100K entities | None |
+| **DuckDB Embedded** | `duckdb` | `node` | Node.js 22+ | ✅ File when `duckdbPath` is set (default `:memory:`) | < 10M entities | `@duckdb/node-api` |
+| **PostgreSQL** | `postgres` | `node` | Node.js 22+ | ✅ Durable database | > 100M entities | `pg` |
+| **DuckDB WASM** | `duckdb-wasm` | `browser` | Browser | ❌ Worker-scoped memory (no durable storage across reloads) | < 1M entities | `@duckdb/duckdb-wasm` |
 
 ## Decision Tree
 
 ```
 Start Here
   │
-  ├─ Need persistence?
-  │   ├─ No → In-Memory (zero deps, instant setup)
+  ├─ Need durability across restarts?
+  │   ├─ No → In-Memory (zero deps, instant setup) or DuckDB in-memory
   │   └─ Yes →
   │       ├─ Browser environment?
-  │       │   └─ DuckDB WASM (OPFS persistence, enterprise distribution)
+  │       │   └─ Inject a host provider backed by IndexedDB / OPFS (see Custom Providers)
   │       └─ Node.js environment?
-  │           ├─ < 10M entities, simple setup?
-  │           │   └─ DuckDB Embedded (single-file, zero infra)
+  │           ├─ < 10M entities, single process?
+  │           │   └─ DuckDB Embedded with `duckdbPath`
   │           └─ > 10M entities, multi-tenant, HA?
   │               └─ PostgreSQL (connection pooling, mTLS, replication)
 ```
 
 ## In-Memory Store
 
-**Best for**: Prototyping, testing, serverless functions, small datasets.
+**Best for**: prototyping, testing, serverless functions, small datasets.
 
 ```typescript
-import { MemoryEntityStore } from '@agentix-e/entity-resolver-core';
+import { resolveStorage } from '@agentix-e/entity-resolver-node';
 
-const store = new MemoryEntityStore();
-await store.upsertEntity({ id: '1', fields: { name: 'John', city: 'NYC' } });
+const { store } = await resolveStorage({ backend: 'memory' });
+await store.upsertEntity({ clusterId: '1', memberIds: [10, 11], cohesion: 0.8 });
 const entity = await store.getEntity('1');
 ```
 
@@ -48,15 +114,28 @@ const entity = await store.getEntity('1');
 
 ## DuckDB Embedded (Node.js)
 
-**Best for**: Single-machine deployments, analytics workloads, offline-first apps.
+**Best for**: single-machine deployments, analytics workloads, offline-first apps.
+This is the Node environment default when no backend is named.
 
 ```typescript
-import { DuckDBStore } from '@agentix-e/entity-resolver-node';
+import { resolveStorage } from '@agentix-e/entity-resolver-node';
 
-const store = new DuckDBStore({ dbPath: './er.db' });
-await store.upsertEntity({ id: '1', fields: { name: 'John', city: 'NYC' } });
+// Embedded engine with an explicit durable file:
+const { store, persistent, degraded } = await resolveStorage({
+  duckdbPath: './er.duckdb',
+});
+
+await store.upsertEntity({ clusterId: '1', memberIds: [10, 11], cohesion: 0.8 });
 await store.applyMerge('2', '1');
+
+// Lower-level construction (equivalent):
+import { DuckDBStore } from '@agentix-e/entity-resolver-node';
+const direct = await DuckDBStore.create({ path: './er.duckdb' });
 ```
+
+Without `duckdbPath`, the engine uses `:memory:` (`persistent: false`). If the
+path cannot be opened, the store serves from an internal memory fallback and the
+resolver reports `degraded: true`, `persistent: false`.
 
 | Pro | Con |
 |-----|-----|
@@ -65,29 +144,47 @@ await store.applyMerge('2', '1');
 | SQL queryable | < 10M entities practical limit |
 | Columnar storage | |
 
+Table layout (also used by the browser store, with members stored as JSON text):
+
+```sql
+CREATE TABLE IF NOT EXISTS er_entities (
+  cluster_id   VARCHAR PRIMARY KEY,
+  members_json VARCHAR DEFAULT '[]',
+  cohesion     DOUBLE DEFAULT 0
+);
+```
+
 ## PostgreSQL with mTLS
 
-**Best for**: Production multi-tenant deployments, high availability, large scale.
+**Best for**: production multi-tenant deployments, high availability, large scale.
 
 ```typescript
-import { PgEntityStore, buildPoolConfig } from '@agentix-e/entity-resolver-node';
+import { resolveStorage, PgEntityStore, buildPoolConfig } from '@agentix-e/entity-resolver-node';
 
-const tlsConfig = {
-  ca: fs.readFileSync('/etc/ssl/ca.pem'),
-  cert: fs.readFileSync('/etc/ssl/client-cert.pem'),
-  key: fs.readFileSync('/etc/ssl/client-key.pem'),
+const tls = {
+  ca: '/etc/ssl/ca.pem',
+  cert: '/etc/ssl/client-cert.pem',
+  key: '/etc/ssl/client-key.pem',
 };
 
-const poolConfig = buildPoolConfig({
-  host: 'pg.example.com',
-  port: 5432,
-  database: 'er_production',
-  user: 'er_service',
-  password: process.env.PG_PASSWORD!,
-  tls: tlsConfig,
+const { store } = await resolveStorage({
+  backend: 'postgres',
+  pgConfig: {
+    host: 'pg.example.com',
+    port: 5432,
+    database: 'er_production',
+    user: 'er_service',
+    password: process.env.PG_PASSWORD,
+    tls,
+    poolSize: 10,
+    connectTimeoutMs: 5000,
+  },
 });
 
-const store = new PgEntityStore(poolConfig);
+// Or construct the store directly:
+const direct = await PgEntityStore.create(
+  buildPoolConfig({ database: 'er_production', host: 'pg.example.com' }),
+);
 ```
 
 | Pro | Con |
@@ -100,67 +197,168 @@ const store = new PgEntityStore(poolConfig);
 
 ### Schema
 
-The PostgreSQL schema is predefined:
+The PostgreSQL schema (`ER_SCHEMA_SQL`) is:
 
 ```sql
-CREATE TABLE IF NOT EXISTS entities (
-  id          TEXT PRIMARY KEY,
-  data        JSONB NOT NULL,
-  created_at  TIMESTAMPTZ DEFAULT NOW(),
-  updated_at  TIMESTAMPTZ DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS er_entities (
+  cluster_id   TEXT PRIMARY KEY,
+  member_ids   INTEGER[] NOT NULL DEFAULT '{}',
+  cohesion     DOUBLE PRECISION DEFAULT 0,
+  created_at   TIMESTAMPTZ DEFAULT NOW(),
+  updated_at   TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS entity_graph (
-  source_id   TEXT NOT NULL,
-  target_id   TEXT NOT NULL,
-  relation    TEXT NOT NULL DEFAULT 'same_as',
-  PRIMARY KEY (source_id, target_id)
-);
+CREATE INDEX IF NOT EXISTS idx_er_entities_updated
+  ON er_entities (updated_at DESC);
 ```
 
 ## DuckDB WASM (Browser)
 
-**Best for**: Client-side ER in the browser, offline-capable web apps.
+**Best for**: client-side ER in the browser, offline-capable web apps, and
+in-page matching on uploaded files.
 
 ```typescript
-import { DuckDBWasmStore } from '@agentix-e/entity-resolver-browser';
+import { resolveBrowserStorage, DuckDBWasmStore } from '@agentix-e/entity-resolver-browser';
 
+// Environment default (DuckDB WASM):
+const resolved = await resolveBrowserStorage();
+console.log(resolved.backend, resolved.degraded);
+
+// Offline/air-gapped: skip WASM download and use the memory fallback.
+const offline = await resolveBrowserStorage({ duckdbWasm: { offline: true } });
+
+// Lower-level construction:
 const store = new DuckDBWasmStore({
-  bundle: {
-    mvp: 'https://cdn.example.com/duckdb-eh.wasm',
-    eh: 'https://cdn.example.com/duckdb-mvp.wasm',
-  },
+  wasmUrl: 'https://cdn.example.com/duckdb-eh.wasm',
+  wasmFallbackUrls: ['https://cdn2.example.com/duckdb-eh.wasm'],
 });
-
-await store.initialize();
-const health = store.getInitResult(); // monitor bundle source used
+const init = await store.init();
+const degraded = store.degraded; // true while serving from the memory fallback
 ```
 
-### 4-Tier Enterprise Distribution
+> **Durability note:** `DuckDBWasmStore` runs a DuckDB WASM database in a worker
+> scoped to the current page. It does **not** register OPFS or IndexedDB files,
+> so data is lost on reload (`persistent: false`). Inject a host provider backed
+> by durable browser storage when you need cross-reload persistence.
 
-The DuckDB WASM store uses a 4-tier bundle resolution strategy for maximum enterprise compatibility:
+### 5-Tier Enterprise Distribution
+
+The DuckDB WASM store resolves its bundle through five tiers before giving up:
 
 | Tier | Source | Use Case |
 |------|--------|----------|
-| 1. Bundled | npm package `dist/` | Default, works offline |
-| 2. Custom URL | Configurable `bundle` option | Enterprise CDN, air-gapped |
-| 3. GitHub Assets | github.com/duckdb/duckdb-wasm releases | Automatic fallback |
-| 4. In-Memory | Pure JS entities only | Last-resort when WASM unavailable |
+| 1. Custom URL | `wasmUrl` option | Enterprise self-hosting, air-gapped artifact server |
+| 2. Bundled | npm package bundle | Default, works offline |
+| 3. Fallback URLs | `wasmFallbackUrls` option | Secondary CDNs |
+| 4. GitHub Assets | github.com/AgentiX-E/entity-resolver releases | Last-resort CDN |
+| 5. Memory | `MemoryEntityStore` | Transparent degradation when WASM is unavailable |
 
 ```typescript
-// Tier 2 example: custom enterprise CDN
 const store = new DuckDBWasmStore({
-  bundle: {
-    mvp: 'https://cdn.corp.internal/duckdb/1.29.0/duckdb-eh.wasm',
-    eh: 'https://cdn.corp.internal/duckdb/1.29.0/duckdb-mvp.wasm',
-  },
-  fallbackToGitHubAssets: false, // strict: only use custom URL
+  wasmUrl: 'https://cdn.corp.internal/duckdb/1.29.0/duckdb-eh.wasm',
+  wasmFallbackUrls: ['https://cdn2.corp.internal/duckdb/duckdb-eh.wasm'],
 });
+await store.init();
+const state = store.getInitResult(); // tier, wasmActive, status
 ```
 
 | Pro | Con |
 |-----|-----|
 | Client-side, zero server cost | ~5ms latency |
-| OPFS persistence | Browser-only |
-| 4-tier enterprise distro | < 1M entities practical limit |
-| Offline-capable | WASM bundle ~30MB |
+| Offline-capable via memory fallback | No durable browser storage in this release |
+| 5-tier enterprise distribution | WASM bundle ~30MB |
+| Never crashes on missing WASM | < 1M entities practical limit |
+
+## Custom Providers — Host Injection
+
+The resolver is designed so a host can plug in any database engine without the
+pipeline or core knowing about it. There are three injection levels.
+
+### 1. Inject a ready store
+
+```typescript
+import { resolveStorage } from '@agentix-e/entity-resolver-node';
+import { MemoryEntityStore } from '@agentix-e/entity-resolver-core';
+
+const store = new MemoryEntityStore();
+const resolved = await resolveStorage({
+  store,                 // returned as-is; no engine is initialized
+  backend: 'host-store',
+  persistent: true,      // durability hint (defaults to false)
+});
+```
+
+### 2. Inject an `IStorageProvider`
+
+```typescript
+import type { IStorageProvider } from '@agentix-e/entity-resolver-core';
+import { resolveStorage } from '@agentix-e/entity-resolver-node';
+
+const hostProvider: IStorageProvider<{ url: string }> = {
+  name: 'host-ledger',
+  persistent: true,
+  async create(config) {
+    const store = await openHostStore(config?.url ?? 'memory://'); // returns IEntityStore
+    return store;
+  },
+};
+
+const { store, backend, persistent, degraded } = await resolveStorage({
+  provider: hostProvider,
+  config: { url: 'ledger://primary' },
+  fallbackToMemory: false, // fail closed instead of degrading to memory
+});
+```
+
+When `backend` is omitted, the singular `provider` is selected. To keep an
+engine selectable by name, register it with the built-in registry:
+
+```typescript
+import { createNodeStorageRegistry, resolveStorage } from '@agentix-e/entity-resolver-node';
+
+const registry = createNodeStorageRegistry().extend([hostProvider]);
+const resolved = await resolveStorage({ backend: 'host-ledger', registry });
+```
+
+`createBrowserStorageRegistry()` offers the same entry point in the browser
+package (`resolveBrowserStorage` + `memory` / `duckdb-wasm` built-ins).
+
+### 3. Replace or extend the registry
+
+`StorageRegistry` is exported from `@agentix-e/entity-resolver-core` for hosts
+that need to own the full provider list:
+
+```typescript
+import { StorageRegistry } from '@agentix-e/entity-resolver-core';
+
+const registry = new StorageRegistry([memoryProvider, hostProvider]);
+const resolved = await resolveStorage({ backend: 'host-ledger', registry });
+```
+
+Registration rules (fail-closed):
+
+- A provider name must be non-empty.
+- Duplicate names throw `ConfigurationError`; built-ins are never silently shadowed.
+- Unknown backend names throw `ConfigurationError` with the registered list.
+- `registry.extend(...)` returns a new registry and never mutates the default.
+
+### Metadata Contract
+
+```typescript
+import { resolveStorage } from '@agentix-e/entity-resolver-node';
+
+const resolved = await resolveStorage({ backend: 'duckdb', duckdbPath: '/data/er.duckdb' });
+if (resolved.degraded || !resolved.persistent) {
+  // engine unavailable or running on the memory fallback — decide policy here
+}
+```
+
+| Situation | `backend` | `persistent` | `degraded` |
+|-----------|-----------|--------------|------------|
+| Headless `memory` provider | `memory` | `false` | `false` |
+| DuckDB `:memory:` (default) | `duckdb` | `false` | `false` |
+| DuckDB file path, engine ready | `duckdb` | `true` | `false` |
+| DuckDB path unusable | `duckdb` | `false` | `true` |
+| PostgreSQL ready | `postgres` | `true` | `false` |
+| Engine creation throws + fallback | `memory` | `false` | `true` |
+| Injected store, `persistent` omitted | `custom` (or given name) | `false` | store's flag |

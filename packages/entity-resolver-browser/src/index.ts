@@ -4,6 +4,15 @@
 export { DuckDBWasmStore } from './storage/duckdb-wasm-store.js';
 export type { DuckDBWasmOptions, DuckDBWasmInitResult } from './storage/duckdb-wasm-store.js';
 
+// Storage resolution
+export type {
+  BrowserStorageBackend,
+  BrowserStorageConfig,
+  BrowserStorageResolverOptions,
+  BuiltinBrowserStorageBackend,
+} from './storage-resolver.js';
+export { createBrowserStorageRegistry, resolveBrowserStorage } from './storage-resolver.js';
+
 export { BrowserWorkerPool } from './worker-pool.js';
 
 // Embedding providers

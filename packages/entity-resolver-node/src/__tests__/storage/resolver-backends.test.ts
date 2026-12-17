@@ -41,6 +41,8 @@ describe('resolveStorage — duckdb backend', () => {
     });
     closables.push(resolved.store as unknown as ICloseableStore);
     expect(resolved.backend).toBe('duckdb');
+    expect(resolved.degraded).toBe(true);
+    expect(resolved.persistent).toBe(false);
     await resolved.store.upsertEntity({ clusterId: 'c2', memberIds: [7], cohesion: 0 });
     const entity = await resolved.store.getEntity('c2');
     expect(entity?.memberIds).toStrictEqual([7]);
@@ -94,9 +96,11 @@ describe('DuckDBStore degradation', () => {
   });
 });
 
-describe('resolveStorage — memory backend', () => {
-  it('defaults to an in-memory store when no backend is requested', async () => {
+describe('resolveStorage — environment default', () => {
+  it('selects the embedded DuckDB engine when no backend is requested', async () => {
     const resolved = await resolveStorage();
-    expect(resolved.backend).toBe('memory');
-  });
+    closables.push(resolved.store as unknown as ICloseableStore);
+    expect(resolved.backend).toBe('duckdb');
+    expect(resolved.degraded).toBe(false);
+  }, 10000);
 });

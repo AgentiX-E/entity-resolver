@@ -68,7 +68,29 @@ docker run -d \
 
 ## 2. Docker Compose — With PostgreSQL
 
-For production deployments that need persistent storage, use PostgreSQL as the backend.
+The API server package is **stateless**: it does not open a database connection
+itself. Persistence is configured by the host application that embeds the
+resolver, through `resolveStorage()` from `@agentix-e/entity-resolver-node`:
+
+```typescript
+import { resolveStorage } from '@agentix-e/entity-resolver-node';
+
+const { store, degraded, persistent } = await resolveStorage({
+  backend: 'postgres',
+  pgConfig: {
+    host: process.env.PG_HOST,
+    port: 5432,
+    database: 'entity_resolver',
+    user: 'erapp',
+    password: process.env.PG_PASSWORD,
+  },
+  fallbackToMemory: false,
+});
+```
+
+The compose example below provides a PostgreSQL service for such a host service.
+`DATABASE_URL` is **not** read by the stateless server container — pass the
+connection settings to the host service's own configuration instead.
 
 ```yaml
 # docker-compose.yml
@@ -98,7 +120,6 @@ services:
     environment:
       - NODE_ENV=production
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
-      - DATABASE_URL=postgresql://erapp:${PG_PASSWORD}@postgres:5432/entity_resolver
       - API_KEY=${API_KEY:-}
       - JWT_SECRET=${JWT_SECRET:-}
     depends_on:
@@ -597,7 +618,7 @@ The `/health` and `/metrics` endpoints are exempt from rate limiting. Cleanup ti
 | `PORT` | No | `3000` | HTTP listen port |
 | `HOST` | No | `0.0.0.0` | Bind address |
 | `LOG_LEVEL` | No | `info` | Pino log level (`debug`, `info`, `warn`, `error`, `silent`) |
-| `DATABASE_URL` | No | — | PostgreSQL connection string. When set, enables PG backend. When empty, uses in-memory DuckDB. |
+| `DATABASE_URL` | No | — | Not read by the stateless server. Host applications configure persistence through `resolveStorage()` (see Storage Backends). |
 | `DEEPSEEK_API_KEY` | No | — | API key for LLM-assisted scoring and extraction |
 | `API_KEY` | No | — | Server API key for client authentication |
 | `JWT_SECRET` | No | — | Secret key for JWT token validation |
@@ -617,7 +638,8 @@ NODE_ENV=production
 PORT=3000
 HOST=0.0.0.0
 LOG_LEVEL=warn
-DATABASE_URL=postgresql://erapp:${PG_PASSWORD}@pg-primary.internal:5432/entity_resolver
+# Persistence is configured by the host application via resolveStorage()
+# (see Storage Backends); the stateless server itself reads no database URL.
 DEEPSEEK_API_KEY=sk-your-deepseek-prod-key
 API_KEY=sk-er-prod-key-1234567890abc
 JWT_SECRET=a-random-string-at-least-32-characters-long

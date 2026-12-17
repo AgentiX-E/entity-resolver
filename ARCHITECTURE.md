@@ -16,35 +16,76 @@ All I/O and persistence concerns are externalized through interfaces defined in 
 
 ```typescript
 interface IDataSource {
-  read(options: ReadOptions): AsyncIterable<ArrowRecordBatch>;
-  schema(): ArrowSchema;
+  read(options?: ReadOptions): AsyncIterable<Record<string, unknown>>;
+  estimatedCount(): Promise<number>;
 }
 
 interface IEntityStore {
+  readonly degraded?: boolean;
   getEntity(id: EntityId): Promise<EntityRecord | null>;
   queryNeighbors(id: EntityId, hops?: number): Promise<EntityRecord[]>;
   upsertEntity(entity: EntityRecord): Promise<void>;
   deleteEntity(id: EntityId): Promise<void>;
   applyMerge(from: EntityId, into: EntityId): Promise<void>;
-  applySplit(entityId: EntityId, members: EntityId[][]): Promise<void>;
+  applySplit(entityId: EntityId, memberGroups: EntityId[][]): Promise<void>;
 }
 
 interface IConfigStore {
-  load(name: string): Promise<ResolvedConfig>;
-  save(name: string, config: ResolvedConfig): Promise<void>;
+  load(name: string): Promise<StoredConfig | null>;
+  save(name: string, config: PipelineConfig): Promise<void>;
   list(): Promise<string[]>;
+  delete(name: string): Promise<void>;
+}
+
+interface IStorageProvider<TConfig = unknown> {
+  readonly name: string;
+  readonly persistent: boolean;
+  isPersistent?(config?: TConfig): boolean;
+  create(config?: TConfig): Promise<IEntityStore>;
+}
+
+interface ISqlBackend {
+  query(sql: string, params?: unknown[]): Promise<SqlRow[]>;
+  createTempTable(records: readonly Record<string, unknown>[], config: TempTableConfig): Promise<void>;
+  streamToTable(source: AsyncIterable<Record<string, unknown>>, config: TempTableConfig, batchSize?: number): Promise<void>;
+  rowCount(tableName: string): Promise<number>;
+  dropTempTable(name: string): Promise<void>;
+  exec(sql: string): Promise<void>;
+  close(): Promise<void>;
+  createFunction?(name: string, fn: (...args: unknown[]) => unknown): Promise<void>;
 }
 
 interface IScorer {
   readonly name: string;
+  readonly kernelized: boolean;
   score(a: unknown, b: unknown, field: FieldMetadata): number;
 }
 ```
 
-Implementations:
-- **Node.js**: `FileDataSource`, `SqliteEntityStore`, `FileConfigStore`
-- **Browser**: `FetchDataSource`, `FileReaderDataSource`, `IndexedDBEntityStore`, `LocalStorageConfigStore`
-- **Memory (built into core)**: `MemoryEntityStore`, `MemoryConfigStore` — pure JS reference implementations
+### Persistence Layer
+
+`entity-resolver-core` also defines the runtime-neutral persistence resolution:
+`StorageRegistry` (name → `IStorageProvider`) and `resolveEntityStore()`.
+Core imports no database driver. Platform packages ship built-in providers and a
+resolver around that policy:
+
+- **Node.js** (`resolveStorage`, `createNodeStorageRegistry`): `DuckDBStore`
+  (`duckdb`), `PgEntityStore` (`postgres`), `MemoryEntityStore` (`memory`).
+  Default for `'auto'` is `duckdb`; failures fall back to memory with
+  `degraded: true`.
+- **Browser** (`resolveBrowserStorage`, `createBrowserStorageRegistry`):
+  `DuckDBWasmStore` (`duckdb-wasm`), `MemoryEntityStore` (`memory`). Default for
+  `'auto'` is `duckdb-wasm`.
+- **Memory (core)**: `MemoryEntityStore`, `MemoryConfigStore` — pure JS reference
+  implementations.
+- **SQL engines**: `DuckDbSqlBackend`, `NodeDuckDBBackend`, `PgSqlBackend`
+  (implement `ISqlBackend`).
+
+Hosts can inject their own engine at three levels — a ready `IEntityStore`, an
+`IStorageProvider`, or a `StorageRegistry` — without coupling the pipeline to a
+specific database. Resolution metadata (`backend`, `persistent`, `degraded`)
+always describes the store that is actually serving. See
+[docs/guide/storage-backends.md](docs/guide/storage-backends.md).
 
 ## Package Dependency Graph
 

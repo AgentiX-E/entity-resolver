@@ -26,6 +26,13 @@ export interface EntityRecord {
  * - `deleteEntity`: idempotent — deleting a non-existent entity is a no-op.
  */
 export interface IEntityStore {
+  /**
+   * Optional self-reported degradation flag. True when the store is serving
+   * from an internal fallback instead of its configured engine — a resolver
+   * must not report such a store as durable.
+   */
+  readonly degraded?: boolean;
+
   /** Retrieve a single entity by its cluster ID. Returns null if not found. */
   getEntity(id: EntityId): Promise<EntityRecord | null>;
 

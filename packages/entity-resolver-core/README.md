@@ -30,7 +30,7 @@ const result = await dedupe(records);
 f(records) → { clusters, matchPairs, scores, diagnostics }
 ```
 
-This package defines **only interfaces** — no I/O, no side effects. All persistence is via DI contracts (IDataSource, IEntityStore, IConfigStore, IScorer, ISqlBackend) implemented in platform packages.
+This package defines **only interfaces** — no I/O, no side effects. All persistence is via DI contracts (IDataSource, IEntityStore, IConfigStore, IStorageProvider, StorageRegistry, IScorer, ISqlBackend) implemented in platform packages or injected by hosts.
 
 ## API (see full docs)
 
@@ -40,7 +40,7 @@ import {
   autoConfigure, dedupe, linkRecords, gazetteerMatch,
   sqlBlocking, sqlEstimateParameters,
   buildGoldenRecord,
-  scoreWithLLM, encodePPRL,
+  scoreWithLLM, encodeBloomFilter, diceCoefficient,
   evaluateClustering,
 } from '@agentix-e/entity-resolver-core';
 ```

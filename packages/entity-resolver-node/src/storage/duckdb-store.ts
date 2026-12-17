@@ -39,6 +39,15 @@ export class DuckDBStore implements IEntityStore, ICloseableStore {
   private readonly fallback: MemoryEntityStore;
   private ready: boolean = false;
 
+  /**
+   * True when the engine could not be initialized and every operation is
+   * served from the in-memory fallback. Resolvers surface this so callers do
+   * not mistake a degraded store for a durable one.
+   */
+  get degraded(): boolean {
+    return !this.ready;
+  }
+
   constructor(backend: ISqlBackend) {
     this.backend = backend;
     this.fallback = new MemoryEntityStore();

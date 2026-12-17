@@ -9,10 +9,12 @@ import {
 import { MemoryEntityStore } from '@agentix-e/entity-resolver-core';
 
 describe('resolveStorage', () => {
-  it('defaults to memory backend', async () => {
-    const result = await resolveStorage();
+  it('selects memory backend explicitly when no engine is wanted', async () => {
+    const result = await resolveStorage({ backend: 'memory' });
     expect(result.backend).toBe('memory');
     expect(result.store).toBeInstanceOf(MemoryEntityStore);
+    expect(result.degraded).toBe(false);
+    expect(result.persistent).toBe(false);
   });
 
   it('selects memory backend explicitly', async () => {
