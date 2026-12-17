@@ -124,7 +124,17 @@ const MAX_E164_DIGITS = 15;
 
 function international(digits: string, extension: string | null): NormalizedPhone | null {
   if (digits.length < 8 || digits.length > MAX_E164_DIGITS) return null;
-  const kind: PhoneKind = /^861[3-9]\d{9}$/.test(digits) ? 'mobile' : 'international';
+  // A `+86` / `0086` number with a mainland shape is a mobile only when its
+  // three-digit prefix is actually allocated. Digit shape alone (`1[3-9]`)
+  // would label `+86141…` — a prefix assigned to nobody — as a mobile, exactly
+  // the guess the bare-86 and defaultCountry paths refuse. Consult the same
+  // allocation table so every path agrees on what a mainland mobile is.
+  const national = digits.startsWith('86') ? digits.slice(2) : '';
+  const isMainlandMobile =
+    national.length === 11 &&
+    /^1[3-9]\d{9}$/.test(national) &&
+    CN_MOBILE_PREFIXES.has(national.slice(0, 3));
+  const kind: PhoneKind = isMainlandMobile ? 'mobile' : 'international';
   return { e164: `+${digits}`, digits, extension, kind };
 }
 

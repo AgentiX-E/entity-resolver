@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The `+86` path obeys the allocation plan — 2026-12-17
+
+- `normalizePhoneValue()` no longer labels an unallocated mainland mobile
+  prefix (`140`–`144`, `154`, ...) as `mobile` on the explicit `+`/`00` path.
+  `international()` now consults `CN_MOBILE_PREFIXES`, matching the bare-`86`
+  and `defaultCountry` paths; `+8614100001234` classifies as `international`.
+- The E.164 form stays faithful to the written country code — only the inferred
+  classification is fail-closed. No recall of written digits is lost.
+
 ### Two-digit-year dates get the same rolling guard — 2026-12-17
 
 - `coerceDate()` now rejects impossible days in two-digit-year numeric dates

@@ -697,6 +697,21 @@ month rollover, real leap days and four-digit controls. No corpus document
 contains an impossible two-digit-year date, so all boards stay bit-identical at
 zero tokens.
 
+#### Iteration 74 — the `+86` path obeys the allocation plan
+
+`international()` classified a `+`/`00`-prefixed mainland number as `mobile`
+with the loose regex `/^861[3-9]\d{9}$/`, so `+8614100001234` — a `141` prefix
+assigned to nobody — was labelled a mobile and emitted at confidence 0.95,
+while the same number written bare (`8614100001234`) fell through to `unknown`.
+The bare and `defaultCountry: 'CN'` paths both consult `CN_MOBILE_PREFIXES`; the
+international path was the lone exception. It now uses the same table, so a
+mainland mobile is recognised only when its three-digit prefix is allocated.
+The E.164 value is left faithful to the written `+86` — only the inferred class
+is withheld. Six TDD cases cover unallocated `1`-prefixes under `+`/`00`, E.164
+faithfulness, allocated-prefix and non-Chinese controls; a 30-case sweep reports
+0 mismatches. No corpus document uses an unallocated mobile prefix, so all
+boards stay bit-identical at zero tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
