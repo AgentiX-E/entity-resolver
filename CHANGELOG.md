@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Release metadata: every publishable package declares `repository` (with a
   monorepo `directory`), `homepage`, and `bugs` for npm provenance, and package
   descriptions are specific instead of generic placeholders.
+- npm publishing workflow uses OIDC trusted publishing (no stored npm token),
+  upgrades npm to a version that supports it, verifies the tag matches all
+  publishable package versions, preflights registry registration and trusted
+  publisher readiness, and publishes `pnpm pack` tarballs in dependency order
+  with provenance.
 - `@agentix-e/entity-resolver-browser` adds `IndexedDbEntityStore` — a durable
   `IEntityStore` backed by the standard IndexedDB transaction API (`databaseName`,
   `storeName`, optional injected `factory`). Merge and split run in a single

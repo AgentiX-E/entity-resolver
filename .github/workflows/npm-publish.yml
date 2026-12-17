@@ -11,13 +11,13 @@ permissions:
 
 concurrency:
   group: npm-publish
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   publish:
     name: Publish to npm
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -28,8 +28,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: pnpm
           registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      # Trusted publishing (OIDC) needs npm CLI >= 11.5.1.
+      - name: Upgrade npm for OIDC trusted publishing
+        run: npm install --global npm@12.2.1
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
@@ -37,10 +41,77 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
+      # Publishing stops before any package is uploaded if the tag or registry
+      # readiness is wrong. OIDC trusted publishing requires the package to
+      # already exist on npm with this workflow configured as a trusted publisher.
+      - name: Verify release tag and registry readiness
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+
+          const tag = process.env.GITHUB_REF_NAME;
+          const manifests = fs
+            .readdirSync('packages', { withFileTypes: true })
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => path.join('packages', entry.name, 'package.json'))
+            .filter((file) => fs.existsSync(file))
+            .map((file) => ({ file, manifest: JSON.parse(fs.readFileSync(file, 'utf8')) }))
+            .filter(({ manifest }) => manifest.private !== true);
+
+          if (manifests.length === 0) {
+            throw new Error('no publishable packages found');
+          }
+          const versions = new Set(manifests.map(({ manifest }) => manifest.version));
+          if (versions.size !== 1) {
+            throw new Error(`publishable packages have mismatched versions: ${[...versions].join(', ')}`);
+          }
+          const [version] = versions;
+          if (tag !== `v${version}`) {
+            throw new Error(`tag ${tag} does not match package version v${version}`);
+          }
+          for (const { file, manifest } of manifests) {
+            const repository = manifest.repository;
+            const url = typeof repository === 'string' ? repository : repository?.url;
+            if (!url || !url.includes('AgentiX-E/entity-resolver')) {
+              throw new Error(`${file}: repository metadata is required for provenance`);
+            }
+          }
+          console.log(`Tag ${tag} matches ${manifests.length} publishable packages at ${version}`);
+          NODE
+
+          for manifest in packages/*/package.json; do
+            read -r name < <(node -p "require('./${manifest}').name")
+            http_status=$(curl -s -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/${name/\//%2F}")
+            if [ "$http_status" != "200" ]; then
+              echo "::error::${name} is not registered on npm (HTTP ${http_status}); create a placeholder package and configure its Trusted Publisher for this workflow before publishing"
+              exit 1
+            fi
+          done
+
+      # Publish in dependency order. `pnpm pack` rewrites workspace:* ranges to
+      # the release version; `npm publish` performs the OIDC exchange and
+      # provenance attestation for each tarball.
       - name: Publish packages
         run: |
-          pnpm -r publish --access public --no-git-checks \
-            --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_PROVENANCE: true
+          set -euo pipefail
+          order=(
+            entity-resolver-core
+            entity-resolver-extract
+            entity-resolver-link
+            entity-resolver-browser
+            entity-resolver-node
+            entity-resolver-visual
+            entity-resolver-server
+            entity-resolver-cli
+            entity-resolver-studio
+            entity-resolver
+          )
+          publish_dir="$(mktemp -d)"
+          for dir in "${order[@]}"; do
+            tarball="$(pnpm --dir "packages/${dir}" pack --pack-destination "${publish_dir}" | tail -n 1)"
+            echo "Publishing ${tarball} (${dir})"
+            npm publish "${tarball}" --access public --provenance --tag latest
+            rm -f "${tarball}"
+          done
