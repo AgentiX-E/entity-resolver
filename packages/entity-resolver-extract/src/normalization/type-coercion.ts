@@ -136,12 +136,47 @@ function coerceString(value: unknown, _type: CoercionTarget): CoercionResult {
   return { value: str, success: true, rawValue: value, targetType: _type };
 }
 
+/**
+ * True when every comma in a numeric string is a well-formed thousands
+ * separator: each comma sits between runs of exactly three digits, with a
+ * 1-3 digit head group (`1,234`, `12,345,678`). The pattern layer matches the
+ * same `\d+(?:[,\s]\d{3})*` grammar, so a comma that does not form such a group
+ * is not a separator the document stated — `1,2,3` is three values or a
+ * malformed token, never the single value 123. The schema gate must fail closed
+ * on it and let the ONNX/LLM tier decide, rather than trusting a number the
+ * source never asserted.
+ *
+ * Only commas are checked. Space grouping (`1 234`) and underscores are left
+ * to the existing strip logic so previously accepted shapes do not regress.
+ * The sign, currency symbol and trailing percent are removed before the check
+ * because they decorate the same digit run (`-$1,234.50%`).
+ */
+function hasValidCommaGrouping(str: string): boolean {
+  const body = str
+    .replace(/^[+-]\s*/, '')
+    .replace(/\p{Sc}/gu, '')
+    .replace(/[_\s]/g, '')
+    .replace(/%$/, '');
+  if (!body.includes(',')) return true;
+  // Split the integer part from any decimal/exponent tail; grouping applies
+  // only left of the decimal point (`1,234.56` is valid, `1,23,456.7` is not).
+  const integerPart = body.split(/[.eE]/)[0]!;
+  return /^\d{1,3}(?:,\d{3})+$/.test(integerPart);
+}
+
 function coerceNumber(value: unknown): CoercionResult {
   if (typeof value === 'number' && !isNaN(value)) {
     return { value, success: true, rawValue: value, targetType: 'number' };
   }
 
   const str = String(value).trim();
+  // Reject malformed comma grouping before stripping separators. Stripping
+  // every comma would turn `1,2,3` into the fabricated value 123 and let it
+  // pass the gate (a fact the document never stated).
+  if (!hasValidCommaGrouping(str)) {
+    return { value: null, success: false, rawValue: value, targetType: 'number' };
+  }
+
   // Strip formatting: commas, spaces, currency symbols, percentage signs
   const cleaned = str
     .replace(/[,_\s]/g, '')

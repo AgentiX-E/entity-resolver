@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Malformed comma groups no longer pass as numbers — 2026-12-17
+
+- `coerceNumber()` now validates thousands grouping (`^\d{1,3}(?:,\d{3})+$`)
+  before stripping separators, so malformed forms (`1,2,3`, `1234,567`,
+  `1,234,56`) fail closed to the ONNX/LLM fallback instead of fabricating a
+  value the document never stated; valid Western groups, decimals, exponents,
+  currency, percent and space grouping remain accepted.
+
 ### Impossible non-ISO dates no longer roll forward — 2026-12-17
 
 - `coerceDate()` now validates the calendar day in slash-, dot- and US

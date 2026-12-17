@@ -666,6 +666,21 @@ dates accepted. No corpus document contains such a rolled date, so all boards
 are unchanged and the deterministic replay remains bit-identical at F1 = 1.000
 with zero tokens.
 
+#### Iteration 72 — malformed comma groups no longer pass as numbers
+
+`coerceNumber()` stripped every comma before validating a numeric literal, so
+malformed grouping was silently merged into a fabricated value: `1,2,3` → 123,
+`1234,567` → 1234567, `1,234,56` → 123456. The pattern layer only ever emits
+three-digit groups (`\d+(?:[,\s]\d{3})*`), so the schema gate was looser than
+the tier it gates and could trust a value the document never stated — from the
+LLM tier, which is not bound by the pattern grammar. The gate now validates
+comma grouping (`^\d{1,3}(?:,\d{3})+$`) before stripping separators and fails
+closed on malformed forms. Twenty-one TDD cases pin eight malformed forms plus
+the `integer` and `coerceAll` paths, while eleven controls keep valid Western
+groups, decimals, exponents, currency, percent and space grouping accepted.
+No corpus document contains a malformed comma group, so all boards stay
+bit-identical at zero tokens.
+
 ### One field at a time
 
 The generated Chinese corpus is saturated once the organisation comparison is
