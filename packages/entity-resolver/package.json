@@ -78,7 +78,7 @@
     "clean": "rm -rf dist *.tsbuildinfo coverage"
   },
   "dependencies": {
-    "@duckdb/node-api": "1.5.5-r.3",
+    "@duckdb/node-api": "1.5.5-r.5",
     "fastest-levenshtein": "^1.0.16",
     "hono": "^4.13.5",
     "jose": "^6.2.8",
