@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T10:07:47.819Z",
+  "generatedAt": "2026-12-23T12:50:52.636Z",
   "rows": [
     {
       "dataset": "DBLP-ACM",
@@ -9,7 +9,7 @@
       "precision": 0.9651855245075585,
       "recall": 0.9473920863309353,
       "candidatePairs": 59837,
-      "ms": 1538,
+      "ms": 1606,
       "deltaF1": 0,
       "spread": 0
     },
@@ -21,7 +21,7 @@
       "precision": 0.8962510897994769,
       "recall": 0.9244604316546763,
       "candidatePairs": 59837,
-      "ms": 1364,
+      "ms": 1391,
       "deltaF1": -0.04606880698972515,
       "spread": 0
     },
@@ -33,7 +33,7 @@
       "precision": 0.9302937308198159,
       "recall": 0.954136690647482,
       "candidatePairs": 59837,
-      "ms": 1146,
+      "ms": 1090,
       "deltaF1": -0.014141662933074728,
       "spread": 0
     },
@@ -45,7 +45,7 @@
       "precision": 0.9555056179775281,
       "recall": 0.9559352517985612,
       "candidatePairs": 59837,
-      "ms": 1416,
+      "ms": 1380,
       "deltaF1": -0.0004856492483223951,
       "spread": 0
     },
@@ -57,7 +57,7 @@
       "precision": 0.9373068432671081,
       "recall": 0.9545863309352518,
       "candidatePairs": 59837,
-      "ms": 1453,
+      "ms": 1443,
       "deltaF1": -0.010338359309393863,
       "spread": 0
     },
@@ -69,7 +69,7 @@
       "precision": 0.956973293768546,
       "recall": 0.8700539568345323,
       "candidatePairs": 59837,
-      "ms": 1558,
+      "ms": 1463,
       "deltaF1": -0.04475996896557233,
       "spread": 0
     },
@@ -81,7 +81,7 @@
       "precision": 0.9651855245075585,
       "recall": 0.9473920863309353,
       "candidatePairs": 59837,
-      "ms": 1544,
+      "ms": 1417,
       "deltaF1": 0,
       "spread": 0
     },
@@ -93,7 +93,7 @@
       "precision": 0.971131093232371,
       "recall": 0.9226618705035972,
       "candidatePairs": 59837,
-      "ms": 1264,
+      "ms": 1206,
       "deltaF1": -0.009929808044813693,
       "spread": 0
     },
@@ -105,7 +105,7 @@
       "precision": 0.9682835820895522,
       "recall": 0.9334532374100719,
       "candidatePairs": 59837,
-      "ms": 4202,
+      "ms": 4168,
       "deltaF1": -0.0056565853026031565,
       "spread": 0
     },
@@ -117,7 +117,7 @@
       "precision": 0.2490974729241877,
       "recall": 0.552,
       "candidatePairs": 2566,
-      "ms": 1330,
+      "ms": 1329,
       "deltaF1": 0,
       "spread": 0
     },
@@ -129,7 +129,7 @@
       "precision": 0.18550272798129383,
       "recall": 0.952,
       "candidatePairs": 2566,
-      "ms": 1090,
+      "ms": 1172,
       "deltaF1": -0.03278129898452936,
       "spread": 0
     },
@@ -141,7 +141,7 @@
       "precision": 0.23099850968703428,
       "recall": 0.62,
       "candidatePairs": 2566,
-      "ms": 835,
+      "ms": 857,
       "deltaF1": -0.006692919765990846,
       "spread": 0
     },
@@ -153,7 +153,7 @@
       "precision": 0.24798387096774194,
       "recall": 0.492,
       "candidatePairs": 2566,
-      "ms": 1270,
+      "ms": 1431,
       "deltaF1": -0.013524868952823066,
       "spread": 0
     },
@@ -165,7 +165,7 @@
       "precision": 0.20441001191895114,
       "recall": 0.686,
       "candidatePairs": 2566,
-      "ms": 1353,
+      "ms": 1458,
       "deltaF1": -0.028315721667146354,
       "spread": 0
     },
@@ -177,7 +177,7 @@
       "precision": 0.25327102803738316,
       "recall": 0.542,
       "candidatePairs": 2566,
-      "ms": 1497,
+      "ms": 1578,
       "deltaF1": 0.0019393478467534808,
       "spread": 0
     },
@@ -189,7 +189,7 @@
       "precision": 0.20138089758342922,
       "recall": 0.7,
       "candidatePairs": 2566,
-      "ms": 9911,
+      "ms": 9952,
       "deltaF1": -0.03050431488669253,
       "spread": 0
     },
@@ -201,7 +201,7 @@
       "precision": 0.301572617946346,
       "recall": 0.652,
       "candidatePairs": 2323,
-      "ms": 1210,
+      "ms": 1199,
       "deltaF1": 0,
       "spread": 0
     },
@@ -213,7 +213,7 @@
       "precision": 0.23777276147479307,
       "recall": 0.632,
       "candidatePairs": 2323,
-      "ms": 1068,
+      "ms": 1020,
       "deltaF1": -0.06685320382937221,
       "spread": 0
     },
@@ -225,7 +225,7 @@
       "precision": 0.3025540275049116,
       "recall": 0.616,
       "candidatePairs": 2323,
-      "ms": 860,
+      "ms": 828,
       "deltaF1": -0.006600115502021331,
       "spread": 0
     },
@@ -237,7 +237,7 @@
       "precision": 0.31236203090507725,
       "recall": 0.566,
       "candidatePairs": 2323,
-      "ms": 1182,
+      "ms": 1083,
       "deltaF1": -0.00983676175926268,
       "spread": 0
     },
@@ -249,7 +249,7 @@
       "precision": 0.2938076416337286,
       "recall": 0.446,
       "candidatePairs": 2323,
-      "ms": 1243,
+      "ms": 1206,
       "deltaF1": -0.05814781266217839,
       "spread": 0
     },
@@ -261,7 +261,7 @@
       "precision": 0.30984555984555984,
       "recall": 0.642,
       "candidatePairs": 2323,
-      "ms": 1487,
+      "ms": 1405,
       "deltaF1": 0.005571533048703281,
       "spread": 0
     },
@@ -273,7 +273,7 @@
       "precision": 0.28336755646817247,
       "recall": 0.552,
       "candidatePairs": 2323,
-      "ms": 8827,
+      "ms": 8932,
       "deltaF1": -0.03790603648996704,
       "spread": 0
     },
@@ -285,7 +285,7 @@
       "precision": 0.38078703703703703,
       "recall": 0.658,
       "candidatePairs": 2173,
-      "ms": 1224,
+      "ms": 1131,
       "deltaF1": 0,
       "spread": 0
     },
@@ -297,7 +297,7 @@
       "precision": 0.24254016832440703,
       "recall": 0.634,
       "candidatePairs": 2173,
-      "ms": 1037,
+      "ms": 1074,
       "deltaF1": -0.13154691676390445,
       "spread": 0
     },
@@ -309,7 +309,7 @@
       "precision": 0.372787610619469,
       "recall": 0.674,
       "candidatePairs": 2173,
-      "ms": 849,
+      "ms": 705,
       "deltaF1": -0.0023477120251313432,
       "spread": 0
     },
@@ -321,7 +321,7 @@
       "precision": 0.38567839195979897,
       "recall": 0.614,
       "candidatePairs": 2173,
-      "ms": 1096,
+      "ms": 1132,
       "deltaF1": -0.00863925998334597,
       "spread": 0
     },
@@ -333,7 +333,7 @@
       "precision": 0.39655172413793105,
       "recall": 0.414,
       "candidatePairs": 2173,
-      "ms": 1198,
+      "ms": 1254,
       "deltaF1": -0.07731662945980222,
       "spread": 0
     },
@@ -345,7 +345,7 @@
       "precision": 0.3825581395348837,
       "recall": 0.658,
       "candidatePairs": 2173,
-      "ms": 1454,
+      "ms": 1362,
       "deltaF1": 0.0014188373296533108,
       "spread": 0
     },
@@ -357,7 +357,7 @@
       "precision": 0.4146341463414634,
       "recall": 0.476,
       "candidatePairs": 2173,
-      "ms": 8193,
+      "ms": 8202,
       "deltaF1": -0.03920171256628269,
       "spread": 0
     },
@@ -369,7 +369,7 @@
       "precision": 0.2154368108566582,
       "recall": 0.508,
       "candidatePairs": 21622,
-      "ms": 1211,
+      "ms": 1165,
       "deltaF1": 0,
       "spread": 0
     },
@@ -381,7 +381,7 @@
       "precision": 0.18181818181818182,
       "recall": 0.112,
       "candidatePairs": 21622,
-      "ms": 1114,
+      "ms": 1065,
       "deltaF1": -0.16394718685686316,
       "spread": 0
     },
@@ -393,7 +393,7 @@
       "precision": 0.2220039292730845,
       "recall": 0.452,
       "candidatePairs": 21622,
-      "ms": 674,
+      "ms": 632,
       "deltaF1": -0.0048008374393127,
       "spread": 0
     },
@@ -405,7 +405,7 @@
       "precision": 0.21913043478260869,
       "recall": 0.504,
       "candidatePairs": 21622,
-      "ms": 1195,
+      "ms": 1167,
       "deltaF1": 0.0028934972115436386,
       "spread": 0
     },
@@ -417,7 +417,7 @@
       "precision": 0.2845528455284553,
       "recall": 0.07,
       "candidatePairs": 21622,
-      "ms": 1280,
+      "ms": 1215,
       "deltaF1": -0.19020149768120403,
       "spread": 0
     },
@@ -429,7 +429,7 @@
       "precision": 0.21742881794650562,
       "recall": 0.504,
       "candidatePairs": 21622,
-      "ms": 1413,
+      "ms": 1416,
       "deltaF1": 0.0012364201114286044,
       "spread": 0
     },
@@ -441,7 +441,7 @@
       "precision": 0.2064516129032258,
       "recall": 0.256,
       "candidatePairs": 21622,
-      "ms": 10270,
+      "ms": 9976,
       "deltaF1": -0.07398961967157319,
       "spread": 0
     },
@@ -453,7 +453,7 @@
       "precision": 0.3229166666666667,
       "recall": 0.434,
       "candidatePairs": 20091,
-      "ms": 1172,
+      "ms": 1140,
       "deltaF1": 0,
       "spread": 0
     },
@@ -465,7 +465,7 @@
       "precision": 0.20918367346938777,
       "recall": 0.164,
       "candidatePairs": 20091,
-      "ms": 1101,
+      "ms": 1115,
       "deltaF1": -0.18645066499334234,
       "spread": 0
     },
@@ -477,7 +477,7 @@
       "precision": 0.2874583795782464,
       "recall": 0.518,
       "candidatePairs": 20091,
-      "ms": 701,
+      "ms": 642,
       "deltaF1": -0.0005712643090137748,
       "spread": 0
     },
@@ -489,7 +489,7 @@
       "precision": 0.2706766917293233,
       "recall": 0.576,
       "candidatePairs": 20091,
-      "ms": 1214,
+      "ms": 1133,
       "deltaF1": -0.002020722222707161,
       "spread": 0
     },
@@ -501,7 +501,7 @@
       "precision": 0.559322033898305,
       "recall": 0.132,
       "candidatePairs": 20091,
-      "ms": 1230,
+      "ms": 1169,
       "deltaF1": -0.15671493422578608,
       "spread": 0
     },
@@ -513,7 +513,7 @@
       "precision": 0.3229166666666667,
       "recall": 0.434,
       "candidatePairs": 20091,
-      "ms": 1459,
+      "ms": 1375,
       "deltaF1": 0,
       "spread": 0
     },
@@ -525,7 +525,7 @@
       "precision": 0.2906574394463668,
       "recall": 0.336,
       "candidatePairs": 20091,
-      "ms": 9835,
+      "ms": 9703,
       "deltaF1": -0.05861885554718316,
       "spread": 0
     },
@@ -537,7 +537,7 @@
       "precision": 0.36701337295690933,
       "recall": 0.494,
       "candidatePairs": 19067,
-      "ms": 1113,
+      "ms": 1120,
       "deltaF1": 0,
       "spread": 0
     },
@@ -549,7 +549,7 @@
       "precision": 0.1686143572621035,
       "recall": 0.202,
       "candidatePairs": 19067,
-      "ms": 1114,
+      "ms": 1039,
       "deltaF1": -0.2373389123026668,
       "spread": 0
     },
@@ -561,7 +561,7 @@
       "precision": 0.3407494145199063,
       "recall": 0.582,
       "candidatePairs": 19067,
-      "ms": 647,
+      "ms": 644,
       "deltaF1": 0.008695148472336156,
       "spread": 0
     },
@@ -573,7 +573,7 @@
       "precision": 0.31749241658240646,
       "recall": 0.628,
       "candidatePairs": 19067,
-      "ms": 1157,
+      "ms": 1047,
       "deltaF1": 0.0006172001898549495,
       "spread": 0
     },
@@ -585,7 +585,7 @@
       "precision": 0.6666666666666666,
       "recall": 0.156,
       "candidatePairs": 19067,
-      "ms": 1193,
+      "ms": 1111,
       "deltaF1": -0.16830606529131276,
       "spread": 0
     },
@@ -597,7 +597,7 @@
       "precision": 0.3686567164179104,
       "recall": 0.494,
       "candidatePairs": 19067,
-      "ms": 1323,
+      "ms": 1302,
       "deltaF1": 0.0010798522307474134,
       "spread": 0
     },
@@ -609,8 +609,512 @@
       "precision": 0.35701906412478335,
       "recall": 0.412,
       "candidatePairs": 19067,
-      "ms": 9166,
+      "ms": 9158,
       "deltaF1": -0.038598265998902925,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-HalfSeen",
+      "variant": "full",
+      "description": "shipped configuration",
+      "f1": 0.3804420629604823,
+      "precision": 0.28600201409869086,
+      "recall": 0.568,
+      "candidatePairs": 18749,
+      "ms": 1245,
+      "deltaF1": 0,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-HalfSeen",
+      "variant": "drop:title",
+      "description": "no title comparison",
+      "f1": 0.21855670103092784,
+      "precision": 0.225531914893617,
+      "recall": 0.212,
+      "candidatePairs": 18749,
+      "ms": 1042,
+      "deltaF1": -0.16188536192955444,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-HalfSeen",
+      "variant": "drop:description",
+      "description": "no description comparison",
+      "f1": 0.36444444444444446,
+      "precision": 0.2523076923076923,
+      "recall": 0.656,
+      "candidatePairs": 18749,
+      "ms": 699,
+      "deltaF1": -0.015997618516037815,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-HalfSeen",
+      "variant": "drop:price",
+      "description": "no price comparison",
+      "f1": 0.3673678809645972,
+      "precision": 0.24706694271911664,
+      "recall": 0.716,
+      "candidatePairs": 18749,
+      "ms": 1248,
+      "deltaF1": -0.01307418199588506,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-HalfSeen",
+      "variant": "levels:single",
+      "description": "one level per comparison instead of a graded scale",
+      "f1": 0.2552594670406732,
+      "precision": 0.4272300469483568,
+      "recall": 0.182,
+      "candidatePairs": 18749,
+      "ms": 1229,
+      "deltaF1": -0.12518259591980907,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-HalfSeen",
+      "variant": "tf:on",
+      "description": "term-frequency correction on title, description, price",
+      "f1": 0.3796825396825397,
+      "precision": 0.27813953488372095,
+      "recall": 0.598,
+      "candidatePairs": 18749,
+      "ms": 1434,
+      "deltaF1": -0.0007595232779425976,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-HalfSeen",
+      "variant": "corpus:unweighted",
+      "description": "idf_cosine replaced by unweighted token_set",
+      "f1": 0.3400537634408602,
+      "precision": 0.2560728744939271,
+      "recall": 0.506,
+      "candidatePairs": 18749,
+      "ms": 10021,
+      "deltaF1": -0.040388299519622084,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-Unseen",
+      "variant": "full",
+      "description": "shipped configuration",
+      "f1": 0.35229609321453054,
+      "precision": 0.26798748696558916,
+      "recall": 0.514,
+      "candidatePairs": 17160,
+      "ms": 1217,
+      "deltaF1": 0,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-Unseen",
+      "variant": "drop:title",
+      "description": "no title comparison",
+      "f1": 0.2396039603960396,
+      "precision": 0.2372549019607843,
+      "recall": 0.242,
+      "candidatePairs": 17160,
+      "ms": 1198,
+      "deltaF1": -0.11269213281849094,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-Unseen",
+      "variant": "drop:description",
+      "description": "no description comparison",
+      "f1": 0.35294117647058826,
+      "precision": 0.2521440823327616,
+      "recall": 0.588,
+      "candidatePairs": 17160,
+      "ms": 584,
+      "deltaF1": 0.0006450832560577213,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-Unseen",
+      "variant": "drop:price",
+      "description": "no price comparison",
+      "f1": 0.3504698728579326,
+      "precision": 0.24216959511077157,
+      "recall": 0.634,
+      "candidatePairs": 17160,
+      "ms": 1314,
+      "deltaF1": -0.0018262203565979629,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-Unseen",
+      "variant": "levels:single",
+      "description": "one level per comparison instead of a graded scale",
+      "f1": 0.22905027932960895,
+      "precision": 0.37962962962962965,
+      "recall": 0.164,
+      "candidatePairs": 17160,
+      "ms": 1236,
+      "deltaF1": -0.12324581388492159,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-Unseen",
+      "variant": "tf:on",
+      "description": "term-frequency correction on title, description, price",
+      "f1": 0.3518900343642612,
+      "precision": 0.2680628272251309,
+      "recall": 0.512,
+      "candidatePairs": 17160,
+      "ms": 1511,
+      "deltaF1": -0.00040605885026934185,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-Unseen",
+      "variant": "corpus:unweighted",
+      "description": "idf_cosine replaced by unweighted token_set",
+      "f1": 0.3173216885007278,
+      "precision": 0.2494279176201373,
+      "recall": 0.436,
+      "candidatePairs": 17160,
+      "ms": 10769,
+      "deltaF1": -0.034974404713802754,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-HalfSeen",
+      "variant": "full",
+      "description": "shipped configuration",
+      "f1": 0.419889502762431,
+      "precision": 0.3890784982935154,
+      "recall": 0.456,
+      "candidatePairs": 18735,
+      "ms": 1192,
+      "deltaF1": 0,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-HalfSeen",
+      "variant": "drop:title",
+      "description": "no title comparison",
+      "f1": 0.22717622080679403,
+      "precision": 0.2420814479638009,
+      "recall": 0.214,
+      "candidatePairs": 18735,
+      "ms": 1081,
+      "deltaF1": -0.19271328195563694,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-HalfSeen",
+      "variant": "drop:description",
+      "description": "no description comparison",
+      "f1": 0.4310679611650486,
+      "precision": 0.3186602870813397,
+      "recall": 0.666,
+      "candidatePairs": 18735,
+      "ms": 661,
+      "deltaF1": 0.011178458402617608,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-HalfSeen",
+      "variant": "drop:price",
+      "description": "no price comparison",
+      "f1": 0.41622574955908287,
+      "precision": 0.29475437135720234,
+      "recall": 0.708,
+      "candidatePairs": 18735,
+      "ms": 1090,
+      "deltaF1": -0.003663753203348108,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-HalfSeen",
+      "variant": "levels:single",
+      "description": "one level per comparison instead of a graded scale",
+      "f1": 0.30973451327433627,
+      "precision": 0.5898876404494382,
+      "recall": 0.21,
+      "candidatePairs": 18735,
+      "ms": 1184,
+      "deltaF1": -0.11015498948809471,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-HalfSeen",
+      "variant": "tf:on",
+      "description": "term-frequency correction on title, description, price",
+      "f1": 0.4214417744916821,
+      "precision": 0.3917525773195876,
+      "recall": 0.456,
+      "candidatePairs": 18735,
+      "ms": 1378,
+      "deltaF1": 0.001552271729251098,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-HalfSeen",
+      "variant": "corpus:unweighted",
+      "description": "idf_cosine replaced by unweighted token_set",
+      "f1": 0.3830455259026687,
+      "precision": 0.3152454780361757,
+      "recall": 0.488,
+      "candidatePairs": 18735,
+      "ms": 10199,
+      "deltaF1": -0.03684397685976226,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-Unseen",
+      "variant": "full",
+      "description": "shipped configuration",
+      "f1": 0.43298969072164945,
+      "precision": 0.3795180722891566,
+      "recall": 0.504,
+      "candidatePairs": 16429,
+      "ms": 1166,
+      "deltaF1": 0,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-Unseen",
+      "variant": "drop:title",
+      "description": "no title comparison",
+      "f1": 0.25559105431309903,
+      "precision": 0.2733485193621868,
+      "recall": 0.24,
+      "candidatePairs": 16429,
+      "ms": 1092,
+      "deltaF1": -0.17739863640855041,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-Unseen",
+      "variant": "drop:description",
+      "description": "no description comparison",
+      "f1": 0.4233576642335766,
+      "precision": 0.31678252234359483,
+      "recall": 0.638,
+      "candidatePairs": 16429,
+      "ms": 540,
+      "deltaF1": -0.00963202648807282,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-Unseen",
+      "variant": "drop:price",
+      "description": "no price comparison",
+      "f1": 0.4122324159021407,
+      "precision": 0.29691629955947135,
+      "recall": 0.674,
+      "candidatePairs": 16429,
+      "ms": 1155,
+      "deltaF1": -0.02075727481950873,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-Unseen",
+      "variant": "levels:single",
+      "description": "one level per comparison instead of a graded scale",
+      "f1": 0.2744525547445255,
+      "precision": 0.5081081081081081,
+      "recall": 0.188,
+      "candidatePairs": 16429,
+      "ms": 1204,
+      "deltaF1": -0.15853713597712393,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-Unseen",
+      "variant": "tf:on",
+      "description": "term-frequency correction on title, description, price",
+      "f1": 0.43674176776429807,
+      "precision": 0.3853211009174312,
+      "recall": 0.504,
+      "candidatePairs": 16429,
+      "ms": 1319,
+      "deltaF1": 0.003752077042648627,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-Unseen",
+      "variant": "corpus:unweighted",
+      "description": "idf_cosine replaced by unweighted token_set",
+      "f1": 0.3758278145695364,
+      "precision": 0.3206214689265537,
+      "recall": 0.454,
+      "candidatePairs": 16429,
+      "ms": 9744,
+      "deltaF1": -0.057161876152113045,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-HalfSeen",
+      "variant": "full",
+      "description": "shipped configuration",
+      "f1": 0.4822565969062785,
+      "precision": 0.44240400667779634,
+      "recall": 0.53,
+      "candidatePairs": 17205,
+      "ms": 1049,
+      "deltaF1": 0,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-HalfSeen",
+      "variant": "drop:title",
+      "description": "no title comparison",
+      "f1": 0.20110847189231987,
+      "precision": 0.16644823066841416,
+      "recall": 0.254,
+      "candidatePairs": 17205,
+      "ms": 1035,
+      "deltaF1": -0.2811481250139586,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-HalfSeen",
+      "variant": "drop:description",
+      "description": "no description comparison",
+      "f1": 0.5079113924050632,
+      "precision": 0.4201570680628272,
+      "recall": 0.642,
+      "candidatePairs": 17205,
+      "ms": 566,
+      "deltaF1": 0.025654795498784744,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-HalfSeen",
+      "variant": "drop:price",
+      "description": "no price comparison",
+      "f1": 0.48794740686632576,
+      "precision": 0.38434982738780205,
+      "recall": 0.668,
+      "candidatePairs": 17205,
+      "ms": 1046,
+      "deltaF1": 0.005690809960047283,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-HalfSeen",
+      "variant": "levels:single",
+      "description": "one level per comparison instead of a graded scale",
+      "f1": 0.28971962616822433,
+      "precision": 0.6549295774647887,
+      "recall": 0.186,
+      "candidatePairs": 17205,
+      "ms": 1129,
+      "deltaF1": -0.19253697073805415,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-HalfSeen",
+      "variant": "tf:on",
+      "description": "term-frequency correction on title, description, price",
+      "f1": 0.48794740686632576,
+      "precision": 0.38434982738780205,
+      "recall": 0.668,
+      "candidatePairs": 17205,
+      "ms": 1235,
+      "deltaF1": 0.005690809960047283,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-HalfSeen",
+      "variant": "corpus:unweighted",
+      "description": "idf_cosine replaced by unweighted token_set",
+      "f1": 0.4091324200913243,
+      "precision": 0.3764705882352941,
+      "recall": 0.448,
+      "candidatePairs": 17205,
+      "ms": 8745,
+      "deltaF1": -0.0731241768149542,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-Unseen",
+      "variant": "full",
+      "description": "shipped configuration",
+      "f1": 0.470397404703974,
+      "precision": 0.3956343792633015,
+      "recall": 0.58,
+      "candidatePairs": 17617,
+      "ms": 1088,
+      "deltaF1": 0,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-Unseen",
+      "variant": "drop:title",
+      "description": "no title comparison",
+      "f1": 0.254335260115607,
+      "precision": 0.3013698630136986,
+      "recall": 0.22,
+      "candidatePairs": 17617,
+      "ms": 1041,
+      "deltaF1": -0.21606214458836703,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-Unseen",
+      "variant": "drop:description",
+      "description": "no description comparison",
+      "f1": 0.47626004382761133,
+      "precision": 0.3751438434982739,
+      "recall": 0.652,
+      "candidatePairs": 17617,
+      "ms": 591,
+      "deltaF1": 0.005862639123637325,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-Unseen",
+      "variant": "drop:price",
+      "description": "no price comparison",
+      "f1": 0.458025520483546,
+      "precision": 0.3447927199191102,
+      "recall": 0.682,
+      "candidatePairs": 17617,
+      "ms": 1094,
+      "deltaF1": -0.012371884220428009,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-Unseen",
+      "variant": "levels:single",
+      "description": "one level per comparison instead of a graded scale",
+      "f1": 0.35362318840579704,
+      "precision": 0.6421052631578947,
+      "recall": 0.244,
+      "candidatePairs": 17617,
+      "ms": 1111,
+      "deltaF1": -0.11677421629817697,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-Unseen",
+      "variant": "tf:on",
+      "description": "term-frequency correction on title, description, price",
+      "f1": 0.4702040816326531,
+      "precision": 0.3972413793103448,
+      "recall": 0.576,
+      "candidatePairs": 17617,
+      "ms": 1333,
+      "deltaF1": -0.00019332307132091664,
+      "spread": 0
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-Unseen",
+      "variant": "corpus:unweighted",
+      "description": "idf_cosine replaced by unweighted token_set",
+      "f1": 0.42592592592592593,
+      "precision": 0.36773255813953487,
+      "recall": 0.506,
+      "candidatePairs": 17617,
+      "ms": 9065,
+      "deltaF1": -0.04447147877804808,
       "spread": 0
     },
     {
@@ -621,7 +1125,7 @@
       "precision": 0.8968253968253969,
       "recall": 0.5854922279792746,
       "candidatePairs": 1915,
-      "ms": 4267,
+      "ms": 3860,
       "deltaF1": 0,
       "spread": 0
     },
@@ -633,7 +1137,7 @@
       "precision": 1,
       "recall": 0.5025906735751295,
       "candidatePairs": 1915,
-      "ms": 3014,
+      "ms": 2836,
       "deltaF1": -0.039498432601880906,
       "spread": 0
     },
@@ -645,7 +1149,7 @@
       "precision": 0.36151603498542273,
       "recall": 0.6424870466321243,
       "candidatePairs": 1915,
-      "ms": 4308,
+      "ms": 4385,
       "deltaF1": -0.24577738267908106,
       "spread": 0
     },
@@ -657,7 +1161,7 @@
       "precision": 0.6808510638297872,
       "recall": 0.6632124352331606,
       "candidatePairs": 1915,
-      "ms": 4300,
+      "ms": 3988,
       "deltaF1": -0.036547939344572566,
       "spread": 0
     },
@@ -669,7 +1173,7 @@
       "precision": 0.8943089430894309,
       "recall": 0.5699481865284974,
       "candidatePairs": 1915,
-      "ms": 4318,
+      "ms": 4495,
       "deltaF1": -0.012261418197690555,
       "spread": 0
     },
@@ -681,7 +1185,7 @@
       "precision": 0.8071428571428572,
       "recall": 0.5854922279792746,
       "candidatePairs": 1915,
-      "ms": 13233,
+      "ms": 13080,
       "deltaF1": -0.029785271164581628,
       "spread": 0
     },
@@ -693,7 +1197,7 @@
       "precision": 0.9310344827586207,
       "recall": 1,
       "candidatePairs": 51,
-      "ms": 7300,
+      "ms": 6926,
       "deltaF1": 0,
       "spread": 0
     },
@@ -705,7 +1209,7 @@
       "precision": 0.84,
       "recall": 0.7777777777777778,
       "candidatePairs": 51,
-      "ms": 6663,
+      "ms": 6893,
       "deltaF1": -0.1565934065934066,
       "spread": 0
     },
@@ -717,7 +1221,7 @@
       "precision": 0.9259259259259259,
       "recall": 0.9259259259259259,
       "candidatePairs": 51,
-      "ms": 6454,
+      "ms": 6831,
       "deltaF1": -0.03835978835978837,
       "spread": 0
     },
@@ -729,7 +1233,7 @@
       "precision": 0.9,
       "recall": 1,
       "candidatePairs": 51,
-      "ms": 6890,
+      "ms": 8114,
       "deltaF1": -0.016917293233082664,
       "spread": 0
     },
@@ -741,7 +1245,7 @@
       "precision": 0.7647058823529411,
       "recall": 0.9629629629629629,
       "candidatePairs": 51,
-      "ms": 7648,
+      "ms": 7803,
       "deltaF1": -0.11182669789227173,
       "spread": 0
     },
@@ -753,7 +1257,7 @@
       "precision": 0.75,
       "recall": 1,
       "candidatePairs": 51,
-      "ms": 30065,
+      "ms": 31141,
       "deltaF1": -0.1071428571428572,
       "spread": 0
     },
@@ -765,7 +1269,7 @@
       "precision": 0.48104575163398694,
       "recall": 0.6709206927985415,
       "candidatePairs": 15163,
-      "ms": 3692,
+      "ms": 3659,
       "deltaF1": 0,
       "spread": 0
     },
@@ -777,7 +1281,7 @@
       "precision": 0.06436720965508144,
       "recall": 0.8896991795806746,
       "candidatePairs": 15163,
-      "ms": 3609,
+      "ms": 3382,
       "deltaF1": -0.4402857823781893,
       "spread": 0
     },
@@ -789,7 +1293,7 @@
       "precision": 0.4861205145565335,
       "recall": 0.6545123062898814,
       "candidatePairs": 15163,
-      "ms": 677,
+      "ms": 649,
       "deltaF1": -0.002448424983636399,
       "spread": 0
     },
@@ -801,7 +1305,7 @@
       "precision": 0.48104575163398694,
       "recall": 0.6709206927985415,
       "candidatePairs": 15163,
-      "ms": 3826,
+      "ms": 3640,
       "deltaF1": 0,
       "spread": 0
     },
@@ -813,7 +1317,7 @@
       "precision": 0.9003690036900369,
       "recall": 0.22242479489516864,
       "candidatePairs": 15163,
-      "ms": 3796,
+      "ms": 3776,
       "deltaF1": -0.20360983667136384,
       "spread": 0
     },
@@ -825,7 +1329,7 @@
       "precision": 0.4986301369863014,
       "recall": 0.6636280765724704,
       "candidatePairs": 15163,
-      "ms": 3890,
+      "ms": 4022,
       "deltaF1": 0.009082303011698545,
       "spread": 0
     },
@@ -837,7 +1341,7 @@
       "precision": 0.42364917776037586,
       "recall": 0.49316317228805834,
       "candidatePairs": 15163,
-      "ms": 5359,
+      "ms": 5343,
       "deltaF1": -0.10456413198561126,
       "spread": 0
     },
@@ -849,7 +1353,7 @@
       "precision": 0.4231464737793852,
       "recall": 0.72,
       "candidatePairs": 30799,
-      "ms": 13199,
+      "ms": 12931,
       "deltaF1": 0,
       "spread": 0
     },
@@ -861,7 +1365,7 @@
       "precision": 0.2152242863615768,
       "recall": 0.36538461538461536,
       "candidatePairs": 30799,
-      "ms": 13009,
+      "ms": 12700,
       "deltaF1": -0.2621428149233586,
       "spread": 0
     },
@@ -873,7 +1377,7 @@
       "precision": 0.42574257425742573,
       "recall": 0.6946153846153846,
       "candidatePairs": 30799,
-      "ms": 950,
+      "ms": 1018,
       "deltaF1": -0.005113798666816716,
       "spread": 0
     },
@@ -885,7 +1389,7 @@
       "precision": 0.5124610591900312,
       "recall": 0.5061538461538462,
       "candidatePairs": 30799,
-      "ms": 13166,
+      "ms": 13281,
       "deltaF1": -0.023741687059669836,
       "spread": 0
     },
@@ -897,7 +1401,7 @@
       "precision": 0.5121746431570109,
       "recall": 0.46923076923076923,
       "candidatePairs": 30799,
-      "ms": 13194,
+      "ms": 13032,
       "deltaF1": -0.04326646542587487,
       "spread": 0
     },
@@ -909,7 +1413,7 @@
       "precision": 0.4114184814596822,
       "recall": 0.5376923076923077,
       "candidatePairs": 30799,
-      "ms": 13608,
+      "ms": 13339,
       "deltaF1": -0.06687422762788814,
       "spread": 0
     },
@@ -921,7 +1425,7 @@
       "precision": 0.5103244837758112,
       "recall": 0.5323076923076923,
       "candidatePairs": 30799,
-      "ms": 15176,
+      "ms": 14939,
       "deltaF1": -0.011945275406866851,
       "spread": 0
     },
@@ -933,7 +1437,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 3057,
+      "ms": 2994,
       "deltaF1": 0,
       "spread": 0
     },
@@ -945,7 +1449,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2727,
+      "ms": 2689,
       "deltaF1": 0,
       "spread": 0
     },
@@ -957,7 +1461,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2171,
+      "ms": 2134,
       "deltaF1": 0,
       "spread": 0
     },
@@ -969,7 +1473,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2290,
+      "ms": 2366,
       "deltaF1": 0,
       "spread": 0
     },
@@ -981,7 +1485,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2498,
+      "ms": 2356,
       "deltaF1": 0,
       "spread": 0
     },
@@ -993,7 +1497,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2326,
+      "ms": 2306,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1005,7 +1509,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 3029,
+      "ms": 2873,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1017,7 +1521,7 @@
       "precision": 1,
       "recall": 0.6555555555555556,
       "candidatePairs": 120,
-      "ms": 2664,
+      "ms": 3020,
       "deltaF1": -0.2080536912751677,
       "spread": 0
     },
@@ -1029,7 +1533,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 3124,
+      "ms": 3093,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1041,7 +1545,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 2129,
+      "ms": 2110,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1053,7 +1557,7 @@
       "precision": 0.5555555555555556,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 2192,
+      "ms": 1960,
       "deltaF1": -0.2857142857142857,
       "spread": 0
     },
@@ -1065,7 +1569,7 @@
       "precision": 0.5555555555555556,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 1778,
+      "ms": 1889,
       "deltaF1": -0.2857142857142857,
       "spread": 0
     },
@@ -1077,7 +1581,7 @@
       "precision": 0.5555555555555556,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 1657,
+      "ms": 1601,
       "deltaF1": -0.2857142857142857,
       "spread": 0
     },
@@ -1089,7 +1593,7 @@
       "precision": 0.5555555555555556,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 1762,
+      "ms": 1659,
       "deltaF1": -0.2857142857142857,
       "spread": 0
     },
@@ -1101,7 +1605,7 @@
       "precision": 0.5555555555555556,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 1687,
+      "ms": 1624,
       "deltaF1": -0.2857142857142857,
       "spread": 0
     },
@@ -1113,7 +1617,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 2183,
+      "ms": 2027,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1125,7 +1629,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 420,
-      "ms": 2000,
+      "ms": 1905,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1137,7 +1641,7 @@
       "precision": 1,
       "recall": 0.98,
       "candidatePairs": 2202,
-      "ms": 2225,
+      "ms": 2322,
       "deltaF1": -0.010101010101010055,
       "spread": 0
     },
@@ -1149,7 +1653,7 @@
       "precision": 1,
       "recall": 0.8691588785046729,
       "candidatePairs": 11330,
-      "ms": 10179,
+      "ms": 10363,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1161,7 +1665,7 @@
       "precision": 0.11984,
       "recall": 1,
       "candidatePairs": 11330,
-      "ms": 2823,
+      "ms": 2869,
       "deltaF1": -0.7159694242034575,
       "spread": 0
     },
@@ -1173,7 +1677,7 @@
       "precision": 0.9910313901345291,
       "recall": 0.8851802403204272,
       "candidatePairs": 11330,
-      "ms": 9411,
+      "ms": 9444,
       "deltaF1": 0.0051198871650212086,
       "spread": 0
     },
@@ -1185,7 +1689,7 @@
       "precision": 1,
       "recall": 0.8691588785046729,
       "candidatePairs": 11330,
-      "ms": 9091,
+      "ms": 9656,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1197,7 +1701,7 @@
       "precision": 0.991044776119403,
       "recall": 0.8865153538050734,
       "candidatePairs": 11330,
-      "ms": 10328,
+      "ms": 11055,
       "deltaF1": 0.005870331219168579,
       "spread": 0
     },
@@ -1209,7 +1713,7 @@
       "precision": 1,
       "recall": 0.8237650200267023,
       "candidatePairs": 7183,
-      "ms": 9892,
+      "ms": 10284,
       "deltaF1": -0.026632503660322104,
       "spread": 0
     },
@@ -1221,7 +1725,7 @@
       "precision": 0.8894080996884736,
       "recall": 0.7623497997329773,
       "candidatePairs": 11330,
-      "ms": 10427,
+      "ms": 10452,
       "deltaF1": -0.10900790797987059,
       "spread": 0
     },
@@ -1233,7 +1737,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 2064,
+      "ms": 1961,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1245,7 +1749,7 @@
       "precision": 0.9473684210526315,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1730,
+      "ms": 1733,
       "deltaF1": -0.027027027027026973,
       "spread": 0
     },
@@ -1257,7 +1761,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1694,
+      "ms": 1815,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1269,7 +1773,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1347,
+      "ms": 1382,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1281,7 +1785,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1305,
+      "ms": 1372,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1293,7 +1797,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1773,
+      "ms": 1868,
       "deltaF1": 0,
       "spread": 0
     },
@@ -1305,7 +1809,7 @@
       "precision": 0.9782608695652174,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1844,
+      "ms": 1881,
       "deltaF1": -0.01098901098901095,
       "spread": 0
     },
@@ -1317,7 +1821,7 @@
       "precision": 1,
       "recall": 0.3888888888888889,
       "candidatePairs": 40,
-      "ms": 1782,
+      "ms": 1826,
       "deltaF1": -0.43999999999999995,
       "spread": 0
     },
@@ -1329,7 +1833,7 @@
       "precision": 0.989010989010989,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 2397,
+      "ms": 1967,
       "deltaF1": -0.0055248618784530246,
       "spread": 0
     }

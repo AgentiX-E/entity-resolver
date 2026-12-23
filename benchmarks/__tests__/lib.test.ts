@@ -16,9 +16,18 @@ import {
 } from '../lib/metrics.js';
 import { STANDARD_DATASETS } from '../configs/standard.js';
 import { getDatasetPipelineConfig } from '../suites/accuracy.js';
+import { ABLATION_DATASETS } from '../suites/ablation.js';
 import { generateFebrlRecords } from '../configs/standard.js';
 import type { ClassificationMetrics, MatchPair } from '../lib/types.js';
 import * as fs from 'node:fs';
+
+describe('ABLATION_DATASETS', () => {
+  it('lists each dataset once and resolves every entry to a registered dataset', () => {
+    expect(new Set(ABLATION_DATASETS).size).toBe(ABLATION_DATASETS.length);
+    const registered = new Set(STANDARD_DATASETS.map((ds) => ds.name));
+    expect(ABLATION_DATASETS.filter((name) => !registered.has(name))).toEqual([]);
+  });
+});
 
 // ── loadGroundTruth ──
 describe('loadGroundTruth', () => {
@@ -128,6 +137,44 @@ describe('STANDARD_DATASETS', () => {
       expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['title', 'description', 'price']);
       expect(cfg.blocking.passes[0].fields).toEqual(['title']);
     }
+    // The 3 corner-case ratios x 3 seen/unseen ratios test grid is complete:
+    // nine splits, all under the same one configuration.
+    const registered = STANDARD_DATASETS.filter(
+      (ds) => ds.mode === 'dedupe' && ds.name.startsWith('WDC-Products-Multi'),
+    );
+    expect(registered).toHaveLength(9);
+  });
+
+  it('keeps the seen, half-seen and unseen test offer sets distinct on the 80cc axis', () => {
+    const ids = (suffix: string) => {
+      const ds = STANDARD_DATASETS.find((entry) => entry.name === `WDC-Products-Multi${suffix}`)!;
+      const rows = fs.readFileSync(ds.leftPath, 'utf-8').trim().split('\n').slice(1);
+      return new Set(rows.map((row) => row.split(',')[0]));
+    };
+    const seen = ids('');
+    const halfSeen = ids('-HalfSeen');
+    const unseen = ids('-Unseen');
+    expect(seen.size).toBe(1000);
+    expect(halfSeen.size).toBe(1000);
+    expect(unseen.size).toBe(1000);
+    // The published axis is the share of test offers that never appear in
+    // the development sets: the half-seen test set shares some offers with
+    // the seen one while the unseen test set shares none of them.
+    const sharedHalfSeen = [...seen].filter((id) => halfSeen.has(id)).length;
+    expect(sharedHalfSeen).toBeGreaterThan(0);
+    expect(sharedHalfSeen).toBeLessThan(1000);
+    expect([...seen].filter((id) => unseen.has(id))).toHaveLength(0);
+  });
+
+  it('expands every multi-class split into 500 within-cluster pairs', () => {
+    for (const ds of STANDARD_DATASETS.filter(
+      (entry) => entry.mode === 'dedupe' && entry.name.startsWith('WDC-Products-Multi'),
+    )) {
+      const labels = loadClusterLabels(ds.clusterLabelsPath!);
+      expect(labels.size).toBe(1000);
+      expect(clusterGroundTruth(labels).size).toBe(500);
+      expect(loadGroundTruth(ds.mappingPath).size).toBe(500);
+    }
   });
 
   it('registers DBLP-Scholar as a bibliographic linkage dataset', () => {
@@ -180,12 +227,19 @@ describe('STANDARD_DATASETS', () => {
     expect(cfg.blocking.passes).toHaveLength(1);
   });
 
-  it('registers the three WDC Products multi-class splits as dedupe datasets', () => {
-    for (const name of [
+  it('registers the full WDC Products multi-class grid as dedupe datasets', () => {
+    const grid = [
       'WDC-Products-Multi',
+      'WDC-Products-Multi-HalfSeen',
+      'WDC-Products-Multi-Unseen',
       'WDC-Products-Multi-50cc',
+      'WDC-Products-Multi-50cc-HalfSeen',
+      'WDC-Products-Multi-50cc-Unseen',
       'WDC-Products-Multi-20cc',
-    ]) {
+      'WDC-Products-Multi-20cc-HalfSeen',
+      'WDC-Products-Multi-20cc-Unseen',
+    ];
+    for (const name of grid) {
       const ds = STANDARD_DATASETS.find((entry) => entry.name === name);
       expect(ds).toBeDefined();
       expect(ds!.mode).toBe('dedupe');

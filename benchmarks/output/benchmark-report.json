@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-23T09:52:42.935Z",
+  "timestamp": "2026-12-23T12:12:37.228Z",
   "entityResolverVersion": "1.0.0",
   "competitorVersions": {
     "splink": "5.0.0",
@@ -32,15 +32,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1543,
-        "stdDevMs": 48,
-        "minMs": 1492,
-        "maxMs": 1588,
+        "meanMs": 1711,
+        "stdDevMs": 59,
+        "minMs": 1643,
+        "maxMs": 1751,
         "runs": 3,
         "perRunMs": [
-          1588,
-          1549,
-          1492
+          1643,
+          1751,
+          1738
         ]
       },
       "candidatePairs": 2183,
@@ -73,15 +73,15 @@
         ]
       },
       "timing": {
-        "meanMs": 35519,
-        "stdDevMs": 1314,
-        "minMs": 34316,
-        "maxMs": 36921,
+        "meanMs": 38833,
+        "stdDevMs": 2079,
+        "minMs": 36447,
+        "maxMs": 40254,
         "runs": 3,
         "perRunMs": [
-          35322,
-          34316,
-          36921
+          39797,
+          36447,
+          40254
         ]
       },
       "candidatePairs": 4748,
@@ -114,15 +114,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1563,
-        "stdDevMs": 287,
-        "minMs": 1397,
-        "maxMs": 1894,
+        "meanMs": 1431,
+        "stdDevMs": 56,
+        "minMs": 1374,
+        "maxMs": 1487,
         "runs": 3,
         "perRunMs": [
-          1894,
-          1398,
-          1397
+          1487,
+          1374,
+          1431
         ]
       },
       "candidatePairs": 1108,
@@ -155,15 +155,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1337,
-        "stdDevMs": 67,
-        "minMs": 1269,
-        "maxMs": 1403,
+        "meanMs": 1245,
+        "stdDevMs": 28,
+        "minMs": 1213,
+        "maxMs": 1266,
         "runs": 3,
         "perRunMs": [
-          1269,
-          1339,
-          1403
+          1266,
+          1254,
+          1213
         ]
       },
       "candidatePairs": 1081,
@@ -196,15 +196,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1304,
-        "stdDevMs": 51,
-        "minMs": 1251,
-        "maxMs": 1353,
+        "meanMs": 1310,
+        "stdDevMs": 30,
+        "minMs": 1283,
+        "maxMs": 1342,
         "runs": 3,
         "perRunMs": [
-          1353,
-          1308,
-          1251
+          1305,
+          1283,
+          1342
         ]
       },
       "candidatePairs": 864,
@@ -237,19 +237,101 @@
         ]
       },
       "timing": {
-        "meanMs": 1355,
-        "stdDevMs": 56,
-        "minMs": 1293,
-        "maxMs": 1404,
+        "meanMs": 1346,
+        "stdDevMs": 19,
+        "minMs": 1331,
+        "maxMs": 1367,
         "runs": 3,
         "perRunMs": [
-          1404,
-          1293,
-          1367
+          1367,
+          1339,
+          1331
         ]
       },
       "candidatePairs": 1179,
       "configFingerprint": "er-WDC-Products-Multi-v1",
+      "toolVersion": "1.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-HalfSeen",
+      "mode": "dedupe",
+      "tool": "entity-resolver",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.28600201409869086,
+        "recall": 0.568,
+        "f1": 0.3804420629604823,
+        "truePositives": 284,
+        "falsePositives": 709,
+        "falseNegatives": 216,
+        "predictedPairs": 993,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.3804420629604823,
+          0.3804420629604823,
+          0.3804420629604823
+        ]
+      },
+      "timing": {
+        "meanMs": 1296,
+        "stdDevMs": 86,
+        "minMs": 1197,
+        "maxMs": 1352,
+        "runs": 3,
+        "perRunMs": [
+          1340,
+          1352,
+          1197
+        ]
+      },
+      "candidatePairs": 993,
+      "configFingerprint": "er-WDC-Products-Multi-HalfSeen-v1",
+      "toolVersion": "1.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-Unseen",
+      "mode": "dedupe",
+      "tool": "entity-resolver",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.26798748696558916,
+        "recall": 0.514,
+        "f1": 0.35229609321453054,
+        "truePositives": 257,
+        "falsePositives": 702,
+        "falseNegatives": 243,
+        "predictedPairs": 959,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.35229609321453054,
+          0.35229609321453054,
+          0.35229609321453054
+        ]
+      },
+      "timing": {
+        "meanMs": 1318,
+        "stdDevMs": 1,
+        "minMs": 1317,
+        "maxMs": 1319,
+        "runs": 3,
+        "perRunMs": [
+          1318,
+          1317,
+          1319
+        ]
+      },
+      "candidatePairs": 959,
+      "configFingerprint": "er-WDC-Products-Multi-Unseen-v1",
       "toolVersion": "1.0.0"
     },
     {
@@ -278,19 +360,101 @@
         ]
       },
       "timing": {
-        "meanMs": 1312,
-        "stdDevMs": 31,
-        "minMs": 1276,
-        "maxMs": 1335,
+        "meanMs": 1556,
+        "stdDevMs": 679,
+        "minMs": 1142,
+        "maxMs": 2340,
         "runs": 3,
         "perRunMs": [
-          1325,
-          1335,
-          1276
+          2340,
+          1187,
+          1142
         ]
       },
       "candidatePairs": 672,
       "configFingerprint": "er-WDC-Products-Multi-50cc-v1",
+      "toolVersion": "1.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-HalfSeen",
+      "mode": "dedupe",
+      "tool": "entity-resolver",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.3890784982935154,
+        "recall": 0.456,
+        "f1": 0.419889502762431,
+        "truePositives": 228,
+        "falsePositives": 358,
+        "falseNegatives": 272,
+        "predictedPairs": 586,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.419889502762431,
+          0.419889502762431,
+          0.419889502762431
+        ]
+      },
+      "timing": {
+        "meanMs": 1184,
+        "stdDevMs": 46,
+        "minMs": 1138,
+        "maxMs": 1229,
+        "runs": 3,
+        "perRunMs": [
+          1138,
+          1229,
+          1186
+        ]
+      },
+      "candidatePairs": 586,
+      "configFingerprint": "er-WDC-Products-Multi-50cc-HalfSeen-v1",
+      "toolVersion": "1.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-Unseen",
+      "mode": "dedupe",
+      "tool": "entity-resolver",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.3795180722891566,
+        "recall": 0.504,
+        "f1": 0.43298969072164945,
+        "truePositives": 252,
+        "falsePositives": 412,
+        "falseNegatives": 248,
+        "predictedPairs": 664,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.43298969072164945,
+          0.43298969072164945,
+          0.43298969072164945
+        ]
+      },
+      "timing": {
+        "meanMs": 1217,
+        "stdDevMs": 63,
+        "minMs": 1157,
+        "maxMs": 1282,
+        "runs": 3,
+        "perRunMs": [
+          1282,
+          1157,
+          1212
+        ]
+      },
+      "candidatePairs": 664,
+      "configFingerprint": "er-WDC-Products-Multi-50cc-Unseen-v1",
       "toolVersion": "1.0.0"
     },
     {
@@ -319,19 +483,101 @@
         ]
       },
       "timing": {
-        "meanMs": 1160,
-        "stdDevMs": 12,
-        "minMs": 1147,
-        "maxMs": 1171,
+        "meanMs": 1198,
+        "stdDevMs": 115,
+        "minMs": 1125,
+        "maxMs": 1331,
         "runs": 3,
         "perRunMs": [
-          1162,
-          1171,
-          1147
+          1139,
+          1331,
+          1125
         ]
       },
       "candidatePairs": 673,
       "configFingerprint": "er-WDC-Products-Multi-20cc-v1",
+      "toolVersion": "1.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-HalfSeen",
+      "mode": "dedupe",
+      "tool": "entity-resolver",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.44240400667779634,
+        "recall": 0.53,
+        "f1": 0.4822565969062785,
+        "truePositives": 265,
+        "falsePositives": 334,
+        "falseNegatives": 235,
+        "predictedPairs": 599,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.4822565969062785,
+          0.4822565969062785,
+          0.4822565969062785
+        ]
+      },
+      "timing": {
+        "meanMs": 1119,
+        "stdDevMs": 134,
+        "minMs": 1035,
+        "maxMs": 1274,
+        "runs": 3,
+        "perRunMs": [
+          1035,
+          1048,
+          1274
+        ]
+      },
+      "candidatePairs": 599,
+      "configFingerprint": "er-WDC-Products-Multi-20cc-HalfSeen-v1",
+      "toolVersion": "1.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-Unseen",
+      "mode": "dedupe",
+      "tool": "entity-resolver",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.3956343792633015,
+        "recall": 0.58,
+        "f1": 0.470397404703974,
+        "truePositives": 290,
+        "falsePositives": 443,
+        "falseNegatives": 210,
+        "predictedPairs": 733,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.470397404703974,
+          0.470397404703974,
+          0.470397404703974
+        ]
+      },
+      "timing": {
+        "meanMs": 1083,
+        "stdDevMs": 11,
+        "minMs": 1075,
+        "maxMs": 1095,
+        "runs": 3,
+        "perRunMs": [
+          1095,
+          1075,
+          1078
+        ]
+      },
+      "candidatePairs": 733,
+      "configFingerprint": "er-WDC-Products-Multi-20cc-Unseen-v1",
       "toolVersion": "1.0.0"
     },
     {
@@ -360,15 +606,15 @@
         ]
       },
       "timing": {
-        "meanMs": 4609,
-        "stdDevMs": 588,
-        "minMs": 4184,
-        "maxMs": 5279,
+        "meanMs": 4452,
+        "stdDevMs": 169,
+        "minMs": 4336,
+        "maxMs": 4645,
         "runs": 3,
         "perRunMs": [
-          5279,
-          4364,
-          4184
+          4336,
+          4373,
+          4645
         ]
       },
       "candidatePairs": 126,
@@ -401,15 +647,15 @@
         ]
       },
       "timing": {
-        "meanMs": 7280,
-        "stdDevMs": 132,
-        "minMs": 7131,
-        "maxMs": 7383,
+        "meanMs": 7523,
+        "stdDevMs": 395,
+        "minMs": 7259,
+        "maxMs": 7977,
         "runs": 3,
         "perRunMs": [
-          7383,
-          7131,
-          7325
+          7333,
+          7259,
+          7977
         ]
       },
       "candidatePairs": 29,
@@ -442,15 +688,15 @@
         ]
       },
       "timing": {
-        "meanMs": 3742,
-        "stdDevMs": 14,
-        "minMs": 3726,
-        "maxMs": 3753,
+        "meanMs": 3832,
+        "stdDevMs": 44,
+        "minMs": 3797,
+        "maxMs": 3881,
         "runs": 3,
         "perRunMs": [
-          3753,
-          3745,
-          3726
+          3881,
+          3816,
+          3797
         ]
       },
       "candidatePairs": 1530,
@@ -483,15 +729,15 @@
         ]
       },
       "timing": {
-        "meanMs": 13289,
-        "stdDevMs": 105,
-        "minMs": 13168,
-        "maxMs": 13351,
+        "meanMs": 13432,
+        "stdDevMs": 104,
+        "minMs": 13348,
+        "maxMs": 13549,
         "runs": 3,
         "perRunMs": [
+          13399,
           13348,
-          13351,
-          13168
+          13549
         ]
       },
       "candidatePairs": 2212,
@@ -524,15 +770,15 @@
         ]
       },
       "timing": {
-        "meanMs": 3466,
-        "stdDevMs": 157,
-        "minMs": 3305,
-        "maxMs": 3620,
+        "meanMs": 3581,
+        "stdDevMs": 16,
+        "minMs": 3567,
+        "maxMs": 3598,
         "runs": 3,
         "perRunMs": [
-          3620,
-          3473,
-          3305
+          3598,
+          3567,
+          3577
         ]
       },
       "candidatePairs": 90,
@@ -565,15 +811,15 @@
         ]
       },
       "timing": {
-        "meanMs": 13895,
-        "stdDevMs": 758,
-        "minMs": 13025,
-        "maxMs": 14414,
+        "meanMs": 14160,
+        "stdDevMs": 1645,
+        "minMs": 12271,
+        "maxMs": 15277,
         "runs": 3,
         "perRunMs": [
-          13025,
-          14246,
-          14414
+          15277,
+          14931,
+          12271
         ]
       },
       "candidatePairs": 651,
@@ -606,15 +852,15 @@
         ]
       },
       "timing": {
-        "meanMs": 2171,
-        "stdDevMs": 22,
-        "minMs": 2146,
-        "maxMs": 2188,
+        "meanMs": 2134,
+        "stdDevMs": 33,
+        "minMs": 2104,
+        "maxMs": 2169,
         "runs": 3,
         "perRunMs": [
-          2177,
-          2146,
-          2188
+          2130,
+          2169,
+          2104
         ]
       },
       "candidatePairs": 100,
@@ -647,15 +893,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1950,
-        "stdDevMs": 21,
-        "minMs": 1932,
-        "maxMs": 1974,
+        "meanMs": 2003,
+        "stdDevMs": 137,
+        "minMs": 1893,
+        "maxMs": 2156,
         "runs": 3,
         "perRunMs": [
-          1974,
-          1932,
-          1945
+          2156,
+          1959,
+          1893
         ]
       },
       "candidatePairs": 90,
@@ -689,14 +935,14 @@
       },
       "timing": {
         "meanMs": 326,
-        "stdDevMs": 25,
-        "minMs": 302,
-        "maxMs": 351,
+        "stdDevMs": 20,
+        "minMs": 305,
+        "maxMs": 345,
         "runs": 3,
         "perRunMs": [
-          351,
-          326,
-          302
+          345,
+          327,
+          305
         ]
       },
       "candidatePairs": 200,
@@ -729,15 +975,15 @@
         ]
       },
       "timing": {
-        "meanMs": 8555,
-        "stdDevMs": 444,
-        "minMs": 8043,
-        "maxMs": 8843,
+        "meanMs": 8176,
+        "stdDevMs": 277,
+        "minMs": 8003,
+        "maxMs": 8495,
         "runs": 3,
         "perRunMs": [
-          8043,
-          8778,
-          8843
+          8003,
+          8495,
+          8029
         ]
       },
       "candidatePairs": 1000,
@@ -770,15 +1016,15 @@
         ]
       },
       "timing": {
-        "meanMs": 398,
-        "stdDevMs": 4,
-        "minMs": 394,
-        "maxMs": 402,
+        "meanMs": 397,
+        "stdDevMs": 6,
+        "minMs": 393,
+        "maxMs": 404,
         "runs": 3,
         "perRunMs": [
-          402,
           394,
-          399
+          404,
+          393
         ]
       },
       "candidatePairs": 2591,
@@ -811,15 +1057,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1734,
-        "stdDevMs": 31,
-        "minMs": 1710,
-        "maxMs": 1769,
+        "meanMs": 1666,
+        "stdDevMs": 33,
+        "minMs": 1630,
+        "maxMs": 1693,
         "runs": 3,
         "perRunMs": [
-          1710,
-          1722,
-          1769
+          1693,
+          1630,
+          1676
         ]
       },
       "candidatePairs": 3894,
@@ -852,15 +1098,15 @@
         ]
       },
       "timing": {
-        "meanMs": 188,
-        "stdDevMs": 5,
-        "minMs": 182,
-        "maxMs": 191,
+        "meanMs": 175,
+        "stdDevMs": 2,
+        "minMs": 173,
+        "maxMs": 177,
         "runs": 3,
         "perRunMs": [
-          191,
-          182,
-          191
+          173,
+          176,
+          177
         ]
       },
       "candidatePairs": 1145,
@@ -893,15 +1139,15 @@
         ]
       },
       "timing": {
-        "meanMs": 206,
-        "stdDevMs": 5,
-        "minMs": 202,
-        "maxMs": 211,
+        "meanMs": 205,
+        "stdDevMs": 3,
+        "minMs": 203,
+        "maxMs": 209,
         "runs": 3,
         "perRunMs": [
-          202,
-          211,
-          204
+          209,
+          204,
+          203
         ]
       },
       "candidatePairs": 1151,
@@ -934,15 +1180,15 @@
         ]
       },
       "timing": {
-        "meanMs": 201,
-        "stdDevMs": 13,
-        "minMs": 186,
-        "maxMs": 212,
+        "meanMs": 191,
+        "stdDevMs": 3,
+        "minMs": 189,
+        "maxMs": 195,
         "runs": 3,
         "perRunMs": [
-          204,
-          212,
-          186
+          190,
+          189,
+          195
         ]
       },
       "candidatePairs": 525,
@@ -975,19 +1221,101 @@
         ]
       },
       "timing": {
-        "meanMs": 97,
-        "stdDevMs": 3,
-        "minMs": 94,
+        "meanMs": 98,
+        "stdDevMs": 2,
+        "minMs": 96,
         "maxMs": 100,
         "runs": 3,
         "perRunMs": [
           100,
-          94,
+          99,
           96
         ]
       },
       "candidatePairs": 692,
       "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0649",
+      "toolVersion": "5.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-HalfSeen",
+      "mode": "dedupe",
+      "tool": "splink",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.18726114649681527,
+        "recall": 0.294,
+        "f1": 0.22879377431906614,
+        "truePositives": 147,
+        "falsePositives": 638,
+        "falseNegatives": 353,
+        "predictedPairs": 785,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.22879377431906614,
+          0.22879377431906614,
+          0.22879377431906614
+        ]
+      },
+      "timing": {
+        "meanMs": 103,
+        "stdDevMs": 1,
+        "minMs": 102,
+        "maxMs": 104,
+        "runs": 3,
+        "perRunMs": [
+          104,
+          102,
+          102
+        ]
+      },
+      "candidatePairs": 785,
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0835",
+      "toolVersion": "5.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-Unseen",
+      "mode": "dedupe",
+      "tool": "splink",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.1541501976284585,
+        "recall": 0.234,
+        "f1": 0.18586179507545672,
+        "truePositives": 117,
+        "falsePositives": 642,
+        "falseNegatives": 383,
+        "predictedPairs": 759,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.18586179507545672,
+          0.18586179507545672,
+          0.18586179507545672
+        ]
+      },
+      "timing": {
+        "meanMs": 86,
+        "stdDevMs": 2,
+        "minMs": 84,
+        "maxMs": 88,
+        "runs": 3,
+        "perRunMs": [
+          88,
+          84,
+          87
+        ]
+      },
+      "candidatePairs": 759,
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0046",
       "toolVersion": "5.0.0"
     },
     {
@@ -1016,19 +1344,101 @@
         ]
       },
       "timing": {
-        "meanMs": 110,
-        "stdDevMs": 1,
-        "minMs": 109,
-        "maxMs": 111,
+        "meanMs": 118,
+        "stdDevMs": 5,
+        "minMs": 114,
+        "maxMs": 123,
         "runs": 3,
         "perRunMs": [
-          109,
-          111,
-          109
+          114,
+          123,
+          118
         ]
       },
       "candidatePairs": 702,
       "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0237",
+      "toolVersion": "5.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-HalfSeen",
+      "mode": "dedupe",
+      "tool": "splink",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.18219749652294856,
+        "recall": 0.262,
+        "f1": 0.21493027071369974,
+        "truePositives": 131,
+        "falsePositives": 588,
+        "falseNegatives": 369,
+        "predictedPairs": 719,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 3.3993498887762956e-17,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.21493027071369974,
+          0.21493027071369974,
+          0.21493027071369974
+        ]
+      },
+      "timing": {
+        "meanMs": 102,
+        "stdDevMs": 5,
+        "minMs": 98,
+        "maxMs": 107,
+        "runs": 3,
+        "perRunMs": [
+          107,
+          98,
+          102
+        ]
+      },
+      "candidatePairs": 719,
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0087",
+      "toolVersion": "5.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-Unseen",
+      "mode": "dedupe",
+      "tool": "splink",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.1693548387096774,
+        "recall": 0.252,
+        "f1": 0.20257234726688103,
+        "truePositives": 126,
+        "falsePositives": 618,
+        "falseNegatives": 374,
+        "predictedPairs": 744,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.20257234726688103,
+          0.20257234726688103,
+          0.20257234726688103
+        ]
+      },
+      "timing": {
+        "meanMs": 90,
+        "stdDevMs": 3,
+        "minMs": 87,
+        "maxMs": 92,
+        "runs": 3,
+        "perRunMs": [
+          92,
+          92,
+          87
+        ]
+      },
+      "candidatePairs": 744,
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0067",
       "toolVersion": "5.0.0"
     },
     {
@@ -1057,19 +1467,101 @@
         ]
       },
       "timing": {
-        "meanMs": 111,
-        "stdDevMs": 2,
-        "minMs": 109,
-        "maxMs": 112,
+        "meanMs": 106,
+        "stdDevMs": 1,
+        "minMs": 105,
+        "maxMs": 107,
         "runs": 3,
         "perRunMs": [
-          109,
-          112,
-          111
+          105,
+          105,
+          107
         ]
       },
       "candidatePairs": 588,
       "configFingerprint": "splink-shared-fields-exact-pr-curve@0.2810",
+      "toolVersion": "5.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-HalfSeen",
+      "mode": "dedupe",
+      "tool": "splink",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.23317683881064163,
+        "recall": 0.298,
+        "f1": 0.26163301141352063,
+        "truePositives": 149,
+        "falsePositives": 490,
+        "falseNegatives": 351,
+        "predictedPairs": 639,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.26163301141352063,
+          0.26163301141352063,
+          0.26163301141352063
+        ]
+      },
+      "timing": {
+        "meanMs": 101,
+        "stdDevMs": 2,
+        "minMs": 99,
+        "maxMs": 103,
+        "runs": 3,
+        "perRunMs": [
+          101,
+          99,
+          103
+        ]
+      },
+      "candidatePairs": 639,
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0367",
+      "toolVersion": "5.0.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-Unseen",
+      "mode": "dedupe",
+      "tool": "splink",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.22886297376093298,
+        "recall": 0.314,
+        "f1": 0.26475548060708265,
+        "truePositives": 157,
+        "falsePositives": 529,
+        "falseNegatives": 343,
+        "predictedPairs": 686,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 3.3993498887762956e-17,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.26475548060708265,
+          0.26475548060708265,
+          0.26475548060708265
+        ]
+      },
+      "timing": {
+        "meanMs": 97,
+        "stdDevMs": 1,
+        "minMs": 96,
+        "maxMs": 98,
+        "runs": 3,
+        "perRunMs": [
+          98,
+          97,
+          96
+        ]
+      },
+      "candidatePairs": 686,
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.1100",
       "toolVersion": "5.0.0"
     },
     {
@@ -1098,15 +1590,15 @@
         ]
       },
       "timing": {
-        "meanMs": 592,
-        "stdDevMs": 20,
-        "minMs": 569,
-        "maxMs": 606,
+        "meanMs": 595,
+        "stdDevMs": 29,
+        "minMs": 578,
+        "maxMs": 629,
         "runs": 3,
         "perRunMs": [
-          606,
-          600,
-          569
+          629,
+          578,
+          579
         ]
       },
       "candidatePairs": 1446,
@@ -1139,15 +1631,15 @@
         ]
       },
       "timing": {
-        "meanMs": 978,
-        "stdDevMs": 42,
-        "minMs": 948,
-        "maxMs": 1026,
+        "meanMs": 946,
+        "stdDevMs": 13,
+        "minMs": 932,
+        "maxMs": 955,
         "runs": 3,
         "perRunMs": [
-          948,
-          1026,
-          960
+          952,
+          932,
+          955
         ]
       },
       "candidatePairs": 33,
@@ -1180,15 +1672,15 @@
         ]
       },
       "timing": {
-        "meanMs": 274,
-        "stdDevMs": 1,
-        "minMs": 273,
+        "meanMs": 272,
+        "stdDevMs": 2,
+        "minMs": 271,
         "maxMs": 274,
         "runs": 3,
         "perRunMs": [
-          273,
+          271,
           274,
-          274
+          271
         ]
       },
       "candidatePairs": 2671,
@@ -1221,15 +1713,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1308,
-        "stdDevMs": 15,
-        "minMs": 1291,
-        "maxMs": 1319,
+        "meanMs": 1401,
+        "stdDevMs": 29,
+        "minMs": 1368,
+        "maxMs": 1420,
         "runs": 3,
         "perRunMs": [
-          1291,
-          1319,
-          1315
+          1416,
+          1368,
+          1420
         ]
       },
       "candidatePairs": 748,
@@ -1262,15 +1754,15 @@
         ]
       },
       "timing": {
-        "meanMs": 44,
-        "stdDevMs": 3,
+        "meanMs": 45,
+        "stdDevMs": 4,
         "minMs": 42,
-        "maxMs": 47,
+        "maxMs": 49,
         "runs": 3,
         "perRunMs": [
-          47,
           42,
-          43
+          49,
+          45
         ]
       },
       "candidatePairs": 32,
@@ -1303,15 +1795,15 @@
         ]
       },
       "timing": {
-        "meanMs": 47,
-        "stdDevMs": 2,
-        "minMs": 45,
-        "maxMs": 49,
+        "meanMs": 49,
+        "stdDevMs": 3,
+        "minMs": 46,
+        "maxMs": 52,
         "runs": 3,
         "perRunMs": [
-          45,
-          49,
-          47
+          52,
+          48,
+          46
         ]
       },
       "candidatePairs": 786,
@@ -1344,15 +1836,15 @@
         ]
       },
       "timing": {
-        "meanMs": 51,
-        "stdDevMs": 6,
-        "minMs": 47,
-        "maxMs": 58,
+        "meanMs": 45,
+        "stdDevMs": 2,
+        "minMs": 42,
+        "maxMs": 46,
         "runs": 3,
         "perRunMs": [
-          58,
-          48,
-          47
+          46,
+          46,
+          42
         ]
       },
       "candidatePairs": 100,
@@ -1385,15 +1877,15 @@
         ]
       },
       "timing": {
-        "meanMs": 61,
-        "stdDevMs": 1,
-        "minMs": 61,
-        "maxMs": 62,
+        "meanMs": 57,
+        "stdDevMs": 2,
+        "minMs": 55,
+        "maxMs": 58,
         "runs": 3,
         "perRunMs": [
-          61,
-          61,
-          62
+          57,
+          58,
+          55
         ]
       },
       "candidatePairs": 39,
@@ -1424,13 +1916,13 @@
         ]
       },
       "timing": {
-        "meanMs": 2958,
+        "meanMs": 2665,
         "stdDevMs": 0,
-        "minMs": 2958,
-        "maxMs": 2958,
+        "minMs": 2665,
+        "maxMs": 2665,
         "runs": 1,
         "perRunMs": [
-          2958
+          2665
         ]
       },
       "candidatePairs": 2238,
@@ -1461,13 +1953,13 @@
         ]
       },
       "timing": {
-        "meanMs": 9242,
+        "meanMs": 7836,
         "stdDevMs": 0,
-        "minMs": 9242,
-        "maxMs": 9242,
+        "minMs": 7836,
+        "maxMs": 7836,
         "runs": 1,
         "perRunMs": [
-          9242
+          7836
         ]
       },
       "candidatePairs": 5089,
@@ -1498,13 +1990,13 @@
         ]
       },
       "timing": {
-        "meanMs": 2176,
+        "meanMs": 2027,
         "stdDevMs": 0,
-        "minMs": 2176,
-        "maxMs": 2176,
+        "minMs": 2027,
+        "maxMs": 2027,
         "runs": 1,
         "perRunMs": [
-          2176
+          2027
         ]
       },
       "candidatePairs": 188,
@@ -1535,13 +2027,13 @@
         ]
       },
       "timing": {
-        "meanMs": 2074,
+        "meanMs": 2012,
         "stdDevMs": 0,
-        "minMs": 2074,
-        "maxMs": 2074,
+        "minMs": 2012,
+        "maxMs": 2012,
         "runs": 1,
         "perRunMs": [
-          2074
+          2012
         ]
       },
       "candidatePairs": 217,
@@ -1572,13 +2064,13 @@
         ]
       },
       "timing": {
-        "meanMs": 2252,
+        "meanMs": 2053,
         "stdDevMs": 0,
-        "minMs": 2252,
-        "maxMs": 2252,
+        "minMs": 2053,
+        "maxMs": 2053,
         "runs": 1,
         "perRunMs": [
-          2252
+          2053
         ]
       },
       "candidatePairs": 193,
@@ -1609,17 +2101,91 @@
         ]
       },
       "timing": {
-        "meanMs": 1131,
+        "meanMs": 1123,
         "stdDevMs": 0,
-        "minMs": 1131,
-        "maxMs": 1131,
+        "minMs": 1123,
+        "maxMs": 1123,
         "runs": 1,
         "perRunMs": [
-          1131
+          1123
         ]
       },
       "candidatePairs": 381,
       "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8510",
+      "toolVersion": "3.28.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-HalfSeen",
+      "mode": "dedupe",
+      "tool": "goldenmatch",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.21822033898305085,
+        "recall": 0.206,
+        "f1": 0.2119341563786008,
+        "truePositives": 103,
+        "falsePositives": 369,
+        "falseNegatives": 397,
+        "predictedPairs": 472,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 1,
+        "f1Values": [
+          0.2119341563786008
+        ]
+      },
+      "timing": {
+        "meanMs": 1067,
+        "stdDevMs": 0,
+        "minMs": 1067,
+        "maxMs": 1067,
+        "runs": 1,
+        "perRunMs": [
+          1067
+        ]
+      },
+      "candidatePairs": 472,
+      "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8501",
+      "toolVersion": "3.28.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-Unseen",
+      "mode": "dedupe",
+      "tool": "goldenmatch",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.19874476987447698,
+        "recall": 0.19,
+        "f1": 0.19427402862985682,
+        "truePositives": 95,
+        "falsePositives": 383,
+        "falseNegatives": 405,
+        "predictedPairs": 478,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 1,
+        "f1Values": [
+          0.19427402862985682
+        ]
+      },
+      "timing": {
+        "meanMs": 1116,
+        "stdDevMs": 0,
+        "minMs": 1116,
+        "maxMs": 1116,
+        "runs": 1,
+        "perRunMs": [
+          1116
+        ]
+      },
+      "candidatePairs": 478,
+      "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8503",
       "toolVersion": "3.28.0"
     },
     {
@@ -1646,17 +2212,91 @@
         ]
       },
       "timing": {
-        "meanMs": 1347,
+        "meanMs": 1206,
         "stdDevMs": 0,
-        "minMs": 1347,
-        "maxMs": 1347,
+        "minMs": 1206,
+        "maxMs": 1206,
         "runs": 1,
         "perRunMs": [
-          1347
+          1206
         ]
       },
       "candidatePairs": 452,
       "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8508",
+      "toolVersion": "3.28.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-HalfSeen",
+      "mode": "dedupe",
+      "tool": "goldenmatch",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.2993421052631579,
+        "recall": 0.182,
+        "f1": 0.2263681592039801,
+        "truePositives": 91,
+        "falsePositives": 213,
+        "falseNegatives": 409,
+        "predictedPairs": 304,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 1,
+        "f1Values": [
+          0.2263681592039801
+        ]
+      },
+      "timing": {
+        "meanMs": 1183,
+        "stdDevMs": 0,
+        "minMs": 1183,
+        "maxMs": 1183,
+        "runs": 1,
+        "perRunMs": [
+          1183
+        ]
+      },
+      "candidatePairs": 304,
+      "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8562",
+      "toolVersion": "3.28.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-50cc-Unseen",
+      "mode": "dedupe",
+      "tool": "goldenmatch",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.2111650485436893,
+        "recall": 0.174,
+        "f1": 0.19078947368421054,
+        "truePositives": 87,
+        "falsePositives": 325,
+        "falseNegatives": 413,
+        "predictedPairs": 412,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 1,
+        "f1Values": [
+          0.19078947368421054
+        ]
+      },
+      "timing": {
+        "meanMs": 1102,
+        "stdDevMs": 0,
+        "minMs": 1102,
+        "maxMs": 1102,
+        "runs": 1,
+        "perRunMs": [
+          1102
+        ]
+      },
+      "candidatePairs": 412,
+      "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8503",
       "toolVersion": "3.28.0"
     },
     {
@@ -1683,17 +2323,91 @@
         ]
       },
       "timing": {
-        "meanMs": 1153,
+        "meanMs": 1191,
         "stdDevMs": 0,
-        "minMs": 1153,
-        "maxMs": 1153,
+        "minMs": 1191,
+        "maxMs": 1191,
         "runs": 1,
         "perRunMs": [
-          1153
+          1191
         ]
       },
       "candidatePairs": 405,
       "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8505",
+      "toolVersion": "3.28.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-HalfSeen",
+      "mode": "dedupe",
+      "tool": "goldenmatch",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.3471337579617834,
+        "recall": 0.218,
+        "f1": 0.2678132678132678,
+        "truePositives": 109,
+        "falsePositives": 205,
+        "falseNegatives": 391,
+        "predictedPairs": 314,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 1,
+        "f1Values": [
+          0.2678132678132678
+        ]
+      },
+      "timing": {
+        "meanMs": 1200,
+        "stdDevMs": 0,
+        "minMs": 1200,
+        "maxMs": 1200,
+        "runs": 1,
+        "perRunMs": [
+          1200
+        ]
+      },
+      "candidatePairs": 314,
+      "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8511",
+      "toolVersion": "3.28.0"
+    },
+    {
+      "dataset": "WDC-Products-Multi-20cc-Unseen",
+      "mode": "dedupe",
+      "tool": "goldenmatch",
+      "recordCount": 1000,
+      "trueMatchCount": 500,
+      "metrics": {
+        "precision": 0.3305785123966942,
+        "recall": 0.24,
+        "f1": 0.27809965237543455,
+        "truePositives": 120,
+        "falsePositives": 243,
+        "falseNegatives": 380,
+        "predictedPairs": 363,
+        "truePairs": 500,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 1,
+        "f1Values": [
+          0.27809965237543455
+        ]
+      },
+      "timing": {
+        "meanMs": 1060,
+        "stdDevMs": 0,
+        "minMs": 1060,
+        "maxMs": 1060,
+        "runs": 1,
+        "perRunMs": [
+          1060
+        ]
+      },
+      "candidatePairs": 363,
+      "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8503",
       "toolVersion": "3.28.0"
     },
     {
@@ -1720,13 +2434,13 @@
         ]
       },
       "timing": {
-        "meanMs": 7384,
+        "meanMs": 7381,
         "stdDevMs": 0,
-        "minMs": 7384,
-        "maxMs": 7384,
+        "minMs": 7381,
+        "maxMs": 7381,
         "runs": 1,
         "perRunMs": [
-          7384
+          7381
         ]
       },
       "candidatePairs": 187,
@@ -1757,13 +2471,13 @@
         ]
       },
       "timing": {
-        "meanMs": 9296,
+        "meanMs": 9348,
         "stdDevMs": 0,
-        "minMs": 9296,
-        "maxMs": 9296,
+        "minMs": 9348,
+        "maxMs": 9348,
         "runs": 1,
         "perRunMs": [
-          9296
+          9348
         ]
       },
       "candidatePairs": 21,
@@ -1794,13 +2508,13 @@
         ]
       },
       "timing": {
-        "meanMs": 1613,
+        "meanMs": 1554,
         "stdDevMs": 0,
-        "minMs": 1613,
-        "maxMs": 1613,
+        "minMs": 1554,
+        "maxMs": 1554,
         "runs": 1,
         "perRunMs": [
-          1613
+          1554
         ]
       },
       "candidatePairs": 1206,
@@ -1831,13 +2545,13 @@
         ]
       },
       "timing": {
-        "meanMs": 2220,
+        "meanMs": 2150,
         "stdDevMs": 0,
-        "minMs": 2220,
-        "maxMs": 2220,
+        "minMs": 2150,
+        "maxMs": 2150,
         "runs": 1,
         "perRunMs": [
-          2220
+          2150
         ]
       },
       "candidatePairs": 941,
@@ -1868,13 +2582,13 @@
         ]
       },
       "timing": {
-        "meanMs": 249,
+        "meanMs": 236,
         "stdDevMs": 0,
-        "minMs": 249,
-        "maxMs": 249,
+        "minMs": 236,
+        "maxMs": 236,
         "runs": 1,
         "perRunMs": [
-          249
+          236
         ]
       },
       "candidatePairs": 90,
@@ -1905,13 +2619,13 @@
         ]
       },
       "timing": {
-        "meanMs": 596,
+        "meanMs": 579,
         "stdDevMs": 0,
-        "minMs": 596,
-        "maxMs": 596,
+        "minMs": 579,
+        "maxMs": 579,
         "runs": 1,
         "perRunMs": [
-          596
+          579
         ]
       },
       "candidatePairs": 442,
@@ -1942,13 +2656,13 @@
         ]
       },
       "timing": {
-        "meanMs": 252,
+        "meanMs": 237,
         "stdDevMs": 0,
-        "minMs": 252,
-        "maxMs": 252,
+        "minMs": 237,
+        "maxMs": 237,
         "runs": 1,
         "perRunMs": [
-          252
+          237
         ]
       },
       "candidatePairs": 420,
@@ -1979,13 +2693,13 @@
         ]
       },
       "timing": {
-        "meanMs": 259,
+        "meanMs": 251,
         "stdDevMs": 0,
-        "minMs": 259,
-        "maxMs": 259,
+        "minMs": 251,
+        "maxMs": 251,
         "runs": 1,
         "perRunMs": [
-          259
+          251
         ]
       },
       "candidatePairs": 9,
@@ -2001,8 +2715,14 @@
       "WDC-Products-50cc",
       "WDC-Products-20cc",
       "WDC-Products-Multi",
+      "WDC-Products-Multi-HalfSeen",
+      "WDC-Products-Multi-Unseen",
       "WDC-Products-Multi-50cc",
+      "WDC-Products-Multi-50cc-HalfSeen",
+      "WDC-Products-Multi-50cc-Unseen",
       "WDC-Products-Multi-20cc",
+      "WDC-Products-Multi-20cc-HalfSeen",
+      "WDC-Products-Multi-20cc-Unseen",
       "Walmart-Amazon",
       "iTunes-Amazon",
       "Abt-Buy",
@@ -2026,21 +2746,21 @@
           "f1StdDev": 0,
           "precision": 0.9651855245075586,
           "recall": 0.9473920863309354,
-          "timeMeanMs": 1543
+          "timeMeanMs": 1711
         },
         "splink": {
           "f1": 0.868038695653205,
           "f1StdDev": 0.010741831614988675,
           "precision": 0.8140988165892641,
           "recall": 0.9389988009592326,
-          "timeMeanMs": 398
+          "timeMeanMs": 397
         },
         "goldenmatch": {
           "f1": 0.9332138054683997,
           "f1StdDev": 0,
           "precision": 0.9302949061662198,
           "recall": 0.9361510791366906,
-          "timeMeanMs": 2958
+          "timeMeanMs": 2665
         }
       },
       "DBLP-Scholar": {
@@ -2049,21 +2769,21 @@
           "f1StdDev": 1.3597399555105182e-16,
           "precision": 0.8854254422914911,
           "recall": 0.7862352721152049,
-          "timeMeanMs": 35519
+          "timeMeanMs": 38833
         },
         "splink": {
           "f1": 0.7821915969974879,
           "f1StdDev": 0.01785220828579071,
           "precision": 0.9286831798877855,
           "recall": 0.6761423851380837,
-          "timeMeanMs": 1734
+          "timeMeanMs": 1666
         },
         "goldenmatch": {
           "f1": 0.7301648141050211,
           "f1StdDev": 0,
           "precision": 0.7486736097465121,
           "recall": 0.7125490929493173,
-          "timeMeanMs": 9242
+          "timeMeanMs": 7836
         }
       },
       "WDC-Products": {
@@ -2072,21 +2792,21 @@
           "f1StdDev": 6.798699777552591e-17,
           "precision": 0.2490974729241877,
           "recall": 0.552,
-          "timeMeanMs": 1563
+          "timeMeanMs": 1431
         },
         "splink": {
           "f1": 0.23343465045592704,
           "f1StdDev": 0,
           "precision": 0.16768558951965065,
           "recall": 0.38400000000000006,
-          "timeMeanMs": 188
+          "timeMeanMs": 175
         },
         "goldenmatch": {
           "f1": 0.125,
           "f1StdDev": 0,
           "precision": 0.22872340425531915,
           "recall": 0.086,
-          "timeMeanMs": 2176
+          "timeMeanMs": 2027
         }
       },
       "WDC-Products-50cc": {
@@ -2095,21 +2815,21 @@
           "f1StdDev": 6.798699777552591e-17,
           "precision": 0.301572617946346,
           "recall": 0.652,
-          "timeMeanMs": 1337
+          "timeMeanMs": 1245
         },
         "splink": {
           "f1": 0.25802543912780135,
           "f1StdDev": 0,
           "precision": 0.18505647263249347,
           "recall": 0.426,
-          "timeMeanMs": 206
+          "timeMeanMs": 205
         },
         "goldenmatch": {
           "f1": 0.21199442119944212,
           "f1StdDev": 0,
           "precision": 0.35023041474654376,
           "recall": 0.152,
-          "timeMeanMs": 2074
+          "timeMeanMs": 2012
         }
       },
       "WDC-Products-20cc": {
@@ -2118,21 +2838,21 @@
           "f1StdDev": 0,
           "precision": 0.38078703703703703,
           "recall": 0.658,
-          "timeMeanMs": 1304
+          "timeMeanMs": 1310
         },
         "splink": {
           "f1": 0.23024390243902437,
           "f1StdDev": 0,
           "precision": 0.2247619047619048,
           "recall": 0.236,
-          "timeMeanMs": 201
+          "timeMeanMs": 191
         },
         "goldenmatch": {
           "f1": 0.23665223665223664,
           "f1StdDev": 0,
           "precision": 0.42487046632124353,
           "recall": 0.164,
-          "timeMeanMs": 2252
+          "timeMeanMs": 2053
         }
       },
       "WDC-Products-Multi": {
@@ -2141,21 +2861,67 @@
           "f1StdDev": 0,
           "precision": 0.2154368108566582,
           "recall": 0.508,
-          "timeMeanMs": 1355
+          "timeMeanMs": 1346
         },
         "splink": {
           "f1": 0.1493288590604027,
           "f1StdDev": 0,
           "precision": 0.12861271676300579,
           "recall": 0.17800000000000002,
-          "timeMeanMs": 97
+          "timeMeanMs": 98
         },
         "goldenmatch": {
           "f1": 0.1475595913734393,
           "f1StdDev": 0,
           "precision": 0.17060367454068243,
           "recall": 0.13,
-          "timeMeanMs": 1131
+          "timeMeanMs": 1123
+        }
+      },
+      "WDC-Products-Multi-HalfSeen": {
+        "entity-resolver": {
+          "f1": 0.3804420629604823,
+          "f1StdDev": 0,
+          "precision": 0.28600201409869086,
+          "recall": 0.568,
+          "timeMeanMs": 1296
+        },
+        "splink": {
+          "f1": 0.22879377431906614,
+          "f1StdDev": 0,
+          "precision": 0.18726114649681527,
+          "recall": 0.294,
+          "timeMeanMs": 103
+        },
+        "goldenmatch": {
+          "f1": 0.2119341563786008,
+          "f1StdDev": 0,
+          "precision": 0.21822033898305085,
+          "recall": 0.206,
+          "timeMeanMs": 1067
+        }
+      },
+      "WDC-Products-Multi-Unseen": {
+        "entity-resolver": {
+          "f1": 0.35229609321453054,
+          "f1StdDev": 0,
+          "precision": 0.26798748696558916,
+          "recall": 0.514,
+          "timeMeanMs": 1318
+        },
+        "splink": {
+          "f1": 0.18586179507545672,
+          "f1StdDev": 0,
+          "precision": 0.1541501976284585,
+          "recall": 0.234,
+          "timeMeanMs": 86
+        },
+        "goldenmatch": {
+          "f1": 0.19427402862985682,
+          "f1StdDev": 0,
+          "precision": 0.19874476987447698,
+          "recall": 0.19,
+          "timeMeanMs": 1116
         }
       },
       "WDC-Products-Multi-50cc": {
@@ -2164,21 +2930,67 @@
           "f1StdDev": 6.798699777552591e-17,
           "precision": 0.3229166666666667,
           "recall": 0.434,
-          "timeMeanMs": 1312
+          "timeMeanMs": 1556
         },
         "splink": {
           "f1": 0.2096505823627288,
           "f1StdDev": 0,
           "precision": 0.1794871794871795,
           "recall": 0.252,
-          "timeMeanMs": 110
+          "timeMeanMs": 118
         },
         "goldenmatch": {
           "f1": 0.2100840336134454,
           "f1StdDev": 0,
           "precision": 0.22123893805309736,
           "recall": 0.2,
-          "timeMeanMs": 1347
+          "timeMeanMs": 1206
+        }
+      },
+      "WDC-Products-Multi-50cc-HalfSeen": {
+        "entity-resolver": {
+          "f1": 0.419889502762431,
+          "f1StdDev": 0,
+          "precision": 0.3890784982935154,
+          "recall": 0.456,
+          "timeMeanMs": 1184
+        },
+        "splink": {
+          "f1": 0.21493027071369974,
+          "f1StdDev": 0,
+          "precision": 0.18219749652294856,
+          "recall": 0.262,
+          "timeMeanMs": 102
+        },
+        "goldenmatch": {
+          "f1": 0.2263681592039801,
+          "f1StdDev": 0,
+          "precision": 0.2993421052631579,
+          "recall": 0.182,
+          "timeMeanMs": 1183
+        }
+      },
+      "WDC-Products-Multi-50cc-Unseen": {
+        "entity-resolver": {
+          "f1": 0.43298969072164945,
+          "f1StdDev": 0,
+          "precision": 0.3795180722891566,
+          "recall": 0.504,
+          "timeMeanMs": 1217
+        },
+        "splink": {
+          "f1": 0.20257234726688103,
+          "f1StdDev": 0,
+          "precision": 0.1693548387096774,
+          "recall": 0.252,
+          "timeMeanMs": 90
+        },
+        "goldenmatch": {
+          "f1": 0.19078947368421054,
+          "f1StdDev": 0,
+          "precision": 0.2111650485436893,
+          "recall": 0.174,
+          "timeMeanMs": 1102
         }
       },
       "WDC-Products-Multi-20cc": {
@@ -2187,21 +2999,67 @@
           "f1StdDev": 6.798699777552591e-17,
           "precision": 0.36701337295690933,
           "recall": 0.494,
-          "timeMeanMs": 1160
+          "timeMeanMs": 1198
         },
         "splink": {
           "f1": 0.2003676470588235,
           "f1StdDev": 3.3993498887762956e-17,
           "precision": 0.18537414965986396,
           "recall": 0.218,
-          "timeMeanMs": 111
+          "timeMeanMs": 106
         },
         "goldenmatch": {
           "f1": 0.21878453038674034,
           "f1StdDev": 0,
           "precision": 0.24444444444444444,
           "recall": 0.198,
-          "timeMeanMs": 1153
+          "timeMeanMs": 1191
+        }
+      },
+      "WDC-Products-Multi-20cc-HalfSeen": {
+        "entity-resolver": {
+          "f1": 0.4822565969062785,
+          "f1StdDev": 0,
+          "precision": 0.44240400667779634,
+          "recall": 0.53,
+          "timeMeanMs": 1119
+        },
+        "splink": {
+          "f1": 0.26163301141352063,
+          "f1StdDev": 0,
+          "precision": 0.23317683881064163,
+          "recall": 0.298,
+          "timeMeanMs": 101
+        },
+        "goldenmatch": {
+          "f1": 0.2678132678132678,
+          "f1StdDev": 0,
+          "precision": 0.3471337579617834,
+          "recall": 0.218,
+          "timeMeanMs": 1200
+        }
+      },
+      "WDC-Products-Multi-20cc-Unseen": {
+        "entity-resolver": {
+          "f1": 0.470397404703974,
+          "f1StdDev": 0,
+          "precision": 0.3956343792633015,
+          "recall": 0.58,
+          "timeMeanMs": 1083
+        },
+        "splink": {
+          "f1": 0.26475548060708265,
+          "f1StdDev": 0,
+          "precision": 0.22886297376093298,
+          "recall": 0.314,
+          "timeMeanMs": 97
+        },
+        "goldenmatch": {
+          "f1": 0.27809965237543455,
+          "f1StdDev": 0,
+          "precision": 0.3305785123966942,
+          "recall": 0.24,
+          "timeMeanMs": 1060
         }
       },
       "Walmart-Amazon": {
@@ -2210,21 +3068,21 @@
           "f1StdDev": 0,
           "precision": 0.8968253968253969,
           "recall": 0.5854922279792746,
-          "timeMeanMs": 4609
+          "timeMeanMs": 4452
         },
         "splink": {
           "f1": 0.16717031275338448,
           "f1StdDev": 0.0014191933373618537,
           "precision": 0.09474156982588916,
           "recall": 0.7098445595854922,
-          "timeMeanMs": 592
+          "timeMeanMs": 595
         },
         "goldenmatch": {
           "f1": 0.4,
           "f1StdDev": 0,
           "precision": 0.40641711229946526,
           "recall": 0.39378238341968913,
-          "timeMeanMs": 7384
+          "timeMeanMs": 7381
         }
       },
       "iTunes-Amazon": {
@@ -2233,21 +3091,21 @@
           "f1StdDev": 0,
           "precision": 0.9310344827586207,
           "recall": 1,
-          "timeMeanMs": 7280
+          "timeMeanMs": 7523
         },
         "splink": {
           "f1": 0.8631535947712418,
           "f1StdDev": 0.033608011993268794,
           "precision": 0.8059309309309309,
           "recall": 0.9506172839506174,
-          "timeMeanMs": 978
+          "timeMeanMs": 946
         },
         "goldenmatch": {
           "f1": 0.7083333333333334,
           "f1StdDev": 0,
           "precision": 0.8095238095238095,
           "recall": 0.6296296296296297,
-          "timeMeanMs": 9296
+          "timeMeanMs": 9348
         }
       },
       "Abt-Buy": {
@@ -2256,21 +3114,21 @@
           "f1StdDev": 0,
           "precision": 0.48104575163398694,
           "recall": 0.6709206927985415,
-          "timeMeanMs": 3742
+          "timeMeanMs": 3832
         },
         "splink": {
           "f1": 0.32590233545647557,
           "f1StdDev": 0,
           "precision": 0.22987645076750282,
           "recall": 0.5597082953509571,
-          "timeMeanMs": 274
+          "timeMeanMs": 272
         },
         "goldenmatch": {
           "f1": 0.38645245332175415,
           "f1StdDev": 0,
           "precision": 0.36898839137645106,
           "recall": 0.4056517775752051,
-          "timeMeanMs": 1613
+          "timeMeanMs": 1554
         }
       },
       "Amazon-Google": {
@@ -2279,21 +3137,21 @@
           "f1StdDev": 0,
           "precision": 0.42314647377938525,
           "recall": 0.7200000000000001,
-          "timeMeanMs": 13289
+          "timeMeanMs": 13432
         },
         "splink": {
           "f1": 0.23898095515985726,
           "f1StdDev": 0.016659941987723553,
           "precision": 0.32698145618860824,
           "recall": 0.18846153846153846,
-          "timeMeanMs": 1308
+          "timeMeanMs": 1401
         },
         "goldenmatch": {
           "f1": 0.31682284694332885,
           "f1StdDev": 0,
           "precision": 0.37725823591923485,
           "recall": 0.27307692307692305,
-          "timeMeanMs": 2220
+          "timeMeanMs": 2150
         }
       },
       "Chinese-Variants": {
@@ -2302,21 +3160,21 @@
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 3466
+          "timeMeanMs": 3581
         },
         "splink": {
           "f1": 0.49180327868852464,
           "f1StdDev": 0,
           "precision": 0.9375,
           "recall": 0.3333333333333333,
-          "timeMeanMs": 44
+          "timeMeanMs": 45
         },
         "goldenmatch": {
           "f1": 0.3333333333333333,
           "f1StdDev": 0,
           "precision": 0.3333333333333333,
           "recall": 0.3333333333333333,
-          "timeMeanMs": 249
+          "timeMeanMs": 236
         }
       },
       "Chinese-Hospital-Aliases": {
@@ -2325,21 +3183,21 @@
           "f1StdDev": 1.3597399555105182e-16,
           "precision": 1,
           "recall": 0.8691588785046728,
-          "timeMeanMs": 13895
+          "timeMeanMs": 14160
         },
         "splink": {
           "f1": 0.673615635179153,
           "f1StdDev": 0,
           "precision": 0.6577608142493638,
           "recall": 0.6902536715620827,
-          "timeMeanMs": 47
+          "timeMeanMs": 49
         },
         "goldenmatch": {
           "f1": 0.45172124265323255,
           "f1StdDev": 0,
           "precision": 0.6085972850678733,
           "recall": 0.3591455273698264,
-          "timeMeanMs": 596
+          "timeMeanMs": 579
         }
       },
       "Chinese-Field-Ambiguity": {
@@ -2348,21 +3206,21 @@
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 2171
+          "timeMeanMs": 2134
         },
         "splink": {
           "f1": 1,
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 51
+          "timeMeanMs": 45
         },
         "goldenmatch": {
           "f1": 0.3846153846153846,
           "f1StdDev": 0,
           "precision": 0.23809523809523808,
           "recall": 1,
-          "timeMeanMs": 252
+          "timeMeanMs": 237
         }
       },
       "Japanese-Korean-Variants": {
@@ -2371,21 +3229,21 @@
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 1950
+          "timeMeanMs": 2003
         },
         "splink": {
           "f1": 0.15503875968992248,
           "f1StdDev": 0,
           "precision": 0.2564102564102564,
           "recall": 0.1111111111111111,
-          "timeMeanMs": 61
+          "timeMeanMs": 57
         },
         "goldenmatch": {
           "f1": 0.101010101010101,
           "f1StdDev": 0,
           "precision": 0.5555555555555556,
           "recall": 0.05555555555555555,
-          "timeMeanMs": 259
+          "timeMeanMs": 251
         }
       },
       "FEBRL-1000": {
@@ -2403,7 +3261,7 @@
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 8555
+          "timeMeanMs": 8176
         }
       }
     }

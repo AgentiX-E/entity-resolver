@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Entity Resolver Benchmarks — 2026-12-23T09:52:42.935Z</title>
+<title>Entity Resolver Benchmarks — 2026-12-23T12:12:37.228Z</title>
 <style>
   :root {
     --bg: #ffffff; --fg: #1a1a2e; --border: #e2e8f0;
@@ -52,7 +52,7 @@
 </head>
 <body>
 <h1>📊 Entity Resolver Benchmarks</h1>
-<p class="subtitle">Generated 2026-12-23T09:52:42.935Z · Entity Resolver v1.0.0</p>
+<p class="subtitle">Generated 2026-12-23T12:12:37.228Z · Entity Resolver v1.0.0</p>
 
 <div class="legend">
   <span><span class="swatch" style="background:var(--accent)"></span> <strong>entity-resolver</strong></span>
@@ -68,8 +68,14 @@
 <li><strong>WDC-Products-50cc:</strong> ER F1 = 0.4124 ± 0.0000 vs GoldenMatch 0.2120 vs Splink 0.2580 <span class="badge badge-win">🏆 Best</span></li>
 <li><strong>WDC-Products-20cc:</strong> ER F1 = 0.4824 ± 0.0000 vs GoldenMatch 0.2367 vs Splink 0.2302 <span class="badge badge-win">🏆 Best</span></li>
 <li><strong>WDC-Products-Multi:</strong> ER F1 = 0.3026 ± 0.0000 vs GoldenMatch 0.1476 vs Splink 0.1493 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>WDC-Products-Multi-HalfSeen:</strong> ER F1 = 0.3804 ± 0.0000 vs GoldenMatch 0.2119 vs Splink 0.2288 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>WDC-Products-Multi-Unseen:</strong> ER F1 = 0.3523 ± 0.0000 vs GoldenMatch 0.1943 vs Splink 0.1859 <span class="badge badge-win">🏆 Best</span></li>
 <li><strong>WDC-Products-Multi-50cc:</strong> ER F1 = 0.3703 ± 0.0000 vs GoldenMatch 0.2101 vs Splink 0.2097 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>WDC-Products-Multi-50cc-HalfSeen:</strong> ER F1 = 0.4199 ± 0.0000 vs GoldenMatch 0.2264 vs Splink 0.2149 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>WDC-Products-Multi-50cc-Unseen:</strong> ER F1 = 0.4330 ± 0.0000 vs GoldenMatch 0.1908 vs Splink 0.2026 <span class="badge badge-win">🏆 Best</span></li>
 <li><strong>WDC-Products-Multi-20cc:</strong> ER F1 = 0.4211 ± 0.0000 vs GoldenMatch 0.2188 vs Splink 0.2004 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>WDC-Products-Multi-20cc-HalfSeen:</strong> ER F1 = 0.4823 ± 0.0000 vs GoldenMatch 0.2678 vs Splink 0.2616 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>WDC-Products-Multi-20cc-Unseen:</strong> ER F1 = 0.4704 ± 0.0000 vs GoldenMatch 0.2781 vs Splink 0.2648 <span class="badge badge-win">🏆 Best</span></li>
 <li><strong>Walmart-Amazon:</strong> ER F1 = 0.7085 ± 0.0000 vs GoldenMatch 0.4000 vs Splink 0.1672 <span class="badge badge-win">🏆 Best</span></li>
 <li><strong>iTunes-Amazon:</strong> ER F1 = 0.9643 ± 0.0000 vs GoldenMatch 0.7083 vs Splink 0.8632 <span class="badge badge-win">🏆 Best</span></li>
 <li><strong>Abt-Buy:</strong> ER F1 = 0.5603 ± 0.0000 vs GoldenMatch 0.3865 vs Splink 0.3259 <span class="badge badge-win">🏆 Best</span></li>
@@ -84,7 +90,7 @@
 
 <div class="section">
 <h2>Accuracy Comparison (F1 Score)</h2>
-<table><thead><tr><th>Dataset</th><th class="tool-header">Entity Resolver F1</th><th class="tool-header">Splink F1</th><th class="tool-header">GoldenMatch F1</th><th>Winner</th></tr></thead><tbody><tr><td><strong>DBLP-ACM</strong></td><td class="winner"><span class="f1-value">0.9562</span></td><td class=""><span class="f1-value">0.8680</span> <span class="stddev">±0.0107</span></td><td class=""><span class="f1-value">0.9332</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>DBLP-Scholar</strong></td><td class="winner"><span class="f1-value">0.8329</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.7822</span> <span class="stddev">±0.0179</span></td><td class=""><span class="f1-value">0.7302</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products</strong></td><td class="winner"><span class="f1-value">0.3433</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.2334</span></td><td class=""><span class="f1-value">0.1250</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-50cc</strong></td><td class="winner"><span class="f1-value">0.4124</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.2580</span></td><td class=""><span class="f1-value">0.2120</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-20cc</strong></td><td class="winner"><span class="f1-value">0.4824</span></td><td class=""><span class="f1-value">0.2302</span></td><td class=""><span class="f1-value">0.2367</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi</strong></td><td class="winner"><span class="f1-value">0.3026</span></td><td class=""><span class="f1-value">0.1493</span></td><td class=""><span class="f1-value">0.1476</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi-50cc</strong></td><td class="winner"><span class="f1-value">0.3703</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.2097</span></td><td class=""><span class="f1-value">0.2101</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi-20cc</strong></td><td class="winner"><span class="f1-value">0.4211</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.2004</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.2188</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Walmart-Amazon</strong></td><td class="winner"><span class="f1-value">0.7085</span></td><td class=""><span class="f1-value">0.1672</span> <span class="stddev">±0.0014</span></td><td class=""><span class="f1-value">0.4000</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>iTunes-Amazon</strong></td><td class="winner"><span class="f1-value">0.9643</span></td><td class=""><span class="f1-value">0.8632</span> <span class="stddev">±0.0336</span></td><td class=""><span class="f1-value">0.7083</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Abt-Buy</strong></td><td class="winner"><span class="f1-value">0.5603</span></td><td class=""><span class="f1-value">0.3259</span></td><td class=""><span class="f1-value">0.3865</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Amazon-Google</strong></td><td class="winner"><span class="f1-value">0.5330</span></td><td class=""><span class="f1-value">0.2390</span> <span class="stddev">±0.0167</span></td><td class=""><span class="f1-value">0.3168</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Chinese-Variants</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">0.4918</span></td><td class=""><span class="f1-value">0.3333</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Chinese-Hospital-Aliases</strong></td><td class="winner"><span class="f1-value">0.9300</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.6736</span></td><td class=""><span class="f1-value">0.4517</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Chinese-Field-Ambiguity</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">0.3846</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Japanese-Korean-Variants</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">0.1550</span></td><td class=""><span class="f1-value">0.1010</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>FEBRL-1000</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">—</span></td><td class=""><span class="f1-value">—</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>FEBRL-5000</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">—</span></td><td class=""><span class="f1-value">—</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr></tbody></table>
+<table><thead><tr><th>Dataset</th><th class="tool-header">Entity Resolver F1</th><th class="tool-header">Splink F1</th><th class="tool-header">GoldenMatch F1</th><th>Winner</th></tr></thead><tbody><tr><td><strong>DBLP-ACM</strong></td><td class="winner"><span class="f1-value">0.9562</span></td><td class=""><span class="f1-value">0.8680</span> <span class="stddev">±0.0107</span></td><td class=""><span class="f1-value">0.9332</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>DBLP-Scholar</strong></td><td class="winner"><span class="f1-value">0.8329</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.7822</span> <span class="stddev">±0.0179</span></td><td class=""><span class="f1-value">0.7302</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products</strong></td><td class="winner"><span class="f1-value">0.3433</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.2334</span></td><td class=""><span class="f1-value">0.1250</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-50cc</strong></td><td class="winner"><span class="f1-value">0.4124</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.2580</span></td><td class=""><span class="f1-value">0.2120</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-20cc</strong></td><td class="winner"><span class="f1-value">0.4824</span></td><td class=""><span class="f1-value">0.2302</span></td><td class=""><span class="f1-value">0.2367</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi</strong></td><td class="winner"><span class="f1-value">0.3026</span></td><td class=""><span class="f1-value">0.1493</span></td><td class=""><span class="f1-value">0.1476</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi-HalfSeen</strong></td><td class="winner"><span class="f1-value">0.3804</span></td><td class=""><span class="f1-value">0.2288</span></td><td class=""><span class="f1-value">0.2119</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi-Unseen</strong></td><td class="winner"><span class="f1-value">0.3523</span></td><td class=""><span class="f1-value">0.1859</span></td><td class=""><span class="f1-value">0.1943</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi-50cc</strong></td><td class="winner"><span class="f1-value">0.3703</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.2097</span></td><td class=""><span class="f1-value">0.2101</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi-50cc-HalfSeen</strong></td><td class="winner"><span class="f1-value">0.4199</span></td><td class=""><span class="f1-value">0.2149</span></td><td class=""><span class="f1-value">0.2264</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi-50cc-Unseen</strong></td><td class="winner"><span class="f1-value">0.4330</span></td><td class=""><span class="f1-value">0.2026</span></td><td class=""><span class="f1-value">0.1908</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi-20cc</strong></td><td class="winner"><span class="f1-value">0.4211</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.2004</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.2188</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi-20cc-HalfSeen</strong></td><td class="winner"><span class="f1-value">0.4823</span></td><td class=""><span class="f1-value">0.2616</span></td><td class=""><span class="f1-value">0.2678</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products-Multi-20cc-Unseen</strong></td><td class="winner"><span class="f1-value">0.4704</span></td><td class=""><span class="f1-value">0.2648</span></td><td class=""><span class="f1-value">0.2781</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Walmart-Amazon</strong></td><td class="winner"><span class="f1-value">0.7085</span></td><td class=""><span class="f1-value">0.1672</span> <span class="stddev">±0.0014</span></td><td class=""><span class="f1-value">0.4000</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>iTunes-Amazon</strong></td><td class="winner"><span class="f1-value">0.9643</span></td><td class=""><span class="f1-value">0.8632</span> <span class="stddev">±0.0336</span></td><td class=""><span class="f1-value">0.7083</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Abt-Buy</strong></td><td class="winner"><span class="f1-value">0.5603</span></td><td class=""><span class="f1-value">0.3259</span></td><td class=""><span class="f1-value">0.3865</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Amazon-Google</strong></td><td class="winner"><span class="f1-value">0.5330</span></td><td class=""><span class="f1-value">0.2390</span> <span class="stddev">±0.0167</span></td><td class=""><span class="f1-value">0.3168</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Chinese-Variants</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">0.4918</span></td><td class=""><span class="f1-value">0.3333</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Chinese-Hospital-Aliases</strong></td><td class="winner"><span class="f1-value">0.9300</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.6736</span></td><td class=""><span class="f1-value">0.4517</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Chinese-Field-Ambiguity</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">0.3846</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Japanese-Korean-Variants</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">0.1550</span></td><td class=""><span class="f1-value">0.1010</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>FEBRL-1000</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">—</span></td><td class=""><span class="f1-value">—</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>FEBRL-5000</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">—</span></td><td class=""><span class="f1-value">—</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr></tbody></table>
 </div>
 
 <div class="section">
@@ -96,7 +102,7 @@
 <td>0.9474</td>
 <td class="f1-value">0.9562</td>
 <td>2,183</td>
-<td>1,543</td>
+<td>1,711</td>
 </tr><tr>
 <td>DBLP-Scholar</td>
 <td class="tool-er">Entity Resolver</td>
@@ -104,7 +110,7 @@
 <td>0.7862</td>
 <td class="f1-value">0.8329</td>
 <td>4,748</td>
-<td>35,519</td>
+<td>38,833</td>
 </tr><tr>
 <td>WDC-Products</td>
 <td class="tool-er">Entity Resolver</td>
@@ -112,7 +118,7 @@
 <td>0.5520</td>
 <td class="f1-value">0.3433</td>
 <td>1,108</td>
-<td>1,563</td>
+<td>1,431</td>
 </tr><tr>
 <td>WDC-Products-50cc</td>
 <td class="tool-er">Entity Resolver</td>
@@ -120,7 +126,7 @@
 <td>0.6520</td>
 <td class="f1-value">0.4124</td>
 <td>1,081</td>
-<td>1,337</td>
+<td>1,245</td>
 </tr><tr>
 <td>WDC-Products-20cc</td>
 <td class="tool-er">Entity Resolver</td>
@@ -128,7 +134,7 @@
 <td>0.6580</td>
 <td class="f1-value">0.4824</td>
 <td>864</td>
-<td>1,304</td>
+<td>1,310</td>
 </tr><tr>
 <td>WDC-Products-Multi</td>
 <td class="tool-er">Entity Resolver</td>
@@ -136,7 +142,23 @@
 <td>0.5080</td>
 <td class="f1-value">0.3026</td>
 <td>1,179</td>
-<td>1,355</td>
+<td>1,346</td>
+</tr><tr>
+<td>WDC-Products-Multi-HalfSeen</td>
+<td class="tool-er">Entity Resolver</td>
+<td>0.2860</td>
+<td>0.5680</td>
+<td class="f1-value">0.3804</td>
+<td>993</td>
+<td>1,296</td>
+</tr><tr>
+<td>WDC-Products-Multi-Unseen</td>
+<td class="tool-er">Entity Resolver</td>
+<td>0.2680</td>
+<td>0.5140</td>
+<td class="f1-value">0.3523</td>
+<td>959</td>
+<td>1,318</td>
 </tr><tr>
 <td>WDC-Products-Multi-50cc</td>
 <td class="tool-er">Entity Resolver</td>
@@ -144,7 +166,23 @@
 <td>0.4340</td>
 <td class="f1-value">0.3703</td>
 <td>672</td>
-<td>1,312</td>
+<td>1,556</td>
+</tr><tr>
+<td>WDC-Products-Multi-50cc-HalfSeen</td>
+<td class="tool-er">Entity Resolver</td>
+<td>0.3891</td>
+<td>0.4560</td>
+<td class="f1-value">0.4199</td>
+<td>586</td>
+<td>1,184</td>
+</tr><tr>
+<td>WDC-Products-Multi-50cc-Unseen</td>
+<td class="tool-er">Entity Resolver</td>
+<td>0.3795</td>
+<td>0.5040</td>
+<td class="f1-value">0.4330</td>
+<td>664</td>
+<td>1,217</td>
 </tr><tr>
 <td>WDC-Products-Multi-20cc</td>
 <td class="tool-er">Entity Resolver</td>
@@ -152,7 +190,23 @@
 <td>0.4940</td>
 <td class="f1-value">0.4211</td>
 <td>673</td>
-<td>1,160</td>
+<td>1,198</td>
+</tr><tr>
+<td>WDC-Products-Multi-20cc-HalfSeen</td>
+<td class="tool-er">Entity Resolver</td>
+<td>0.4424</td>
+<td>0.5300</td>
+<td class="f1-value">0.4823</td>
+<td>599</td>
+<td>1,119</td>
+</tr><tr>
+<td>WDC-Products-Multi-20cc-Unseen</td>
+<td class="tool-er">Entity Resolver</td>
+<td>0.3956</td>
+<td>0.5800</td>
+<td class="f1-value">0.4704</td>
+<td>733</td>
+<td>1,083</td>
 </tr><tr>
 <td>Walmart-Amazon</td>
 <td class="tool-er">Entity Resolver</td>
@@ -160,7 +214,7 @@
 <td>0.5855</td>
 <td class="f1-value">0.7085</td>
 <td>126</td>
-<td>4,609</td>
+<td>4,452</td>
 </tr><tr>
 <td>iTunes-Amazon</td>
 <td class="tool-er">Entity Resolver</td>
@@ -168,7 +222,7 @@
 <td>1.0000</td>
 <td class="f1-value">0.9643</td>
 <td>29</td>
-<td>7,280</td>
+<td>7,523</td>
 </tr><tr>
 <td>Abt-Buy</td>
 <td class="tool-er">Entity Resolver</td>
@@ -176,7 +230,7 @@
 <td>0.6709</td>
 <td class="f1-value">0.5603</td>
 <td>1,530</td>
-<td>3,742</td>
+<td>3,832</td>
 </tr><tr>
 <td>Amazon-Google</td>
 <td class="tool-er">Entity Resolver</td>
@@ -184,7 +238,7 @@
 <td>0.7200</td>
 <td class="f1-value">0.5330</td>
 <td>2,212</td>
-<td>13,289</td>
+<td>13,432</td>
 </tr><tr>
 <td>Chinese-Variants</td>
 <td class="tool-er">Entity Resolver</td>
@@ -192,7 +246,7 @@
 <td>1.0000</td>
 <td class="f1-value">1.0000</td>
 <td>90</td>
-<td>3,466</td>
+<td>3,581</td>
 </tr><tr>
 <td>Chinese-Hospital-Aliases</td>
 <td class="tool-er">Entity Resolver</td>
@@ -200,7 +254,7 @@
 <td>0.8692</td>
 <td class="f1-value">0.9300</td>
 <td>651</td>
-<td>13,895</td>
+<td>14,160</td>
 </tr><tr>
 <td>Chinese-Field-Ambiguity</td>
 <td class="tool-er">Entity Resolver</td>
@@ -208,7 +262,7 @@
 <td>1.0000</td>
 <td class="f1-value">1.0000</td>
 <td>100</td>
-<td>2,171</td>
+<td>2,134</td>
 </tr><tr>
 <td>Japanese-Korean-Variants</td>
 <td class="tool-er">Entity Resolver</td>
@@ -216,7 +270,7 @@
 <td>1.0000</td>
 <td class="f1-value">1.0000</td>
 <td>90</td>
-<td>1,950</td>
+<td>2,003</td>
 </tr><tr>
 <td>FEBRL-1000</td>
 <td class="tool-er">Entity Resolver</td>
@@ -232,7 +286,7 @@
 <td>1.0000</td>
 <td class="f1-value">1.0000</td>
 <td>1,000</td>
-<td>8,555</td>
+<td>8,176</td>
 </tr><tr>
 <td>DBLP-ACM</td>
 <td class="tool-splink">Splink</td>
@@ -240,7 +294,7 @@
 <td>0.9390</td>
 <td class="f1-value">0.8680</td>
 <td>2,591</td>
-<td>398</td>
+<td>397</td>
 </tr><tr>
 <td>DBLP-Scholar</td>
 <td class="tool-splink">Splink</td>
@@ -248,7 +302,7 @@
 <td>0.6761</td>
 <td class="f1-value">0.7822</td>
 <td>3,894</td>
-<td>1,734</td>
+<td>1,666</td>
 </tr><tr>
 <td>WDC-Products</td>
 <td class="tool-splink">Splink</td>
@@ -256,7 +310,7 @@
 <td>0.3840</td>
 <td class="f1-value">0.2334</td>
 <td>1,145</td>
-<td>188</td>
+<td>175</td>
 </tr><tr>
 <td>WDC-Products-50cc</td>
 <td class="tool-splink">Splink</td>
@@ -264,7 +318,7 @@
 <td>0.4260</td>
 <td class="f1-value">0.2580</td>
 <td>1,151</td>
-<td>206</td>
+<td>205</td>
 </tr><tr>
 <td>WDC-Products-20cc</td>
 <td class="tool-splink">Splink</td>
@@ -272,7 +326,7 @@
 <td>0.2360</td>
 <td class="f1-value">0.2302</td>
 <td>525</td>
-<td>201</td>
+<td>191</td>
 </tr><tr>
 <td>WDC-Products-Multi</td>
 <td class="tool-splink">Splink</td>
@@ -280,7 +334,23 @@
 <td>0.1780</td>
 <td class="f1-value">0.1493</td>
 <td>692</td>
-<td>97</td>
+<td>98</td>
+</tr><tr>
+<td>WDC-Products-Multi-HalfSeen</td>
+<td class="tool-splink">Splink</td>
+<td>0.1873</td>
+<td>0.2940</td>
+<td class="f1-value">0.2288</td>
+<td>785</td>
+<td>103</td>
+</tr><tr>
+<td>WDC-Products-Multi-Unseen</td>
+<td class="tool-splink">Splink</td>
+<td>0.1542</td>
+<td>0.2340</td>
+<td class="f1-value">0.1859</td>
+<td>759</td>
+<td>86</td>
 </tr><tr>
 <td>WDC-Products-Multi-50cc</td>
 <td class="tool-splink">Splink</td>
@@ -288,7 +358,23 @@
 <td>0.2520</td>
 <td class="f1-value">0.2097</td>
 <td>702</td>
-<td>110</td>
+<td>118</td>
+</tr><tr>
+<td>WDC-Products-Multi-50cc-HalfSeen</td>
+<td class="tool-splink">Splink</td>
+<td>0.1822</td>
+<td>0.2620</td>
+<td class="f1-value">0.2149</td>
+<td>719</td>
+<td>102</td>
+</tr><tr>
+<td>WDC-Products-Multi-50cc-Unseen</td>
+<td class="tool-splink">Splink</td>
+<td>0.1694</td>
+<td>0.2520</td>
+<td class="f1-value">0.2026</td>
+<td>744</td>
+<td>90</td>
 </tr><tr>
 <td>WDC-Products-Multi-20cc</td>
 <td class="tool-splink">Splink</td>
@@ -296,7 +382,23 @@
 <td>0.2180</td>
 <td class="f1-value">0.2004</td>
 <td>588</td>
-<td>111</td>
+<td>106</td>
+</tr><tr>
+<td>WDC-Products-Multi-20cc-HalfSeen</td>
+<td class="tool-splink">Splink</td>
+<td>0.2332</td>
+<td>0.2980</td>
+<td class="f1-value">0.2616</td>
+<td>639</td>
+<td>101</td>
+</tr><tr>
+<td>WDC-Products-Multi-20cc-Unseen</td>
+<td class="tool-splink">Splink</td>
+<td>0.2289</td>
+<td>0.3140</td>
+<td class="f1-value">0.2648</td>
+<td>686</td>
+<td>97</td>
 </tr><tr>
 <td>Walmart-Amazon</td>
 <td class="tool-splink">Splink</td>
@@ -304,7 +406,7 @@
 <td>0.7098</td>
 <td class="f1-value">0.1672</td>
 <td>1,446</td>
-<td>592</td>
+<td>595</td>
 </tr><tr>
 <td>iTunes-Amazon</td>
 <td class="tool-splink">Splink</td>
@@ -312,7 +414,7 @@
 <td>0.9506</td>
 <td class="f1-value">0.8632</td>
 <td>33</td>
-<td>978</td>
+<td>946</td>
 </tr><tr>
 <td>Abt-Buy</td>
 <td class="tool-splink">Splink</td>
@@ -320,7 +422,7 @@
 <td>0.5597</td>
 <td class="f1-value">0.3259</td>
 <td>2,671</td>
-<td>274</td>
+<td>272</td>
 </tr><tr>
 <td>Amazon-Google</td>
 <td class="tool-splink">Splink</td>
@@ -328,7 +430,7 @@
 <td>0.1885</td>
 <td class="f1-value">0.2390</td>
 <td>748</td>
-<td>1,308</td>
+<td>1,401</td>
 </tr><tr>
 <td>Chinese-Variants</td>
 <td class="tool-splink">Splink</td>
@@ -336,7 +438,7 @@
 <td>0.3333</td>
 <td class="f1-value">0.4918</td>
 <td>32</td>
-<td>44</td>
+<td>45</td>
 </tr><tr>
 <td>Chinese-Hospital-Aliases</td>
 <td class="tool-splink">Splink</td>
@@ -344,7 +446,7 @@
 <td>0.6903</td>
 <td class="f1-value">0.6736</td>
 <td>786</td>
-<td>47</td>
+<td>49</td>
 </tr><tr>
 <td>Chinese-Field-Ambiguity</td>
 <td class="tool-splink">Splink</td>
@@ -352,7 +454,7 @@
 <td>1.0000</td>
 <td class="f1-value">1.0000</td>
 <td>100</td>
-<td>51</td>
+<td>45</td>
 </tr><tr>
 <td>Japanese-Korean-Variants</td>
 <td class="tool-splink">Splink</td>
@@ -360,7 +462,7 @@
 <td>0.1111</td>
 <td class="f1-value">0.1550</td>
 <td>39</td>
-<td>61</td>
+<td>57</td>
 </tr><tr>
 <td>DBLP-ACM</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -368,7 +470,7 @@
 <td>0.9362</td>
 <td class="f1-value">0.9332</td>
 <td>2,238</td>
-<td>2,958</td>
+<td>2,665</td>
 </tr><tr>
 <td>DBLP-Scholar</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -376,7 +478,7 @@
 <td>0.7125</td>
 <td class="f1-value">0.7302</td>
 <td>5,089</td>
-<td>9,242</td>
+<td>7,836</td>
 </tr><tr>
 <td>WDC-Products</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -384,7 +486,7 @@
 <td>0.0860</td>
 <td class="f1-value">0.1250</td>
 <td>188</td>
-<td>2,176</td>
+<td>2,027</td>
 </tr><tr>
 <td>WDC-Products-50cc</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -392,7 +494,7 @@
 <td>0.1520</td>
 <td class="f1-value">0.2120</td>
 <td>217</td>
-<td>2,074</td>
+<td>2,012</td>
 </tr><tr>
 <td>WDC-Products-20cc</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -400,7 +502,7 @@
 <td>0.1640</td>
 <td class="f1-value">0.2367</td>
 <td>193</td>
-<td>2,252</td>
+<td>2,053</td>
 </tr><tr>
 <td>WDC-Products-Multi</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -408,7 +510,23 @@
 <td>0.1300</td>
 <td class="f1-value">0.1476</td>
 <td>381</td>
-<td>1,131</td>
+<td>1,123</td>
+</tr><tr>
+<td>WDC-Products-Multi-HalfSeen</td>
+<td class="tool-gm">GoldenMatch</td>
+<td>0.2182</td>
+<td>0.2060</td>
+<td class="f1-value">0.2119</td>
+<td>472</td>
+<td>1,067</td>
+</tr><tr>
+<td>WDC-Products-Multi-Unseen</td>
+<td class="tool-gm">GoldenMatch</td>
+<td>0.1987</td>
+<td>0.1900</td>
+<td class="f1-value">0.1943</td>
+<td>478</td>
+<td>1,116</td>
 </tr><tr>
 <td>WDC-Products-Multi-50cc</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -416,7 +534,23 @@
 <td>0.2000</td>
 <td class="f1-value">0.2101</td>
 <td>452</td>
-<td>1,347</td>
+<td>1,206</td>
+</tr><tr>
+<td>WDC-Products-Multi-50cc-HalfSeen</td>
+<td class="tool-gm">GoldenMatch</td>
+<td>0.2993</td>
+<td>0.1820</td>
+<td class="f1-value">0.2264</td>
+<td>304</td>
+<td>1,183</td>
+</tr><tr>
+<td>WDC-Products-Multi-50cc-Unseen</td>
+<td class="tool-gm">GoldenMatch</td>
+<td>0.2112</td>
+<td>0.1740</td>
+<td class="f1-value">0.1908</td>
+<td>412</td>
+<td>1,102</td>
 </tr><tr>
 <td>WDC-Products-Multi-20cc</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -424,7 +558,23 @@
 <td>0.1980</td>
 <td class="f1-value">0.2188</td>
 <td>405</td>
-<td>1,153</td>
+<td>1,191</td>
+</tr><tr>
+<td>WDC-Products-Multi-20cc-HalfSeen</td>
+<td class="tool-gm">GoldenMatch</td>
+<td>0.3471</td>
+<td>0.2180</td>
+<td class="f1-value">0.2678</td>
+<td>314</td>
+<td>1,200</td>
+</tr><tr>
+<td>WDC-Products-Multi-20cc-Unseen</td>
+<td class="tool-gm">GoldenMatch</td>
+<td>0.3306</td>
+<td>0.2400</td>
+<td class="f1-value">0.2781</td>
+<td>363</td>
+<td>1,060</td>
 </tr><tr>
 <td>Walmart-Amazon</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -432,7 +582,7 @@
 <td>0.3938</td>
 <td class="f1-value">0.4000</td>
 <td>187</td>
-<td>7,384</td>
+<td>7,381</td>
 </tr><tr>
 <td>iTunes-Amazon</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -440,7 +590,7 @@
 <td>0.6296</td>
 <td class="f1-value">0.7083</td>
 <td>21</td>
-<td>9,296</td>
+<td>9,348</td>
 </tr><tr>
 <td>Abt-Buy</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -448,7 +598,7 @@
 <td>0.4057</td>
 <td class="f1-value">0.3865</td>
 <td>1,206</td>
-<td>1,613</td>
+<td>1,554</td>
 </tr><tr>
 <td>Amazon-Google</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -456,7 +606,7 @@
 <td>0.2731</td>
 <td class="f1-value">0.3168</td>
 <td>941</td>
-<td>2,220</td>
+<td>2,150</td>
 </tr><tr>
 <td>Chinese-Variants</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -464,7 +614,7 @@
 <td>0.3333</td>
 <td class="f1-value">0.3333</td>
 <td>90</td>
-<td>249</td>
+<td>236</td>
 </tr><tr>
 <td>Chinese-Hospital-Aliases</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -472,7 +622,7 @@
 <td>0.3591</td>
 <td class="f1-value">0.4517</td>
 <td>442</td>
-<td>596</td>
+<td>579</td>
 </tr><tr>
 <td>Chinese-Field-Ambiguity</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -480,7 +630,7 @@
 <td>1.0000</td>
 <td class="f1-value">0.3846</td>
 <td>420</td>
-<td>252</td>
+<td>237</td>
 </tr><tr>
 <td>Japanese-Korean-Variants</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -488,7 +638,7 @@
 <td>0.0556</td>
 <td class="f1-value">0.1010</td>
 <td>9</td>
-<td>259</td>
+<td>251</td>
 </tr></tbody></table>
 </div>
 
@@ -517,7 +667,7 @@ See <code>benchmarks/output/benchmark-report.json</code> for full statistical de
 </div>
 
 <footer>
-  <p>Entity Resolver Benchmarks · 2026-12-23T09:52:42.935Z · Configs &amp; seeds documented in benchmarks/configs/standard.ts</p>
+  <p>Entity Resolver Benchmarks · 2026-12-23T12:12:37.228Z · Configs &amp; seeds documented in benchmarks/configs/standard.ts</p>
   <p>All benchmarks run with fixed seed=42, 3-iteration mean ± stdDev. Splink runs seeds 42/43/44 with default SettingsCreator (mean ± stdDev). GoldenMatch used in zero-config mode.</p>
 </footer>
 </body>

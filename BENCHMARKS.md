@@ -50,7 +50,7 @@ Reproduce locally:
 
 ```bash
 pnpm install && pnpm build
-pip install pandas polars "splink>=4,<5" "goldenmatch>=3,<4"
+pip install pandas polars "splink>=5,<6" "goldenmatch>=3,<4"
 node --import tsx benchmarks/run.ts        # ER + Splink + GoldenMatch
 node --import tsx benchmarks/extract.ts    # document extraction (needs DEEPSEEK_API_KEY)
 ```
@@ -73,8 +73,14 @@ zero-config mode. Both are re-measured by the same harness on every run.
 | WDC-Products-50cc | 1,990 |        500 | **0.4124** ±0.0000 | 0.3016 | 0.6520 | 0.2580 ±0.0000 |         0.2120 | entity-resolver |
 | WDC-Products-20cc | 1,990 |        500 | **0.4824** ±0.0000 | 0.3808 | 0.6580 | 0.2302 ±0.0000 |         0.2367 | entity-resolver |
 | WDC-Products-Multi | 1,000 | 500 | **0.3026** ±0.0000 | 0.2154 | 0.5080 | 0.1493 ±0.0000 |         0.1476 | entity-resolver |
+| WDC-Products-Multi-HalfSeen | 1,000 | 500 | **0.3804** ±0.0000 | 0.2860 | 0.5680 | 0.2288 ±0.0000 |         0.2119 | entity-resolver |
+| WDC-Products-Multi-Unseen | 1,000 | 500 | **0.3523** ±0.0000 | 0.2680 | 0.5140 | 0.1859 ±0.0000 |         0.1943 | entity-resolver |
 | WDC-Products-Multi-50cc | 1,000 | 500 | **0.3703** ±0.0000 | 0.3229 | 0.4340 | 0.2097 ±0.0000 |         0.2101 | entity-resolver |
+| WDC-Products-Multi-50cc-HalfSeen | 1,000 | 500 | **0.4199** ±0.0000 | 0.3891 | 0.4560 | 0.2149 ±0.0000 |         0.2264 | entity-resolver |
+| WDC-Products-Multi-50cc-Unseen | 1,000 | 500 | **0.4330** ±0.0000 | 0.3795 | 0.5040 | 0.2026 ±0.0000 |         0.1908 | entity-resolver |
 | WDC-Products-Multi-20cc | 1,000 | 500 | **0.4211** ±0.0000 | 0.3670 | 0.4940 | 0.2004 ±0.0000 |         0.2188 | entity-resolver |
+| WDC-Products-Multi-20cc-HalfSeen | 1,000 | 500 | **0.4823** ±0.0000 | 0.4424 | 0.5300 | 0.2616 ±0.0000 |         0.2678 | entity-resolver |
+| WDC-Products-Multi-20cc-Unseen | 1,000 | 500 | **0.4704** ±0.0000 | 0.3956 | 0.5800 | 0.2648 ±0.0000 |         0.2781 | entity-resolver |
 | Walmart-Amazon   |  24,628 |        193 | **0.7085** ±0.0000 | 0.8968 | 0.5855 | 0.1672 ±0.0014 |         0.4000 | entity-resolver |
 | iTunes-Amazon    |  62,830 |         27 | **0.9643** ±0.0000 | 0.9310 | 1.0000 | 0.8632 ±0.0336 |         0.7083 | entity-resolver |
 | Abt-Buy          |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 | 0.3259 ±0.0000 |         0.3865 | entity-resolver |
@@ -133,6 +139,31 @@ signs: the title comparison is worth 16.4 / 18.7 / 23.7 points on 80cc / 50cc /
 20cc, the level ladder 19.0 / 15.7 / 16.8, the IDF corpus weighting 7.4 / 5.9 /
 3.9, while description, price and the term-frequency correction stay within
 ±0.9 points on every split.
+
+**WDC Products multi-class 3x3 grid** (new in this run) completes the
+multi-class board with the seen/unseen axis: 0%, 50% and 100% of the test
+offers absent from the development sets, crossed with the three corner-case
+ratios, nine splits in all. Every cell is 1,000 offers in 500 clusters of two,
+scored under the same pairwise F1 and the one shipped WDC configuration.
+entity-resolver leads all nine cells: 0.3026 / 0.3804 / 0.3523 on 80cc,
+0.3703 / 0.4199 / 0.4330 on 50cc and 0.4211 / 0.4823 / 0.4704 on 20cc
+(seen / half-seen / unseen) against Splink 0.1493 / 0.2288 / 0.1859,
+0.2097 / 0.2149 / 0.2026 and 0.2004 / 0.2616 / 0.2648 and GoldenMatch
+0.1476 / 0.2119 / 0.1943, 0.2101 / 0.2264 / 0.1908 and 0.2188 / 0.2678 / 0.2781.
+Two structural facts come out of the grid. First, the corner-case gradient
+(80cc < 50cc < 20cc) holds at every unseen level, so difficulty is driven by
+the pair construction rather than by the offer sample. Second, the seen/unseen
+axis does not lower the unsupervised score: all six half-seen/unseen cells sit
+above the seen cell of the same ratio, because the axis moves only offers a supervised
+system would have trained on and an unsupervised engine carries no training
+set to begin with. The WDC Products paper reports the 27 variants as 9 test
+sets crossed with 3 development-set sizes; the development size changes only
+the training and validation files, so the nine gold-standard test splits are
+the complete test grid for label-space-free engines, and the remaining
+variation is a supervised training-cost axis rather than a different test.
+The ablation over the six new cells keeps the same ranking (title first, the
+level ladder second, IDF corpus weighting third; description, price and term
+frequency within +/-1 point), recorded in `benchmarks/output/ablation-report.md`.
 
 **Splink 5 re-measurement.** Splink 5.0.0 (September 2026) changed the input
 registration API (`db_api.register`), renamed the row accessor

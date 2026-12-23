@@ -34,7 +34,7 @@ import { loadCsvViaPython, ensureIds } from '../lib/csv.js';
 import { getDatasetPipelineConfig } from './accuracy.js';
 
 const OUTPUT_DIR = resolve(new URL('.', import.meta.url).pathname, '..', 'output');
-const DATASETS = [
+export const ABLATION_DATASETS = [
   'DBLP-ACM',
   'WDC-Products',
   'WDC-Products-50cc',
@@ -42,6 +42,12 @@ const DATASETS = [
   'WDC-Products-Multi',
   'WDC-Products-Multi-50cc',
   'WDC-Products-Multi-20cc',
+  'WDC-Products-Multi-HalfSeen',
+  'WDC-Products-Multi-Unseen',
+  'WDC-Products-Multi-50cc-HalfSeen',
+  'WDC-Products-Multi-50cc-Unseen',
+  'WDC-Products-Multi-20cc-HalfSeen',
+  'WDC-Products-Multi-20cc-Unseen',
   'Walmart-Amazon',
   'iTunes-Amazon',
   'Abt-Buy',
@@ -217,7 +223,7 @@ export async function runAblationSuite(repeats = 2): Promise<AblationRow[]> {
 
   const rows: AblationRow[] = [];
 
-  for (const name of DATASETS) {
+  for (const name of ABLATION_DATASETS) {
     const { ds, left, right, leftIds, rightIds, labeled, groundTruth } = loadDataset(name);
     const base = getDatasetPipelineConfig(name);
     const variants = buildVariants(base);
