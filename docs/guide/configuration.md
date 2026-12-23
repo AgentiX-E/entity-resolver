@@ -26,7 +26,8 @@ interface BlockingPass {
 
 interface ComparisonSpec {
   field: string;
-  scorerName: string;               // e.g. 'exact', 'jaro_winkler', 'idf_cosine'
+  name?: string;                    // comparison identity; defaults to field
+  scorerName: string;               // e.g. 'exact', 'jaro_winkler', 'idf_cosine', 'embedding_cosine'
   levels: readonly ComparisonLevel[]; // ordered: the first satisfied level wins
 }
 
@@ -37,6 +38,53 @@ interface ComparisonLevel {
   isNull?: boolean;                 // level for a missing value on either side
 }
 ```
+
+Two comparison names may read the same field with different scorers — a lexical
+and a semantic view of one title, for instance. Give each an explicit `name`
+(`title`, `title_semantic`); the name keys the EM probabilities and the SQL
+level columns, while `field` still selects the record value.
+
+### Pipeline-fitted comparisons (`idf_cosine`, `embedding_cosine`)
+
+These two are resolved by the pipeline, not by the stateless scorer registry,
+because they need the corpus before they can score a pair:
+
+- `idf_cosine` weights tokens by smoothed inverse document frequency; the
+  pipeline profiles the fields the configuration names.
+- `embedding_cosine` compares the cosine of the two values' embeddings through
+  an **injected** `IEmbeddingProvider` — no vendor is imported and no
+  environment variable is read by the core. Naming it without a provider fails
+  loudly instead of scoring zero.
+
+```typescript
+import { runPipeline } from '@agentix-e/entity-resolver';
+import { TransformersEmbeddingProvider } from '@agentix-e/entity-resolver/node';
+
+const provider = new TransformersEmbeddingProvider({
+  modelId: 'Xenova/bge-small-en-v1.5', // or any IEmbeddingProvider (local or API)
+  batchSize: 32,
+});
+
+const result = await runPipeline(records, {
+  blocking: { passes: [{ fields: ['title'], transforms: ['lowercase'], strategy: 'token' }] },
+  comparisons: [
+    { field: 'title', name: 'title_lexical', scorerName: 'idf_cosine',
+      levels: [{ label: 'strong', threshold: 0.9 }, { label: 'weak', threshold: 0.5 }] },
+    { field: 'title', name: 'title_semantic', scorerName: 'embedding_cosine',
+      levels: [{ label: 'strong', threshold: 0.85 }, { label: 'weak', threshold: 0.55 }] },
+  ],
+  matchThreshold: 0.5,
+}, { embedding: { provider, maxTexts: 4096, cache: new Map() } });
+```
+
+`embedding` options: `provider` (required), `maxTexts` (hard cap on distinct
+texts sent to the model in one run, checked **before** the first call, default
+4096), `cache` (optional `Map<string, Float32Array>` shared across runs; keys
+include provider, field and text) and `batchSize` (texts per `embed` call,
+default 64). Blank values are never embedded; values are trimmed so whitespace
+variants share one vector. The same option is accepted by `runSqlLinkage` and
+`runSqlPipeline` as their fifth argument, where the vectors are materialised
+once per run and the per-pair cosine is computed in SQL.
 
 `matchThreshold` is compared against the posterior probability (and the
 aggregate similarity score) in `[0, 1]`. The Fellegi–Sunter `weight` is

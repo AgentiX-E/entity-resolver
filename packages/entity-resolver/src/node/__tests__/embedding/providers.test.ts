@@ -424,6 +424,66 @@ describe('TransformersEmbeddingProvider', () => {
     expect(loads).toBe(1);
   });
 
+  it('batches texts into one pipeline call and slices the tensor by row', async () => {
+    const width = 384;
+    const seen: (string | readonly string[])[] = [];
+    const batchPipeline = (
+      input: string | readonly string[],
+      _options: { pooling: string },
+    ): Promise<{ data: Float32Array }> => {
+      seen.push(input);
+      const texts = typeof input === 'string' ? [input] : input;
+      const data = new Float32Array(texts.length * width);
+      texts.forEach((text, i) => {
+        data[i * width] = text.length;
+      });
+      return Promise.resolve({ data });
+    };
+    const provider = new TransformersEmbeddingProvider({
+      loadPipeline: () => Promise.resolve(batchPipeline),
+      batchSize: 2,
+    });
+
+    const out = await provider.embed(['a', 'bb', 'ccc']);
+
+    expect(seen).toEqual([['a', 'bb'], 'ccc']);
+    expect(out).toHaveLength(3);
+    expect(out[0]![0]).toBe(1);
+    expect(out[1]![0]).toBe(2);
+    expect(out[2]![0]).toBe(3);
+  });
+
+  it('refuses a batch whose tensor does not divide into rows of the declared width', async () => {
+    const shortPipeline = (input: string | readonly string[]): Promise<{ data: Float32Array }> => {
+      const texts = typeof input === 'string' ? [input] : input;
+      return Promise.resolve({ data: Float32Array.from({ length: texts.length * 2 }, () => 1) });
+    };
+    const provider = new TransformersEmbeddingProvider({
+      loadPipeline: () => Promise.resolve(shortPipeline),
+      batchSize: 2,
+    });
+    await expect(provider.embed(['a', 'bb'])).rejects.toThrow(
+      /returned 4 values for 2 texts; expected 768/,
+    );
+  });
+
+  it('clamps a non-positive batch size to one text per call', async () => {
+    const seen: (string | readonly string[])[] = [];
+    const pipeline = (input: string | readonly string[]): Promise<{ data: Float32Array }> => {
+      seen.push(input);
+      const text = typeof input === 'string' ? input : input[0]!;
+      const data = new Float32Array(384);
+      data[0] = text.length;
+      return Promise.resolve({ data });
+    };
+    const provider = new TransformersEmbeddingProvider({
+      loadPipeline: () => Promise.resolve(pipeline),
+      batchSize: 0,
+    });
+    await provider.embed(['a', 'bb']);
+    expect(seen).toEqual(['a', 'bb']);
+  });
+
   it('embeds an empty input list as an empty result', async () => {
     const provider = new TransformersEmbeddingProvider({
       loadPipeline: () => Promise.resolve(fakePipeline),

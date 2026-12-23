@@ -39,6 +39,8 @@ interface SerializedFSParameters {
 
 interface SerializedComparisonSpec {
   readonly field: string;
+  /** Comparison identity when two comparisons share a field. */
+  readonly name?: string;
   readonly scorerName: string;
   readonly levels: readonly {
     readonly label: string;
@@ -146,6 +148,9 @@ export function deserializeModel(json: string): DeserializedModel {
         continue;
       }
       if (typeof comp.field !== 'string') errors.push(`comparisons[${i}]: missing "field"`);
+      if (comp.name !== undefined && typeof comp.name !== 'string') {
+        errors.push(`comparisons[${i}]: "name" must be a string`);
+      }
       if (typeof comp.scorerName !== 'string')
         errors.push(`comparisons[${i}]: missing "scorerName"`);
       if (!Array.isArray(comp.levels)) errors.push(`comparisons[${i}]: missing "levels" array`);
@@ -226,6 +231,7 @@ function serializeFSParams(params: FSParameters): SerializedFSParameters {
 function serializeComparisonSpec(spec: ComparisonSpec): SerializedComparisonSpec {
   return {
     field: spec.field,
+    ...(spec.name === undefined ? {} : { name: spec.name }),
     scorerName: spec.scorerName,
     levels: spec.levels.map((l) => ({
       label: l.label,

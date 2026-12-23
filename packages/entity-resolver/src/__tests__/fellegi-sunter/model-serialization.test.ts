@@ -56,6 +56,20 @@ describe('serializeModel / deserializeModel', () => {
     expect(result.model!.parameters.lambda).toBe(em.parameters.lambda);
   });
 
+  it('preserves a comparison name and rejects a non-string one', () => {
+    const em = makeSampleEMResult();
+    const named: ComparisonSpec[] = [{ ...sampleComparisons[0]!, name: 'name_semantic' }];
+    const json = serializeModel(em, named, sampleBlocking, 0.5);
+    const result = deserializeModel(json);
+    expect(result.valid).toBe(true);
+    expect(result.model!.comparisons[0]!.name).toBe('name_semantic');
+
+    const bad = json.replace('"name_semantic"', '42');
+    const rejected = deserializeModel(bad);
+    expect(rejected.valid).toBe(false);
+    expect(rejected.errors.join(' ')).toContain('"name" must be a string');
+  });
+
   it('S2: round-trip preserves m-probability keys', () => {
     const em = makeSampleEMResult();
     const json = serializeModel(em, sampleComparisons, sampleBlocking, 0.5);

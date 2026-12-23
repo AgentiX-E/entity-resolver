@@ -1,0 +1,163 @@
+{
+  "generatedAt": "2026-12-23T17:06:24.326Z",
+  "model": "Xenova/bge-small-en-v1.5",
+  "levels": [
+    {
+      "label": "very_strong",
+      "threshold": 0.9
+    },
+    {
+      "label": "strong",
+      "threshold": 0.75
+    },
+    {
+      "label": "moderate",
+      "threshold": 0.6
+    },
+    {
+      "label": "weak",
+      "threshold": 0.45
+    },
+    {
+      "label": "distant",
+      "threshold": 0.3
+    }
+  ],
+  "rows": [
+    {
+      "dataset": "WDC-Products",
+      "baselineF1": 0.34328358208955223,
+      "baselinePrecision": 0.2490974729241877,
+      "baselineRecall": 0.552,
+      "embeddingF1": 0.34934991520633124,
+      "embeddingPrecision": 0.24349881796690306,
+      "embeddingRecall": 0.618,
+      "deltaF1": 0.00606633311677901,
+      "embeddedTexts": 1000,
+      "providerCalls": 16,
+      "cacheSize": 1000,
+      "baselineMs": 901,
+      "embeddingMs": 5539
+    },
+    {
+      "dataset": "WDC-Products-HalfSeen",
+      "baselineF1": 0.4110612855007474,
+      "baselinePrecision": 0.32816229116945106,
+      "baselineRecall": 0.55,
+      "embeddingF1": 0.42120343839541546,
+      "embeddingPrecision": 0.328125,
+      "embeddingRecall": 0.588,
+      "deltaF1": 0.010142152894668077,
+      "embeddedTexts": 893,
+      "providerCalls": 14,
+      "cacheSize": 1893,
+      "baselineMs": 872,
+      "embeddingMs": 4383
+    },
+    {
+      "dataset": "WDC-Products-Unseen",
+      "baselineF1": 0.3931232091690544,
+      "baselinePrecision": 0.2755020080321285,
+      "baselineRecall": 0.686,
+      "embeddingF1": 0.4002157497303129,
+      "embeddingPrecision": 0.2740029542097489,
+      "embeddingRecall": 0.742,
+      "deltaF1": 0.007092540561258465,
+      "embeddedTexts": 701,
+      "providerCalls": 11,
+      "cacheSize": 2594,
+      "baselineMs": 885,
+      "embeddingMs": 4163
+    },
+    {
+      "dataset": "WDC-Products-50cc",
+      "baselineF1": 0.4123972169512967,
+      "baselinePrecision": 0.301572617946346,
+      "baselineRecall": 0.652,
+      "embeddingF1": 0.41379310344827586,
+      "embeddingPrecision": 0.3157894736842105,
+      "embeddingRecall": 0.6,
+      "deltaF1": 0.0013958864969791374,
+      "embeddedTexts": 740,
+      "providerCalls": 12,
+      "cacheSize": 3334,
+      "baselineMs": 756,
+      "embeddingMs": 4540
+    },
+    {
+      "dataset": "WDC-Products-50cc-HalfSeen",
+      "baselineF1": 0.46749835850295474,
+      "baselinePrecision": 0.3479960899315738,
+      "baselineRecall": 0.712,
+      "embeddingF1": 0.4628616106333072,
+      "embeddingPrecision": 0.37997432605905007,
+      "embeddingRecall": 0.592,
+      "deltaF1": -0.004636747869647517,
+      "embeddedTexts": 590,
+      "providerCalls": 10,
+      "cacheSize": 3924,
+      "baselineMs": 859,
+      "embeddingMs": 3131
+    },
+    {
+      "dataset": "WDC-Products-50cc-Unseen",
+      "baselineF1": 0.46469622331691296,
+      "baselinePrecision": 0.39415041782729804,
+      "baselineRecall": 0.566,
+      "embeddingF1": 0.467382328654005,
+      "embeddingPrecision": 0.3980309423347398,
+      "embeddingRecall": 0.566,
+      "deltaF1": 0.002686105337092015,
+      "embeddedTexts": 391,
+      "providerCalls": 7,
+      "cacheSize": 4315,
+      "baselineMs": 802,
+      "embeddingMs": 2399
+    },
+    {
+      "dataset": "WDC-Products-20cc",
+      "baselineF1": 0.4824046920821114,
+      "baselinePrecision": 0.38078703703703703,
+      "baselineRecall": 0.658,
+      "embeddingF1": 0.4852607709750567,
+      "embeddingPrecision": 0.39003645200486026,
+      "embeddingRecall": 0.642,
+      "deltaF1": 0.002856078892945313,
+      "embeddedTexts": 676,
+      "providerCalls": 11,
+      "cacheSize": 4991,
+      "baselineMs": 727,
+      "embeddingMs": 3431
+    },
+    {
+      "dataset": "WDC-Products-20cc-HalfSeen",
+      "baselineF1": 0.528117359413203,
+      "baselinePrecision": 0.44566712517193946,
+      "baselineRecall": 0.648,
+      "embeddingF1": 0.5314240254574383,
+      "embeddingPrecision": 0.44121532364597094,
+      "embeddingRecall": 0.668,
+      "deltaF1": 0.0033066660442352402,
+      "embeddedTexts": 524,
+      "providerCalls": 9,
+      "cacheSize": 5515,
+      "baselineMs": 740,
+      "embeddingMs": 3182
+    },
+    {
+      "dataset": "WDC-Products-20cc-Unseen",
+      "baselineF1": 0.5026362038664324,
+      "baselinePrecision": 0.4482758620689655,
+      "baselineRecall": 0.572,
+      "embeddingF1": 0.5089285714285715,
+      "embeddingPrecision": 0.4052132701421801,
+      "embeddingRecall": 0.684,
+      "deltaF1": 0.006292367562139134,
+      "embeddedTexts": 382,
+      "providerCalls": 6,
+      "cacheSize": 5897,
+      "baselineMs": 737,
+      "embeddingMs": 2863
+    }
+  ]
+}

@@ -16,6 +16,18 @@ type FeaturePipeline = (
   options: { readonly pooling: string },
 ) => Promise<{ readonly data: Float32Array | readonly number[] }>;
 
+/**
+ * The same pipeline called with a batch.
+ *
+ * Transformers.js accepts an array of strings and returns a [batch, width]
+ * tensor in row-major order. It is kept out of the public loader type so an
+ * injected single-text pipeline does not have to widen its parameter.
+ */
+type BatchFeaturePipeline = (
+  texts: readonly string[],
+  options: { readonly pooling: string },
+) => Promise<{ readonly data: Float32Array | readonly number[] }>;
+
 /** Shape of the lazily imported `@xenova/transformers` module. */
 interface TransformersModule {
   readonly pipeline: (task: string, model: string) => Promise<FeaturePipeline>;
@@ -38,6 +50,15 @@ export interface TransformersEmbeddingsConfig {
   /** Pooling strategy (default: mean). */
   readonly pooling?: 'mean' | 'cls';
   /**
+   * Texts per pipeline call (default: 32).
+   *
+   * Transformers.js amortises tokenisation and ONNX session overhead across a
+   * batch, which is the difference between a benchmark run taking seconds and
+   * minutes. A batch of one is still passed as a single string so injected
+   * single-text pipelines keep working.
+   */
+  readonly batchSize?: number;
+  /**
    * Loader for the Transformers.js feature-extraction pipeline.
    *
    * Defaults to importing `@xenova/transformers` lazily. Injecting the loader
@@ -53,12 +74,15 @@ export class TransformersEmbeddingProvider implements IEmbeddingProvider {
   private _dimensions: number | null = null;
   private _pipeline: FeaturePipeline | null = null;
   private _initialized = false;
+  private readonly _batchSize: number;
   private readonly _loadPipeline: (modelId: string) => Promise<FeaturePipeline>;
 
   constructor(config: TransformersEmbeddingsConfig = {}) {
     this._modelId = config.modelId ?? 'Xenova/all-MiniLM-L6-v2';
     this._pooling = config.pooling ?? 'mean';
     this._loadPipeline = config.loadPipeline ?? defaultLoadPipeline;
+    // Clamped: a zero batch would make the embedding loop spin forever.
+    this._batchSize = Math.max(1, Math.floor(config.batchSize ?? 32));
     const dims: Record<string, number> = {
       'Xenova/all-MiniLM-L6-v2': 384,
       'Xenova/bge-small-en-v1.5': 384,
@@ -90,9 +114,29 @@ export class TransformersEmbeddingProvider implements IEmbeddingProvider {
       throw new Error(`Transformers pipeline for ${this._modelId} failed to initialize`);
     }
     const results: Float32Array[] = [];
-    for (const text of texts) {
-      const output = await pipe(text, { pooling: this._pooling });
-      results.push(Float32Array.from(output.data));
+    for (let start = 0; start < texts.length; start += this._batchSize) {
+      const batch = texts.slice(start, start + this._batchSize);
+      if (batch.length === 1) {
+        const output = await pipe(batch[0]!, { pooling: this._pooling });
+        results.push(Float32Array.from(output.data));
+        continue;
+      }
+      const output = await (pipe as unknown as BatchFeaturePipeline)(batch, {
+        pooling: this._pooling,
+      });
+      // A batch's tensor is [batch, width] laid out row-major in `data`; a
+      // length that does not divide evenly means the model's width is not the
+      // one this provider declares, and slicing it would silently mix rows.
+      const width = this.dimensions;
+      if (output.data.length !== batch.length * width) {
+        throw new Error(
+          `Transformers pipeline for ${this._modelId} returned ${String(output.data.length)} ` +
+            `values for ${String(batch.length)} texts; expected ${String(batch.length * width)}`,
+        );
+      }
+      for (let i = 0; i < batch.length; i++) {
+        results.push(Float32Array.from(output.data.slice(i * width, (i + 1) * width)));
+      }
     }
     return results;
   }

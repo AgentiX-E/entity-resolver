@@ -44,6 +44,7 @@ import {
 import { connectedComponents } from '../clustering/algorithms.js';
 import { getScorer } from '../matching/scorers/registry.js';
 import type { CandidatePair } from '../blocking/types.js';
+import { comparisonKey } from '../matching/comparison.js';
 import type { ComparisonVector } from '../matching/comparison.js';
 import { IOError } from '../errors/hierarchy.js';
 
@@ -293,7 +294,7 @@ export async function runPipelineFromSqlSource(
       const leftRec = tfRecords[pair.leftId]!;
       const rightRec = tfRecords[pair.rightId]!;
       for (const c of config.pipeline.comparisons) {
-        const level = vecs.find((v) => v.field === c.field)?.level;
+        const level = vecs.find((v) => v.field === comparisonKey(c))?.level;
         if (level === undefined || level === 'not_match' || level === 'missing') continue;
         weight += computeTermFrequencyCorrection(
           tfLookup.getFrequency(c.field, leftRec[c.field]),

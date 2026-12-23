@@ -11,6 +11,7 @@
  */
 
 import type { ScoredPair } from '../types/core.js';
+import { comparisonKey } from '../matching/comparison.js';
 import type { ComparisonSpec, ComparisonVector } from '../matching/comparison.js';
 import type { FSParameters } from '../fellegi-sunter/parameters.js';
 
@@ -275,7 +276,7 @@ export function extractMUParameters(
 
   for (const comp of comparisons) {
     for (const level of comp.levels) {
-      const key = `${comp.field}:${level.label}`;
+      const key = `${comparisonKey(comp)}:${level.label}`;
       const mProb = params.mProbabilities.get(key) ?? 0.9;
       const uProb = params.uProbabilities.get(key) ?? 0.1;
 

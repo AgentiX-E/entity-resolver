@@ -106,6 +106,7 @@ export type { ComparisonLevel, ComparisonSpec, ComparisonVector } from './matchi
 export {
   DEFAULT_LEVEL_THRESHOLD,
   resolveLevelThreshold,
+  comparisonKey,
   generateComparisonVectors,
   MISSING_LEVEL,
   isMissingComparisonValue,
@@ -126,6 +127,23 @@ export {
   inverseDocumentFrequency,
   requiresCorpus,
 } from './matching/corpus-stats.js';
+
+// Embedding-fitted cosine comparison (provider-agnostic)
+export type {
+  EmbeddingRunOptions,
+  EmbeddingVector,
+  EmbeddingPreparationStats,
+  PreparedEmbedding,
+} from './matching/embedding-cosine.js';
+export {
+  EMBEDDING_COSINE,
+  DEFAULT_EMBEDDING_MAX_TEXTS,
+  DEFAULT_EMBEDDING_BATCH,
+  EmbeddingCosineScorer,
+  embeddingCacheKey,
+  prepareEmbeddingScorer,
+  requiresEmbedding,
+} from './matching/embedding-cosine.js';
 
 // Shared tokenisation rule
 export { comparisonTokens } from './matching/tokenize.js';

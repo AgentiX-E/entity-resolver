@@ -30,6 +30,7 @@ import type { ComparisonSpec, ComparisonVector } from './comparison.js';
 import type { SqlRow } from '../interfaces/ISqlBackend.js';
 import { getFieldString } from '../types/core.js';
 import { getScorers } from './scorers/registry.js';
+import { comparisonKey } from './comparison.js';
 
 // ══════════════════════════════════════════════════════════════
 // Scorer → SQL expression mapping
@@ -138,6 +139,16 @@ function scorerToSql(scorerName: string, field: string): string {
     );
   }
 
+  if (resolved === 'embedding_cosine') {
+    // Same contract as idf_cosine: the pipeline materialises the embeddings
+    // through an injected provider; a builder with no provider (and no
+    // vectors) cannot evaluate a cosine.
+    throw new ScoringError(
+      'Scorer "embedding_cosine" needs embeddings: use runSqlLinkage/runSqlPipeline, ' +
+        'which prepare them through an embedding provider, rather than buildComparisonQuery',
+    );
+  }
+
   if (isRegisteredScorer(resolved)) return JS_SCORE_SENTINEL;
 
   throw new ScoringError(
@@ -164,8 +175,9 @@ function scorerToSql(scorerName: string, field: string): string {
  */
 function buildLevelCase(field: string, scoreExpr: string, spec: ComparisonSpec): string {
   const levels = spec.levels;
+  const key = comparisonKey(spec);
   if (levels.length === 0) {
-    return `'not_match' as "${field}__level"`;
+    return `'not_match' as "${key}__level"`;
   }
 
   const missingExpr =
@@ -185,7 +197,7 @@ function buildLevelCase(field: string, scoreExpr: string, spec: ComparisonSpec):
     }
   }
 
-  return `CASE\n${branches.join('\n')}\n    ELSE 'not_match'\n  END as "${field}__level"`;
+  return `CASE\n${branches.join('\n')}\n    ELSE 'not_match'\n  END as "${key}__level"`;
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -222,7 +234,7 @@ export function buildComparisonQuery(config: SqlComparisonConfig): string {
 
   for (const spec of config.comparisons) {
     const scoreExpr = scorerToSql(spec.scorerName, spec.field);
-    selects.push(`${scoreExpr} as "${spec.field}__score"`);
+    selects.push(`${scoreExpr} as "${comparisonKey(spec)}__score"`);
     selects.push(buildLevelCase(spec.field, scoreExpr, spec));
   }
 
@@ -268,12 +280,13 @@ export function parseComparisonRowsWithIds(
   for (const row of rows) {
     const vectors: ComparisonVector[] = [];
     for (const spec of comparisons) {
-      const scoreKey = `${spec.field}__score`;
-      const levelKey = `${spec.field}__level`;
+      const key = comparisonKey(spec);
+      const scoreKey = `${key}__score`;
+      const levelKey = `${key}__level`;
       const score = Number(row[scoreKey] ?? 0);
       const level = getFieldString(row, levelKey) || 'not_match';
       vectors.push({
-        field: spec.field,
+        field: key,
         level,
         score: Number.isFinite(score) ? score : 0,
         scorer: spec.scorerName,
@@ -392,7 +405,12 @@ export function patchUdfVectors(
       const missing = isMissingComparisonValue(valueA) || isMissingComparisonValue(valueB);
       const rawScore = missing ? 0 : fn(valueA, valueB);
       const level = classifyComparisonLevel(spec, valueA, valueB, rawScore);
-      vectors[idx] = { field, level, score: rawScore, scorer: scorerName };
+      vectors[idx] = {
+        field: comparisonKey(spec),
+        level,
+        score: rawScore,
+        scorer: scorerName,
+      };
     }
   }
 }

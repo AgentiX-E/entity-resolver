@@ -226,6 +226,47 @@ representation gap (pretrained semantic encoders), not a label-access gap.
 A larger development set does not change the conclusion: refitting on
 `train_large` (19,835 pairs) moves every cell by at most 0.009.
 
+**Semantic title comparison (`embedding_cosine`)** (new in this run). Every row
+above is lexical: an exact or token-level measure over the strings the two
+catalogues happened to write. `embedding_cosine` adds a semantic view through
+the provider-agnostic embedding contract (local ONNX, zero tokens, no API key),
+and `benchmarks/embedding.ts` measures it the same way as the board: the
+shipped WDC configuration against itself plus one `embedding_cosine`
+comparison on `title`, on the same labelled universe, with the best-F1
+operating point. The comparison carries an explicit `name: title_semantic`, so
+it sits beside the lexical title view in the EM parameter map instead of
+overwriting its level column.
+
+| Split | Shipped (lexical) | + MiniLM-L6-v2 | + bge-small-en-v1.5 |
+| --- | ---: | ---: | ---: |
+| WDC-Products (80cc Seen) | 0.3433 | 0.3475 | **0.3493** |
+| WDC-Products-HalfSeen | 0.4111 | 0.4203 | **0.4212** |
+| WDC-Products-Unseen | 0.3931 | 0.3951 | **0.4002** |
+| WDC-Products-50cc | 0.4124 | **0.4157** | 0.4138 |
+| WDC-Products-50cc-HalfSeen | **0.4675** | 0.4638 | 0.4629 |
+| WDC-Products-50cc-Unseen | 0.4647 | 0.4618 | **0.4674** |
+| WDC-Products-20cc | 0.4824 | 0.4800 | **0.4853** |
+| WDC-Products-20cc-HalfSeen | 0.5281 | 0.5256 | **0.5314** |
+| WDC-Products-20cc-Unseen | 0.5026 | 0.5000 | **0.5089** |
+| Mean ΔF1 | — | +0.0005 | **+0.0039** |
+| Cells improved | — | 4/9 | **8/9** |
+
+Three findings. First, the encoder matters: the retrieval-oriented 384-d
+`bge-small-en-v1.5` improves 8 of 9 cells (+0.0039 mean, largest on the
+corner-case-heavy 80cc cells: +0.0061 / +0.0101 / +0.0071), while MiniLM-L6-v2
+is a tie on average (+0.0005) and turns negative on the easier 50cc/20cc cells
+where the lexical title ladder is already strong. Second, the gain is
+precision/recall-balanced on the hard cells (80cc Seen recall 0.5520 → 0.6180
+at precision 0.2491 → 0.2435) and comes with zero tokens: 34 MB quantized
+weights, 1,000 titles embedded once, vectors cached across cells (5,897
+distinct titles over the grid), 3–8 s per cell. Third, description embeddings
+(-0.0066) and brand embeddings (-0.0051) measure negative on 80cc, so the
+title is the field that carries the semantic signal. The comparison is shipped
+as a measured capability and an opt-in study rather than in the default WDC
+configuration, because one cell regresses (50cc HalfSeen -0.0046) and the
+default benchmark job must run without model weights; the next step on this
+axis is a supervised or gated semantic view (see the roadmap below).
+
 **Splink 5 re-measurement.** Splink 5.0.0 (September 2026) changed the input
 registration API (`db_api.register`), renamed the row accessor
 (`as_record_list`) and switched output columns to match weights; the bridge now

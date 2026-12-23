@@ -15,7 +15,7 @@
 // removes both. The numbers are unchanged; `em-contract.test.ts` pins that.
 
 import { ConvergenceError } from '../errors/hierarchy.js';
-import { MISSING_LEVEL } from '../matching/comparison.js';
+import { MISSING_LEVEL, comparisonKey } from '../matching/comparison.js';
 import type { ComparisonSpec, ComparisonVector } from '../matching/comparison.js';
 import { createDefaultParameters, freezeParameters } from './parameters.js';
 import type { FSParameters } from './parameters.js';
@@ -159,10 +159,10 @@ export function levelRanksFromSpecs(specs: readonly ComparisonSpec[]): Map<strin
   const ranks = new Map<string, number>();
   for (const spec of specs) {
     spec.levels.forEach((level, index) => {
-      ranks.set(`${spec.field}:${level.label}`, index);
+      ranks.set(`${comparisonKey(spec)}:${level.label}`, index);
     });
-    ranks.set(`${spec.field}:not_match`, spec.levels.length);
-    ranks.set(`${spec.field}:${MISSING_LEVEL}`, spec.levels.length + 1);
+    ranks.set(`${comparisonKey(spec)}:not_match`, spec.levels.length);
+    ranks.set(`${comparisonKey(spec)}:${MISSING_LEVEL}`, spec.levels.length + 1);
   }
   return ranks;
 }

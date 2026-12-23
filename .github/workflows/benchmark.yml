@@ -179,6 +179,53 @@ jobs:
             benchmarks/output/supervised-report.json
           retention-days: 7
 
+  # The embedding comparator, measured on the WDC Products pair-wise grid: the
+  # shipped configuration against itself plus one semantic title view, through
+  # the provider-agnostic embedding contract. Local ONNX model (zero tokens,
+  # no API key); the quantised weights are ~34 MB and cached between runs. It
+  # is its own job so a model download can never eat into the accuracy job's
+  # 60-minute ceiling.
+  embedding:
+    if: github.event_name == 'push' || github.event.inputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Cache embedding model
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.pnpm/@xenova+transformers@*/.cache/Xenova/bge-small-en-v1.5
+          key: transformers-bge-small-en-v1.5
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Run embedding comparator study
+        run: node --import tsx benchmarks/embedding.ts
+        env:
+          NODE_OPTIONS: --max-old-space-size=7168
+
+      - name: Upload embedding artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: embedding-report
+          path: |
+            benchmarks/output/embedding-report.json
+            benchmarks/output/embedding-report.md
+          retention-days: 7
+
   # Non-templated document extraction: the product's other half. Runs the real
   # pipeline over the labelled corpus in three modes (patterns only, weak model,
   # reasoning model) so the model's contribution is measured, not assumed.

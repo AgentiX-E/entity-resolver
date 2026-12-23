@@ -15,7 +15,7 @@
 import { estimateFromKeyRows, levelRanksFromSpecs } from './em.js';
 import type { EMOptions } from './em.js';
 import type { FSParameters } from './parameters.js';
-import { MISSING_LEVEL } from '../matching/comparison.js';
+import { MISSING_LEVEL, comparisonKey } from '../matching/comparison.js';
 import type { ComparisonSpec } from '../matching/comparison.js';
 import { weightToProbability } from './match-weight.js';
 
@@ -68,7 +68,7 @@ export function levelsToVectors(
     specs.map((spec, i) => {
       const index = row[i] ?? NO_LEVEL;
       return {
-        field: spec.field,
+        field: comparisonKey(spec),
         level: levelLabel(spec, index),
         // The numeric similarity is not recoverable from a level index, and EM
         // only reads the label. `NaN` keeps the field honest rather than
@@ -203,9 +203,9 @@ function levelRowsToKeys(rows: readonly LevelRow[], specs: readonly ComparisonSp
   // One slot per configured level, then `not_match`, then `missing` (which is
   // reserved for specs without an explicit isNull level).
   const pool = specs.map((spec) => [
-    ...spec.levels.map((level) => `${spec.field}:${level.label}`),
-    `${spec.field}:not_match`,
-    `${spec.field}:${spec.levels.some((level) => level.isNull === true) ? 'not_match' : MISSING_LEVEL}`,
+    ...spec.levels.map((level) => `${comparisonKey(spec)}:${level.label}`),
+    `${comparisonKey(spec)}:not_match`,
+    `${comparisonKey(spec)}:${spec.levels.some((level) => level.isNull === true) ? 'not_match' : MISSING_LEVEL}`,
   ]);
   return rows.map((row) => specs.map((spec, i) => pool[i]![levelSlot(spec, row[i] ?? NO_LEVEL)]!));
 }
@@ -251,7 +251,7 @@ function levelFrequencies(
     for (let j = 0; j < labels.length; j++) total += bucket[j]!;
     for (let j = 0; j < labels.length; j++) {
       frequencies.set(
-        `${spec.field}:${labels[j]!}`,
+        `${comparisonKey(spec)}:${labels[j]!}`,
         (bucket[j]! + SMOOTHING) / (total + SMOOTHING * labels.length),
       );
     }
@@ -288,8 +288,9 @@ function comparisonLabels(spec: ComparisonSpec): readonly string[] {
  * as the same evidence.
  */
 export function levelWeight(spec: ComparisonSpec, label: string, parameters: FSParameters): number {
-  const m = probabilityFor(parameters.mProbabilities, spec.field, label, 0.9);
-  const u = probabilityFor(parameters.uProbabilities, spec.field, label, 0.1);
+  const key = comparisonKey(spec);
+  const m = probabilityFor(parameters.mProbabilities, key, label, 0.9);
+  const u = probabilityFor(parameters.uProbabilities, key, label, 0.1);
   return Math.log2(m / u);
 }
 

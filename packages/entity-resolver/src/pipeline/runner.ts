@@ -31,12 +31,14 @@ import {
   TFAdjustmentLookup,
 } from '../fellegi-sunter/tf-adjust.js';
 import { weightToProbability } from '../fellegi-sunter/match-weight.js';
-import { generateComparisonVectors } from '../matching/comparison.js';
+import { comparisonKey, generateComparisonVectors } from '../matching/comparison.js';
 import {
   buildCorpusStatistics,
   IdfCosineScorer,
   requiresCorpus,
 } from '../matching/corpus-stats.js';
+import { prepareEmbeddingScorer } from '../matching/embedding-cosine.js';
+import type { EmbeddingCosineScorer, EmbeddingRunOptions } from '../matching/embedding-cosine.js';
 import { connectedComponents } from '../clustering/algorithms.js';
 
 /** Pipeline configuration. */
@@ -96,6 +98,12 @@ export interface PipelineOptions {
    * Falls back to in-memory EM if not provided.
    */
   readonly sqlBackend?: ISqlBackend;
+  /**
+   * Provider and budget for any `embedding_cosine` comparison. Absent, a
+   * configuration that names the scorer fails loudly; a configuration that
+   * does not name it never touches the provider.
+   */
+  readonly embedding?: EmbeddingRunOptions;
 }
 
 /**
@@ -119,7 +127,7 @@ export async function runPipeline(
   // Full SQL pushdown path (DuckDB/PostgreSQL/Spark)
   if (options?.sqlBackend) {
     const { runSqlPipeline } = await import('./sql-pipeline.js');
-    const sqlResult = await runSqlPipeline(records, config, options.sqlBackend);
+    const sqlResult = await runSqlPipeline(records, config, options.sqlBackend, options.embedding);
     // Convert SQL pairs to ScoredPair format for connected components
     const scoredPairs: ScoredPair[] = sqlResult.pairs.map((p) => ({
       leftId: p.leftId,
@@ -237,12 +245,19 @@ export async function runPipeline(
   //
   // A corpus-fitted comparison needs the corpus before it can score a pair, and
   // the corpus is exactly the records this run was handed. Building it here
-  // keeps the statistics batch-scoped and the run deterministic.
+  // keeps the statistics batch-scoped and the run deterministic. Embeddings are
+  // prepared only after blocking, so a run with no candidates spends nothing.
+  const preparedEmbedding = await prepareEmbeddingScorer(
+    cleaned,
+    config.comparisons,
+    options?.embedding,
+  );
   const pairVectors = generateComparisonVectorsForPairs(
     cleaned,
     candidates,
     config.comparisons,
     buildCorpusScorer(cleaned, config.comparisons),
+    preparedEmbedding?.scorer,
   );
 
   // Parallel block scoring: enriches scores without replacing EM vectors
@@ -377,6 +392,7 @@ function generateComparisonVectorsForPairs(
   candidates: readonly CandidatePair[],
   comparisons: readonly ComparisonSpec[],
   corpus: IdfCosineScorer | undefined,
+  embedding: EmbeddingCosineScorer | undefined,
 ): ComparisonVector[][] {
   const fieldMeta = new Map<string, FieldMetadata>();
   for (const c of comparisons) {
@@ -390,7 +406,7 @@ function generateComparisonVectorsForPairs(
   return candidates.map((pair) => {
     const a = records[pair.leftId]!;
     const b = records[pair.rightId]!;
-    return generateComparisonVectors(a, b, comparisons, fieldMeta, corpus);
+    return generateComparisonVectors(a, b, comparisons, fieldMeta, corpus, embedding);
   });
 }
 
@@ -423,7 +439,7 @@ function computeScoredPairs(
     let weight = mw.totalWeight;
     if (tfLookup !== undefined) {
       for (const c of comparisons) {
-        const v = vector.find((entry) => entry.field === c.field);
+        const v = vector.find((entry) => entry.field === comparisonKey(c));
         if (v === undefined || v.level === 'not_match' || v.level === 'missing') continue;
         weight += computeTermFrequencyCorrection(
           tfLookup.getFrequency(c.field, a[c.field]),

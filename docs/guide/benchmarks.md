@@ -27,6 +27,7 @@ pip install pandas polars "splink>=5,<6" "goldenmatch>=3,<4"
 | Synthetic scaling (500K / 1M) | `node benchmarks/run.mjs 500K` | Synthetic, 20% duplication |
 | Document extraction | `node --import tsx benchmarks/extract.ts` | Needs `DEEPSEEK_API_KEY` |
 | Boundary gate study | `node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --top 600` | Paid; needs `DEEPSEEK_API_KEY` |
+| Embedding comparator study (WDC pair-wise grid) | `node --import tsx benchmarks/embedding.ts` | Local ONNX model, zero tokens / no API key |
 
 The deterministic linkage and extraction-pattern tiers spend **zero** model
 tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
@@ -74,6 +75,14 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
   same best-operating-point sweep, so the gap between `levels` and the shipped
   engine is exactly the value of supervision for one fixed representation.
   Zero tokens.
+- **Embedding comparator study.** `benchmarks/embedding.ts` runs the shipped
+  WDC configuration against itself plus one `embedding_cosine` comparison on
+  `title` (named `title_semantic` so it sits beside the lexical view in the EM
+  parameter map), on the same labelled universe and with the same best-F1
+  operating point. The encoder is local (`Xenova/bge-small-en-v1.5`, 384-d,
+  quantized ONNX) through the provider-agnostic contract: zero tokens, no API
+  key, one shared vector cache across the nine cells, and a per-run budget cap
+  (`maxTexts`, default 4096) checked before the first model call.
 - **Best-F1 operating point.** For every engine the harness computes the exact
   precision–recall curve over all candidate pairs and reports the cut that
   maximises F1 on the ground truth. Every engine is scored the same way, so the

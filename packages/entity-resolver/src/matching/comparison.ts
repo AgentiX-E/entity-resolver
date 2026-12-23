@@ -6,6 +6,8 @@ import { ValidationError } from '../errors/hierarchy.js';
 import { getScorer } from './scorers/registry.js';
 import type { IdfCosineScorer } from './corpus-stats.js';
 import { requiresCorpus } from './corpus-stats.js';
+import type { EmbeddingCosineScorer } from './embedding-cosine.js';
+import { requiresEmbedding } from './embedding-cosine.js';
 
 /** A single comparison level with a threshold. */
 export interface ComparisonLevel {
@@ -33,10 +35,29 @@ export interface ComparisonLevel {
 export interface ComparisonSpec {
   /** The field being compared. */
   readonly field: string;
+  /**
+   * Optional comparison identity.
+   *
+   * Defaults to the field name. Set it when two comparisons read the same
+   * field with different scorers — a lexical and a semantic view of the title,
+   * for instance — so their parameter keys and level columns cannot collide.
+   */
+  readonly name?: string;
   /** Scorer name (from registry). */
   readonly scorerName: string;
   /** Ordered comparison levels (first match wins). */
   readonly levels: readonly ComparisonLevel[];
+}
+
+/**
+ * Identity of a comparison in parameter maps, level columns and diagnostics.
+ *
+ * The field is the data source; the key is the comparison's name in every
+ * learned parameter map (`m`/`u`), which is what allows two comparisons to
+ * read one field without overwriting each other's weights.
+ */
+export function comparisonKey(spec: { readonly field: string; readonly name?: string }): string {
+  return spec.name ?? spec.field;
 }
 
 /**
@@ -135,6 +156,10 @@ export interface ComparisonVector {
  *   corpus scorer (`idf_cosine`). Statistics are built once per run from the
  *   records the pipeline was given; a spec that needs them and does not get
  *   them fails here rather than scoring every pair as "no evidence".
+ * @param embedding — embedding-fitted scorer, required by any spec that names
+ *   `embedding_cosine`. Prepared once per run from the records the pipeline
+ *   was given through an injected provider; a spec that needs one and does not
+ *   get it fails here for the same reason.
  */
 export function generateComparisonVectors(
   recordA: Record<string, unknown>,
@@ -142,6 +167,7 @@ export function generateComparisonVectors(
   specs: readonly ComparisonSpec[],
   fieldMetadata: Map<string, FieldMetadata>,
   corpus?: IdfCosineScorer,
+  embedding?: EmbeddingCosineScorer,
 ): ComparisonVector[] {
   const vectors: ComparisonVector[] = [];
 
@@ -162,12 +188,21 @@ export function generateComparisonVectors(
     } else if (requiresCorpus(spec.scorerName)) {
       if (corpus === undefined) {
         throw new ValidationError(
-          `Comparison "${spec.field}" uses ${spec.scorerName}, which needs corpus statistics, ` +
+          `Comparison "${comparisonKey(spec)}" uses ${spec.scorerName}, which needs corpus statistics, ` +
             `but the pipeline did not build any.`,
           { operation: 'generateComparisonVectors', details: { field: spec.field } },
         );
       }
       rawScore = corpus.score(spec.field, valueA, valueB);
+    } else if (requiresEmbedding(spec.scorerName)) {
+      if (embedding === undefined) {
+        throw new ValidationError(
+          `Comparison "${comparisonKey(spec)}" uses ${spec.scorerName}, which needs embeddings, ` +
+            `but the pipeline did not prepare any.`,
+          { operation: 'generateComparisonVectors', details: { field: spec.field } },
+        );
+      }
+      rawScore = embedding.score(spec.field, valueA, valueB);
     } else {
       rawScore = getScorer(spec.scorerName).score(valueA, valueB, meta);
     }
@@ -177,7 +212,7 @@ export function generateComparisonVectors(
     const matchedLevel = classifyComparisonLevel(spec, valueA, valueB, rawScore);
 
     vectors.push({
-      field: spec.field,
+      field: comparisonKey(spec),
       level: matchedLevel,
       score: rawScore,
       scorer: spec.scorerName,

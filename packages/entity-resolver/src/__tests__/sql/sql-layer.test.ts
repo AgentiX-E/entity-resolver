@@ -502,4 +502,18 @@ describe('sqlEstimateParameters', () => {
       }),
     ).toThrow(/corpus statistics/);
   });
+
+  it('refuses embedding_cosine, which needs embeddings this layer does not have', () => {
+    expect(() =>
+      buildComparisonQuery({
+        comparisons: [
+          {
+            field: 'name',
+            scorerName: 'embedding_cosine',
+            levels: [{ label: 'match', threshold: 0.7 }],
+          },
+        ],
+      }),
+    ).toThrow(/needs embeddings: use runSqlLinkage\/runSqlPipeline/);
+  });
 });

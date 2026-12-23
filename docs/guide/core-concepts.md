@@ -291,6 +291,12 @@ const probability = weightToProbability(weight.aggregateWeight);
 23 entries, 22 distinct measures (`qgram_tfidf` is a legacy alias for
 `qgram_jaccard`).
 
+Two further comparisons are pipeline-fitted and therefore not in the registry:
+`idf_cosine` (corpus-weighted token cosine) and `embedding_cosine`
+(provider-agnostic embedding cosine — pass a provider as
+`{ embedding: { provider } }` to `runPipeline`, `runSqlLinkage` or
+`runSqlPipeline`).
+
 ### ⑤ Clustering
 
 Once pairwise scores are computed, clustering groups records into entities:

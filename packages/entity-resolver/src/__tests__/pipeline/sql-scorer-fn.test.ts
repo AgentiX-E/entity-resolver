@@ -66,6 +66,10 @@ describe('resolveSqlScorerFn', () => {
     );
   });
 
+  it('throws for embedding_cosine with a pointer at the pipeline entry points', () => {
+    expect(() => resolveSqlScorerFn('embedding_cosine')).toThrow(/needs embeddings/);
+  });
+
   it('throws for unsupported scorer tfidf_cosine', () => {
     expect(() => resolveSqlScorerFn('tfidf_cosine')).toThrow(
       'Scorer "tfidf_cosine" is not supported in the SQL pipeline',

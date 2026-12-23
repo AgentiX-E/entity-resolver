@@ -26,13 +26,15 @@ import { runBoundaryGate } from './boundary-gate.js';
 import { pairKey } from '../matching/sql-comparison.js';
 import type { BoundaryGateReport, GatePools } from './boundary-gate.js';
 import type { BlockingConfig, BlockingPass, TokenVocabulary } from '../blocking/types.js';
-import { MISSING_LEVEL } from '../matching/comparison.js';
+import { MISSING_LEVEL, comparisonKey } from '../matching/comparison.js';
 import type { ComparisonLevel, ComparisonSpec } from '../matching/comparison.js';
 import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
 import { weightToProbability } from '../fellegi-sunter/match-weight.js';
 import type { FSParameters } from '../fellegi-sunter/parameters.js';
 import { DEFAULT_LEVEL_THRESHOLD, resolveLevelThreshold } from '../matching/comparison.js';
 import { requiresCorpus } from '../matching/corpus-stats.js';
+import { prepareEmbeddingScorer, requiresEmbedding } from '../matching/embedding-cosine.js';
+import type { EmbeddingRunOptions } from '../matching/embedding-cosine.js';
 import { getFieldString } from '../types/core.js';
 import {
   MISSING_LEVEL_INDEX,
@@ -108,6 +110,7 @@ export async function runSqlPipeline(
   records: readonly Record<string, unknown>[],
   config: PipelineConfig,
   backend: ISqlBackend,
+  embedding?: EmbeddingRunOptions,
 ): Promise<SqlPipelineResult> {
   const cols = Object.keys(records[0] ?? {});
   const inputTable = `__er_in_${Date.now()}`;
@@ -136,6 +139,7 @@ export async function runSqlPipeline(
     rightRecords: records,
     lineage: 'dedupe',
     ...(config.tfFields === undefined ? {} : { tfFields: config.tfFields }),
+    ...(embedding === undefined ? {} : { embedding }),
   });
 
   return gateSqlResult(result, config, { left: records });
@@ -152,6 +156,7 @@ export async function runSqlLinkage(
   rightRecords: readonly Record<string, unknown>[],
   config: PipelineConfig,
   backend: ISqlBackend,
+  embedding?: EmbeddingRunOptions,
 ): Promise<SqlPipelineResult> {
   // Only columns present on both sides can take part in a join predicate or a
   // comparison. Reading the left schema alone makes every right-side reference
@@ -191,6 +196,7 @@ export async function runSqlLinkage(
     rightRecords,
     lineage: 'linkage',
     ...(config.tfFields === undefined ? {} : { tfFields: config.tfFields }),
+    ...(embedding === undefined ? {} : { embedding }),
   });
 
   return gateSqlResult(result, config, { left: leftRecords, right: rightRecords });
@@ -243,6 +249,8 @@ interface PipelineArgs {
   readonly lineage: 'dedupe' | 'linkage';
   /** Fields whose agreement earns a term-frequency correction. */
   readonly tfFields?: readonly string[];
+  /** Provider and budget for any `embedding_cosine` comparison. */
+  readonly embedding?: EmbeddingRunOptions;
 }
 
 async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult> {
@@ -255,6 +263,7 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
   // Dropping the same name twice is harmless: `dropAll` ignores failures.
   const tables = [keyTable, blockedTable, levelTable, leftTable, rightTable];
   let vectorTable: string | undefined;
+  let embeddingTable: string | undefined;
 
   // Scorers that need engine-side macros. `createFunction('ensemble_similarity')`
   // installs the whole family (token_sort_similarity, dl_normalized_similarity,
@@ -370,6 +379,20 @@ SELECT b.left_id, b.right_id FROM ${blockedTable} b`,
           tables,
         });
       }
+      // Embedding-fitted comparisons are materialised only once blocking has
+      // produced candidates, so a run with no pairs spends no provider calls.
+      if (comparisons.some((c) => requiresEmbedding(c.scorerName))) {
+        embeddingTable = await buildEmbeddingTable({
+          backend,
+          comparisons,
+          leftRecords: args.leftRecords,
+          rightRecords: args.rightRecords,
+          lineage,
+          embedding: args.embedding,
+          stamp,
+          tables,
+        });
+      }
       await backend.exec(
         `CREATE TABLE ${levelTable} AS
 ${buildLevelQuery({
@@ -379,6 +402,7 @@ ${buildLevelQuery({
   rightTable,
   rightOffset: lineage === 'linkage' ? args.leftRecords.length : 0,
   ...(vectorTable === undefined ? {} : { vectorTable }),
+  ...(embeddingTable === undefined ? {} : { embeddingTable }),
 })}`,
       );
     }
@@ -438,12 +462,13 @@ ${buildLevelQuery({
         // Only configured agreement levels earn a term-frequency correction:
         // absence (`missing`, -2) and disagreement (`not_match`, -1) are not
         // agreement, and an explicit isNull level is not either.
+        const key = esc(comparisonKey(c));
         const agreed =
-          `v."${c.field}_level" >= 0` +
-          nullLevels.map((index) => ` AND v."${c.field}_level" <> ${index}`).join('');
+          `v."${key}_level" >= 0` +
+          nullLevels.map((index) => ` AND v."${key}_level" <> ${index}`).join('');
         return `CASE WHEN ${agreed}
       THEN ln((${mean} * ${mean}) / (${leftFreq} * ${rightFreq})) / ln(2)
-      ELSE 0 END AS "${c.field}__tf"`;
+      ELSE 0 END AS "${key}__tf"`;
       });
       const joins = tfComparisons.map(
         (
@@ -462,7 +487,7 @@ JOIN ${rightTable} r ON r.__row_id = v.right_id
 ${joins.join('\n')}`,
       );
       scoringTable = tfTable;
-      tfTerm = tfComparisons.map((c) => ` + COALESCE("${c.field}__tf",0)`).join('');
+      tfTerm = tfComparisons.map((c) => ` + COALESCE("${esc(comparisonKey(c))}__tf",0)`).join('');
     }
 
     // ── Stage 3: parameters from the candidate population ──
@@ -481,6 +506,7 @@ ${joins.join('\n')}`,
             lineage,
             lineage === 'linkage' ? args.leftRecords.length : 0,
             vectorTable,
+            embeddingTable,
           )
         : [];
     // One-to-one linkage bound: at most `min(|L|, |R|)` pairs can match.
@@ -615,7 +641,9 @@ LIMIT ${limit}`,
   // Column order is resolved from the comparison list, not from the row's key
   // order: `SELECT *` gives no ordering guarantee, and a mismatched order would
   // silently train each field's distribution on another field's levels.
-  return rows.map((r: SqlRow) => comparisons.map((c) => Number(r[`${c.field}_level`] ?? NO_LEVEL)));
+  return rows.map((r: SqlRow) =>
+    comparisons.map((c) => Number(r[`${comparisonKey(c)}_level`] ?? NO_LEVEL)),
+  );
 }
 
 /**
@@ -632,6 +660,7 @@ async function readRandomLevels(
   lineage: 'dedupe' | 'linkage',
   rightOffset: number,
   vectorTable?: string,
+  embeddingTable?: string,
 ): Promise<number[][]> {
   // The chance-agreement distribution is measured on pairs nothing selected for
   // agreeing, so a corpus-fitted comparison has to be scored here too — leaving
@@ -642,6 +671,7 @@ async function readRandomLevels(
     leftVectorId: 'CAST(l.__row_id AS BIGINT)',
     rightVectorId: `CAST(r.__row_id AS BIGINT)${rightOffset === 0 ? '' : ` + ${rightOffset}`}`,
     ...(vectorTable === undefined ? {} : { vectorTable }),
+    ...(embeddingTable === undefined ? {} : { embeddingTable }),
   });
   const selfPairGuard =
     lineage === 'dedupe' ? ' WHERE CAST(l.__row_id AS BIGINT) <> CAST(r.__row_id AS BIGINT)' : '';
@@ -656,7 +686,9 @@ FROM (
   ${selfPairGuard}
 ) evidence`,
   );
-  return rows.map((r: SqlRow) => comparisons.map((c) => Number(r[`${c.field}_level`] ?? NO_LEVEL)));
+  return rows.map((r: SqlRow) =>
+    comparisons.map((c) => Number(r[`${comparisonKey(c)}_level`] ?? NO_LEVEL)),
+  );
 }
 
 /** Uniform fallback: every agreement is 10:1, the pre-EM behaviour. */
@@ -665,17 +697,17 @@ function uniformParameters(comparisons: readonly ComparisonSpec[]): FSParameters
   const u = new Map<string, number>();
   for (const spec of comparisons) {
     for (const level of comparisonLevels(spec)) {
-      m.set(`${spec.field}:${level.label}`, 0.9);
-      u.set(`${spec.field}:${level.label}`, 0.1);
+      m.set(`${comparisonKey(spec)}:${level.label}`, 0.9);
+      u.set(`${comparisonKey(spec)}:${level.label}`, 0.1);
     }
     if (!spec.levels.some((level) => level.isNull === true)) {
       // Absence is neutral without training: it is neither agreement nor a
       // contradiction.
-      m.set(`${spec.field}:${MISSING_LEVEL}`, 0.5);
-      u.set(`${spec.field}:${MISSING_LEVEL}`, 0.5);
+      m.set(`${comparisonKey(spec)}:${MISSING_LEVEL}`, 0.5);
+      u.set(`${comparisonKey(spec)}:${MISSING_LEVEL}`, 0.5);
     }
-    m.set(`${spec.field}:not_match`, 0.1);
-    u.set(`${spec.field}:not_match`, 0.9);
+    m.set(`${comparisonKey(spec)}:not_match`, 0.1);
+    u.set(`${comparisonKey(spec)}:not_match`, 0.9);
   }
   return { lambda: 0.5, mProbabilities: m, uProbabilities: u };
 }
@@ -689,7 +721,7 @@ function uniformParameters(comparisons: readonly ComparisonSpec[]): FSParameters
  * which is the normal case for a multinomial.
  */
 function renderWeightExpr(c: ComparisonSpec, parameters: FSParameters): string {
-  const field = esc(c.field);
+  const field = esc(comparisonKey(c));
   const levelCases = comparisonLevels(c)
     .map(
       (level, index) =>
@@ -730,7 +762,7 @@ function comparisonLevels(c: ComparisonSpec): readonly ComparisonLevel[] {
  *  re-ran the intersection each time.
  */
 function renderLevelExpr(c: ComparisonSpec, index: number): string {
-  const f = esc(c.field);
+  const f = esc(comparisonKey(c));
   const lvls = comparisonLevels(c);
   // Levels are declared strongest-first and the first matching branch wins, so
   // the CASE must be emitted in declaration order. Emitting it in reverse made
@@ -869,6 +901,26 @@ function idfCosineExpression(leftAlias: string, rightAlias: string): string {
         list_filter(map_keys(${l}), k -> map_contains(${r}, k)),
         k -> ${l}[k] * ${r}[k])) / NULLIF(${leftAlias}.norm * ${rightAlias}.norm, 0),
       0)`;
+}
+
+/**
+ * Cosine of two embedding vectors held in the embedding table.
+ *
+ * `v` is the JSON list text the JavaScript side loaded; `norm` is the L2 norm
+ * computed once per record there. A missing join (a blank value) or a zero-norm
+ * vector scores 0, matching `EmbeddingCosineScorer`; the clamp keeps the range
+ * [-1, 1] true after floating point, as the JavaScript scorer does.
+ */
+function embeddingCosineExpression(leftAlias: string, rightAlias: string): string {
+  const lv = `${leftAlias}.v`;
+  const rv = `${rightAlias}.v`;
+  const ln = `${leftAlias}.norm`;
+  const rn = `${rightAlias}.norm`;
+  return `CASE
+      WHEN ${lv} IS NULL OR ${rv} IS NULL THEN 0.0
+      WHEN ${ln} = 0 OR ${rn} = 0 THEN 0.0
+      ELSE LEAST(GREATEST(list_dot_product(${lv}, ${rv}) / (${ln} * ${rn}), -1.0), 1.0)
+    END`;
 }
 
 /**
@@ -1017,6 +1069,74 @@ interface LevelQueryArgs {
   readonly rightOffset: number;
   /** Per-record token vectors, when a comparison is corpus-fitted. */
   readonly vectorTable?: string;
+  /** Per-record embedding vectors, when a comparison is embedding-fitted. */
+  readonly embeddingTable?: string;
+}
+
+/**
+ * Materialise per-(field, record) embedding vectors for the run.
+ *
+ * The vectors are produced on the JavaScript side through the injected
+ * provider — the engine receives them, it does not embed — and loaded once as
+ * a temp table so the per-pair cosine stays a single expression in the level
+ * query. Right-hand row ids are offset past the left pool, matching
+ * {@link buildTokenVectorTables}. Returns `undefined` when no record carries a
+ * non-blank value, so the caller renders a zero similarity instead of querying
+ * a table that was never created.
+ */
+async function buildEmbeddingTable(args: {
+  readonly backend: ISqlBackend;
+  readonly comparisons: readonly ComparisonSpec[];
+  readonly leftRecords: readonly Record<string, unknown>[];
+  readonly rightRecords: readonly Record<string, unknown>[];
+  readonly lineage: 'dedupe' | 'linkage';
+  readonly embedding: EmbeddingRunOptions | undefined;
+  readonly stamp: string;
+  readonly tables: string[];
+}): Promise<string | undefined> {
+  const { backend, comparisons, leftRecords, rightRecords, lineage, embedding, stamp, tables } =
+    args;
+  const corpus = lineage === 'linkage' ? [...leftRecords, ...rightRecords] : leftRecords;
+  // The caller only invokes this when a comparison names `embedding_cosine`,
+  // and a run that names it either prepares a scorer or throws; the result is
+  // therefore always defined here.
+  const prepared = (await prepareEmbeddingScorer(corpus, comparisons, embedding))!;
+
+  // Rows are only produced for the fields the run prepared; `vectorOf` returns
+  // `undefined` for blank values, which stay missing instead of joining a
+  // zero vector.
+  const rows: Record<string, unknown>[] = [];
+  const collect = (records: readonly Record<string, unknown>[], offset: number): void => {
+    for (const field of prepared.scorer.fields) {
+      records.forEach((record, index) => {
+        const vector = prepared.scorer.vectorOf(field, record[field]);
+        if (vector === undefined) return;
+        rows.push({
+          f: field,
+          rid: offset + index,
+          v: Array.from(vector.values),
+          norm: vector.norm,
+        });
+      });
+    }
+  };
+  collect(leftRecords, 0);
+  if (lineage === 'linkage') collect(rightRecords, leftRecords.length);
+
+  if (rows.length === 0) return undefined;
+  // `createTempTable` writes text columns; the typed table is materialised
+  // once so the per-pair expression parses the list text once per record
+  // instead of once per candidate pair.
+  const rawTable = `__er_emb_raw_${stamp}`;
+  const table = `__er_emb_${stamp}`;
+  tables.push(rawTable, table);
+  await backend.createTempTable(rows, { name: rawTable, columns: ['f', 'rid', 'v', 'norm'] });
+  await backend.exec(
+    `CREATE TABLE ${table} AS
+SELECT f, CAST(rid AS BIGINT) AS rid, CAST(v AS DOUBLE[]) AS v, CAST(norm AS DOUBLE) AS norm
+FROM ${rawTable}`,
+  );
+  return table;
 }
 
 /**
@@ -1119,6 +1239,7 @@ function buildLevelQuery(args: LevelQueryArgs): string {
     leftVectorId: 'b.left_id',
     rightVectorId: `b.right_id${args.rightOffset === 0 ? '' : ` + ${args.rightOffset}`}`,
     ...(args.vectorTable === undefined ? {} : { vectorTable: args.vectorTable }),
+    ...(args.embeddingTable === undefined ? {} : { embeddingTable: args.embeddingTable }),
   });
 
   return `SELECT
@@ -1145,6 +1266,8 @@ interface EvidenceIds {
   readonly rightVectorId: string;
   /** Vector table, when the query compares a corpus-fitted field. */
   readonly vectorTable?: string;
+  /** Embedding table, when the query compares an embedding-fitted field. */
+  readonly embeddingTable?: string;
 }
 
 /**
@@ -1186,6 +1309,21 @@ function renderEvidence(
           `LEFT JOIN ${vectorTable} vr${index} ON vr${index}.f = ${sqlString(c.field)} AND vr${index}.rid = ${ids.rightVectorId}`,
         );
         inner.push(`${idfCosineExpression(`vl${index}`, `vr${index}`)} AS "__sim_${index}"`);
+      } else if (requiresEmbedding(c.scorerName)) {
+        const table = ids.embeddingTable;
+        if (table === undefined) {
+          // Every value in the field was blank: no vector table exists, and
+          // absence is not agreement.
+          inner.push(`0.0 AS "__sim_${index}"`);
+        } else {
+          joins.push(
+            `LEFT JOIN ${table} vl${index} ON vl${index}.f = ${sqlString(c.field)} AND vl${index}.rid = ${ids.leftVectorId}`,
+            `LEFT JOIN ${table} vr${index} ON vr${index}.f = ${sqlString(c.field)} AND vr${index}.rid = ${ids.rightVectorId}`,
+          );
+          inner.push(
+            `${embeddingCosineExpression(`vl${index}`, `vr${index}`)} AS "__sim_${index}"`,
+          );
+        }
       } else {
         inner.push(`${renderSimilarity(c.scorerName, `l."${f}"`, `r."${f}"`)} AS "__sim_${index}"`);
       }
@@ -1280,6 +1418,9 @@ const UNSUPPORTED_SQL_SCORERS: Readonly<Record<string, string>> = {
   idf_cosine:
     'it needs corpus statistics, which only the pipeline entry points build; the scoring stage ' +
     'renders it from per-record token vectors',
+  embedding_cosine:
+    'it needs embeddings, which only the pipeline entry points prepare; the scoring stage ' +
+    'renders it from per-record embedding vectors',
 };
 
 /** Resolve a scorer name to its DuckDB SQL function name.

@@ -17,6 +17,13 @@ import {
 import { STANDARD_DATASETS } from '../configs/standard.js';
 import { getDatasetPipelineConfig } from '../suites/accuracy.js';
 import { ABLATION_DATASETS } from '../suites/ablation.js';
+import {
+  EMBEDDING_DATASETS,
+  EMBEDDING_LEVELS,
+  EMBEDDING_MODEL,
+  embeddingVariantConfig,
+  renderEmbeddingMarkdown,
+} from '../suites/embedding.js';
 import { generateFebrlRecords } from '../configs/standard.js';
 import type { ClassificationMetrics, MatchPair } from '../lib/types.js';
 import * as fs from 'node:fs';
@@ -26,6 +33,61 @@ describe('ABLATION_DATASETS', () => {
     expect(new Set(ABLATION_DATASETS).size).toBe(ABLATION_DATASETS.length);
     const registered = new Set(STANDARD_DATASETS.map((ds) => ds.name));
     expect(ABLATION_DATASETS.filter((name) => !registered.has(name))).toEqual([]);
+  });
+});
+
+describe('EMBEDDING_DATASETS', () => {
+  it('covers the nine pair-wise WDC Products cells once each', () => {
+    expect(EMBEDDING_DATASETS).toHaveLength(9);
+    expect(new Set(EMBEDDING_DATASETS).size).toBe(9);
+    const registered = new Set(STANDARD_DATASETS.map((ds) => ds.name));
+    expect(EMBEDDING_DATASETS.filter((name) => !registered.has(name))).toEqual([]);
+    for (const name of EMBEDDING_DATASETS) {
+      const ds = STANDARD_DATASETS.find((d) => d.name === name)!;
+      expect(ds.labeledPairsPath).toBeDefined();
+      expect(ds.clusterLabelsPath).toBeUndefined();
+    }
+  });
+
+  it('orders the ladder descending and names the semantic view alongside the lexical one', () => {
+    const thresholds = EMBEDDING_LEVELS.map((l) => l.threshold);
+    expect(thresholds).toEqual([...thresholds].sort((a, b) => b - a));
+    expect(new Set(thresholds).size).toBe(thresholds.length);
+
+    const base = getDatasetPipelineConfig('WDC-Products');
+    const variant = embeddingVariantConfig(base);
+    const titleKeys = variant.comparisons
+      .filter((c: { field: string }) => c.field === 'title')
+      .map((c: { field: string; name?: string }) => c.name ?? c.field);
+    expect(titleKeys).toEqual(['title', 'title_semantic']);
+    expect(variant.comparisons.at(-1).scorerName).toBe('embedding_cosine');
+    // The base config is not mutated.
+    expect(base.comparisons).toHaveLength(base.comparisons.length);
+    expect(
+      base.comparisons.every((c: { scorerName: string }) => c.scorerName !== 'embedding_cosine'),
+    ).toBe(true);
+  });
+
+  it('names the model in the rendered table that goes into the docs', () => {
+    const md = renderEmbeddingMarkdown([
+      {
+        dataset: 'WDC-Products',
+        baselineF1: 0.3433,
+        baselinePrecision: 0.2491,
+        baselineRecall: 0.552,
+        embeddingF1: 0.3493,
+        embeddingPrecision: 0.2435,
+        embeddingRecall: 0.618,
+        deltaF1: 0.0061,
+        embeddedTexts: 1000,
+        providerCalls: 32,
+        cacheSize: 1000,
+        baselineMs: 900,
+        embeddingMs: 7000,
+      },
+    ]);
+    expect(md).toContain(`| WDC-Products | 0.3433 | 0.3493 | +0.0061 |`);
+    expect(md).toContain(`Mean ΔF1 +0.0061; improved 1/1 cells; settled model ${EMBEDDING_MODEL}`);
   });
 });
 
