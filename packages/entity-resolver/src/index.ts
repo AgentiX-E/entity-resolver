@@ -453,6 +453,15 @@ export type {
   GateMode,
   GateVerdict,
 } from './pipeline/boundary-gate.js';
+export { toCanonicalResult } from './pipeline/canonical.js';
+export type {
+  CanonicalCluster,
+  CanonicalDiagnostics,
+  CanonicalFieldParameters,
+  CanonicalParameter,
+  CanonicalPipelineResult,
+  CanonicalStatistics,
+} from './pipeline/canonical.js';
 export { runPipeline, runPipelineFromSource } from './pipeline/runner.js';
 export type { SqlPipelineConfig } from './pipeline/sql-runner.js';
 export { runPipelineFromSqlSource } from './pipeline/sql-runner.js';
