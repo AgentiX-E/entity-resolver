@@ -267,6 +267,12 @@ configuration, because one cell regresses (50cc HalfSeen -0.0046) and the
 default benchmark job must run without model weights; the next step on this
 axis is a supervised or gated semantic view (see the roadmap below).
 
+Cross-platform note: the quantized ONNX encoder reduces differently across CPU
+ISAs. Two runs on the same machine are bit-identical, and the published grid is
+reproduced within 0.0011 F1 on the CI runner (mean ΔF1 +0.0041, same 8/9 cells,
+same sign on the one regression); the 0.0039 / 8/9 cell rounding is the
+developer-machine run.
+
 **Splink 5 re-measurement.** Splink 5.0.0 (September 2026) changed the input
 registration API (`db_api.register`), renamed the row accessor
 (`as_record_list`) and switched output columns to match weights; the bridge now
