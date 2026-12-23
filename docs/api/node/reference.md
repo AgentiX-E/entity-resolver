@@ -2,7 +2,7 @@
 
 ### NodeDuckDBBackend
 
-Defined in: [node/duckdb-backend.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/duckdb-backend.ts#L37)
+Defined in: [node/duckdb-backend.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/duckdb-backend.ts#L37)
 
 #### Implements
 
@@ -16,7 +16,7 @@ Defined in: [node/duckdb-backend.ts:37](https://github.com/AgentiX-E/entity-reso
 new NodeDuckDBBackend(connectionString?): NodeDuckDBBackend;
 ```
 
-Defined in: [node/duckdb-backend.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/duckdb-backend.ts#L43)
+Defined in: [node/duckdb-backend.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/duckdb-backend.ts#L43)
 
 ###### Parameters
 
@@ -36,7 +36,7 @@ Defined in: [node/duckdb-backend.ts:43](https://github.com/AgentiX-E/entity-reso
 query(sql): Promise<SqlRow[]>;
 ```
 
-Defined in: [node/duckdb-backend.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/duckdb-backend.ts#L63)
+Defined in: [node/duckdb-backend.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/duckdb-backend.ts#L63)
 
 Execute a SQL query and return rows.
 
@@ -60,7 +60,7 @@ Execute a SQL query and return rows.
 exec(sql): Promise<void>;
 ```
 
-Defined in: [node/duckdb-backend.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/duckdb-backend.ts#L69)
+Defined in: [node/duckdb-backend.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/duckdb-backend.ts#L69)
 
 Execute a raw SQL statement (DDL, INSERT, etc.) without returning rows.
 
@@ -84,7 +84,7 @@ Execute a raw SQL statement (DDL, INSERT, etc.) without returning rows.
 createTempTable(records, config): Promise<void>;
 ```
 
-Defined in: [node/duckdb-backend.ts:74](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/duckdb-backend.ts#L74)
+Defined in: [node/duckdb-backend.ts:74](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/duckdb-backend.ts#L74)
 
 Create a temporary table from an in-memory array of records.
 
@@ -113,7 +113,7 @@ streamToTable(
 ): Promise<void>;
 ```
 
-Defined in: [node/duckdb-backend.ts:119](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/duckdb-backend.ts#L119)
+Defined in: [node/duckdb-backend.ts:119](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/duckdb-backend.ts#L119)
 
 Stream records from an AsyncIterable into a temporary table.
 Materializes rows in configurable batch sizes — O(batch) memory,
@@ -141,7 +141,7 @@ not O(N). Suitable for 100K+ record datasets.
 rowCount(tableName): Promise<number>;
 ```
 
-Defined in: [node/duckdb-backend.ts:163](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/duckdb-backend.ts#L163)
+Defined in: [node/duckdb-backend.ts:163](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/duckdb-backend.ts#L163)
 
 Return the number of rows in a table.
 
@@ -165,7 +165,7 @@ Return the number of rows in a table.
 dropTempTable(name): Promise<void>;
 ```
 
-Defined in: [node/duckdb-backend.ts:169](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/duckdb-backend.ts#L169)
+Defined in: [node/duckdb-backend.ts:169](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/duckdb-backend.ts#L169)
 
 Drop a temporary table.
 
@@ -189,7 +189,7 @@ Drop a temporary table.
 createFunction(name, fn): Promise<void>;
 ```
 
-Defined in: [node/duckdb-backend.ts:182](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/duckdb-backend.ts#L182)
+Defined in: [node/duckdb-backend.ts:182](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/duckdb-backend.ts#L182)
 
 Register a scalar SQL function as a DuckDB macro.
 
@@ -219,7 +219,7 @@ For ensemble scoring, registers three macros:
 close(): Promise<void>;
 ```
 
-Defined in: [node/duckdb-backend.ts:235](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/duckdb-backend.ts#L235)
+Defined in: [node/duckdb-backend.ts:235](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/duckdb-backend.ts#L235)
 
 Close the backend and release all resources.
 
@@ -235,7 +235,7 @@ Close the backend and release all resources.
 
 ### ApiEmbeddingProvider
 
-Defined in: [node/embedding/api-provider.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/api-provider.ts#L14)
+Defined in: [node/embedding/api-provider.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/api-provider.ts#L14)
 
 #### Implements
 
@@ -249,7 +249,7 @@ Defined in: [node/embedding/api-provider.ts:14](https://github.com/AgentiX-E/ent
 new ApiEmbeddingProvider(cfg): ApiEmbeddingProvider;
 ```
 
-Defined in: [node/embedding/api-provider.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/api-provider.ts#L25)
+Defined in: [node/embedding/api-provider.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/api-provider.ts#L25)
 
 ###### Parameters
 
@@ -269,7 +269,7 @@ Defined in: [node/embedding/api-provider.ts:25](https://github.com/AgentiX-E/ent
 readonly name: string;
 ```
 
-Defined in: [node/embedding/api-provider.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/api-provider.ts#L15)
+Defined in: [node/embedding/api-provider.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/api-provider.ts#L15)
 
 Unique identifier for this provider (e.g., "minilm", "bge", "vertex-ai").
 
@@ -283,7 +283,7 @@ Unique identifier for this provider (e.g., "minilm", "bge", "vertex-ai").
 readonly dimensions: number;
 ```
 
-Defined in: [node/embedding/api-provider.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/api-provider.ts#L16)
+Defined in: [node/embedding/api-provider.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/api-provider.ts#L16)
 
 Output dimension of the embedding vectors.
 
@@ -299,7 +299,7 @@ Output dimension of the embedding vectors.
 initialize(): Promise<void>;
 ```
 
-Defined in: [node/embedding/api-provider.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/api-provider.ts#L36)
+Defined in: [node/embedding/api-provider.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/api-provider.ts#L36)
 
 One-time initialization (model loading, API key validation).
 
@@ -317,7 +317,7 @@ One-time initialization (model loading, API key validation).
 embed(texts): Promise<Float32Array<ArrayBufferLike>[]>;
 ```
 
-Defined in: [node/embedding/api-provider.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/api-provider.ts#L41)
+Defined in: [node/embedding/api-provider.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/api-provider.ts#L41)
 
 Generate embeddings for a batch of texts.
 
@@ -341,7 +341,7 @@ Generate embeddings for a batch of texts.
 dispose(): Promise<void>;
 ```
 
-Defined in: [node/embedding/api-provider.ts:53](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/api-provider.ts#L53)
+Defined in: [node/embedding/api-provider.ts:53](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/api-provider.ts#L53)
 
 Release resources (model unload, connection close).
 
@@ -357,7 +357,7 @@ Release resources (model unload, connection close).
 
 ### TransformersEmbeddingProvider
 
-Defined in: [node/embedding/transformers-provider.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L49)
+Defined in: [node/embedding/transformers-provider.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L49)
 
 #### Implements
 
@@ -371,7 +371,7 @@ Defined in: [node/embedding/transformers-provider.ts:49](https://github.com/Agen
 new TransformersEmbeddingProvider(config?): TransformersEmbeddingProvider;
 ```
 
-Defined in: [node/embedding/transformers-provider.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L58)
+Defined in: [node/embedding/transformers-provider.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L58)
 
 ###### Parameters
 
@@ -391,7 +391,7 @@ Defined in: [node/embedding/transformers-provider.ts:58](https://github.com/Agen
 readonly name: string;
 ```
 
-Defined in: [node/embedding/transformers-provider.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L50)
+Defined in: [node/embedding/transformers-provider.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L50)
 
 Unique identifier for this provider (e.g., "minilm", "bge", "vertex-ai").
 
@@ -409,7 +409,7 @@ Unique identifier for this provider (e.g., "minilm", "bge", "vertex-ai").
 get dimensions(): number;
 ```
 
-Defined in: [node/embedding/transformers-provider.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L72)
+Defined in: [node/embedding/transformers-provider.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L72)
 
 Output dimension of the embedding vectors.
 
@@ -429,7 +429,7 @@ Output dimension of the embedding vectors.
 initialize(): Promise<void>;
 ```
 
-Defined in: [node/embedding/transformers-provider.ts:78](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L78)
+Defined in: [node/embedding/transformers-provider.ts:78](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L78)
 
 One-time initialization (model loading, API key validation).
 
@@ -447,7 +447,7 @@ One-time initialization (model loading, API key validation).
 embed(texts): Promise<Float32Array<ArrayBufferLike>[]>;
 ```
 
-Defined in: [node/embedding/transformers-provider.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L84)
+Defined in: [node/embedding/transformers-provider.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L84)
 
 Generate embeddings for a batch of texts.
 
@@ -471,7 +471,7 @@ Generate embeddings for a batch of texts.
 dispose(): Promise<void>;
 ```
 
-Defined in: [node/embedding/transformers-provider.ts:100](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L100)
+Defined in: [node/embedding/transformers-provider.ts:100](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L100)
 
 Release resources (model unload, connection close).
 
@@ -487,7 +487,7 @@ Release resources (model unload, connection close).
 
 ### LLMAdapter
 
-Defined in: [node/pipeline/llm-adapter.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/pipeline/llm-adapter.ts#L25)
+Defined in: [node/pipeline/llm-adapter.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/pipeline/llm-adapter.ts#L25)
 
 Standard LLM adapter — model-agnostic HTTP transport.
 
@@ -503,7 +503,7 @@ Standard LLM adapter — model-agnostic HTTP transport.
 new LLMAdapter(config): LLMAdapter;
 ```
 
-Defined in: [node/pipeline/llm-adapter.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/pipeline/llm-adapter.ts#L28)
+Defined in: [node/pipeline/llm-adapter.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/pipeline/llm-adapter.ts#L28)
 
 ###### Parameters
 
@@ -523,7 +523,7 @@ Defined in: [node/pipeline/llm-adapter.ts:28](https://github.com/AgentiX-E/entit
 review(pairs): Promise<LMPairVerdict[]>;
 ```
 
-Defined in: [node/pipeline/llm-adapter.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/pipeline/llm-adapter.ts#L32)
+Defined in: [node/pipeline/llm-adapter.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/pipeline/llm-adapter.ts#L32)
 
 Review a batch of pairs, returning binary verdicts.
 
@@ -547,7 +547,7 @@ Review a batch of pairs, returning binary verdicts.
 dispose(): Promise<void>;
 ```
 
-Defined in: [node/pipeline/llm-adapter.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/pipeline/llm-adapter.ts#L64)
+Defined in: [node/pipeline/llm-adapter.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/pipeline/llm-adapter.ts#L64)
 
 Release resources.
 
@@ -563,7 +563,7 @@ Release resources.
 
 ### DuckDbSqlBackend
 
-Defined in: [node/storage/duckdb-sql-backend.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L39)
+Defined in: [node/storage/duckdb-sql-backend.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L39)
 
 DuckDB SQL backend — embedded analytical database.
 
@@ -585,7 +585,7 @@ Features:
 new DuckDbSqlBackend(config?): DuckDbSqlBackend;
 ```
 
-Defined in: [node/storage/duckdb-sql-backend.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L46)
+Defined in: [node/storage/duckdb-sql-backend.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L46)
 
 ###### Parameters
 
@@ -605,7 +605,7 @@ Defined in: [node/storage/duckdb-sql-backend.ts:46](https://github.com/AgentiX-E
 query(sql, params?): Promise<SqlRow[]>;
 ```
 
-Defined in: [node/storage/duckdb-sql-backend.ts:98](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L98)
+Defined in: [node/storage/duckdb-sql-backend.ts:98](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L98)
 
 Execute a query and return rows.
 Supports $1, $2, ... positional parameters.
@@ -631,7 +631,7 @@ Supports $1, $2, ... positional parameters.
 createTempTable(records, config): Promise<void>;
 ```
 
-Defined in: [node/storage/duckdb-sql-backend.ts:112](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L112)
+Defined in: [node/storage/duckdb-sql-backend.ts:112](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L112)
 
 Create a temporary table from an array of records.
 Automatically adds a `__row_id__` column for blocking queries.
@@ -657,7 +657,7 @@ Automatically adds a `__row_id__` column for blocking queries.
 dropTempTable(name): Promise<void>;
 ```
 
-Defined in: [node/storage/duckdb-sql-backend.ts:154](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L154)
+Defined in: [node/storage/duckdb-sql-backend.ts:154](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L154)
 
 Drop a temporary table.
 
@@ -685,7 +685,7 @@ streamToTable(
 ): Promise<void>;
 ```
 
-Defined in: [node/storage/duckdb-sql-backend.ts:163](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L163)
+Defined in: [node/storage/duckdb-sql-backend.ts:163](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L163)
 
 Stream records from an AsyncIterable into a temp table.
 Batches INSERT statements to control memory — O(batch) not O(N).
@@ -712,7 +712,7 @@ Batches INSERT statements to control memory — O(batch) not O(N).
 rowCount(tableName): Promise<number>;
 ```
 
-Defined in: [node/storage/duckdb-sql-backend.ts:211](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L211)
+Defined in: [node/storage/duckdb-sql-backend.ts:211](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L211)
 
 Return the number of rows in a table.
 
@@ -736,7 +736,7 @@ Return the number of rows in a table.
 exec(sql): Promise<void>;
 ```
 
-Defined in: [node/storage/duckdb-sql-backend.ts:253](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L253)
+Defined in: [node/storage/duckdb-sql-backend.ts:253](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L253)
 
 Execute a raw SQL statement.
 
@@ -760,7 +760,7 @@ Execute a raw SQL statement.
 close(): Promise<void>;
 ```
 
-Defined in: [node/storage/duckdb-sql-backend.ts:266](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L266)
+Defined in: [node/storage/duckdb-sql-backend.ts:266](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L266)
 
 Close the backend and release all DuckDB resources.
 All temporary tables are dropped automatically.
@@ -777,7 +777,7 @@ All temporary tables are dropped automatically.
 
 ### DuckDBStore
 
-Defined in: [node/storage/duckdb-store.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L37)
+Defined in: [node/storage/duckdb-store.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L37)
 
 DuckDB-backed IEntityStore.
 Member IDs are stored as JSON strings so the column stays VARCHAR-only and
@@ -796,7 +796,7 @@ survives round trips through engines that do not preserve array types.
 new DuckDBStore(backend): DuckDBStore;
 ```
 
-Defined in: [node/storage/duckdb-store.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L51)
+Defined in: [node/storage/duckdb-store.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L51)
 
 ###### Parameters
 
@@ -818,7 +818,7 @@ Defined in: [node/storage/duckdb-store.ts:51](https://github.com/AgentiX-E/entit
 get degraded(): boolean;
 ```
 
-Defined in: [node/storage/duckdb-store.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L47)
+Defined in: [node/storage/duckdb-store.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L47)
 
 True when the engine could not be initialized and every operation is
 served from the in-memory fallback. Resolvers surface this so callers do
@@ -840,7 +840,7 @@ not mistake a degraded store for a durable one.
 static create(config?): Promise<DuckDBStore>;
 ```
 
-Defined in: [node/storage/duckdb-store.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L56)
+Defined in: [node/storage/duckdb-store.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L56)
 
 ###### Parameters
 
@@ -858,7 +858,7 @@ Defined in: [node/storage/duckdb-store.ts:56](https://github.com/AgentiX-E/entit
 getEntity(id): Promise<EntityRecord | null>;
 ```
 
-Defined in: [node/storage/duckdb-store.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L124)
+Defined in: [node/storage/duckdb-store.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L124)
 
 Retrieve a single entity by its cluster ID. Returns null if not found.
 
@@ -882,7 +882,7 @@ Retrieve a single entity by its cluster ID. Returns null if not found.
 queryNeighbors(id, hops?): Promise<EntityRecord[]>;
 ```
 
-Defined in: [node/storage/duckdb-store.ts:133](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L133)
+Defined in: [node/storage/duckdb-store.ts:133](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L133)
 
 Find neighboring entities via member overlap.
 
@@ -909,7 +909,7 @@ entities with overlapping memberIds, ordered by proximity
 upsertEntity(entity): Promise<void>;
 ```
 
-Defined in: [node/storage/duckdb-store.ts:170](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L170)
+Defined in: [node/storage/duckdb-store.ts:170](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L170)
 
 Insert or update an entity record.
 
@@ -933,7 +933,7 @@ Insert or update an entity record.
 deleteEntity(id): Promise<void>;
 ```
 
-Defined in: [node/storage/duckdb-store.ts:183](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L183)
+Defined in: [node/storage/duckdb-store.ts:183](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L183)
 
 Remove an entity from the store. Idempotent.
 
@@ -957,7 +957,7 @@ Remove an entity from the store. Idempotent.
 applyMerge(from, into): Promise<void>;
 ```
 
-Defined in: [node/storage/duckdb-store.ts:191](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L191)
+Defined in: [node/storage/duckdb-store.ts:191](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L191)
 
 Merge entity `from` into entity `into`.
 After completion: `into` contains union of both member sets,
@@ -984,7 +984,7 @@ After completion: `into` contains union of both member sets,
 applySplit(entityId, memberGroups): Promise<void>;
 ```
 
-Defined in: [node/storage/duckdb-store.ts:209](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L209)
+Defined in: [node/storage/duckdb-store.ts:209](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L209)
 
 Split an entity into multiple sub-entities.
 After completion: original entity is deleted,
@@ -1011,7 +1011,7 @@ N new entities are created with IDs `${entityId}_split_0..N-1`.
 close(): Promise<void>;
 ```
 
-Defined in: [node/storage/duckdb-store.ts:224](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L224)
+Defined in: [node/storage/duckdb-store.ts:224](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L224)
 
 ###### Returns
 
@@ -1025,7 +1025,7 @@ Defined in: [node/storage/duckdb-store.ts:224](https://github.com/AgentiX-E/enti
 
 ### PgSqlBackend
 
-Defined in: [node/storage/pg-sql-backend.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L49)
+Defined in: [node/storage/pg-sql-backend.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L49)
 
 PostgreSQL SQL backend.
 
@@ -1045,7 +1045,7 @@ usage and provides connection reuse across backend instances.
 new PgSqlBackend(config): PgSqlBackend;
 ```
 
-Defined in: [node/storage/pg-sql-backend.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L55)
+Defined in: [node/storage/pg-sql-backend.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L55)
 
 ###### Parameters
 
@@ -1065,7 +1065,7 @@ Defined in: [node/storage/pg-sql-backend.ts:55](https://github.com/AgentiX-E/ent
 query(sql, params?): Promise<SqlRow[]>;
 ```
 
-Defined in: [node/storage/pg-sql-backend.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L83)
+Defined in: [node/storage/pg-sql-backend.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L83)
 
 Execute a SQL query and return rows.
 
@@ -1090,7 +1090,7 @@ Execute a SQL query and return rows.
 createTempTable(records, config): Promise<void>;
 ```
 
-Defined in: [node/storage/pg-sql-backend.ts:99](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L99)
+Defined in: [node/storage/pg-sql-backend.ts:99](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L99)
 
 Create a temporary table from an in-memory array of records.
 
@@ -1119,7 +1119,7 @@ streamToTable(
 ): Promise<void>;
 ```
 
-Defined in: [node/storage/pg-sql-backend.ts:139](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L139)
+Defined in: [node/storage/pg-sql-backend.ts:139](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L139)
 
 Stream records into a temp table, flushing every `batchSize` records.
 
@@ -1149,7 +1149,7 @@ would silently misalign downstream join results).
 rowCount(tableName): Promise<number>;
 ```
 
-Defined in: [node/storage/pg-sql-backend.ts:202](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L202)
+Defined in: [node/storage/pg-sql-backend.ts:202](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L202)
 
 Return the number of rows in a table.
 
@@ -1173,7 +1173,7 @@ Return the number of rows in a table.
 dropTempTable(name): Promise<void>;
 ```
 
-Defined in: [node/storage/pg-sql-backend.ts:211](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L211)
+Defined in: [node/storage/pg-sql-backend.ts:211](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L211)
 
 Drop a temporary table.
 
@@ -1197,7 +1197,7 @@ Drop a temporary table.
 exec(sql): Promise<void>;
 ```
 
-Defined in: [node/storage/pg-sql-backend.ts:220](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L220)
+Defined in: [node/storage/pg-sql-backend.ts:220](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L220)
 
 Execute a raw SQL statement (DDL, INSERT, etc.) without returning rows.
 
@@ -1221,7 +1221,7 @@ Execute a raw SQL statement (DDL, INSERT, etc.) without returning rows.
 close(): Promise<void>;
 ```
 
-Defined in: [node/storage/pg-sql-backend.ts:224](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L224)
+Defined in: [node/storage/pg-sql-backend.ts:224](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L224)
 
 Close the backend and release all resources.
 
@@ -1237,7 +1237,7 @@ Close the backend and release all resources.
 
 ### PgEntityStore
 
-Defined in: [node/storage/pg-store.ts:197](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L197)
+Defined in: [node/storage/pg-store.ts:197](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L197)
 
 #### Implements
 
@@ -1252,7 +1252,7 @@ Defined in: [node/storage/pg-store.ts:197](https://github.com/AgentiX-E/entity-r
 new PgEntityStore(pool): PgEntityStore;
 ```
 
-Defined in: [node/storage/pg-store.ts:200](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L200)
+Defined in: [node/storage/pg-store.ts:200](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L200)
 
 ###### Parameters
 
@@ -1272,7 +1272,7 @@ Defined in: [node/storage/pg-store.ts:200](https://github.com/AgentiX-E/entity-r
 static create(config): Promise<PgEntityStore>;
 ```
 
-Defined in: [node/storage/pg-store.ts:205](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L205)
+Defined in: [node/storage/pg-store.ts:205](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L205)
 
 Create a store from configuration. Connects with full mTLS support.
 
@@ -1292,7 +1292,7 @@ Create a store from configuration. Connects with full mTLS support.
 migrate(): Promise<void>;
 ```
 
-Defined in: [node/storage/pg-store.ts:215](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L215)
+Defined in: [node/storage/pg-store.ts:215](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L215)
 
 Run schema migration.
 
@@ -1306,7 +1306,7 @@ Run schema migration.
 getEntity(id): Promise<EntityRecord | null>;
 ```
 
-Defined in: [node/storage/pg-store.ts:220](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L220)
+Defined in: [node/storage/pg-store.ts:220](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L220)
 
 Get an entity by its cluster ID.
 
@@ -1330,7 +1330,7 @@ Get an entity by its cluster ID.
 queryNeighbors(id, hops?): Promise<EntityRecord[]>;
 ```
 
-Defined in: [node/storage/pg-store.ts:230](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L230)
+Defined in: [node/storage/pg-store.ts:230](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L230)
 
 Query neighboring entities by member overlap.
 
@@ -1355,7 +1355,7 @@ Query neighboring entities by member overlap.
 upsertEntity(entity): Promise<void>;
 ```
 
-Defined in: [node/storage/pg-store.ts:240](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L240)
+Defined in: [node/storage/pg-store.ts:240](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L240)
 
 Upsert an entity.
 
@@ -1379,7 +1379,7 @@ Upsert an entity.
 deleteEntity(id): Promise<void>;
 ```
 
-Defined in: [node/storage/pg-store.ts:253](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L253)
+Defined in: [node/storage/pg-store.ts:253](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L253)
 
 Delete an entity.
 
@@ -1403,7 +1403,7 @@ Delete an entity.
 applyMerge(from, into): Promise<void>;
 ```
 
-Defined in: [node/storage/pg-store.ts:258](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L258)
+Defined in: [node/storage/pg-store.ts:258](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L258)
 
 Merge two entities.
 
@@ -1428,7 +1428,7 @@ Merge two entities.
 applySplit(entityId, memberGroups): Promise<void>;
 ```
 
-Defined in: [node/storage/pg-store.ts:286](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L286)
+Defined in: [node/storage/pg-store.ts:286](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L286)
 
 Split an entity into multiple groups.
 
@@ -1453,7 +1453,7 @@ Split an entity into multiple groups.
 close(): Promise<void>;
 ```
 
-Defined in: [node/storage/pg-store.ts:307](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L307)
+Defined in: [node/storage/pg-store.ts:307](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L307)
 
 Close the connection pool gracefully.
 
@@ -1469,7 +1469,7 @@ Close the connection pool gracefully.
 
 ### TransformersEmbeddingsConfig
 
-Defined in: [node/embedding/transformers-provider.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L35)
+Defined in: [node/embedding/transformers-provider.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L35)
 
 #### Properties
 
@@ -1479,7 +1479,7 @@ Defined in: [node/embedding/transformers-provider.ts:35](https://github.com/Agen
 readonly modelId?: string;
 ```
 
-Defined in: [node/embedding/transformers-provider.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L37)
+Defined in: [node/embedding/transformers-provider.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L37)
 
 Hugging Face model ID (default: all-MiniLM-L6-v2).
 
@@ -1489,7 +1489,7 @@ Hugging Face model ID (default: all-MiniLM-L6-v2).
 readonly pooling?: "mean" | "cls";
 ```
 
-Defined in: [node/embedding/transformers-provider.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L39)
+Defined in: [node/embedding/transformers-provider.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L39)
 
 Pooling strategy (default: mean).
 
@@ -1499,7 +1499,7 @@ Pooling strategy (default: mean).
 readonly loadPipeline?: (modelId) => Promise<FeaturePipeline>;
 ```
 
-Defined in: [node/embedding/transformers-provider.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L46)
+Defined in: [node/embedding/transformers-provider.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/embedding/transformers-provider.ts#L46)
 
 Loader for the Transformers.js feature-extraction pipeline.
 
@@ -1520,7 +1520,7 @@ keeps the provider testable without downloading model weights.
 
 ### DuckDBOptions
 
-Defined in: [node/storage-resolver.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L32)
+Defined in: [node/storage-resolver.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L32)
 
 Options for the DuckDB backend.
 
@@ -1532,13 +1532,13 @@ Options for the DuckDB backend.
 readonly path?: string;
 ```
 
-Defined in: [node/storage-resolver.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L33)
+Defined in: [node/storage-resolver.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L33)
 
 ***
 
 ### PgOptions
 
-Defined in: [node/storage-resolver.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L37)
+Defined in: [node/storage-resolver.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L37)
 
 Options for the PostgreSQL backend.
 
@@ -1550,7 +1550,7 @@ Options for the PostgreSQL backend.
 readonly host?: string;
 ```
 
-Defined in: [node/storage-resolver.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L38)
+Defined in: [node/storage-resolver.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L38)
 
 ##### port?
 
@@ -1558,7 +1558,7 @@ Defined in: [node/storage-resolver.ts:38](https://github.com/AgentiX-E/entity-re
 readonly port?: number;
 ```
 
-Defined in: [node/storage-resolver.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L39)
+Defined in: [node/storage-resolver.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L39)
 
 ##### database
 
@@ -1566,7 +1566,7 @@ Defined in: [node/storage-resolver.ts:39](https://github.com/AgentiX-E/entity-re
 readonly database: string;
 ```
 
-Defined in: [node/storage-resolver.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L40)
+Defined in: [node/storage-resolver.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L40)
 
 ##### user?
 
@@ -1574,7 +1574,7 @@ Defined in: [node/storage-resolver.ts:40](https://github.com/AgentiX-E/entity-re
 readonly user?: string;
 ```
 
-Defined in: [node/storage-resolver.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L41)
+Defined in: [node/storage-resolver.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L41)
 
 ##### password?
 
@@ -1582,7 +1582,7 @@ Defined in: [node/storage-resolver.ts:41](https://github.com/AgentiX-E/entity-re
 readonly password?: string;
 ```
 
-Defined in: [node/storage-resolver.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L42)
+Defined in: [node/storage-resolver.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L42)
 
 ##### tls?
 
@@ -1590,7 +1590,7 @@ Defined in: [node/storage-resolver.ts:42](https://github.com/AgentiX-E/entity-re
 readonly tls?: PgTlsConfig;
 ```
 
-Defined in: [node/storage-resolver.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L43)
+Defined in: [node/storage-resolver.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L43)
 
 ##### poolSize?
 
@@ -1598,7 +1598,7 @@ Defined in: [node/storage-resolver.ts:43](https://github.com/AgentiX-E/entity-re
 readonly poolSize?: number;
 ```
 
-Defined in: [node/storage-resolver.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L44)
+Defined in: [node/storage-resolver.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L44)
 
 ##### connectTimeoutMs?
 
@@ -1606,7 +1606,7 @@ Defined in: [node/storage-resolver.ts:44](https://github.com/AgentiX-E/entity-re
 readonly connectTimeoutMs?: number;
 ```
 
-Defined in: [node/storage-resolver.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L46)
+Defined in: [node/storage-resolver.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L46)
 
 TCP connect budget in milliseconds before falling back to memory.
 
@@ -1614,7 +1614,7 @@ TCP connect budget in milliseconds before falling back to memory.
 
 ### NodeStorageConfig
 
-Defined in: [node/storage-resolver.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L50)
+Defined in: [node/storage-resolver.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L50)
 
 Configuration understood by the built-in Node providers.
 
@@ -1626,7 +1626,7 @@ Configuration understood by the built-in Node providers.
 readonly duckdbPath?: string;
 ```
 
-Defined in: [node/storage-resolver.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L51)
+Defined in: [node/storage-resolver.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L51)
 
 ##### pgConfig?
 
@@ -1634,13 +1634,13 @@ Defined in: [node/storage-resolver.ts:51](https://github.com/AgentiX-E/entity-re
 readonly pgConfig?: PgOptions;
 ```
 
-Defined in: [node/storage-resolver.ts:52](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L52)
+Defined in: [node/storage-resolver.ts:52](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L52)
 
 ***
 
 ### StorageResolverOptions
 
-Defined in: [node/storage-resolver.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L56)
+Defined in: [node/storage-resolver.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L56)
 
 Resolver configuration.
 
@@ -1652,7 +1652,7 @@ Resolver configuration.
 readonly backend?: StorageBackend;
 ```
 
-Defined in: [node/storage-resolver.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L61)
+Defined in: [node/storage-resolver.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L61)
 
 Backend name. Omitted or 'auto' selects the Node environment default
 (`duckdb`); `'memory'` is an explicit zero-dependency choice.
@@ -1663,7 +1663,7 @@ Backend name. Omitted or 'auto' selects the Node environment default
 readonly duckdbPath?: string;
 ```
 
-Defined in: [node/storage-resolver.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L62)
+Defined in: [node/storage-resolver.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L62)
 
 ##### pgConfig?
 
@@ -1671,7 +1671,7 @@ Defined in: [node/storage-resolver.ts:62](https://github.com/AgentiX-E/entity-re
 readonly pgConfig?: PgOptions;
 ```
 
-Defined in: [node/storage-resolver.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L63)
+Defined in: [node/storage-resolver.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L63)
 
 ##### config?
 
@@ -1679,7 +1679,7 @@ Defined in: [node/storage-resolver.ts:63](https://github.com/AgentiX-E/entity-re
 readonly config?: unknown;
 ```
 
-Defined in: [node/storage-resolver.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L65)
+Defined in: [node/storage-resolver.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L65)
 
 Provider-specific configuration; defaults to `{ duckdbPath, pgConfig }`.
 
@@ -1689,7 +1689,7 @@ Provider-specific configuration; defaults to `{ duckdbPath, pgConfig }`.
 readonly store?: IEntityStore;
 ```
 
-Defined in: [node/storage-resolver.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L67)
+Defined in: [node/storage-resolver.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L67)
 
 Inject a ready store directly; bypasses all engine initialization.
 
@@ -1699,7 +1699,7 @@ Inject a ready store directly; bypasses all engine initialization.
 readonly persistent?: boolean;
 ```
 
-Defined in: [node/storage-resolver.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L69)
+Defined in: [node/storage-resolver.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L69)
 
 Durability hint for an injected store. Defaults to false (unproven).
 
@@ -1709,7 +1709,7 @@ Durability hint for an injected store. Defaults to false (unproven).
 readonly provider?: IStorageProvider<unknown>;
 ```
 
-Defined in: [node/storage-resolver.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L71)
+Defined in: [node/storage-resolver.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L71)
 
 Inject a single provider; selected when no `backend` is named.
 
@@ -1719,7 +1719,7 @@ Inject a single provider; selected when no `backend` is named.
 readonly providers?: readonly IStorageProvider<unknown>[];
 ```
 
-Defined in: [node/storage-resolver.ts:73](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L73)
+Defined in: [node/storage-resolver.ts:73](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L73)
 
 Additional providers registered for this resolution only.
 
@@ -1729,7 +1729,7 @@ Additional providers registered for this resolution only.
 readonly registry?: StorageRegistry;
 ```
 
-Defined in: [node/storage-resolver.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L75)
+Defined in: [node/storage-resolver.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L75)
 
 Host-supplied registry replacing the built-in Node registry.
 
@@ -1739,7 +1739,7 @@ Host-supplied registry replacing the built-in Node registry.
 readonly fallbackToMemory?: boolean;
 ```
 
-Defined in: [node/storage-resolver.ts:77](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L77)
+Defined in: [node/storage-resolver.ts:77](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L77)
 
 Fall back to memory when engine initialization fails. Default: true.
 
@@ -1747,7 +1747,7 @@ Fall back to memory when engine initialization fails. Default: true.
 
 ### DuckDbSqlBackendConfig
 
-Defined in: [node/storage/duckdb-sql-backend.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L23)
+Defined in: [node/storage/duckdb-sql-backend.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L23)
 
 Default configuration for DuckDB backend.
 
@@ -1759,7 +1759,7 @@ Default configuration for DuckDB backend.
 readonly path?: string;
 ```
 
-Defined in: [node/storage/duckdb-sql-backend.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L25)
+Defined in: [node/storage/duckdb-sql-backend.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L25)
 
 Database path. ':memory:' for in-memory (default).
 
@@ -1769,7 +1769,7 @@ Database path. ':memory:' for in-memory (default).
 readonly extensions?: readonly string[];
 ```
 
-Defined in: [node/storage/duckdb-sql-backend.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L27)
+Defined in: [node/storage/duckdb-sql-backend.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-sql-backend.ts#L27)
 
 Enable DuckDB extensions (e.g., 'fts', 'json').
 
@@ -1777,7 +1777,7 @@ Enable DuckDB extensions (e.g., 'fts', 'json').
 
 ### DuckDBStoreConfig
 
-Defined in: [node/storage/duckdb-store.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L17)
+Defined in: [node/storage/duckdb-store.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L17)
 
 #### Properties
 
@@ -1787,13 +1787,13 @@ Defined in: [node/storage/duckdb-store.ts:17](https://github.com/AgentiX-E/entit
 readonly path?: string;
 ```
 
-Defined in: [node/storage/duckdb-store.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/duckdb-store.ts#L18)
+Defined in: [node/storage/duckdb-store.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/duckdb-store.ts#L18)
 
 ***
 
 ### PgSqlBackendConfig
 
-Defined in: [node/storage/pg-sql-backend.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L28)
+Defined in: [node/storage/pg-sql-backend.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L28)
 
 PostgreSQL connection configuration.
 
@@ -1805,7 +1805,7 @@ PostgreSQL connection configuration.
 readonly pool: PoolConfig;
 ```
 
-Defined in: [node/storage/pg-sql-backend.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L30)
+Defined in: [node/storage/pg-sql-backend.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-sql-backend.ts#L30)
 
 PostgreSQL connection pool config.
 
@@ -1813,7 +1813,7 @@ PostgreSQL connection pool config.
 
 ### PgTlsConfig
 
-Defined in: [node/storage/pg-store.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L14)
+Defined in: [node/storage/pg-store.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L14)
 
 mTLS configuration — all paths in PEM format.
 
@@ -1825,7 +1825,7 @@ mTLS configuration — all paths in PEM format.
 readonly ca?: string;
 ```
 
-Defined in: [node/storage/pg-store.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L16)
+Defined in: [node/storage/pg-store.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L16)
 
 Path to CA certificate (PEM).
 
@@ -1835,7 +1835,7 @@ Path to CA certificate (PEM).
 readonly cert?: string;
 ```
 
-Defined in: [node/storage/pg-store.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L18)
+Defined in: [node/storage/pg-store.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L18)
 
 Path to client certificate for mutual TLS (PEM).
 
@@ -1845,7 +1845,7 @@ Path to client certificate for mutual TLS (PEM).
 readonly key?: string;
 ```
 
-Defined in: [node/storage/pg-store.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L20)
+Defined in: [node/storage/pg-store.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L20)
 
 Path to client private key for mutual TLS (PEM).
 
@@ -1855,7 +1855,7 @@ Path to client private key for mutual TLS (PEM).
 readonly servername?: string;
 ```
 
-Defined in: [node/storage/pg-store.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L22)
+Defined in: [node/storage/pg-store.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L22)
 
 Server Name Indication override.
 
@@ -1865,7 +1865,7 @@ Server Name Indication override.
 readonly rejectUnauthorized?: boolean;
 ```
 
-Defined in: [node/storage/pg-store.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L24)
+Defined in: [node/storage/pg-store.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L24)
 
 Reject unauthorized certificates (default: true).
 
@@ -1873,7 +1873,7 @@ Reject unauthorized certificates (default: true).
 
 ### PgStoreConfig
 
-Defined in: [node/storage/pg-store.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L28)
+Defined in: [node/storage/pg-store.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L28)
 
 PostgreSQL connection configuration.
 
@@ -1885,7 +1885,7 @@ PostgreSQL connection configuration.
 readonly host?: string;
 ```
 
-Defined in: [node/storage/pg-store.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L29)
+Defined in: [node/storage/pg-store.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L29)
 
 ##### port?
 
@@ -1893,7 +1893,7 @@ Defined in: [node/storage/pg-store.ts:29](https://github.com/AgentiX-E/entity-re
 readonly port?: number;
 ```
 
-Defined in: [node/storage/pg-store.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L30)
+Defined in: [node/storage/pg-store.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L30)
 
 ##### database
 
@@ -1901,7 +1901,7 @@ Defined in: [node/storage/pg-store.ts:30](https://github.com/AgentiX-E/entity-re
 readonly database: string;
 ```
 
-Defined in: [node/storage/pg-store.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L31)
+Defined in: [node/storage/pg-store.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L31)
 
 ##### user?
 
@@ -1909,7 +1909,7 @@ Defined in: [node/storage/pg-store.ts:31](https://github.com/AgentiX-E/entity-re
 readonly user?: string;
 ```
 
-Defined in: [node/storage/pg-store.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L32)
+Defined in: [node/storage/pg-store.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L32)
 
 ##### password?
 
@@ -1917,7 +1917,7 @@ Defined in: [node/storage/pg-store.ts:32](https://github.com/AgentiX-E/entity-re
 readonly password?: string;
 ```
 
-Defined in: [node/storage/pg-store.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L33)
+Defined in: [node/storage/pg-store.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L33)
 
 ##### tls?
 
@@ -1925,7 +1925,7 @@ Defined in: [node/storage/pg-store.ts:33](https://github.com/AgentiX-E/entity-re
 readonly tls?: PgTlsConfig;
 ```
 
-Defined in: [node/storage/pg-store.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L34)
+Defined in: [node/storage/pg-store.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L34)
 
 ##### poolSize?
 
@@ -1933,7 +1933,7 @@ Defined in: [node/storage/pg-store.ts:34](https://github.com/AgentiX-E/entity-re
 readonly poolSize?: number;
 ```
 
-Defined in: [node/storage/pg-store.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L35)
+Defined in: [node/storage/pg-store.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L35)
 
 ##### connectTimeoutMs?
 
@@ -1941,7 +1941,7 @@ Defined in: [node/storage/pg-store.ts:35](https://github.com/AgentiX-E/entity-re
 readonly connectTimeoutMs?: number;
 ```
 
-Defined in: [node/storage/pg-store.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L37)
+Defined in: [node/storage/pg-store.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L37)
 
 TCP connect budget in milliseconds. Default: [DEFAULT\_CONNECT\_TIMEOUT\_MS](#default-connect-timeout-ms).
 
@@ -1951,7 +1951,7 @@ TCP connect budget in milliseconds. Default: [DEFAULT\_CONNECT\_TIMEOUT\_MS](#de
 readonly _schema?: string;
 ```
 
-Defined in: [node/storage/pg-store.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L39)
+Defined in: [node/storage/pg-store.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L39)
 
 Schema name for ER tables. Default: 'public'.
 
@@ -1959,7 +1959,7 @@ Schema name for ER tables. Default: 'public'.
 
 ### LMPair
 
-Defined in: [pipeline/llm-adapter.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L13)
+Defined in: [pipeline/llm-adapter.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L13)
 
 A pair submitted for LLM review.
 
@@ -1971,7 +1971,7 @@ A pair submitted for LLM review.
 readonly leftId: number;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L14)
+Defined in: [pipeline/llm-adapter.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L14)
 
 ##### rightId
 
@@ -1979,7 +1979,7 @@ Defined in: [pipeline/llm-adapter.ts:14](https://github.com/AgentiX-E/entity-res
 readonly rightId: number;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L15)
+Defined in: [pipeline/llm-adapter.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L15)
 
 ##### leftText
 
@@ -1987,7 +1987,7 @@ Defined in: [pipeline/llm-adapter.ts:15](https://github.com/AgentiX-E/entity-res
 readonly leftText: string;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L16)
+Defined in: [pipeline/llm-adapter.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L16)
 
 ##### rightText
 
@@ -1995,13 +1995,13 @@ Defined in: [pipeline/llm-adapter.ts:16](https://github.com/AgentiX-E/entity-res
 readonly rightText: string;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L17)
+Defined in: [pipeline/llm-adapter.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L17)
 
 ***
 
 ### LMPairVerdict
 
-Defined in: [pipeline/llm-adapter.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L21)
+Defined in: [pipeline/llm-adapter.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L21)
 
 Binary verdict from an LLM review.
 
@@ -2013,7 +2013,7 @@ Binary verdict from an LLM review.
 readonly leftId: number;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L22)
+Defined in: [pipeline/llm-adapter.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L22)
 
 ##### rightId
 
@@ -2021,7 +2021,7 @@ Defined in: [pipeline/llm-adapter.ts:22](https://github.com/AgentiX-E/entity-res
 readonly rightId: number;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L23)
+Defined in: [pipeline/llm-adapter.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L23)
 
 ##### verdict
 
@@ -2029,13 +2029,13 @@ Defined in: [pipeline/llm-adapter.ts:23](https://github.com/AgentiX-E/entity-res
 readonly verdict: "match" | "deny";
 ```
 
-Defined in: [pipeline/llm-adapter.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L24)
+Defined in: [pipeline/llm-adapter.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L24)
 
 ***
 
 ### LLMModelConfig
 
-Defined in: [pipeline/llm-adapter.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L34)
+Defined in: [pipeline/llm-adapter.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L34)
 
 Complete LLM model configuration.
 
@@ -2047,7 +2047,7 @@ Complete LLM model configuration.
 readonly name: string;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L36)
+Defined in: [pipeline/llm-adapter.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L36)
 
 Human-readable model name (e.g., "deepseek-v4-flash").
 
@@ -2057,7 +2057,7 @@ Human-readable model name (e.g., "deepseek-v4-flash").
 readonly endpoint: string;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L38)
+Defined in: [pipeline/llm-adapter.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L38)
 
 API endpoint URL.
 
@@ -2067,7 +2067,7 @@ API endpoint URL.
 readonly model: string;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L40)
+Defined in: [pipeline/llm-adapter.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L40)
 
 Model identifier passed to the API.
 
@@ -2077,7 +2077,7 @@ Model identifier passed to the API.
 readonly headers: Record<string, string>;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L42)
+Defined in: [pipeline/llm-adapter.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L42)
 
 HTTP headers (Authorization, Content-Type).
 
@@ -2087,7 +2087,7 @@ HTTP headers (Authorization, Content-Type).
 readonly maxTokens: number;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L44)
+Defined in: [pipeline/llm-adapter.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L44)
 
 Maximum token budget per API call.
 
@@ -2097,7 +2097,7 @@ Maximum token budget per API call.
 readonly temperature: number;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L46)
+Defined in: [pipeline/llm-adapter.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L46)
 
 Sampling temperature (0 = deterministic).
 
@@ -2107,7 +2107,7 @@ Sampling temperature (0 = deterministic).
 readonly batchSize: number;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L48)
+Defined in: [pipeline/llm-adapter.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L48)
 
 Pairs per API call.
 
@@ -2117,7 +2117,7 @@ Pairs per API call.
 readonly timeoutMs: number;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L50)
+Defined in: [pipeline/llm-adapter.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L50)
 
 Timeout per API call in ms.
 
@@ -2127,7 +2127,7 @@ Timeout per API call in ms.
 readonly buildPrompt: LMPromptBuilder;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:52](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L52)
+Defined in: [pipeline/llm-adapter.ts:52](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L52)
 
 Builds the prompt from pairs. Injected, not baked in.
 
@@ -2137,7 +2137,7 @@ Builds the prompt from pairs. Injected, not baked in.
 readonly parseResponse: LMParseResponse;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L54)
+Defined in: [pipeline/llm-adapter.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L54)
 
 Parses the API response into verdicts. Injected, not baked in.
 
@@ -2145,7 +2145,7 @@ Parses the API response into verdicts. Injected, not baked in.
 
 ### ILLMAdapter
 
-Defined in: [pipeline/llm-adapter.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L58)
+Defined in: [pipeline/llm-adapter.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L58)
 
 Standard LLM adapter — model-agnostic HTTP transport.
 
@@ -2157,7 +2157,7 @@ Standard LLM adapter — model-agnostic HTTP transport.
 review(pairs): Promise<LMPairVerdict[]>;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L60)
+Defined in: [pipeline/llm-adapter.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L60)
 
 Review a batch of pairs, returning binary verdicts.
 
@@ -2177,7 +2177,7 @@ Review a batch of pairs, returning binary verdicts.
 dispose(): Promise<void>;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L62)
+Defined in: [pipeline/llm-adapter.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L62)
 
 Release resources.
 
@@ -2193,7 +2193,7 @@ Release resources.
 type BuiltinStorageBackend = "auto" | "duckdb" | "postgres" | "memory";
 ```
 
-Defined in: [node/storage-resolver.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L26)
+Defined in: [node/storage-resolver.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L26)
 
 Built-in backends plus 'auto' for environment-based selection.
 
@@ -2208,7 +2208,7 @@ type StorageBackend =
 };
 ```
 
-Defined in: [node/storage-resolver.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L29)
+Defined in: [node/storage-resolver.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L29)
 
 Backend name: a built-in or any provider registered by the host.
 
@@ -2220,7 +2220,7 @@ Backend name: a built-in or any provider registered by the host.
 type ResolvedStorage = StorageResolution;
 ```
 
-Defined in: [node/storage-resolver.ts:81](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L81)
+Defined in: [node/storage-resolver.ts:81](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L81)
 
 Resolved storage with metadata about the active backend.
 
@@ -2232,7 +2232,7 @@ Resolved storage with metadata about the active backend.
 const DEFAULT_CONNECT_TIMEOUT_MS: 5000 = 5_000;
 ```
 
-Defined in: [node/storage/pg-store.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L49)
+Defined in: [node/storage/pg-store.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L49)
 
 Budget for establishing a single pool connection.
 
@@ -2248,7 +2248,7 @@ kernel SYN-retry cycle (130 s on Linux). Startup must fail fast instead.
 const ER_SCHEMA_SQL: "\nCREATE TABLE IF NOT EXISTS er_entities (\n  cluster_id   TEXT PRIMARY KEY,\n  member_ids   INTEGER[] NOT NULL DEFAULT '{}',\n  cohesion     DOUBLE PRECISION DEFAULT 0,\n  created_at   TIMESTAMPTZ DEFAULT NOW(),\n  updated_at   TIMESTAMPTZ DEFAULT NOW()\n);\n\nCREATE INDEX IF NOT EXISTS idx_er_entities_updated\n  ON er_entities (updated_at DESC);\n";
 ```
 
-Defined in: [node/storage/pg-store.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L62)
+Defined in: [node/storage/pg-store.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L62)
 
 ## Functions
 
@@ -2258,7 +2258,7 @@ Defined in: [node/storage/pg-store.ts:62](https://github.com/AgentiX-E/entity-re
 function createNodeStorageRegistry(): StorageRegistry;
 ```
 
-Defined in: [node/storage-resolver.ts:125](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L125)
+Defined in: [node/storage-resolver.ts:125](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L125)
 
 Create a fresh registry containing the built-in Node providers.
 
@@ -2274,7 +2274,7 @@ Create a fresh registry containing the built-in Node providers.
 function resolveStorage(options?, logger?): Promise<StorageResolution>;
 ```
 
-Defined in: [node/storage-resolver.ts:153](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage-resolver.ts#L153)
+Defined in: [node/storage-resolver.ts:153](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage-resolver.ts#L153)
 
 Resolve and initialize the appropriate storage backend.
 
@@ -2309,7 +2309,7 @@ that is actually serving, never just the requested engine.
 function buildPoolConfig(config, logger?): PoolConfig;
 ```
 
-Defined in: [node/storage/pg-store.ts:88](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/node/storage/pg-store.ts#L88)
+Defined in: [node/storage/pg-store.ts:88](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/node/storage/pg-store.ts#L88)
 
 Build a pg PoolConfig from our config with mTLS support.
 This is a pure function — testable without a real database.
@@ -2333,7 +2333,7 @@ This is a pure function — testable without a real database.
 function simpleMatchPrompt(): LMPromptBuilder;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L72)
+Defined in: [pipeline/llm-adapter.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L72)
 
 Creates a prompt builder that requests MATCH/NO_MATCH per pair.
 This format works with DeepSeek, GLM-4, GPT-4o-mini, and most
@@ -2351,7 +2351,7 @@ instruction-tuned models when prompted correctly.
 function fewShotMatchPrompt(): LMPromptBuilder;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:88](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L88)
+Defined in: [pipeline/llm-adapter.ts:88](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L88)
 
 Creates a few-shot prompt builder — shows expected output format
 before asking for real verdicts. Better for models that tend to
@@ -2369,7 +2369,7 @@ produce verbose output (GLM-4 family).
 function standardMatchParser(): LMParseResponse;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:107](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L107)
+Defined in: [pipeline/llm-adapter.ts:107](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L107)
 
 Standard response parser: matches "N. MATCH" / "N. NO_MATCH" patterns.
 Works with both simple and few-shot prompt formats.
@@ -2386,7 +2386,7 @@ Works with both simple and few-shot prompt formats.
 function deepSeekV4FlashConfig(apiKey): LLMModelConfig;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L132)
+Defined in: [pipeline/llm-adapter.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L132)
 
 DeepSeek v4 Flash — best general-purpose, strict format adherence.
 Uses simple prompt (no few-shot needed — DeepSeek follows instructions).
@@ -2409,7 +2409,7 @@ Uses simple prompt (no few-shot needed — DeepSeek follows instructions).
 function glm4Config(apiKey): LLMModelConfig;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:154](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L154)
+Defined in: [pipeline/llm-adapter.ts:154](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L154)
 
 Zhipu GLM-4 — needs few-shot prompting to adhere to format.
 Standard GLM-4 is better than flash for product matching.
@@ -2432,7 +2432,7 @@ Standard GLM-4 is better than flash for product matching.
 function glm4FlashConfig(apiKey): LLMModelConfig;
 ```
 
-Defined in: [pipeline/llm-adapter.ts:175](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/pipeline/llm-adapter.ts#L175)
+Defined in: [pipeline/llm-adapter.ts:175](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/pipeline/llm-adapter.ts#L175)
 
 Zhipu GLM-4 Flash — fast/cheap, needs few-shot.
 

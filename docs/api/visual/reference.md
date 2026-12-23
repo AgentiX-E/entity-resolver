@@ -2,7 +2,7 @@
 
 ### `abstract` ErBaseElement
 
-Defined in: [components/web/elements.ts:123](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L123)
+Defined in: [components/web/elements.ts:123](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L123)
 
 Base class for entity-resolver web components.
 Provides common Shadow DOM setup and attribute observation.
@@ -30,7 +30,7 @@ using :host selectors, rather than polluting the host element's inline styles.
 new ErBaseElement(): ErBaseElement;
 ```
 
-Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
+Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
 
 ###### Returns
 
@@ -48,7 +48,7 @@ Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity
 protected root: ShadowRoot;
 ```
 
-Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
+Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
 
 #### Methods
 
@@ -58,7 +58,7 @@ Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity
 protected buildThemeStyle(): HTMLStyleElement;
 ```
 
-Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
+Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
 
 Build a `<style>` element with :host theme variables for the Shadow DOM.
 
@@ -72,7 +72,7 @@ Build a `<style>` element with :host theme variables for the Shadow DOM.
 protected parseDataAttr<T>(attr): T | null;
 ```
 
-Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
+Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
 
 Parse a JSON attribute value safely.
 
@@ -96,7 +96,7 @@ Parse a JSON attribute value safely.
 
 ### ErWaterfallElement
 
-Defined in: [components/web/elements.ts:178](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L178)
+Defined in: [components/web/elements.ts:178](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L178)
 
 Base class for entity-resolver web components.
 Provides common Shadow DOM setup and attribute observation.
@@ -116,7 +116,7 @@ using :host selectors, rather than polluting the host element's inline styles.
 new ErWaterfallElement(): ErWaterfallElement;
 ```
 
-Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
+Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
 
 ###### Returns
 
@@ -134,7 +134,7 @@ Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity
 protected root: ShadowRoot;
 ```
 
-Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
+Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
 
 ###### Inherited from
 
@@ -146,7 +146,7 @@ Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity
 readonly static observedAttributes: string[];
 ```
 
-Defined in: [components/web/elements.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L179)
+Defined in: [components/web/elements.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L179)
 
 #### Accessors
 
@@ -158,7 +158,7 @@ Defined in: [components/web/elements.ts:179](https://github.com/AgentiX-E/entity
 get data(): WaterfallChartData | null;
 ```
 
-Defined in: [components/web/elements.ts:184](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L184)
+Defined in: [components/web/elements.ts:184](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L184)
 
 Chart data; assigning re-renders the component.
 
@@ -172,7 +172,7 @@ Chart data; assigning re-renders the component.
 set data(value): void;
 ```
 
-Defined in: [components/web/elements.ts:188](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L188)
+Defined in: [components/web/elements.ts:188](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L188)
 
 ###### Parameters
 
@@ -192,7 +192,7 @@ Defined in: [components/web/elements.ts:188](https://github.com/AgentiX-E/entity
 protected buildThemeStyle(): HTMLStyleElement;
 ```
 
-Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
+Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
 
 Build a `<style>` element with :host theme variables for the Shadow DOM.
 
@@ -210,7 +210,7 @@ Build a `<style>` element with :host theme variables for the Shadow DOM.
 protected parseDataAttr<T>(attr): T | null;
 ```
 
-Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
+Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
 
 Parse a JSON attribute value safely.
 
@@ -240,7 +240,7 @@ Parse a JSON attribute value safely.
 connectedCallback(): void;
 ```
 
-Defined in: [components/web/elements.ts:193](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L193)
+Defined in: [components/web/elements.ts:193](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L193)
 
 ###### Returns
 
@@ -256,7 +256,7 @@ attributeChangedCallback(
 ): void;
 ```
 
-Defined in: [components/web/elements.ts:197](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L197)
+Defined in: [components/web/elements.ts:197](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L197)
 
 ###### Parameters
 
@@ -274,7 +274,7 @@ Defined in: [components/web/elements.ts:197](https://github.com/AgentiX-E/entity
 
 ### ErHistogramElement
 
-Defined in: [components/web/elements.ts:227](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L227)
+Defined in: [components/web/elements.ts:227](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L227)
 
 Base class for entity-resolver web components.
 Provides common Shadow DOM setup and attribute observation.
@@ -294,7 +294,7 @@ using :host selectors, rather than polluting the host element's inline styles.
 new ErHistogramElement(): ErHistogramElement;
 ```
 
-Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
+Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
 
 ###### Returns
 
@@ -312,7 +312,7 @@ Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity
 protected root: ShadowRoot;
 ```
 
-Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
+Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
 
 ###### Inherited from
 
@@ -324,7 +324,7 @@ Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity
 readonly static observedAttributes: string[];
 ```
 
-Defined in: [components/web/elements.ts:228](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L228)
+Defined in: [components/web/elements.ts:228](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L228)
 
 #### Accessors
 
@@ -336,7 +336,7 @@ Defined in: [components/web/elements.ts:228](https://github.com/AgentiX-E/entity
 get data(): HistogramData | null;
 ```
 
-Defined in: [components/web/elements.ts:233](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L233)
+Defined in: [components/web/elements.ts:233](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L233)
 
 Chart data; assigning re-renders the component.
 
@@ -350,7 +350,7 @@ Chart data; assigning re-renders the component.
 set data(value): void;
 ```
 
-Defined in: [components/web/elements.ts:237](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L237)
+Defined in: [components/web/elements.ts:237](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L237)
 
 ###### Parameters
 
@@ -370,7 +370,7 @@ Defined in: [components/web/elements.ts:237](https://github.com/AgentiX-E/entity
 protected buildThemeStyle(): HTMLStyleElement;
 ```
 
-Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
+Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
 
 Build a `<style>` element with :host theme variables for the Shadow DOM.
 
@@ -388,7 +388,7 @@ Build a `<style>` element with :host theme variables for the Shadow DOM.
 protected parseDataAttr<T>(attr): T | null;
 ```
 
-Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
+Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
 
 Parse a JSON attribute value safely.
 
@@ -418,7 +418,7 @@ Parse a JSON attribute value safely.
 connectedCallback(): void;
 ```
 
-Defined in: [components/web/elements.ts:242](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L242)
+Defined in: [components/web/elements.ts:242](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L242)
 
 ###### Returns
 
@@ -434,7 +434,7 @@ attributeChangedCallback(
 ): void;
 ```
 
-Defined in: [components/web/elements.ts:246](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L246)
+Defined in: [components/web/elements.ts:246](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L246)
 
 ###### Parameters
 
@@ -452,7 +452,7 @@ Defined in: [components/web/elements.ts:246](https://github.com/AgentiX-E/entity
 
 ### ErClusterExplorerElement
 
-Defined in: [components/web/elements.ts:275](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L275)
+Defined in: [components/web/elements.ts:275](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L275)
 
 Base class for entity-resolver web components.
 Provides common Shadow DOM setup and attribute observation.
@@ -472,7 +472,7 @@ using :host selectors, rather than polluting the host element's inline styles.
 new ErClusterExplorerElement(): ErClusterExplorerElement;
 ```
 
-Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
+Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
 
 ###### Returns
 
@@ -490,7 +490,7 @@ Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity
 protected root: ShadowRoot;
 ```
 
-Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
+Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
 
 ###### Inherited from
 
@@ -502,7 +502,7 @@ Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity
 readonly static observedAttributes: string[];
 ```
 
-Defined in: [components/web/elements.ts:276](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L276)
+Defined in: [components/web/elements.ts:276](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L276)
 
 #### Accessors
 
@@ -514,7 +514,7 @@ Defined in: [components/web/elements.ts:276](https://github.com/AgentiX-E/entity
 get data(): ClusterExplorerData | null;
 ```
 
-Defined in: [components/web/elements.ts:281](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L281)
+Defined in: [components/web/elements.ts:281](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L281)
 
 Chart data; assigning re-renders the component.
 
@@ -528,7 +528,7 @@ Chart data; assigning re-renders the component.
 set data(value): void;
 ```
 
-Defined in: [components/web/elements.ts:285](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L285)
+Defined in: [components/web/elements.ts:285](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L285)
 
 ###### Parameters
 
@@ -548,7 +548,7 @@ Defined in: [components/web/elements.ts:285](https://github.com/AgentiX-E/entity
 protected buildThemeStyle(): HTMLStyleElement;
 ```
 
-Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
+Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
 
 Build a `<style>` element with :host theme variables for the Shadow DOM.
 
@@ -566,7 +566,7 @@ Build a `<style>` element with :host theme variables for the Shadow DOM.
 protected parseDataAttr<T>(attr): T | null;
 ```
 
-Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
+Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
 
 Parse a JSON attribute value safely.
 
@@ -596,7 +596,7 @@ Parse a JSON attribute value safely.
 connectedCallback(): void;
 ```
 
-Defined in: [components/web/elements.ts:290](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L290)
+Defined in: [components/web/elements.ts:290](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L290)
 
 ###### Returns
 
@@ -612,7 +612,7 @@ attributeChangedCallback(
 ): void;
 ```
 
-Defined in: [components/web/elements.ts:294](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L294)
+Defined in: [components/web/elements.ts:294](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L294)
 
 ###### Parameters
 
@@ -630,7 +630,7 @@ Defined in: [components/web/elements.ts:294](https://github.com/AgentiX-E/entity
 
 ### ErMuChartElement
 
-Defined in: [components/web/elements.ts:370](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L370)
+Defined in: [components/web/elements.ts:370](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L370)
 
 Base class for entity-resolver web components.
 Provides common Shadow DOM setup and attribute observation.
@@ -650,7 +650,7 @@ using :host selectors, rather than polluting the host element's inline styles.
 new ErMuChartElement(): ErMuChartElement;
 ```
 
-Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
+Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
 
 ###### Returns
 
@@ -668,7 +668,7 @@ Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity
 protected root: ShadowRoot;
 ```
 
-Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
+Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
 
 ###### Inherited from
 
@@ -680,7 +680,7 @@ Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity
 readonly static observedAttributes: string[];
 ```
 
-Defined in: [components/web/elements.ts:371](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L371)
+Defined in: [components/web/elements.ts:371](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L371)
 
 #### Accessors
 
@@ -692,7 +692,7 @@ Defined in: [components/web/elements.ts:371](https://github.com/AgentiX-E/entity
 get data(): MuChartData | null;
 ```
 
-Defined in: [components/web/elements.ts:376](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L376)
+Defined in: [components/web/elements.ts:376](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L376)
 
 Chart data; assigning re-renders the component.
 
@@ -706,7 +706,7 @@ Chart data; assigning re-renders the component.
 set data(value): void;
 ```
 
-Defined in: [components/web/elements.ts:380](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L380)
+Defined in: [components/web/elements.ts:380](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L380)
 
 ###### Parameters
 
@@ -726,7 +726,7 @@ Defined in: [components/web/elements.ts:380](https://github.com/AgentiX-E/entity
 protected buildThemeStyle(): HTMLStyleElement;
 ```
 
-Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
+Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
 
 Build a `<style>` element with :host theme variables for the Shadow DOM.
 
@@ -744,7 +744,7 @@ Build a `<style>` element with :host theme variables for the Shadow DOM.
 protected parseDataAttr<T>(attr): T | null;
 ```
 
-Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
+Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
 
 Parse a JSON attribute value safely.
 
@@ -774,7 +774,7 @@ Parse a JSON attribute value safely.
 connectedCallback(): void;
 ```
 
-Defined in: [components/web/elements.ts:385](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L385)
+Defined in: [components/web/elements.ts:385](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L385)
 
 ###### Returns
 
@@ -790,7 +790,7 @@ attributeChangedCallback(
 ): void;
 ```
 
-Defined in: [components/web/elements.ts:389](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L389)
+Defined in: [components/web/elements.ts:389](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L389)
 
 ###### Parameters
 
@@ -808,7 +808,7 @@ Defined in: [components/web/elements.ts:389](https://github.com/AgentiX-E/entity
 
 ### ErEvaluationRadarElement
 
-Defined in: [components/web/elements.ts:481](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L481)
+Defined in: [components/web/elements.ts:481](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L481)
 
 Base class for entity-resolver web components.
 Provides common Shadow DOM setup and attribute observation.
@@ -828,7 +828,7 @@ using :host selectors, rather than polluting the host element's inline styles.
 new ErEvaluationRadarElement(): ErEvaluationRadarElement;
 ```
 
-Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
+Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L126)
 
 ###### Returns
 
@@ -846,7 +846,7 @@ Defined in: [components/web/elements.ts:126](https://github.com/AgentiX-E/entity
 protected root: ShadowRoot;
 ```
 
-Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
+Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L124)
 
 ###### Inherited from
 
@@ -858,7 +858,7 @@ Defined in: [components/web/elements.ts:124](https://github.com/AgentiX-E/entity
 readonly static observedAttributes: string[];
 ```
 
-Defined in: [components/web/elements.ts:482](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L482)
+Defined in: [components/web/elements.ts:482](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L482)
 
 #### Accessors
 
@@ -870,7 +870,7 @@ Defined in: [components/web/elements.ts:482](https://github.com/AgentiX-E/entity
 get data(): EvaluationRadarData | null;
 ```
 
-Defined in: [components/web/elements.ts:487](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L487)
+Defined in: [components/web/elements.ts:487](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L487)
 
 Chart data; assigning re-renders the component.
 
@@ -884,7 +884,7 @@ Chart data; assigning re-renders the component.
 set data(value): void;
 ```
 
-Defined in: [components/web/elements.ts:491](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L491)
+Defined in: [components/web/elements.ts:491](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L491)
 
 ###### Parameters
 
@@ -904,7 +904,7 @@ Defined in: [components/web/elements.ts:491](https://github.com/AgentiX-E/entity
 protected buildThemeStyle(): HTMLStyleElement;
 ```
 
-Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
+Defined in: [components/web/elements.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L132)
 
 Build a `<style>` element with :host theme variables for the Shadow DOM.
 
@@ -922,7 +922,7 @@ Build a `<style>` element with :host theme variables for the Shadow DOM.
 protected parseDataAttr<T>(attr): T | null;
 ```
 
-Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
+Defined in: [components/web/elements.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L141)
 
 Parse a JSON attribute value safely.
 
@@ -952,7 +952,7 @@ Parse a JSON attribute value safely.
 connectedCallback(): void;
 ```
 
-Defined in: [components/web/elements.ts:496](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L496)
+Defined in: [components/web/elements.ts:496](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L496)
 
 ###### Returns
 
@@ -968,7 +968,7 @@ attributeChangedCallback(
 ): void;
 ```
 
-Defined in: [components/web/elements.ts:500](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L500)
+Defined in: [components/web/elements.ts:500](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L500)
 
 ###### Parameters
 
@@ -986,7 +986,7 @@ Defined in: [components/web/elements.ts:500](https://github.com/AgentiX-E/entity
 
 ### ComparisonViewer
 
-Defined in: [dashboard/comparison-viewer.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/comparison-viewer.ts#L83)
+Defined in: [dashboard/comparison-viewer.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/comparison-viewer.ts#L83)
 
 Comparison Viewer Custom Element.
 
@@ -1006,7 +1006,7 @@ Usage:
 new ComparisonViewer(): ComparisonViewer;
 ```
 
-Defined in: [dashboard/comparison-viewer.ts:86](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/comparison-viewer.ts#L86)
+Defined in: [dashboard/comparison-viewer.ts:86](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/comparison-viewer.ts#L86)
 
 ###### Returns
 
@@ -1028,7 +1028,7 @@ load(
 ): void;
 ```
 
-Defined in: [dashboard/comparison-viewer.ts:95](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/comparison-viewer.ts#L95)
+Defined in: [dashboard/comparison-viewer.ts:95](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/comparison-viewer.ts#L95)
 
 Load comparison data for a specific pair.
 
@@ -1048,7 +1048,7 @@ Load comparison data for a specific pair.
 
 ### DashboardEventBus
 
-Defined in: [dashboard/interactions.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/interactions.ts#L33)
+Defined in: [dashboard/interactions.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/interactions.ts#L33)
 
 Singleton event bus shared across all dashboard components.
 
@@ -1060,7 +1060,7 @@ Singleton event bus shared across all dashboard components.
 new DashboardEventBus(root): DashboardEventBus;
 ```
 
-Defined in: [dashboard/interactions.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/interactions.ts#L38)
+Defined in: [dashboard/interactions.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/interactions.ts#L38)
 
 ###### Parameters
 
@@ -1080,7 +1080,7 @@ Defined in: [dashboard/interactions.ts:38](https://github.com/AgentiX-E/entity-r
 emit(type, detail?): void;
 ```
 
-Defined in: [dashboard/interactions.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/interactions.ts#L58)
+Defined in: [dashboard/interactions.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/interactions.ts#L58)
 
 Dispatch an event to every bus listening on the same element.
 
@@ -1101,7 +1101,7 @@ Dispatch an event to every bus listening on the same element.
 on(type, handler): () => void;
 ```
 
-Defined in: [dashboard/interactions.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/interactions.ts#L82)
+Defined in: [dashboard/interactions.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/interactions.ts#L82)
 
 Register a listener for a specific event type. Returns unsubscribe function.
 
@@ -1122,7 +1122,7 @@ Register a listener for a specific event type. Returns unsubscribe function.
 destroy(): void;
 ```
 
-Defined in: [dashboard/interactions.ts:95](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/interactions.ts#L95)
+Defined in: [dashboard/interactions.ts:95](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/interactions.ts#L95)
 
 Remove all handlers and DOM bridges. Used for cleanup on unmount.
 
@@ -1134,7 +1134,7 @@ Remove all handlers and DOM bridges. Used for cleanup on unmount.
 
 ### DashboardShell
 
-Defined in: [dashboard/shell.ts:136](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/shell.ts#L136)
+Defined in: [dashboard/shell.ts:136](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/shell.ts#L136)
 
 Dashboard Shell Custom Element.
 
@@ -1154,7 +1154,7 @@ Usage:
 new DashboardShell(): DashboardShell;
 ```
 
-Defined in: [dashboard/shell.ts:143](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/shell.ts#L143)
+Defined in: [dashboard/shell.ts:143](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/shell.ts#L143)
 
 ###### Returns
 
@@ -1172,7 +1172,7 @@ Defined in: [dashboard/shell.ts:143](https://github.com/AgentiX-E/entity-resolve
 connectedCallback(): void;
 ```
 
-Defined in: [dashboard/shell.ts:149](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/shell.ts#L149)
+Defined in: [dashboard/shell.ts:149](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/shell.ts#L149)
 
 ###### Returns
 
@@ -1184,7 +1184,7 @@ Defined in: [dashboard/shell.ts:149](https://github.com/AgentiX-E/entity-resolve
 disconnectedCallback(): void;
 ```
 
-Defined in: [dashboard/shell.ts:154](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/shell.ts#L154)
+Defined in: [dashboard/shell.ts:154](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/shell.ts#L154)
 
 ###### Returns
 
@@ -1196,7 +1196,7 @@ Defined in: [dashboard/shell.ts:154](https://github.com/AgentiX-E/entity-resolve
 load(result, records?): void;
 ```
 
-Defined in: [dashboard/shell.ts:164](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/shell.ts#L164)
+Defined in: [dashboard/shell.ts:164](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/shell.ts#L164)
 
 Load a PipelineResult and render all visualizations.
 
@@ -1215,7 +1215,7 @@ Load a PipelineResult and render all visualizations.
 
 ### DashboardEvent
 
-Defined in: [dashboard/interactions.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/interactions.ts#L16)
+Defined in: [dashboard/interactions.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/interactions.ts#L16)
 
 #### Properties
 
@@ -1225,7 +1225,7 @@ Defined in: [dashboard/interactions.ts:16](https://github.com/AgentiX-E/entity-r
 type: DashboardEventType;
 ```
 
-Defined in: [dashboard/interactions.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/interactions.ts#L17)
+Defined in: [dashboard/interactions.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/interactions.ts#L17)
 
 ##### detail?
 
@@ -1233,13 +1233,13 @@ Defined in: [dashboard/interactions.ts:17](https://github.com/AgentiX-E/entity-r
 detail?: Record<string, unknown>;
 ```
 
-Defined in: [dashboard/interactions.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/interactions.ts#L18)
+Defined in: [dashboard/interactions.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/interactions.ts#L18)
 
 ***
 
 ### WaterfallBar
 
-Defined in: [data/api.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L12)
+Defined in: [data/api.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L12)
 
 A single bar in the waterfall chart.
 
@@ -1251,7 +1251,7 @@ A single bar in the waterfall chart.
 readonly label: string;
 ```
 
-Defined in: [data/api.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L13)
+Defined in: [data/api.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L13)
 
 ##### weight
 
@@ -1259,7 +1259,7 @@ Defined in: [data/api.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/5
 readonly weight: number;
 ```
 
-Defined in: [data/api.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L14)
+Defined in: [data/api.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L14)
 
 ##### cumulative
 
@@ -1267,7 +1267,7 @@ Defined in: [data/api.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/5
 readonly cumulative: number;
 ```
 
-Defined in: [data/api.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L15)
+Defined in: [data/api.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L15)
 
 ##### valueA
 
@@ -1275,7 +1275,7 @@ Defined in: [data/api.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/5
 readonly valueA: string;
 ```
 
-Defined in: [data/api.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L16)
+Defined in: [data/api.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L16)
 
 ##### valueB
 
@@ -1283,7 +1283,7 @@ Defined in: [data/api.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/5
 readonly valueB: string;
 ```
 
-Defined in: [data/api.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L17)
+Defined in: [data/api.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L17)
 
 ##### comparisonLevel
 
@@ -1291,13 +1291,13 @@ Defined in: [data/api.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/5
 readonly comparisonLevel: string;
 ```
 
-Defined in: [data/api.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L18)
+Defined in: [data/api.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L18)
 
 ***
 
 ### WaterfallChartData
 
-Defined in: [data/api.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L22)
+Defined in: [data/api.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L22)
 
 Complete waterfall chart data for a record pair.
 
@@ -1312,7 +1312,7 @@ readonly recordPair: {
 };
 ```
 
-Defined in: [data/api.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L23)
+Defined in: [data/api.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L23)
 
 ###### idA
 
@@ -1332,7 +1332,7 @@ readonly idB: number;
 readonly priorWeight: number;
 ```
 
-Defined in: [data/api.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L24)
+Defined in: [data/api.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L24)
 
 ##### bars
 
@@ -1340,7 +1340,7 @@ Defined in: [data/api.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/5
 readonly bars: readonly WaterfallBar[];
 ```
 
-Defined in: [data/api.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L25)
+Defined in: [data/api.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L25)
 
 ##### totalWeight
 
@@ -1348,7 +1348,7 @@ Defined in: [data/api.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/5
 readonly totalWeight: number;
 ```
 
-Defined in: [data/api.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L26)
+Defined in: [data/api.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L26)
 
 ##### matchProbability
 
@@ -1356,13 +1356,13 @@ Defined in: [data/api.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/5
 readonly matchProbability: number;
 ```
 
-Defined in: [data/api.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L27)
+Defined in: [data/api.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L27)
 
 ***
 
 ### HistogramBin
 
-Defined in: [data/api.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L82)
+Defined in: [data/api.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L82)
 
 A histogram bin for match weight distribution.
 
@@ -1374,7 +1374,7 @@ A histogram bin for match weight distribution.
 readonly minWeight: number;
 ```
 
-Defined in: [data/api.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L83)
+Defined in: [data/api.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L83)
 
 ##### maxWeight
 
@@ -1382,7 +1382,7 @@ Defined in: [data/api.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/5
 readonly maxWeight: number;
 ```
 
-Defined in: [data/api.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L84)
+Defined in: [data/api.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L84)
 
 ##### count
 
@@ -1390,13 +1390,13 @@ Defined in: [data/api.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/5
 readonly count: number;
 ```
 
-Defined in: [data/api.ts:85](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L85)
+Defined in: [data/api.ts:85](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L85)
 
 ***
 
 ### HistogramData
 
-Defined in: [data/api.ts:89](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L89)
+Defined in: [data/api.ts:89](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L89)
 
 Complete histogram data.
 
@@ -1408,7 +1408,7 @@ Complete histogram data.
 readonly bins: readonly HistogramBin[];
 ```
 
-Defined in: [data/api.ts:90](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L90)
+Defined in: [data/api.ts:90](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L90)
 
 ##### threshold?
 
@@ -1416,7 +1416,7 @@ Defined in: [data/api.ts:90](https://github.com/AgentiX-E/entity-resolver/blob/5
 readonly threshold?: number;
 ```
 
-Defined in: [data/api.ts:91](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L91)
+Defined in: [data/api.ts:91](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L91)
 
 ##### summary
 
@@ -1428,7 +1428,7 @@ readonly summary: {
 };
 ```
 
-Defined in: [data/api.ts:92](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L92)
+Defined in: [data/api.ts:92](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L92)
 
 ###### totalPairs
 
@@ -1452,7 +1452,7 @@ readonly belowThreshold: number;
 
 ### MuFieldData
 
-Defined in: [data/api.ts:164](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L164)
+Defined in: [data/api.ts:164](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L164)
 
 A single field's m/u parameters.
 
@@ -1464,7 +1464,7 @@ A single field's m/u parameters.
 readonly field: string;
 ```
 
-Defined in: [data/api.ts:165](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L165)
+Defined in: [data/api.ts:165](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L165)
 
 ##### levels
 
@@ -1472,13 +1472,13 @@ Defined in: [data/api.ts:165](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly levels: readonly MuLevelData[];
 ```
 
-Defined in: [data/api.ts:166](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L166)
+Defined in: [data/api.ts:166](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L166)
 
 ***
 
 ### MuLevelData
 
-Defined in: [data/api.ts:170](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L170)
+Defined in: [data/api.ts:170](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L170)
 
 Parameters for one comparison level.
 
@@ -1490,7 +1490,7 @@ Parameters for one comparison level.
 readonly label: string;
 ```
 
-Defined in: [data/api.ts:171](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L171)
+Defined in: [data/api.ts:171](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L171)
 
 ##### mProbability
 
@@ -1498,7 +1498,7 @@ Defined in: [data/api.ts:171](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly mProbability: number;
 ```
 
-Defined in: [data/api.ts:172](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L172)
+Defined in: [data/api.ts:172](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L172)
 
 ##### uProbability
 
@@ -1506,7 +1506,7 @@ Defined in: [data/api.ts:172](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly uProbability: number;
 ```
 
-Defined in: [data/api.ts:173](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L173)
+Defined in: [data/api.ts:173](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L173)
 
 ##### weight
 
@@ -1514,13 +1514,13 @@ Defined in: [data/api.ts:173](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly weight: number;
 ```
 
-Defined in: [data/api.ts:174](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L174)
+Defined in: [data/api.ts:174](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L174)
 
 ***
 
 ### MuChartData
 
-Defined in: [data/api.ts:178](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L178)
+Defined in: [data/api.ts:178](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L178)
 
 Complete m/u chart data.
 
@@ -1532,7 +1532,7 @@ Complete m/u chart data.
 readonly fields: readonly MuFieldData[];
 ```
 
-Defined in: [data/api.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L179)
+Defined in: [data/api.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L179)
 
 ##### lambda
 
@@ -1540,13 +1540,13 @@ Defined in: [data/api.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly lambda: number;
 ```
 
-Defined in: [data/api.ts:180](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L180)
+Defined in: [data/api.ts:180](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L180)
 
 ***
 
 ### ClusterTreeNode
 
-Defined in: [data/api.ts:213](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L213)
+Defined in: [data/api.ts:213](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L213)
 
 Tree node for cluster exploration.
 
@@ -1558,7 +1558,7 @@ Tree node for cluster exploration.
 readonly id: string;
 ```
 
-Defined in: [data/api.ts:214](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L214)
+Defined in: [data/api.ts:214](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L214)
 
 ##### label
 
@@ -1566,7 +1566,7 @@ Defined in: [data/api.ts:214](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly label: string;
 ```
 
-Defined in: [data/api.ts:215](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L215)
+Defined in: [data/api.ts:215](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L215)
 
 ##### size
 
@@ -1574,7 +1574,7 @@ Defined in: [data/api.ts:215](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly size: number;
 ```
 
-Defined in: [data/api.ts:216](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L216)
+Defined in: [data/api.ts:216](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L216)
 
 ##### cohesion
 
@@ -1582,7 +1582,7 @@ Defined in: [data/api.ts:216](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly cohesion: number;
 ```
 
-Defined in: [data/api.ts:217](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L217)
+Defined in: [data/api.ts:217](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L217)
 
 ##### children
 
@@ -1590,13 +1590,13 @@ Defined in: [data/api.ts:217](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly children: readonly ClusterTreeNode[];
 ```
 
-Defined in: [data/api.ts:218](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L218)
+Defined in: [data/api.ts:218](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L218)
 
 ***
 
 ### ClusterExplorerData
 
-Defined in: [data/api.ts:222](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L222)
+Defined in: [data/api.ts:222](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L222)
 
 Complete cluster explorer data.
 
@@ -1608,7 +1608,7 @@ Complete cluster explorer data.
 readonly tree: ClusterTreeNode;
 ```
 
-Defined in: [data/api.ts:223](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L223)
+Defined in: [data/api.ts:223](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L223)
 
 ##### totalClusters
 
@@ -1616,7 +1616,7 @@ Defined in: [data/api.ts:223](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly totalClusters: number;
 ```
 
-Defined in: [data/api.ts:224](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L224)
+Defined in: [data/api.ts:224](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L224)
 
 ##### totalRecords
 
@@ -1624,7 +1624,7 @@ Defined in: [data/api.ts:224](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly totalRecords: number;
 ```
 
-Defined in: [data/api.ts:225](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L225)
+Defined in: [data/api.ts:225](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L225)
 
 ##### singletonCount
 
@@ -1632,13 +1632,13 @@ Defined in: [data/api.ts:225](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly singletonCount: number;
 ```
 
-Defined in: [data/api.ts:226](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L226)
+Defined in: [data/api.ts:226](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L226)
 
 ***
 
 ### RecordSummary
 
-Defined in: [data/api.ts:230](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L230)
+Defined in: [data/api.ts:230](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L230)
 
 A summary of a single record for display in cluster view.
 
@@ -1650,7 +1650,7 @@ A summary of a single record for display in cluster view.
 readonly id: number;
 ```
 
-Defined in: [data/api.ts:231](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L231)
+Defined in: [data/api.ts:231](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L231)
 
 ##### fields
 
@@ -1658,13 +1658,13 @@ Defined in: [data/api.ts:231](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly fields: Readonly<Record<string, unknown>>;
 ```
 
-Defined in: [data/api.ts:232](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L232)
+Defined in: [data/api.ts:232](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L232)
 
 ***
 
 ### EvaluationAxis
 
-Defined in: [data/api.ts:279](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L279)
+Defined in: [data/api.ts:279](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L279)
 
 Single axis in the evaluation radar chart.
 
@@ -1676,7 +1676,7 @@ Single axis in the evaluation radar chart.
 readonly name: string;
 ```
 
-Defined in: [data/api.ts:280](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L280)
+Defined in: [data/api.ts:280](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L280)
 
 ##### value
 
@@ -1684,7 +1684,7 @@ Defined in: [data/api.ts:280](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly value: number;
 ```
 
-Defined in: [data/api.ts:281](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L281)
+Defined in: [data/api.ts:281](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L281)
 
 ##### maxValue
 
@@ -1692,13 +1692,13 @@ Defined in: [data/api.ts:281](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly maxValue: number;
 ```
 
-Defined in: [data/api.ts:282](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L282)
+Defined in: [data/api.ts:282](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L282)
 
 ***
 
 ### EvaluationRadarData
 
-Defined in: [data/api.ts:286](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L286)
+Defined in: [data/api.ts:286](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L286)
 
 Complete evaluation visualization data.
 
@@ -1710,13 +1710,13 @@ Complete evaluation visualization data.
 readonly axes: readonly EvaluationAxis[];
 ```
 
-Defined in: [data/api.ts:287](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L287)
+Defined in: [data/api.ts:287](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L287)
 
 ***
 
 ### UnlinkablesData
 
-Defined in: [data/api.ts:330](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L330)
+Defined in: [data/api.ts:330](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L330)
 
 Unlinkable record analysis data.
 
@@ -1728,7 +1728,7 @@ Unlinkable record analysis data.
 readonly totalRecords: number;
 ```
 
-Defined in: [data/api.ts:331](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L331)
+Defined in: [data/api.ts:331](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L331)
 
 ##### linkedRecords
 
@@ -1736,7 +1736,7 @@ Defined in: [data/api.ts:331](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly linkedRecords: number;
 ```
 
-Defined in: [data/api.ts:332](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L332)
+Defined in: [data/api.ts:332](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L332)
 
 ##### unlinkedRecords
 
@@ -1744,7 +1744,7 @@ Defined in: [data/api.ts:332](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly unlinkedRecords: number;
 ```
 
-Defined in: [data/api.ts:333](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L333)
+Defined in: [data/api.ts:333](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L333)
 
 ##### matchRate
 
@@ -1752,13 +1752,13 @@ Defined in: [data/api.ts:333](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly matchRate: number;
 ```
 
-Defined in: [data/api.ts:334](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L334)
+Defined in: [data/api.ts:334](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L334)
 
 ***
 
 ### WaterfallState
 
-Defined in: [headless/state-machines.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L20)
+Defined in: [headless/state-machines.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L20)
 
 #### Properties
 
@@ -1768,7 +1768,7 @@ Defined in: [headless/state-machines.ts:20](https://github.com/AgentiX-E/entity-
 readonly data: WaterfallChartData | null;
 ```
 
-Defined in: [headless/state-machines.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L21)
+Defined in: [headless/state-machines.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L21)
 
 ##### hoveredBar
 
@@ -1776,7 +1776,7 @@ Defined in: [headless/state-machines.ts:21](https://github.com/AgentiX-E/entity-
 readonly hoveredBar: number | null;
 ```
 
-Defined in: [headless/state-machines.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L22)
+Defined in: [headless/state-machines.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L22)
 
 ##### selectedPair
 
@@ -1784,13 +1784,13 @@ Defined in: [headless/state-machines.ts:22](https://github.com/AgentiX-E/entity-
 readonly selectedPair: number;
 ```
 
-Defined in: [headless/state-machines.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L23)
+Defined in: [headless/state-machines.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L23)
 
 ***
 
 ### WaterfallActions
 
-Defined in: [headless/state-machines.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L26)
+Defined in: [headless/state-machines.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L26)
 
 #### Methods
 
@@ -1800,7 +1800,7 @@ Defined in: [headless/state-machines.ts:26](https://github.com/AgentiX-E/entity-
 hover(barIndex): void;
 ```
 
-Defined in: [headless/state-machines.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L27)
+Defined in: [headless/state-machines.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L27)
 
 ###### Parameters
 
@@ -1818,7 +1818,7 @@ Defined in: [headless/state-machines.ts:27](https://github.com/AgentiX-E/entity-
 unhover(): void;
 ```
 
-Defined in: [headless/state-machines.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L28)
+Defined in: [headless/state-machines.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L28)
 
 ###### Returns
 
@@ -1830,7 +1830,7 @@ Defined in: [headless/state-machines.ts:28](https://github.com/AgentiX-E/entity-
 selectPair(pairIndex): void;
 ```
 
-Defined in: [headless/state-machines.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L29)
+Defined in: [headless/state-machines.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L29)
 
 ###### Parameters
 
@@ -1848,7 +1848,7 @@ Defined in: [headless/state-machines.ts:29](https://github.com/AgentiX-E/entity-
 loadData(data): void;
 ```
 
-Defined in: [headless/state-machines.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L30)
+Defined in: [headless/state-machines.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L30)
 
 ###### Parameters
 
@@ -1864,7 +1864,7 @@ Defined in: [headless/state-machines.ts:30](https://github.com/AgentiX-E/entity-
 
 ### HistogramState
 
-Defined in: [headless/state-machines.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L62)
+Defined in: [headless/state-machines.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L62)
 
 #### Properties
 
@@ -1874,7 +1874,7 @@ Defined in: [headless/state-machines.ts:62](https://github.com/AgentiX-E/entity-
 readonly data: HistogramData | null;
 ```
 
-Defined in: [headless/state-machines.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L63)
+Defined in: [headless/state-machines.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L63)
 
 ##### hoveredBin
 
@@ -1882,7 +1882,7 @@ Defined in: [headless/state-machines.ts:63](https://github.com/AgentiX-E/entity-
 readonly hoveredBin: number | null;
 ```
 
-Defined in: [headless/state-machines.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L64)
+Defined in: [headless/state-machines.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L64)
 
 ##### threshold
 
@@ -1890,13 +1890,13 @@ Defined in: [headless/state-machines.ts:64](https://github.com/AgentiX-E/entity-
 readonly threshold: number;
 ```
 
-Defined in: [headless/state-machines.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L65)
+Defined in: [headless/state-machines.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L65)
 
 ***
 
 ### HistogramActions
 
-Defined in: [headless/state-machines.ts:68](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L68)
+Defined in: [headless/state-machines.ts:68](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L68)
 
 #### Methods
 
@@ -1906,7 +1906,7 @@ Defined in: [headless/state-machines.ts:68](https://github.com/AgentiX-E/entity-
 hover(binIndex): void;
 ```
 
-Defined in: [headless/state-machines.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L69)
+Defined in: [headless/state-machines.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L69)
 
 ###### Parameters
 
@@ -1924,7 +1924,7 @@ Defined in: [headless/state-machines.ts:69](https://github.com/AgentiX-E/entity-
 unhover(): void;
 ```
 
-Defined in: [headless/state-machines.ts:70](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L70)
+Defined in: [headless/state-machines.ts:70](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L70)
 
 ###### Returns
 
@@ -1936,7 +1936,7 @@ Defined in: [headless/state-machines.ts:70](https://github.com/AgentiX-E/entity-
 setThreshold(t): void;
 ```
 
-Defined in: [headless/state-machines.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L71)
+Defined in: [headless/state-machines.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L71)
 
 ###### Parameters
 
@@ -1954,7 +1954,7 @@ Defined in: [headless/state-machines.ts:71](https://github.com/AgentiX-E/entity-
 loadData(data): void;
 ```
 
-Defined in: [headless/state-machines.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L72)
+Defined in: [headless/state-machines.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L72)
 
 ###### Parameters
 
@@ -1970,7 +1970,7 @@ Defined in: [headless/state-machines.ts:72](https://github.com/AgentiX-E/entity-
 
 ### ClusterExplorerState
 
-Defined in: [headless/state-machines.ts:105](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L105)
+Defined in: [headless/state-machines.ts:105](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L105)
 
 #### Properties
 
@@ -1980,7 +1980,7 @@ Defined in: [headless/state-machines.ts:105](https://github.com/AgentiX-E/entity
 readonly data: ClusterExplorerData | null;
 ```
 
-Defined in: [headless/state-machines.ts:106](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L106)
+Defined in: [headless/state-machines.ts:106](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L106)
 
 ##### expandedNodes
 
@@ -1988,7 +1988,7 @@ Defined in: [headless/state-machines.ts:106](https://github.com/AgentiX-E/entity
 readonly expandedNodes: ReadonlySet<string>;
 ```
 
-Defined in: [headless/state-machines.ts:107](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L107)
+Defined in: [headless/state-machines.ts:107](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L107)
 
 ##### selectedNode
 
@@ -1996,13 +1996,13 @@ Defined in: [headless/state-machines.ts:107](https://github.com/AgentiX-E/entity
 readonly selectedNode: string | null;
 ```
 
-Defined in: [headless/state-machines.ts:108](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L108)
+Defined in: [headless/state-machines.ts:108](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L108)
 
 ***
 
 ### ClusterExplorerActions
 
-Defined in: [headless/state-machines.ts:111](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L111)
+Defined in: [headless/state-machines.ts:111](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L111)
 
 #### Methods
 
@@ -2012,7 +2012,7 @@ Defined in: [headless/state-machines.ts:111](https://github.com/AgentiX-E/entity
 toggleNode(nodeId): void;
 ```
 
-Defined in: [headless/state-machines.ts:112](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L112)
+Defined in: [headless/state-machines.ts:112](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L112)
 
 ###### Parameters
 
@@ -2030,7 +2030,7 @@ Defined in: [headless/state-machines.ts:112](https://github.com/AgentiX-E/entity
 selectNode(nodeId): void;
 ```
 
-Defined in: [headless/state-machines.ts:113](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L113)
+Defined in: [headless/state-machines.ts:113](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L113)
 
 ###### Parameters
 
@@ -2048,7 +2048,7 @@ Defined in: [headless/state-machines.ts:113](https://github.com/AgentiX-E/entity
 loadData(data): void;
 ```
 
-Defined in: [headless/state-machines.ts:114](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L114)
+Defined in: [headless/state-machines.ts:114](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L114)
 
 ###### Parameters
 
@@ -2066,7 +2066,7 @@ Defined in: [headless/state-machines.ts:114](https://github.com/AgentiX-E/entity
 expandAll(): void;
 ```
 
-Defined in: [headless/state-machines.ts:115](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L115)
+Defined in: [headless/state-machines.ts:115](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L115)
 
 ###### Returns
 
@@ -2078,7 +2078,7 @@ Defined in: [headless/state-machines.ts:115](https://github.com/AgentiX-E/entity
 collapseAll(): void;
 ```
 
-Defined in: [headless/state-machines.ts:116](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L116)
+Defined in: [headless/state-machines.ts:116](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L116)
 
 ###### Returns
 
@@ -2088,7 +2088,7 @@ Defined in: [headless/state-machines.ts:116](https://github.com/AgentiX-E/entity
 
 ### MuChartState
 
-Defined in: [headless/state-machines.ts:171](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L171)
+Defined in: [headless/state-machines.ts:171](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L171)
 
 #### Properties
 
@@ -2098,7 +2098,7 @@ Defined in: [headless/state-machines.ts:171](https://github.com/AgentiX-E/entity
 readonly data: MuChartData | null;
 ```
 
-Defined in: [headless/state-machines.ts:172](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L172)
+Defined in: [headless/state-machines.ts:172](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L172)
 
 ##### selectedField
 
@@ -2106,7 +2106,7 @@ Defined in: [headless/state-machines.ts:172](https://github.com/AgentiX-E/entity
 readonly selectedField: number | null;
 ```
 
-Defined in: [headless/state-machines.ts:173](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L173)
+Defined in: [headless/state-machines.ts:173](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L173)
 
 ##### viewMode
 
@@ -2114,13 +2114,13 @@ Defined in: [headless/state-machines.ts:173](https://github.com/AgentiX-E/entity
 readonly viewMode: "grouped" | "stacked";
 ```
 
-Defined in: [headless/state-machines.ts:174](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L174)
+Defined in: [headless/state-machines.ts:174](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L174)
 
 ***
 
 ### MuChartActions
 
-Defined in: [headless/state-machines.ts:177](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L177)
+Defined in: [headless/state-machines.ts:177](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L177)
 
 #### Methods
 
@@ -2130,7 +2130,7 @@ Defined in: [headless/state-machines.ts:177](https://github.com/AgentiX-E/entity
 selectField(fieldIndex): void;
 ```
 
-Defined in: [headless/state-machines.ts:178](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L178)
+Defined in: [headless/state-machines.ts:178](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L178)
 
 ###### Parameters
 
@@ -2148,7 +2148,7 @@ Defined in: [headless/state-machines.ts:178](https://github.com/AgentiX-E/entity
 setViewMode(mode): void;
 ```
 
-Defined in: [headless/state-machines.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L179)
+Defined in: [headless/state-machines.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L179)
 
 ###### Parameters
 
@@ -2166,7 +2166,7 @@ Defined in: [headless/state-machines.ts:179](https://github.com/AgentiX-E/entity
 loadData(data): void;
 ```
 
-Defined in: [headless/state-machines.ts:180](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L180)
+Defined in: [headless/state-machines.ts:180](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L180)
 
 ###### Parameters
 
@@ -2191,7 +2191,7 @@ type DashboardEventType =
   | "view:switch";
 ```
 
-Defined in: [dashboard/interactions.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/interactions.ts#L13)
+Defined in: [dashboard/interactions.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/interactions.ts#L13)
 
 Dashboard Event Bus — lightweight cross-component communication.
 
@@ -2229,7 +2229,7 @@ const DEFAULT_THEME: {
 };
 ```
 
-Defined in: [components/web/elements.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L45)
+Defined in: [components/web/elements.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L45)
 
 Default CSS custom properties for theming. Consumers override these.
 
@@ -2237,23 +2237,23 @@ Default CSS custom properties for theming. Consumers override these.
 
 | Name | Type | Default value | Defined in |
 | ------ | ------ | ------ | ------ |
-| <a id="property-er-color-primary"></a> `--er-color-primary` | `"#1a73e8"` | `'#1a73e8'` | [components/web/elements.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L46) |
-| <a id="property-er-color-match"></a> `--er-color-match` | `"#34a853"` | `'#34a853'` | [components/web/elements.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L47) |
-| <a id="property-er-color-nonmatch"></a> `--er-color-nonmatch` | `"#ea4335"` | `'#ea4335'` | [components/web/elements.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L48) |
-| <a id="property-er-color-prior"></a> `--er-color-prior` | `"#9aa0a6"` | `'#9aa0a6'` | [components/web/elements.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L49) |
-| <a id="property-er-color-background"></a> `--er-color-background` | `"#ffffff"` | `'#ffffff'` | [components/web/elements.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L50) |
-| <a id="property-er-color-text"></a> `--er-color-text` | `"#202124"` | `'#202124'` | [components/web/elements.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L51) |
-| <a id="property-er-color-border"></a> `--er-color-border` | `"#dadce0"` | `'#dadce0'` | [components/web/elements.ts:52](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L52) |
-| <a id="property-er-font-family"></a> `--er-font-family` | `"system-ui, -apple-system, sans-serif"` | `'system-ui, -apple-system, sans-serif'` | [components/web/elements.ts:53](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L53) |
-| <a id="property-er-font-size-sm"></a> `--er-font-size-sm` | `"12px"` | `'12px'` | [components/web/elements.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L54) |
-| <a id="property-er-font-size-md"></a> `--er-font-size-md` | `"14px"` | `'14px'` | [components/web/elements.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L55) |
-| <a id="property-er-font-size-lg"></a> `--er-font-size-lg` | `"18px"` | `'18px'` | [components/web/elements.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L56) |
-| <a id="property-er-bar-height"></a> `--er-bar-height` | `"24px"` | `'24px'` | [components/web/elements.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L57) |
-| <a id="property-er-bar-gap"></a> `--er-bar-gap` | `"4px"` | `'4px'` | [components/web/elements.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L58) |
-| <a id="property-er-border-radius"></a> `--er-border-radius` | `"4px"` | `'4px'` | [components/web/elements.ts:59](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L59) |
-| <a id="property-er-shadow"></a> `--er-shadow` | `"0 1px 3px rgba(0,0,0,0.12)"` | `'0 1px 3px rgba(0,0,0,0.12)'` | [components/web/elements.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L60) |
-| <a id="property-er-transition"></a> `--er-transition` | `"200ms ease"` | `'200ms ease'` | [components/web/elements.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L61) |
-| <a id="property-er-max-width"></a> `--er-max-width` | `"800px"` | `'800px'` | [components/web/elements.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L62) |
+| <a id="property-er-color-primary"></a> `--er-color-primary` | `"#1a73e8"` | `'#1a73e8'` | [components/web/elements.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L46) |
+| <a id="property-er-color-match"></a> `--er-color-match` | `"#34a853"` | `'#34a853'` | [components/web/elements.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L47) |
+| <a id="property-er-color-nonmatch"></a> `--er-color-nonmatch` | `"#ea4335"` | `'#ea4335'` | [components/web/elements.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L48) |
+| <a id="property-er-color-prior"></a> `--er-color-prior` | `"#9aa0a6"` | `'#9aa0a6'` | [components/web/elements.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L49) |
+| <a id="property-er-color-background"></a> `--er-color-background` | `"#ffffff"` | `'#ffffff'` | [components/web/elements.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L50) |
+| <a id="property-er-color-text"></a> `--er-color-text` | `"#202124"` | `'#202124'` | [components/web/elements.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L51) |
+| <a id="property-er-color-border"></a> `--er-color-border` | `"#dadce0"` | `'#dadce0'` | [components/web/elements.ts:52](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L52) |
+| <a id="property-er-font-family"></a> `--er-font-family` | `"system-ui, -apple-system, sans-serif"` | `'system-ui, -apple-system, sans-serif'` | [components/web/elements.ts:53](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L53) |
+| <a id="property-er-font-size-sm"></a> `--er-font-size-sm` | `"12px"` | `'12px'` | [components/web/elements.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L54) |
+| <a id="property-er-font-size-md"></a> `--er-font-size-md` | `"14px"` | `'14px'` | [components/web/elements.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L55) |
+| <a id="property-er-font-size-lg"></a> `--er-font-size-lg` | `"18px"` | `'18px'` | [components/web/elements.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L56) |
+| <a id="property-er-bar-height"></a> `--er-bar-height` | `"24px"` | `'24px'` | [components/web/elements.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L57) |
+| <a id="property-er-bar-gap"></a> `--er-bar-gap` | `"4px"` | `'4px'` | [components/web/elements.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L58) |
+| <a id="property-er-border-radius"></a> `--er-border-radius` | `"4px"` | `'4px'` | [components/web/elements.ts:59](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L59) |
+| <a id="property-er-shadow"></a> `--er-shadow` | `"0 1px 3px rgba(0,0,0,0.12)"` | `'0 1px 3px rgba(0,0,0,0.12)'` | [components/web/elements.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L60) |
+| <a id="property-er-transition"></a> `--er-transition` | `"200ms ease"` | `'200ms ease'` | [components/web/elements.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L61) |
+| <a id="property-er-max-width"></a> `--er-max-width` | `"800px"` | `'800px'` | [components/web/elements.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L62) |
 
 ***
 
@@ -2263,7 +2263,7 @@ Default CSS custom properties for theming. Consumers override these.
 const THEME_VARIABLE_COUNT: number;
 ```
 
-Defined in: [components/web/elements.ts:66](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L66)
+Defined in: [components/web/elements.ts:66](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L66)
 
 Number of customizable theme variables.
 
@@ -2275,7 +2275,7 @@ Number of customizable theme variables.
 function registerAllElements(): void;
 ```
 
-Defined in: [components/web/elements.ts:524](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/elements.ts#L524)
+Defined in: [components/web/elements.ts:524](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/elements.ts#L524)
 
 Register all custom elements. Safe to call multiple times — idempotent.
 
@@ -2291,7 +2291,7 @@ Register all custom elements. Safe to call multiple times — idempotent.
 function renderWaterfallSvg(data, containerWidth?): SVGSVGElement;
 ```
 
-Defined in: [components/web/svg-charts.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/svg-charts.ts#L51)
+Defined in: [components/web/svg-charts.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/svg-charts.ts#L51)
 
 #### Parameters
 
@@ -2312,7 +2312,7 @@ Defined in: [components/web/svg-charts.ts:51](https://github.com/AgentiX-E/entit
 function renderHistogramSvg(data, containerWidth?): SVGSVGElement;
 ```
 
-Defined in: [components/web/svg-charts.ts:202](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/svg-charts.ts#L202)
+Defined in: [components/web/svg-charts.ts:202](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/svg-charts.ts#L202)
 
 #### Parameters
 
@@ -2333,7 +2333,7 @@ Defined in: [components/web/svg-charts.ts:202](https://github.com/AgentiX-E/enti
 function renderEvaluationRadarSvg(data, containerWidth?): SVGSVGElement;
 ```
 
-Defined in: [components/web/svg-charts.ts:303](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/components/web/svg-charts.ts#L303)
+Defined in: [components/web/svg-charts.ts:303](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/components/web/svg-charts.ts#L303)
 
 #### Parameters
 
@@ -2354,7 +2354,7 @@ Defined in: [components/web/svg-charts.ts:303](https://github.com/AgentiX-E/enti
 function exportDashboardHTML(result, records?): string;
 ```
 
-Defined in: [dashboard/index.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/dashboard/index.ts#L28)
+Defined in: [dashboard/index.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/dashboard/index.ts#L28)
 
 #### Parameters
 
@@ -2375,7 +2375,7 @@ Defined in: [dashboard/index.ts:28](https://github.com/AgentiX-E/entity-resolver
 function buildWaterfallData(result, pairIndex): WaterfallChartData;
 ```
 
-Defined in: [data/api.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L34)
+Defined in: [data/api.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L34)
 
 Build waterfall chart data from a pipeline result.
 Shows how each field contributes to the total match weight.
@@ -2399,7 +2399,7 @@ Shows how each field contributes to the total match weight.
 function buildHistogramData(result, threshold?): HistogramData;
 ```
 
-Defined in: [data/api.ts:102](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L102)
+Defined in: [data/api.ts:102](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L102)
 
 Build match weight histogram data from pipeline diagnostics.
 
@@ -2422,7 +2422,7 @@ Build match weight histogram data from pipeline diagnostics.
 function buildMuChartData(result, lambda?): MuChartData;
 ```
 
-Defined in: [data/api.ts:186](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L186)
+Defined in: [data/api.ts:186](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L186)
 
 Build m/u parameter chart data from pipeline diagnostics.
 
@@ -2445,7 +2445,7 @@ Build m/u parameter chart data from pipeline diagnostics.
 function buildClusterData(result, _records?): ClusterExplorerData;
 ```
 
-Defined in: [data/api.ts:238](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L238)
+Defined in: [data/api.ts:238](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L238)
 
 Build cluster tree data for interactive exploration.
 
@@ -2468,7 +2468,7 @@ Build cluster tree data for interactive exploration.
 function buildEvaluationData(metrics): EvaluationRadarData;
 ```
 
-Defined in: [data/api.ts:293](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L293)
+Defined in: [data/api.ts:293](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L293)
 
 Build 12-axis evaluation radar chart data from evaluation metrics.
 
@@ -2502,7 +2502,7 @@ Build 12-axis evaluation radar chart data from evaluation metrics.
 function buildUnlinkablesData(result): UnlinkablesData;
 ```
 
-Defined in: [data/api.ts:340](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/data/api.ts#L340)
+Defined in: [data/api.ts:340](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/data/api.ts#L340)
 
 Build unlinkables analysis from pipeline statistics.
 
@@ -2527,7 +2527,7 @@ function useWaterfall(): {
 };
 ```
 
-Defined in: [headless/state-machines.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L33)
+Defined in: [headless/state-machines.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L33)
 
 #### Returns
 
@@ -2540,8 +2540,8 @@ Defined in: [headless/state-machines.ts:33](https://github.com/AgentiX-E/entity-
 
 | Name | Type | Defined in |
 | ------ | ------ | ------ |
-| `state` | [`WaterfallState`](#waterfallstate) | [headless/state-machines.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L33) |
-| `actions` | [`WaterfallActions`](#waterfallactions) | [headless/state-machines.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L33) |
+| `state` | [`WaterfallState`](#waterfallstate) | [headless/state-machines.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L33) |
+| `actions` | [`WaterfallActions`](#waterfallactions) | [headless/state-machines.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L33) |
 
 ***
 
@@ -2554,7 +2554,7 @@ function useHistogram(): {
 };
 ```
 
-Defined in: [headless/state-machines.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L75)
+Defined in: [headless/state-machines.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L75)
 
 #### Returns
 
@@ -2567,8 +2567,8 @@ Defined in: [headless/state-machines.ts:75](https://github.com/AgentiX-E/entity-
 
 | Name | Type | Defined in |
 | ------ | ------ | ------ |
-| `state` | [`HistogramState`](#histogramstate) | [headless/state-machines.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L75) |
-| `actions` | [`HistogramActions`](#histogramactions) | [headless/state-machines.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L75) |
+| `state` | [`HistogramState`](#histogramstate) | [headless/state-machines.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L75) |
+| `actions` | [`HistogramActions`](#histogramactions) | [headless/state-machines.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L75) |
 
 ***
 
@@ -2581,7 +2581,7 @@ function useClusterExplorer(): {
 };
 ```
 
-Defined in: [headless/state-machines.ts:130](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L130)
+Defined in: [headless/state-machines.ts:130](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L130)
 
 #### Returns
 
@@ -2594,8 +2594,8 @@ Defined in: [headless/state-machines.ts:130](https://github.com/AgentiX-E/entity
 
 | Name | Type | Defined in |
 | ------ | ------ | ------ |
-| `state` | [`ClusterExplorerState`](#clusterexplorerstate) | [headless/state-machines.ts:131](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L131) |
-| `actions` | [`ClusterExplorerActions`](#clusterexploreractions) | [headless/state-machines.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L132) |
+| `state` | [`ClusterExplorerState`](#clusterexplorerstate) | [headless/state-machines.ts:131](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L131) |
+| `actions` | [`ClusterExplorerActions`](#clusterexploreractions) | [headless/state-machines.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L132) |
 
 ***
 
@@ -2608,7 +2608,7 @@ function useMuChart(): {
 };
 ```
 
-Defined in: [headless/state-machines.ts:183](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L183)
+Defined in: [headless/state-machines.ts:183](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L183)
 
 #### Returns
 
@@ -2621,5 +2621,5 @@ Defined in: [headless/state-machines.ts:183](https://github.com/AgentiX-E/entity
 
 | Name | Type | Defined in |
 | ------ | ------ | ------ |
-| `state` | [`MuChartState`](#muchartstate) | [headless/state-machines.ts:183](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L183) |
-| `actions` | [`MuChartActions`](#muchartactions) | [headless/state-machines.ts:183](https://github.com/AgentiX-E/entity-resolver/blob/5b31005b2426612257028c83585d58b53998e8a1/packages/entity-resolver/src/visual/headless/state-machines.ts#L183) |
+| `state` | [`MuChartState`](#muchartstate) | [headless/state-machines.ts:183](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L183) |
+| `actions` | [`MuChartActions`](#muchartactions) | [headless/state-machines.ts:183](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/visual/headless/state-machines.ts#L183) |

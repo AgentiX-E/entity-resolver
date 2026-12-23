@@ -36,9 +36,17 @@ import { runPipeline } from '@agentix-e/entity-resolver';
 
 const result = await runPipeline(records, {
   blocking: { passes: [{ fields: ['name'], transforms: ['strip', 'lowercase'] }] },
-  comparisons: [{ field: 'name', scorer: 'jaro_winkler', weight: 1.0 }],
+  comparisons: [
+    {
+      field: 'name',
+      scorerName: 'jaro_winkler',
+      levels: [
+        { label: 'strong_match', threshold: 0.9 },
+        { label: 'weak_match', threshold: 0.5 },
+      ],
+    },
+  ],
   matchThreshold: 0.7,
-  autoConfigure: true,
 });
 ```
 

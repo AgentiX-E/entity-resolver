@@ -10,20 +10,24 @@ npm install @agentix-e/entity-resolver
 
 One package ships every runtime adapter as a subpath entry point:
 
-| Import | Use it for |
-|--------|------------|
-| `@agentix-e/entity-resolver` | the computation engine (always available) |
-| `@agentix-e/entity-resolver/node` | Node.js file I/O, DuckDB, PostgreSQL, SQL backends |
-| `@agentix-e/entity-resolver/browser` | durable IndexedDB, DuckDB WASM, Web Workers |
-| `@agentix-e/entity-resolver/extract` | document and text entity extraction |
-| `@agentix-e/entity-resolver/visual` | diagnostic charts and Web Components |
-| `@agentix-e/entity-resolver/studio` | interactive pair-review UI |
-| `@agentix-e/entity-resolver/server` | stateless HTTP / MCP service |
-| `@agentix-e/entity-resolver/cli` | `entity-resolver` command-line tool |
+| Import | Runtime | I/O | Use it for |
+|--------|---------|-----|------------|
+| `@agentix-e/entity-resolver` | any JS runtime | **pure** | computation engine: pipeline, scorers, blocking, clustering, evaluation, PPRL, active learning |
+| `@agentix-e/entity-resolver/node` | Node.js | I/O | DuckDB / PostgreSQL stores, `resolveStorage`, SQL backends |
+| `@agentix-e/entity-resolver/browser` | browser | I/O | IndexedDB, DuckDB WASM (OPFS), Web Worker pool |
+| `@agentix-e/entity-resolver/extract` | any JS runtime | pure + optional model/network | document and text entity extraction (patterns, ONNX, LLM) |
+| `@agentix-e/entity-resolver/visual` | browser / DOM | pure | diagnostic data API, headless state machines, Web Components |
+| `@agentix-e/entity-resolver/studio` | browser / DOM | pure | interactive pair-review session |
+| `@agentix-e/entity-resolver/server` | Node.js | I/O | stateless HTTP / MCP service |
+| `@agentix-e/entity-resolver/cli` | Node.js | I/O | `entity-resolver` command-line tool |
+
+The root entry point does **not** re-export the extraction API; import
+extraction functions from `@agentix-e/entity-resolver/extract`. The root is
+safe to bundle for any runtime and depends on no database driver.
 
 Optional model runtimes (`@xenova/transformers`, `@huggingface/transformers`,
 `gliner`, `@duckdb/duckdb-wasm`) are optional peers — install only the ones your
-workload uses.
+workload uses. They are loaded lazily and never at import time.
 
 ## 5-Minute Quick Start
 
@@ -45,11 +49,15 @@ const records = lines.slice(1).map((line) => {
   return rec;
 });
 
-// 2. Auto-configure comparisons and blocking
+// 2. Describe how each field compares: first level whose threshold is met wins
 const comparisons = headers.map((h) => ({
   field: h.trim(),
-  scorer: 'jaro_winkler' as const,
-  weight: 1.0 / headers.length,
+  scorerName: 'jaro_winkler',
+  levels: [
+    { label: 'exact_match', threshold: 0.95 },
+    { label: 'moderate_match', threshold: 0.8 },
+    { label: 'weak_match', threshold: 0.5 },
+  ],
 }));
 
 // 3. Run the pipeline
@@ -95,16 +103,26 @@ const result = await runPipeline(records, {
     passes: [{ fields: ['name', 'dob'], transforms: ['strip', 'lowercase'] }],
   },
   comparisons: [
-    { field: 'name', scorer: 'jaro_winkler', weight: 0.5 },
-    { field: 'dob',  scorer: 'exact',        weight: 0.5 },
+    {
+      field: 'name',
+      scorerName: 'jaro_winkler',
+      levels: [
+        { label: 'strong_match', threshold: 0.9 },
+        { label: 'weak_match', threshold: 0.5 },
+      ],
+    },
+    {
+      field: 'dob',
+      scorerName: 'exact',
+      levels: [{ label: 'match', isExact: true }],
+    },
   ],
   matchThreshold: 0.7,
-  autoConfigure: true,
 });
 
-// result.clusters contains grouped record IDs
-// result.scoredPairs contains pairwise probabilities
-// result.diagnostics contains waterfall and charts data
+// result.clusters is a Map<clusterId, Cluster>; memberIds are record indices
+// result.scoredPairs contains pairwise probabilities and log-odds weights
+// result.diagnostics contains the learned m/u parameters and weight histogram
 ```
 
 ### Two-Source Linkage (DBLP-ACM, Amazon-Google, etc.)
@@ -123,13 +141,67 @@ const acm = [
 ];
 
 const backend = new NodeDuckDBBackend(':memory:');
+const config = {
+  blocking: { passes: [{ fields: ['title'], transforms: ['strip', 'lowercase'] }] },
+  comparisons: [
+    {
+      field: 'title',
+      scorerName: 'jaro_winkler',
+      levels: [
+        { label: 'strong_match', threshold: 0.9 },
+        { label: 'weak_match', threshold: 0.5 },
+      ],
+    },
+    {
+      field: 'year',
+      scorerName: 'exact',
+      levels: [{ label: 'match', isExact: true }],
+    },
+  ],
+  matchThreshold: 0.5,
+};
 const result = await runSqlLinkage(dblp, acm, config, backend);
-// result.pairs: cross-source pairs only (no dblp↔dblp or acm↔acm)
+// result.pairs: cross-source pairs only (no dblp↔dblp or acm↔acm);
+// leftId indexes `dblp`, rightId indexes `acm`.
 await backend.close();
 ```
 
+### Node: SQL pushdown and the persistence registry
+
+```typescript
+import { runPipeline, StorageRegistry } from '@agentix-e/entity-resolver';
+import {
+  NodeDuckDBBackend,
+  createNodeStorageRegistry,
+  resolveStorage,
+} from '@agentix-e/entity-resolver/node';
+
+// 1. SQL pushdown backend: blocking, comparisons and scoring run in DuckDB.
+const backend = new NodeDuckDBBackend(':memory:');
+const result = await runPipeline(records, config, { sqlBackend: backend });
+await backend.close();
+
+// 2. Persistence: the Node default registry knows memory, duckdb and postgres.
+const { store, backend: engine, persistent, degraded } = await resolveStorage({
+  backend: 'duckdb',
+  duckdbPath: './er.duckdb',
+});
+
+// 3. Custom engines: register an IStorageProvider on a registry, or inject one.
+const registry: StorageRegistry = createNodeStorageRegistry();
+console.log(registry.list()); // ['memory', 'duckdb', 'postgres']
+```
+
+The root entry point defines `StorageRegistry` / `IStorageProvider` / `IEntityStore`
+and imports no database driver; `@agentix-e/entity-resolver/node` supplies the
+Node providers and the `resolveStorage` default.
+
 ## Next Steps
 
+- [Configuration and Auto-Configuration](/guide/configuration) — `PipelineConfig`, `autoConfigure`, and the Fellegi–Sunter flow
+- [Results, Serialization, and Determinism](/guide/results) — result shapes and `toCanonicalResult`
+- [Review Workflow](/guide/review-workflow) — human labels, persistence, and feedback
+- [Benchmark Reproduction](/guide/benchmarks) — commands and metric definitions
 - [Core Concepts](/guide/core-concepts) — Deep-dive into FS model, blocking, and scoring
 - [Scenario: Customer Deduplication](/guide/scenario-dedupe) — Practical walkthrough with code
 - [Scenario: Product Catalog Linking](/guide/scenario-linkage) — Cross-source matching

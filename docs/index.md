@@ -59,16 +59,26 @@ const result = await runPipeline(records, {
     passes: [{ fields: ['name', 'dob'], transforms: ['strip', 'lowercase'] }],
   },
   comparisons: [
-    { field: 'name', scorer: 'jaro_winkler', weight: 0.5 },
-    { field: 'dob',  scorer: 'exact',        weight: 0.5 },
+    {
+      field: 'name',
+      scorerName: 'jaro_winkler',
+      levels: [
+        { label: 'strong_match', threshold: 0.9 },
+        { label: 'weak_match', threshold: 0.5 },
+      ],
+    },
+    {
+      field: 'dob',
+      scorerName: 'exact',
+      levels: [{ label: 'match', isExact: true }],
+    },
   ],
   matchThreshold: 0.7,
-  autoConfigure: true,
 });
 
-console.log(result.clusters);      // { clusterId → RecordId[] }
-console.log(result.scoredPairs);   // pairwise probabilities
-console.log(result.diagnostics);   // waterfall, histograms, m/u charts
+console.log(result.clusters);      // Map<clusterId, { clusterId, memberIds, cohesion }>
+console.log(result.scoredPairs);   // pairwise probabilities and log-odds weights
+console.log(result.diagnostics);   // learned m/u parameters, weight histogram
 ```
 
 ## By the Numbers

@@ -84,10 +84,32 @@ const config = {
 ```typescript
 const config = {
   comparisons: [
-    { field: 'email', scorerName: 'exact', weight: 0.4 },         // strong signal
-    { field: 'phone', scorerName: 'exact', weight: 0.3 },         // strong signal
-    { field: 'first_name', scorerName: 'jaro_winkler', weight: 0.15 },
-    { field: 'last_name', scorerName: 'jaro_winkler', weight: 0.15 },
+    {
+      field: 'email',
+      scorerName: 'exact',
+      levels: [{ label: 'match', isExact: true }],
+    },
+    {
+      field: 'phone',
+      scorerName: 'exact',
+      levels: [{ label: 'match', isExact: true }],
+    },
+    {
+      field: 'first_name',
+      scorerName: 'jaro_winkler',
+      levels: [
+        { label: 'strong_match', threshold: 0.9 },
+        { label: 'weak_match', threshold: 0.6 },
+      ],
+    },
+    {
+      field: 'last_name',
+      scorerName: 'jaro_winkler',
+      levels: [
+        { label: 'strong_match', threshold: 0.9 },
+        { label: 'weak_match', threshold: 0.6 },
+      ],
+    },
   ],
 };
 ```

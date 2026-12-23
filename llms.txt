@@ -5,10 +5,11 @@
 ## Quick Start
 
 ```typescript
-import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver';
-const config = autoConfigure(records);
+import { runPipeline, autoConfigure, toCanonicalResult } from '@agentix-e/entity-resolver';
+const { config } = autoConfigure(records);
 const result = await runPipeline(records, config);
-// result.clusters, result.scoredPairs, result.diagnostics
+// result.clusters (Map), result.scoredPairs, result.diagnostics
+// JSON.stringify(toCanonicalResult(result)) is deterministic across runs
 ```
 
 ## Architecture

@@ -99,6 +99,7 @@ See [docs/guide/storage-backends.md](docs/guide/storage-backends.md).
 - DuckDB SQL pushdown: blocking → comparison → scoring in C++ engine
 - Inline prefix filter prevents O(N²) pair explosion on diverse datasets
 - Automatic configuration detection from dataset field types
+- Deterministic result projection: `toCanonicalResult(result)` sorts every collection and drops the wall-clock field, so `JSON.stringify(...)` is reproducible across runs
 
 **Comparators (23 entries, 22 measures):**
 `exact` · `levenshtein` · `damerau_levenshtein` · `jaro` · `jaro_winkler` · `dice` · `jaccard` · `overlap` · `lcs` · `soundex` · `double_metaphone` · `token_sort` · `token_set` · `cjk_pinyin` · `cjk_org` · `tfidf_cosine` · `qgram_tfidf` · `qgram_jaccard` · `ensemble` · `numeric_diff` · `date_diff` · `boolean_match` · `radial`

@@ -45,6 +45,10 @@ export default defineConfig({
           items: [
             { text: 'Getting Started', link: '/guide/getting-started' },
             { text: 'Core Concepts', link: '/guide/core-concepts' },
+            { text: 'Configuration & Auto-Configure', link: '/guide/configuration' },
+            { text: 'Results & Determinism', link: '/guide/results' },
+            { text: 'Review Workflow', link: '/guide/review-workflow' },
+            { text: 'Benchmark Reproduction', link: '/guide/benchmarks' },
             { text: 'Storage Backends', link: '/guide/storage-backends' },
             { text: 'Tuning Guide', link: '/guide/tuning' },
             { text: 'FAQ', link: '/guide/faq' },

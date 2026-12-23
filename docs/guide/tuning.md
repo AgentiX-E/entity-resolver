@@ -170,12 +170,49 @@ Choose the right scorer for each field type. The scorer determines how similarit
 ```typescript
 const config = {
   comparisons: [
-    { field: 'email', scorerName: 'exact', weight: 0.3 },
-    { field: 'full_name', scorerName: 'jaro_winkler', weight: 0.25 },
-    { field: 'company', scorerName: 'token_sort', weight: 0.15 },
-    { field: 'address', scorerName: 'levenshtein', weight: 0.15 },
-    { field: 'price', scorerName: 'numeric_diff', weight: 0.1 },
-    { field: 'signup_date', scorerName: 'date_diff', weight: 0.05 },
+    {
+      field: 'email',
+      scorerName: 'exact',
+      levels: [{ label: 'match', isExact: true }],
+    },
+    {
+      field: 'full_name',
+      scorerName: 'jaro_winkler',
+      levels: [
+        { label: 'strong_match', threshold: 0.9 },
+        { label: 'moderate_match', threshold: 0.8 },
+        { label: 'weak_match', threshold: 0.6 },
+      ],
+    },
+    {
+      field: 'company',
+      scorerName: 'token_sort',
+      levels: [
+        { label: 'strong_match', threshold: 0.9 },
+        { label: 'weak_match', threshold: 0.6 },
+      ],
+    },
+    {
+      field: 'address',
+      scorerName: 'levenshtein',
+      levels: [
+        { label: 'strong_match', threshold: 0.9 },
+        { label: 'weak_match', threshold: 0.6 },
+      ],
+    },
+    {
+      field: 'price',
+      scorerName: 'numeric_diff',
+      levels: [{ label: 'close_match', threshold: 0.95 }],
+    },
+    {
+      field: 'signup_date',
+      scorerName: 'date_diff',
+      levels: [
+        { label: 'same_day', threshold: 0.99 },
+        { label: 'near_match', threshold: 0.9 },
+      ],
+    },
   ],
 };
 ```
@@ -394,18 +431,37 @@ kana/Hangul. Full ablation rows and the corpus definition are in
 
 ### Ensemble Scorer
 
-When one scorer isn't enough, combine multiple scorers with weights:
+The built-in `ensemble` scorer takes the maximum of three independent signals
+(Jaro–Winkler, token-sort, and phonetic Soundex at weight 0.8) so one weak
+signal cannot pull down a strong one. Reference it by name in a comparison:
+
+```typescript
+const config = {
+  comparisons: [
+    {
+      field: 'name',
+      scorerName: 'ensemble',
+      levels: [
+        { label: 'strong_match', threshold: 0.9 },
+        { label: 'moderate_match', threshold: 0.7 },
+        { label: 'weak_match', threshold: 0.5 },
+      ],
+    },
+  ],
+};
+```
+
+For a custom combination, the scorer object is exported and implements
+`IScorer`:
 
 ```typescript
 import { ensembleScorer } from '@agentix-e/entity-resolver';
 
-const scorer = ensembleScorer({
-  scorers: [
-    { name: 'levenshtein', weight: 0.5 },
-    { name: 'soundex', weight: 0.3 },
-    { name: 'jaro_winkler', weight: 0.2 },
-  ],
-  aggregation: 'weighted_average',
+const similarity = ensembleScorer.score('Jon Smith', 'John Smyth', {
+  name: 'name',
+  semanticType: 'name',
+  cardinality: 1000,
+  isNumeric: false,
 });
 ```
 
