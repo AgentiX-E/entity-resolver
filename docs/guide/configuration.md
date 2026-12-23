@@ -86,6 +86,33 @@ variants share one vector. The same option is accepted by `runSqlLinkage` and
 `runSqlPipeline` as their fifth argument, where the vectors are materialised
 once per run and the per-pair cosine is computed in SQL.
 
+### Local embedding model assets
+
+The quantized encoder is not bundled in the npm package. `.github/workflows/model-release.yml`
+packages the pinned `Xenova/bge-small-en-v1.5` snapshot with a SHA-256 manifest and
+publishes it as the `embedding-latest` GitHub Release asset
+(`entity-resolver-embed-bge-small-en-v1.5.zip`). The downloader verifies every
+file against the embedded manifest before the model directory becomes visible
+to Transformers.js, reuses a verified cache without network access, and
+supports `ER_PROXY_*` / `HTTPS_PROXY` proxies, retries, progress callbacks and
+custom mirrors (`source: 'custom'` or `ER_EMBEDDING_MODEL_URL`).
+
+```typescript
+import { createLocalEmbeddingProvider } from '@agentix-e/entity-resolver/node';
+
+// Downloads once into the cache (or reuses it), then loads offline.
+const { provider } = await createLocalEmbeddingProvider({
+  // Optional: cacheDir, source: 'custom', url, proxy, onProgress, force
+  batchSize: 32,
+});
+const result = await runPipeline(records, config, { embedding: { provider } });
+```
+
+`TransformersEmbeddingProvider` also accepts `localModelPath` and `offline: true`
+directly when the model directory is provisioned by another process. The
+benchmark embedding study and the validation job of the model release workflow
+exercise this same path, so the product runs on the exact asset the study measured.
+
 `matchThreshold` is compared against the posterior probability (and the
 aggregate similarity score) in `[0, 1]`. The Fellegi–Sunter `weight` is
 log-odds in bits; do not pass a bit value as `matchThreshold`.

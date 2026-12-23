@@ -31,6 +31,15 @@ type BatchFeaturePipeline = (
 /** Shape of the lazily imported `@xenova/transformers` module. */
 interface TransformersModule {
   readonly pipeline: (task: string, model: string) => Promise<FeaturePipeline>;
+  readonly env: { localModelPath: string; allowRemoteModels: boolean };
+}
+
+/** Settings handed to the pipeline loader. */
+export interface TransformersLoadOptions {
+  /** Directory containing `<org>/<model>` folders; enables offline loading. */
+  readonly localModelPath?: string;
+  /** Refuse remote model resolution (fail instead of downloading). */
+  readonly offline?: boolean;
 }
 
 /**
@@ -39,8 +48,17 @@ interface TransformersModule {
  * The dependency stays optional — projects that never touch this provider do not
  * pay the install or download cost.
  */
-async function defaultLoadPipeline(modelId: string): Promise<FeaturePipeline> {
+async function defaultLoadPipeline(
+  modelId: string,
+  options: TransformersLoadOptions = {},
+): Promise<FeaturePipeline> {
   const mod = (await import('@xenova/transformers')) as unknown as TransformersModule;
+  if (options.localModelPath !== undefined && options.localModelPath !== '') {
+    mod.env.localModelPath = options.localModelPath;
+  }
+  if (options.offline === true) {
+    mod.env.allowRemoteModels = false;
+  }
   return mod.pipeline('feature-extraction', modelId);
 }
 
@@ -64,7 +82,14 @@ export interface TransformersEmbeddingsConfig {
    * Defaults to importing `@xenova/transformers` lazily. Injecting the loader
    * keeps the provider testable without downloading model weights.
    */
-  readonly loadPipeline?: (modelId: string) => Promise<FeaturePipeline>;
+  readonly loadPipeline?: (
+    modelId: string,
+    options: TransformersLoadOptions,
+  ) => Promise<FeaturePipeline>;
+  /** Directory holding `<org>/<model>` folders for offline loading. */
+  readonly localModelPath?: string;
+  /** Never fall back to remote downloads; requires `localModelPath`. */
+  readonly offline?: boolean;
 }
 
 export class TransformersEmbeddingProvider implements IEmbeddingProvider {
@@ -75,12 +100,19 @@ export class TransformersEmbeddingProvider implements IEmbeddingProvider {
   private _pipeline: FeaturePipeline | null = null;
   private _initialized = false;
   private readonly _batchSize: number;
-  private readonly _loadPipeline: (modelId: string) => Promise<FeaturePipeline>;
+  private readonly _loadPipeline: (
+    modelId: string,
+    options: TransformersLoadOptions,
+  ) => Promise<FeaturePipeline>;
+  private readonly _localModelPath: string | undefined;
+  private readonly _offline: boolean;
 
   constructor(config: TransformersEmbeddingsConfig = {}) {
     this._modelId = config.modelId ?? 'Xenova/all-MiniLM-L6-v2';
     this._pooling = config.pooling ?? 'mean';
     this._loadPipeline = config.loadPipeline ?? defaultLoadPipeline;
+    this._localModelPath = config.localModelPath;
+    this._offline = config.offline ?? false;
     // Clamped: a zero batch would make the embedding loop spin forever.
     this._batchSize = Math.max(1, Math.floor(config.batchSize ?? 32));
     const dims: Record<string, number> = {
@@ -101,7 +133,11 @@ export class TransformersEmbeddingProvider implements IEmbeddingProvider {
 
   async initialize(): Promise<void> {
     if (this._initialized) return;
-    this._pipeline = await this._loadPipeline(this._modelId);
+    const options: TransformersLoadOptions = {
+      ...(this._localModelPath !== undefined ? { localModelPath: this._localModelPath } : {}),
+      ...(this._offline ? { offline: true } : {}),
+    };
+    this._pipeline = await this._loadPipeline(this._modelId, options);
     this._initialized = true;
   }
 

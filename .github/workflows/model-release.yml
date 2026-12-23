@@ -1,0 +1,141 @@
+name: Model Release
+
+# Builds the quantized embedding encoder archive from the pinned Hugging Face
+# snapshot, validates the public downloader + offline ONNX path end to end, and
+# publishes the asset to GitHub Releases. The npm package stays code-only; the
+# downloader fetches `embedding-latest` on first use with checksum verification.
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force re-release even if the Hugging Face revision is unchanged'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      hf_revision: ${{ steps.detect.outputs.hf_revision }}
+      should_release: ${{ steps.detect.outputs.should_release }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Detect Hugging Face revision
+        id: detect
+        run: |
+          REV=$(curl -fsSL https://huggingface.co/api/models/Xenova/bge-small-en-v1.5 | python3 -c "import sys,json; print(json.load(sys.stdin)['sha'])")
+          echo "hf_revision=${REV}" >> "$GITHUB_OUTPUT"
+          STORED=$(python3 -c "import json; print(json.load(open('models/embedding-model-descriptor.json'))['model'].get('hfRevision',''))")
+          if [ "${{ inputs.force }}" = "true" ] || [ "$STORED" != "$REV" ]; then
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "Release needed: HF ${REV} vs stored ${STORED}"
+          else
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            echo "HF revision unchanged: ${REV}"
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Fetch published snapshot
+        run: |
+          MODEL_DIR="stage/Xenova/bge-small-en-v1.5"
+          mkdir -p "$MODEL_DIR/onnx"
+          BASE="https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/${{ needs.check.outputs.hf_revision }}"
+          curl -fsSL "$BASE/config.json" -o "$MODEL_DIR/config.json"
+          curl -fsSL "$BASE/tokenizer.json" -o "$MODEL_DIR/tokenizer.json"
+          curl -fsSL "$BASE/tokenizer_config.json" -o "$MODEL_DIR/tokenizer_config.json"
+          curl -fsSL "$BASE/onnx/model_quantized.onnx" -o "$MODEL_DIR/onnx/model_quantized.onnx"
+      - name: Build manifest and archive
+        run: |
+          node --import tsx scripts/embedding-model-release.ts \
+            --model-dir stage/Xenova/bge-small-en-v1.5 \
+            --descriptor embedding-model-descriptor.json \
+            --hf-revision "${{ needs.check.outputs.hf_revision }}" \
+            --exported-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          (cd stage && zip -qr ../entity-resolver-embed-bge-small-en-v1.5.zip Xenova)
+          sha256sum entity-resolver-embed-bge-small-en-v1.5.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: embedding-model-zip
+          path: |
+            entity-resolver-embed-bge-small-en-v1.5.zip
+            embedding-model-descriptor.json
+          retention-days: 1
+
+  validate:
+    needs: [check, build]
+    if: needs.check.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Download archive artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: embedding-model-zip
+          path: artifacts
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Validate download and offline embedding
+        run: node --import tsx scripts/validate-embedding-release.ts --zip artifacts/entity-resolver-embed-bge-small-en-v1.5.zip
+
+  release:
+    needs: [check, build, validate]
+    if: needs.check.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download archive artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: embedding-model-zip
+          path: release-assets
+      - name: Publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          REV="${{ needs.check.outputs.hf_revision }}"
+          SHORT="${REV:0:12}"
+          TAG="embedding-bge-small-en-v1.5-${SHORT}"
+          ASSET="entity-resolver-embed-bge-small-en-v1.5.zip"
+          NOTES="Embedding encoder asset for @agentix-e/entity-resolver (Xenova/bge-small-en-v1.5, 384-d quantized ONNX).
+
+          HF revision: ${REV}
+          Use: downloadEmbeddingModel() / createLocalEmbeddingProvider() from @agentix-e/entity-resolver/node."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "release-assets/$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$NOTES"
+          else
+            gh release create "$TAG" "release-assets/$ASSET" --repo "$GITHUB_REPOSITORY" \
+              --title "Embedding model bge-small-en-v1.5 (rev ${SHORT})" --notes "$NOTES"
+          fi
+          if gh release view embedding-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload embedding-latest "release-assets/$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create embedding-latest "release-assets/$ASSET" --repo "$GITHUB_REPOSITORY" \
+              --title "Embedding model — Latest" --notes "$NOTES"
+          fi

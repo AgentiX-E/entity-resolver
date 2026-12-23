@@ -37,6 +37,37 @@ export { PgSqlBackend } from './storage/pg-sql-backend.js';
 export { TransformersEmbeddingProvider } from './embedding/transformers-provider.js';
 export type { TransformersEmbeddingsConfig } from './embedding/transformers-provider.js';
 
+export { createLocalEmbeddingProvider } from './embedding/local-provider.js';
+export type {
+  LocalEmbeddingProviderHandle,
+  LocalEmbeddingProviderOptions,
+} from './embedding/local-provider.js';
+export {
+  EMBEDDING_DESCRIPTOR_FILE,
+  EMBEDDING_INTEGRITY_FILE,
+  EMBEDDING_MODEL_DIMENSIONS,
+  EMBEDDING_MODEL_ID,
+  EMBEDDING_RELEASE_ASSET,
+  EMBEDDING_RELEASE_REPO,
+  EMBEDDING_RELEASE_TAG,
+  defaultEmbeddingCacheDir,
+  downloadEmbeddingModel,
+  embeddingReleaseUrl,
+  inspectEmbeddingModel,
+  parseEmbeddingModelDescriptor,
+  resolveEmbeddingDownloadUrl,
+  verifyEmbeddingModelDirectory,
+} from './embedding/model-downloader.js';
+export type {
+  DownloadEmbeddingModelOptions,
+  DownloadEmbeddingModelResult,
+  EmbeddingDownloadSource,
+  EmbeddingModelDescriptor,
+  EmbeddingModelFile,
+} from './embedding/model-downloader.js';
+export { ModelAssetError } from './embedding/model-asset-transfer.js';
+export type { ModelAssetErrorCode, ModelProxyConfig } from './embedding/model-asset-transfer.js';
+
 export { ApiEmbeddingProvider } from './embedding/api-provider.js';
 
 // LLM Adapter
