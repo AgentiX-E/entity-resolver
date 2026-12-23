@@ -94,6 +94,52 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     },
   },
   {
+    // WDC Products 50% corner-case split: same pair-wise protocol and same
+    // ~1,000 offers per side as the 80% split, but half of the pairs are
+    // corner cases (hard positives and hard negatives). It answers whether
+    // the 80% score is specific to that difficulty level.
+    name: 'WDC-Products-50cc',
+    mode: 'linkage',
+    recordCount: 1990,
+    trueMatchCount: 500,
+    source: 'WDC Products (Web Data Commons, 50% corner cases, pair-wise)',
+    leftPath: repoPath('benchmarks/datasets/wdc-products-50cc/left.csv'),
+    rightPath: repoPath('benchmarks/datasets/wdc-products-50cc/right.csv'),
+    mappingPath: repoPath('benchmarks/datasets/wdc-products-50cc/positive_mapping.csv'),
+    labeledPairsPath: repoPath('benchmarks/datasets/wdc-products-50cc/labeled_pairs.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'brand', kind: 'exact' },
+        { field: 'description', kind: 'jaroWinkler' },
+      ],
+    },
+  },
+  {
+    // WDC Products 20% corner-case split: the easiest of the three
+    // corner-case ratios in the paper, same protocol.
+    name: 'WDC-Products-20cc',
+    mode: 'linkage',
+    recordCount: 1990,
+    trueMatchCount: 500,
+    source: 'WDC Products (Web Data Commons, 20% corner cases, pair-wise)',
+    leftPath: repoPath('benchmarks/datasets/wdc-products-20cc/left.csv'),
+    rightPath: repoPath('benchmarks/datasets/wdc-products-20cc/right.csv'),
+    mappingPath: repoPath('benchmarks/datasets/wdc-products-20cc/positive_mapping.csv'),
+    labeledPairsPath: repoPath('benchmarks/datasets/wdc-products-20cc/labeled_pairs.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'brand', kind: 'exact' },
+        { field: 'description', kind: 'jaroWinkler' },
+      ],
+    },
+  },
+  {
     // Walmart-Amazon (Magellan/DeepMatcher), fixed test split. The 2,049 test
     // pairs (193 matches) are the evaluation universe, the same split the
     // DeepMatcher and Ditto papers report on; candidates are restricted to it

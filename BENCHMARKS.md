@@ -61,7 +61,7 @@ node --import tsx benchmarks/extract.ts    # document extraction (needs DEEPSEEK
 
 Latest run: 2026-12-23, Node 22, 3 runs per dataset (mean ± std dev), same
 harness as the CI Benchmark workflow (`node --import tsx benchmarks/run.ts`).
-Splink 4.0.17 runs seeds 42/43/44 (u-estimation sampling is random, so the
+Splink 5.0.0 runs seeds 42/43/44 (u-estimation sampling is random, so the
 table reports the seeded mean ± std dev); GoldenMatch 3.28.0 runs in
 zero-config mode. Both are re-measured by the same harness on every run.
 
@@ -69,11 +69,13 @@ zero-config mode. Both are re-measured by the same harness on every run.
 | ---------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
 | DBLP-ACM         |   4,910 |      2,224 | **0.9562** ±0.0000 | 0.9652 | 0.9474 | 0.8680 ±0.0107 |         0.9332 | entity-resolver |
 | DBLP-Scholar     |  66,879 |      5,347 | **0.8329** ±0.0000 | 0.8854 | 0.7862 | 0.7822 ±0.0179 |         0.7302 | entity-resolver |
-| WDC-Products     |   1,990 |        500 | **0.3433** ±0.0000 | 0.2491 | 0.5520 | 0.1755 ±0.0000 |         0.1250 | entity-resolver |
-| Walmart-Amazon   |  24,628 |        193 | **0.7085** ±0.0000 | 0.8968 | 0.5855 | 0.1670 ±0.0015 |         0.4000 | entity-resolver |
-| iTunes-Amazon    |  62,830 |         27 | **0.9643** ±0.0000 | 0.9310 | 1.0000 | 0.8826 ±0.0336 |         0.7083 | entity-resolver |
+| WDC-Products     |   1,990 |        500 | **0.3433** ±0.0000 | 0.2491 | 0.5520 | 0.2334 ±0.0000 |         0.1250 | entity-resolver |
+| WDC-Products-50cc | 1,990 |        500 | **0.4124** ±0.0000 | 0.3016 | 0.6520 | 0.2580 ±0.0000 |         0.2120 | entity-resolver |
+| WDC-Products-20cc | 1,990 |        500 | **0.4824** ±0.0000 | 0.3808 | 0.6580 | 0.2302 ±0.0000 |         0.2367 | entity-resolver |
+| Walmart-Amazon   |  24,628 |        193 | **0.7085** ±0.0000 | 0.8968 | 0.5855 | 0.1672 ±0.0014 |         0.4000 | entity-resolver |
+| iTunes-Amazon    |  62,830 |         27 | **0.9643** ±0.0000 | 0.9310 | 1.0000 | 0.8632 ±0.0336 |         0.7083 | entity-resolver |
 | Abt-Buy          |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 | 0.3259 ±0.0000 |         0.3865 | entity-resolver |
-| Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 | 0.2129 ±0.0555 |         0.3168 | entity-resolver |
+| Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 | 0.2390 ±0.0167 |         0.3168 | entity-resolver |
 | Chinese-Variants |     240 |         90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.4918 ±0.0000 |         0.3333 | entity-resolver |
 | Japanese-Korean-Variants | 240 |      90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.1550 ±0.0000 |         0.1010 | entity-resolver |
 | Chinese-Hospital-Aliases | 1,095 |    749 | **0.9300** ±0.0000 | 1.0000 | 0.8692 | 0.6736 ±0.0000 |         0.4517 | entity-resolver |
@@ -93,8 +95,31 @@ in pair-wise formulation: 4,500 labelled pairs (500 matches) over ~1,000 offers
 per side. Scoring is restricted to the labelled universe (the pair-wise
 protocol), and the `L`/`R` side prefixes keep the two id spaces disjoint
 because 990 offer ids appear on both sides. entity-resolver scores 0.3433,
-Splink 0.1755 and GoldenMatch 0.1250; all three are far below supervised
+Splink 0.2334 and GoldenMatch 0.1250; all three are far below supervised
 neural matchers on this split, which is the gap the next iterations target.
+
+**WDC Products 50cc and 20cc** (new in this run) are the other two
+corner-case ratios of the same WDC Products pair-wise benchmark: 50% and 20%
+of the 4,500 labelled pairs are corner cases (hard positives or hard
+negatives), against 80% in the split above. Each has 993/997 offers per side
+and 500 positives and is scored under the identical labelled-universe protocol
+and the identical shipped product configuration. entity-resolver scores
+**0.4124** (P 0.3016, R 0.6520) on 50cc and **0.4824** (P 0.3808, R 0.6580) on
+20cc against Splink 0.2580 / 0.2302 and GoldenMatch 0.2120 / 0.2367. The
+monotone 80cc 0.3433 < 50cc 0.4124 < 20cc 0.4824 ordering is the expected
+difficulty gradient (fewer corner cases, easier pairs), so the configuration
+generalises across the ratio axis rather than fitting one split.
+
+**Splink 5 re-measurement.** Splink 5.0.0 (September 2026) changed the input
+registration API (`db_api.register`), renamed the row accessor
+(`as_record_list`) and switched output columns to match weights; the bridge now
+targets major 5 and refuses any other major. The statistical model is
+unchanged, and the board was re-run on 2026-12-23: DBLP-ACM 0.8680, DBLP-Scholar
+0.7822, Abt-Buy 0.3259, Chinese-Variants 0.4918, Chinese-Hospital-Aliases
+0.6736, Chinese-Field-Ambiguity 1.0000 and Japanese-Korean-Variants 0.1550 are
+unchanged; WDC-Products rises from 0.1755 to 0.2334, Amazon-Google from 0.2129
+to 0.2390, Walmart-Amazon 0.1670 to 0.1672 and iTunes-Amazon 0.8826 to 0.8632.
+entity-resolver remains first on every shared dataset.
 
 **Walmart-Amazon and iTunes-Amazon** (new in this run) are the two
 Magellan/DeepMatcher catalogue splits, scored on the published **test** split
@@ -102,14 +127,14 @@ under the same pair-wise labelled-universe protocol: 2,049 pairs (193 matches)
 for Walmart-Amazon over 2,554 Walmart rows against 22,074 Amazon rows, and 109
 pairs (27 matches) for iTunes-Amazon over 6,907 iTunes rows against 55,923
 Amazon rows. On Walmart-Amazon entity-resolver scores **0.7085** (P 0.8968,
-R 0.5855) against Splink 0.1670 and GoldenMatch 0.4000; the configuration is
+R 0.5855) against Splink 0.1672 and GoldenMatch 0.4000; the configuration is
 a six-level `idf_cosine` title ladder plus an exact model number. Two
 intuitively useful fields measured negative in the ablation and were removed:
 price (+0.0534 F1 when dropped — the two retailers quote different promotions)
 and brand (+0.0217 F1 when dropped — both catalogues carry a blank or
 "generic" brand, so brand overlap agrees on pairs that are not the same
 product). On iTunes-Amazon it scores **0.9643** (P 0.9310, R 1.0000, 27 of 27
-matches) against Splink 0.8826 and GoldenMatch 0.7083; the configuration
+matches) against Splink 0.8632 and GoldenMatch 0.7083; the configuration
 compares song title and album (`idf_cosine`) and blocks on song-title tokens,
 which reach every test positive. The artist comparison measured negative
 (+0.0384 F1 when dropped: featured credits and compilation artists appear on
@@ -255,7 +280,7 @@ The shipped configuration compares `organization` with `cjk_org`
 (0.95/0.8/0.6), `city` and `province` with `token_set`, and blocks with
 `cjk_fold` token passes on `organization` and `city`:
 
-| Metric | entity-resolver | Splink 4.0.17 | GoldenMatch 3.23.2 |
+| Metric | entity-resolver | Splink 5.0.0 | GoldenMatch 3.28.0 |
 | --- | ---: | ---: | ---: |
 | F1 | **0.9231** | 0.6736 | 0.4517 |
 | Precision | **1.0000** | 0.6578 | 0.6086 |
@@ -814,7 +839,7 @@ The shipped configuration compares `name` with `cjk_pinyin`,
 blocking with `cjk_fold` token passes on `name`/`organization`/`city`,
 lowercased `email` and digit-only `phone`:
 
-| Metric | entity-resolver | Splink 4.0.17 | GoldenMatch 3.23.2 |
+| Metric | entity-resolver | Splink 5.0.0 | GoldenMatch 3.28.0 |
 | --- | ---: | ---: | ---: |
 | F1 | **1.0000** | 1.0000 | 0.3846 |
 | Precision | **1.0000** | 1.0000 | 0.2381 |
@@ -927,7 +952,7 @@ Chinese, kana and Hangul into one Latin key (`ミナトデンキ`, `Minato Denki
 `cjk_pinyin` uses the same transliteration with symmetric script context so
 macron, wāpuro and kana long vowels all reach `tokyo`. On the shipped
 configuration the board scores **1.0000** F1 (P = R = 1.0000), 948 scored
-candidate pairs. Splink 4.0.17 scores 0.1550 and GoldenMatch 3.23.2 scores
+candidate pairs. Splink 5.0.0 scores 0.1550 and GoldenMatch 3.28.0 scores
 0.1010: neither normalises kana or Hangul, and Splink's blocking regex keeps
 only ASCII and Han characters, leaving most kana/Hangul names with empty keys.
 The ablation uses the same single-change, exact-PR-curve protocol:
@@ -996,7 +1021,7 @@ Two adjacent changes were measured and rejected rather than shipped:
   cross-corpus hypothesis only; the later `cjk_org` scorer fixes the underlying
   script/abbreviation gap and reaches 1.0000 without threshold tuning.
 
-Splink 4.0.17 and GoldenMatch 3.23.2 receive the same raw fields and the same
+Splink 5.0.0 and GoldenMatch 3.28.0 receive the same raw fields and the same
 exact PR-curve operating-point search. Both lack pinyin/S↔T normalization, so
 they recover roughly the same-script pairs and miss the pinyin, homophone and
 Traditional Chinese ones; GoldenMatch's zero-config script compares the primary

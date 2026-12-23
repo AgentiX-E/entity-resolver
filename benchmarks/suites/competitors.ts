@@ -32,7 +32,7 @@ import {
 } from '../lib/metrics.js';
 
 /** Splink major version {@link generateSplinkScript} targets. */
-export const SUPPORTED_SPLINK_MAJOR = 4;
+export const SUPPORTED_SPLINK_MAJOR = 5;
 /** GoldenMatch major version {@link generateGoldenMatchScript} targets. */
 export const SUPPORTED_GOLDENMATCH_MAJOR = 3;
 
@@ -121,7 +121,7 @@ export const SPLINK_SEEDS = [42, 43, 44];
 
 /** Run Splink benchmarks on all standard datasets. */
 export function runSplinkBenchmarks(): DatasetResult[] {
-  console.log('\n=== Splink 4.x Benchmarks (3 seeds) ===');
+  console.log('\n=== Splink 5.x Benchmarks (3 seeds) ===');
   return toDatasetResults(
     runCompetitorSuites('splink', (ds, seed) => generateSplinkScript(ds, seed ?? 42), SPLINK_SEEDS),
     getSplinkVersion(),
@@ -315,11 +315,16 @@ ${comparisonRows}
     probability_two_random_records_match=prior,
 )
 
+# Splink 5 registers the inputs with the backend before the Linker is built
+# and no longer accepts db_api= in the constructor. dataset_display_name keeps
+# the __l/__r side labels that the output columns expose.
+db_api = DuckDBAPI()
+left_sdf = db_api.register(left_df, dataset_display_name="__l", table_name="__l")
+right_sdf = db_api.register(right_df, dataset_display_name="__r", table_name="__r")
+
 linker = Linker(
-    input_table_or_tables=[left_df, right_df],
+    splink_dataframe_or_dataframes=[left_sdf, right_sdf],
     settings=settings,
-    db_api=DuckDBAPI(),
-    input_table_aliases=["__l", "__r"],
 )
 
 linker.training.estimate_u_using_random_sampling(1e6, seed=${seed})
@@ -336,7 +341,7 @@ predictions = linker.inference.predict(threshold_match_probability=${COMPETITOR_
 elapsed = time.time() - start
 
 scored = []
-for row in predictions.as_record_dict():
+for row in predictions.as_record_list():
     left_idx = int(row["unique_id_l"])
     right_idx = int(row["unique_id_r"]) - len(left_ids)
     if 0 <= left_idx < len(left_ids) and 0 <= right_idx < len(right_ids):

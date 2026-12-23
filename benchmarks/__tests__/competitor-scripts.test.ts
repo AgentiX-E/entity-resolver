@@ -33,8 +33,25 @@ describe('generateSplinkScript', () => {
   const script = generateSplinkScript(dblp);
 
   it('pins the supported major version', () => {
+    expect(SUPPORTED_SPLINK_MAJOR).toBe(5);
     expect(script).toContain(`_major != ${SUPPORTED_SPLINK_MAJOR}`);
     expect(script).toContain('raise SystemExit');
+  });
+
+  it('registers both inputs with the backend before building the Linker', () => {
+    // Splink 5 no longer accepts db_api= in the Linker constructor; inputs are
+    // registered first and the Linker receives the resulting frames.
+    expect(script).toContain('db_api = DuckDBAPI()');
+    expect(script).toContain('db_api.register(left_df');
+    expect(script).toContain('db_api.register(right_df');
+    expect(script).toContain('splink_dataframe_or_dataframes=[left_sdf, right_sdf]');
+    expect(script).not.toContain('db_api=DuckDBAPI(),');
+    expect(script).not.toContain('input_table_aliases');
+  });
+
+  it('reads predictions with the Splink 5 row accessor', () => {
+    expect(script).toContain('predictions.as_record_list()');
+    expect(script).not.toContain('as_record_dict');
   });
 
   it('predicts once at the floor instead of once per threshold', () => {

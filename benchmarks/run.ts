@@ -2,7 +2,7 @@
  * Unified Benchmark Runner — I31
  *
  * Runs entity-resolver accuracy benchmarks on 5 standard ER datasets,
- * compares against Splink 4.x and GoldenMatch 3.x, and produces
+ * compares against Splink 5.x and GoldenMatch 3.x, and produces
  * an HTML report + JSON data for GitHub Pages.
  *
  * Usage:
@@ -42,7 +42,7 @@ async function main(): Promise<void> {
   const erResults = await runEntityResolverAccuracyBenchmarks(ENTITY_RESOLVER_VERSION);
 
   // ── Splink comparison ──
-  console.log('\n▶ Phase 2/3: Splink 4.x Comparison');
+  console.log('\n▶ Phase 2/3: Splink 5.x Comparison');
   const splinkResults = runSplinkBenchmarks();
 
   // ── GoldenMatch comparison ──

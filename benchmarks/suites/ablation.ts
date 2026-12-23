@@ -30,6 +30,8 @@ const OUTPUT_DIR = resolve(new URL('.', import.meta.url).pathname, '..', 'output
 const DATASETS = [
   'DBLP-ACM',
   'WDC-Products',
+  'WDC-Products-50cc',
+  'WDC-Products-20cc',
   'Walmart-Amazon',
   'iTunes-Amazon',
   'Abt-Buy',

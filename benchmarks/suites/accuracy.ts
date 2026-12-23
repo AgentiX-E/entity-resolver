@@ -747,6 +747,8 @@ export function getDatasetPipelineConfig(name: string): any {
         matchThreshold: 0.5,
       };
     case 'WDC-Products':
+    case 'WDC-Products-50cc':
+    case 'WDC-Products-20cc':
       // WDC Products 80cc is the corner-case-heavy pair-wise split: 4,500
       // labelled pairs (500 matches) over ~1,000 offers per side. The
       // product-family config was tested with title token_set / JW / idf,

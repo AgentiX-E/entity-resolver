@@ -12,7 +12,8 @@ materialised as two tables plus the three files the harness already knows:
                         score the pair-wise protocol on the labelled universe
                         instead of on unlabelled candidate pairs
 
-Usage:
+Usage (80cc; the 50cc/20cc splits use the same script with their own _gs file
+and output directory):
   curl -LO https://data.dws.informatik.uni-mannheim.de/largescaleproductcorpus/data/wdc-products/80pair.zip
   unzip -p 80pair.zip wdcproducts80cc20rnd000un_gs.json.gz > gs.json.gz
   python3 prepare.py gs.json.gz

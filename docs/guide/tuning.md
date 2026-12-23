@@ -424,7 +424,7 @@ const japaneseKoreanConfig = {
 On the Japanese/Korean-variants linkage corpus this configuration scores 1.0000
 F1; replacing `cjk_romanize` with `cjk_fold` or `lowercase` in blocking drops
 recall to 0.9444 and F1 to 0.9714, and replacing the name `cjk_pinyin` scorer
-with `jaro_winkler` drops F1 to 0.9357. Splink 4.0.17 and GoldenMatch 3.23.2
+with `jaro_winkler` drops F1 to 0.9357. Splink 5.0.0 and GoldenMatch 3.28.0
 score 0.1550 and 0.1010 on the same fixture because neither normalises
 kana/Hangul. Full ablation rows and the corpus definition are in
 `BENCHMARKS.md`.

@@ -14,7 +14,7 @@ pnpm build
 Python baselines need:
 
 ```bash
-pip install pandas polars "splink>=4,<5" "goldenmatch>=3,<4"
+pip install pandas polars "splink>=5,<6" "goldenmatch>=3,<4"
 ```
 
 ## Commands
@@ -78,10 +78,11 @@ The linkage corpora live under `benchmarks/datasets/`:
   UTF-8 BOM and quoted first header. It is scored with its own bibliographic
   configuration (title `token_set`, author `idf_cosine`, venue Jaro-Winkler,
   year exact; title/author token and venue composite blocking).
-- **WDC-Products** — WDC Products 80% corner-case split, pair-wise formulation
-  (4,500 labelled pairs, 500 matches). `benchmarks/datasets/wdc-products/prepare.py`
-  materialises the pair-wise split into linkage tables and the labelled
-  universe; the harness restricts scoring to that universe.
+- **WDC-Products**, **WDC-Products-50cc**, **WDC-Products-20cc** — the WDC
+  Products pair-wise splits at 80%, 50% and 20% corner-case ratios (4,500
+  labelled pairs and 500 matches in each). `benchmarks/datasets/wdc-products/prepare.py`
+  materialises a split into linkage tables and the labelled universe; the
+  harness restricts scoring to that universe.
 - **Walmart-Amazon** — Magellan/DeepMatcher cross-retailer catalogue (2,554
   Walmart rows against 22,074 Amazon rows) scored on its fixed test split
   (2,049 pairs, 193 matches). `benchmarks/datasets/Walmart-Amazon/prepare.py`

@@ -115,6 +115,19 @@ describe('STANDARD_DATASETS', () => {
     expect(cfg.comparisons[0].scorerName).toBe('idf_cosine');
   });
 
+  it('registers the 50cc and 20cc WDC Products splits under the same protocol and config', () => {
+    for (const name of ['WDC-Products-50cc', 'WDC-Products-20cc']) {
+      const ds = STANDARD_DATASETS.find((entry) => entry.name === name);
+      expect(ds).toBeDefined();
+      expect(ds!.labeledPairsPath).toBeDefined();
+      expect(fs.existsSync(ds!.labeledPairsPath!)).toBe(true);
+      expect(ds!.trueMatchCount).toBe(500);
+      const cfg = getDatasetPipelineConfig(name);
+      expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['title', 'description', 'price']);
+      expect(cfg.blocking.passes[0].fields).toEqual(['title']);
+    }
+  });
+
   it('registers DBLP-Scholar as a bibliographic linkage dataset', () => {
     const scholar = STANDARD_DATASETS.find((ds) => ds.name === 'DBLP-Scholar');
     expect(scholar).toBeDefined();

@@ -137,11 +137,12 @@ jobs:
           python-version: '3.11'
 
       - name: Install Python deps
-        # Pinned to the majors the generators target. An unpinned install
-        # resolves Splink 5, whose API the harness rejects, and the suite then
-        # reports "not measured" for every dataset — a comparison table with a
-        # silently empty competitor column is worse than a failing job.
-        run: pip install pandas polars "splink>=4,<5" "goldenmatch>=3,<4"
+        # Pinned to the majors the generators target. Splink 5 changed the
+        # input registration and row-access API; the generated script rejects a
+        # major it was not written for, and the suite then reports "not
+        # measured" for every dataset — a comparison table with a silently
+        # empty competitor column is worse than a failing job.
+        run: pip install pandas polars "splink>=5,<6" "goldenmatch>=3,<4"
 
       - name: Run unified benchmark suite (I31)
         run: node --import tsx benchmarks/run.ts
