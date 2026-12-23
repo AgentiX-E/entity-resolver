@@ -64,6 +64,16 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
   to the supervised multi-class micro-F1 in the WDC Products paper, which
   assumes a known label space. All nine cells run the one shipped WDC
   configuration, so the grid measures task difficulty rather than tuning.
+- **Supervised control.** `benchmarks/supervised.ts` fits a logistic regression
+  on WDC Products' published development pairs (`train_small`, 2,500 pairs /
+  500 matches per corner-case ratio) and scores the same 4,500-pair labelled
+  universe with the same comparison features the shipped configuration emits.
+  Two feature spaces are reported: `raw` (the three continuous similarities) and
+  `levels` (one-hot over the comparison ladder - the Fellegi-Sunter hypothesis
+  class with weights fitted on labels rather than EM estimates). Both use the
+  same best-operating-point sweep, so the gap between `levels` and the shipped
+  engine is exactly the value of supervision for one fixed representation.
+  Zero tokens.
 - **Best-F1 operating point.** For every engine the harness computes the exact
   precision–recall curve over all candidate pairs and reports the cut that
   maximises F1 on the ground truth. Every engine is scored the same way, so the

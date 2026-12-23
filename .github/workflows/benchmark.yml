@@ -158,6 +158,14 @@ jobs:
       - name: Module ablation
         run: node --import tsx benchmarks/ablation.ts
 
+      # The label-supervised control: the same comparison features and the same
+      # labelled universe, with weights fitted on the published development
+      # pairs instead of EM-estimated. Zero tokens; it exists so the distance
+      # to the supervised leaders can be attributed to representation rather
+      # than to label access alone.
+      - name: Supervised baseline (same harness)
+        run: node --import tsx benchmarks/supervised.ts
+
       - name: Upload benchmark artifact
         uses: actions/upload-artifact@v7
         with:
@@ -168,6 +176,7 @@ jobs:
             benchmarks/output/benchmark-matrix.csv
             benchmarks/output/ablation-report.json
             benchmarks/output/ablation-report.md
+            benchmarks/output/supervised-report.json
           retention-days: 7
 
   # Non-templated document extraction: the product's other half. Runs the real

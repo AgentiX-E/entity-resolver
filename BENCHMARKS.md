@@ -189,6 +189,43 @@ The ablation over the six new cells keeps the same ranking (title first, the
 level ladder second, IDF corpus weighting third; description, price and term
 frequency within +/-1 point), recorded in `benchmarks/output/ablation-report.md`.
 
+**Supervised control in the same harness** (new in this run). Every row above
+is a label-free engine, while the published WDC Products leaderboard is led by
+supervised PLM matchers; without a supervised column measured in the *same*
+harness one cannot attribute the gap. `benchmarks/supervised.ts` fits a
+logistic regression on the published development pairs (`train_small`, 2,500
+pairs / 500 matches, per corner-case ratio) and scores the same 4,500-pair
+labelled universe with the same features the shipped configuration emits:
+`raw` is the three continuous similarities (title, description, price);
+`levels` is the one-hot over the comparison ladder, i.e. the Fellegi-Sunter
+hypothesis class with the weights fitted on labels instead of EM estimates.
+Both sweeps use the same best-operating-point protocol as every other row.
+
+| Split | entity-resolver | supervised raw | supervised levels |
+| --- | ---: | ---: | ---: |
+| WDC-Products (80cc Seen) | **0.3433** | 0.3278 | 0.3284 |
+| WDC-Products-HalfSeen | 0.4111 | 0.4169 | 0.4084 |
+| WDC-Products-Unseen | **0.3931** | 0.3837 | 0.3792 |
+| WDC-Products-50cc | **0.4124** | 0.4003 | 0.3937 |
+| WDC-Products-50cc-HalfSeen | 0.4675 | 0.4724 | 0.4563 |
+| WDC-Products-50cc-Unseen | 0.4647 | 0.4670 | 0.4575 |
+| WDC-Products-20cc | **0.4824** | 0.4615 | 0.4688 |
+| WDC-Products-20cc-HalfSeen | 0.5281 | **0.5440** | 0.5261 |
+| WDC-Products-20cc-Unseen | 0.5026 | **0.5337** | 0.4985 |
+
+Two findings. First, the label-supervised model in the Fellegi-Sunter
+hypothesis class loses to the label-free engine in all nine cells (mean -0.0098,
+range -0.0187..-0.0020): EM-estimated weights are not the bottleneck, so buying
+labels for the same representation does not buy accuracy. Second, the
+continuous-score model is a tie on average (+0.0002) and wins only where the
+test offers are half-seen or unseen (5/5 of the positive cells), which is the
+one regime where EM's corpus statistics are the weaker estimate. The
+consequence for the roadmap is explicit: the distance to the supervised PLM
+leaders (Ditto 73.93, R-SupCon 79.99, HierGAT 71.40 on 80cc) is a
+representation gap (pretrained semantic encoders), not a label-access gap.
+A larger development set does not change the conclusion: refitting on
+`train_large` (19,835 pairs) moves every cell by at most 0.009.
+
 **Splink 5 re-measurement.** Splink 5.0.0 (September 2026) changed the input
 registration API (`db_api.register`), renamed the row accessor
 (`as_record_list`) and switched output columns to match weights; the bridge now
