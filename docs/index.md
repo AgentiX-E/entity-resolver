@@ -56,7 +56,7 @@ const records = [
 
 const result = await runPipeline(records, {
   blocking: {
-    passes: [{ fields: ['name', 'dob'], transforms: ['strip', 'lowercase'] }],
+    passes: [{ fields: ['name', 'dob'], transforms: ['strip', 'lowercase'], strategy: 'token' }],
   },
   comparisons: [
     {

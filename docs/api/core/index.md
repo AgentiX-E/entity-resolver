@@ -35,7 +35,7 @@ npm install @agentix-e/entity-resolver
 import { runPipeline } from '@agentix-e/entity-resolver';
 
 const result = await runPipeline(records, {
-  blocking: { passes: [{ fields: ['name'], transforms: ['strip', 'lowercase'] }] },
+  blocking: { passes: [{ fields: ['name'], transforms: ['strip', 'lowercase'], strategy: 'token' }] },
   comparisons: [
     {
       field: 'name',

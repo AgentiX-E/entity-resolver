@@ -66,6 +66,7 @@ const result = await runPipeline(records, {
     passes: [{
       fields: headers.map(h => h.trim()).slice(0, 2),
       transforms: ['strip', 'lowercase'],
+      strategy: 'token',
     }],
   },
   comparisons,
@@ -100,7 +101,7 @@ const records = [
 
 const result = await runPipeline(records, {
   blocking: {
-    passes: [{ fields: ['name', 'dob'], transforms: ['strip', 'lowercase'] }],
+    passes: [{ fields: ['name', 'dob'], transforms: ['strip', 'lowercase'], strategy: 'token' }],
   },
   comparisons: [
     {
