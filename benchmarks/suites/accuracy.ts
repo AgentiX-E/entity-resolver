@@ -16,6 +16,8 @@ import type {
 import {
   loadGroundTruth,
   loadLabeledPairs,
+  loadClusterLabels,
+  clusterGroundTruth,
   pairKey,
   computeMetrics,
   aggregateMetrics,
@@ -74,7 +76,12 @@ export async function runEntityResolverAccuracyBenchmarks(
       : [];
     const groundTruth = loadGroundTruth(ds.mappingPath);
     const labeled = ds.labeledPairsPath ? loadLabeledPairs(ds.labeledPairsPath) : null;
-    const evaluationTruth = labeled ? labeled.positives : groundTruth;
+    // A multi-class dataset labels records, not pairs; its pairwise truth is
+    // every pair of records that share a cluster.
+    const clusterTruth = ds.clusterLabelsPath
+      ? clusterGroundTruth(loadClusterLabels(ds.clusterLabelsPath))
+      : null;
+    const evaluationTruth = clusterTruth ?? (labeled ? labeled.positives : groundTruth);
 
     // Ensure records have an 'id' field for F1 mapping.
     // If the CSV already has an 'id' column (e.g., DBLP-ACM), preserve it.
@@ -92,6 +99,9 @@ export async function runEntityResolverAccuracyBenchmarks(
 
     const leftIds = leftRecords.map((r: any) => String(r.id ?? ''));
     const rightIds = rightRecords.map((r: any) => String(r.id ?? ''));
+    // In dedupe both ends of a predicted pair are rows of the same table, so
+    // the right-hand id lookup must read the same id list as the left.
+    const scoreRightIds = ds.mode === 'dedupe' ? leftIds : rightIds;
 
     const config = getDatasetPipelineConfig(ds.name);
 
@@ -153,7 +163,7 @@ export async function runEntityResolverAccuracyBenchmarks(
         filteredPairs,
         evaluationTruth,
         leftIds,
-        rightIds,
+        scoreRightIds,
         defaultThreshold,
       );
       const { metrics } = point;
@@ -164,7 +174,7 @@ export async function runEntityResolverAccuracyBenchmarks(
         filteredPairs,
         evaluationTruth,
         leftIds,
-        rightIds,
+        scoreRightIds,
         defaultThreshold,
       );
       console.log(
@@ -749,6 +759,9 @@ export function getDatasetPipelineConfig(name: string): any {
     case 'WDC-Products':
     case 'WDC-Products-50cc':
     case 'WDC-Products-20cc':
+    case 'WDC-Products-Multi':
+    case 'WDC-Products-Multi-50cc':
+    case 'WDC-Products-Multi-20cc':
       // WDC Products 80cc is the corner-case-heavy pair-wise split: 4,500
       // labelled pairs (500 matches) over ~1,000 offers per side. The
       // product-family config was tested with title token_set / JW / idf,
@@ -758,7 +771,9 @@ export function getDatasetPipelineConfig(name: string): any {
       // (both slightly negative in the ablation: +0.0043 / +0.0019 when
       // dropped) lifts F1 from 0.3383 to 0.3433. All-pairs blocking covers
       // the whole universe but scores 0.3287, so the remaining gap is scoring
-      // discrimination on hard negatives, not candidate recall.
+      // discrimination on hard negatives, not candidate recall. The multi-class
+      // splits carry the same offers and ship this same configuration: only the
+      // task shape (clustering vs pairing) changes.
       return {
         comparisons: [
           {

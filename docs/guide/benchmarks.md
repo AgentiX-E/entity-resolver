@@ -48,6 +48,16 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
   offer IDs are numbered from 0 on both sides. For Walmart-Amazon and
   iTunes-Amazon the universe is the published **test** split (2,049 and 109
   pairs), the partition the DeepMatcher and Ditto papers report on.
+- **Multi-class formulation.** The three WDC Products multi-class splits carry
+  the same 1,000 offers as the pair-wise splits, clustered instead of paired
+  (500 products, two offers each). A clustering implies a pairwise decision for
+  every pair of offers that share a cluster, so the harness scores those 500
+  implied pairs against the 500 true pairs with the same pairwise F1, and the
+  competitors run their own dedupe mode (`dedupe_only` for Splink,
+  `dedupe_df` for GoldenMatch). Clusters of size two make the pairwise and
+  cluster views coincide; the formulation is therefore directly comparable
+  across engines but not numerically comparable to the supervised multi-class
+  micro-F1 in the WDC Products paper, which assumes a known label space.
 - **Best-F1 operating point.** For every engine the harness computes the exact
   precision–recall curve over all candidate pairs and reports the cut that
   maximises F1 on the ground truth. Every engine is scored the same way, so the
@@ -83,6 +93,11 @@ The linkage corpora live under `benchmarks/datasets/`:
   labelled pairs and 500 matches in each). `benchmarks/datasets/wdc-products/prepare.py`
   materialises a split into linkage tables and the labelled universe; the
   harness restricts scoring to that universe.
+- **WDC-Products-Multi**, **WDC-Products-Multi-50cc**, **WDC-Products-Multi-20cc**
+  — the multi-class formulation of the same three splits: the same 1,000 offers
+  as 500 clusters of two, scored as a dedupe task.
+  `benchmarks/datasets/wdc-products/multi_prepare.py` writes `offers.csv`,
+  `cluster_labels.csv` and the within-cluster `positive_mapping.csv`.
 - **Walmart-Amazon** — Magellan/DeepMatcher cross-retailer catalogue (2,554
   Walmart rows against 22,074 Amazon rows) scored on its fixed test split
   (2,049 pairs, 193 matches). `benchmarks/datasets/Walmart-Amazon/prepare.py`

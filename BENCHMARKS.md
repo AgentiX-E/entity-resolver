@@ -72,6 +72,9 @@ zero-config mode. Both are re-measured by the same harness on every run.
 | WDC-Products     |   1,990 |        500 | **0.3433** ±0.0000 | 0.2491 | 0.5520 | 0.2334 ±0.0000 |         0.1250 | entity-resolver |
 | WDC-Products-50cc | 1,990 |        500 | **0.4124** ±0.0000 | 0.3016 | 0.6520 | 0.2580 ±0.0000 |         0.2120 | entity-resolver |
 | WDC-Products-20cc | 1,990 |        500 | **0.4824** ±0.0000 | 0.3808 | 0.6580 | 0.2302 ±0.0000 |         0.2367 | entity-resolver |
+| WDC-Products-Multi | 1,000 | 500 | **0.3026** ±0.0000 | 0.2154 | 0.5080 | 0.1493 ±0.0000 |         0.1476 | entity-resolver |
+| WDC-Products-Multi-50cc | 1,000 | 500 | **0.3703** ±0.0000 | 0.3229 | 0.4340 | 0.2097 ±0.0000 |         0.2101 | entity-resolver |
+| WDC-Products-Multi-20cc | 1,000 | 500 | **0.4211** ±0.0000 | 0.3670 | 0.4940 | 0.2004 ±0.0000 |         0.2188 | entity-resolver |
 | Walmart-Amazon   |  24,628 |        193 | **0.7085** ±0.0000 | 0.8968 | 0.5855 | 0.1672 ±0.0014 |         0.4000 | entity-resolver |
 | iTunes-Amazon    |  62,830 |         27 | **0.9643** ±0.0000 | 0.9310 | 1.0000 | 0.8632 ±0.0336 |         0.7083 | entity-resolver |
 | Abt-Buy          |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 | 0.3259 ±0.0000 |         0.3865 | entity-resolver |
@@ -109,6 +112,27 @@ and the identical shipped product configuration. entity-resolver scores
 monotone 80cc 0.3433 < 50cc 0.4124 < 20cc 0.4824 ordering is the expected
 difficulty gradient (fewer corner cases, easier pairs), so the configuration
 generalises across the ratio axis rather than fitting one split.
+
+**WDC Products multi-class** (new in this run) is the multi-class formulation
+of the same three splits: the identical 1,000 offers clustered into 500
+products of two offers each, scored as a dedupe task with the same pairwise F1
+over the 500 within-cluster pairs and the same shipped configuration (no second
+tuned config --- only the task shape changes). entity-resolver scores
+**0.3026** (80cc), **0.3703** (50cc) and **0.4211** (20cc) against Splink
+0.1493 / 0.2097 / 0.2004 and GoldenMatch 0.1476 / 0.2101 / 0.2188. The
+80cc < 50cc < 20cc ordering repeats the pair-wise difficulty gradient, and each
+multi-class score sits within four to six points of its pair-wise counterpart
+(the dedupe candidate space is the whole table rather than the 4,500 labelled
+pairs). Splink's random-sampling u-estimation cannot observe an exact-title
+level inside one table, so it falls back to default u values for that level; the
+numbers are its defaults, reported as measured. The supervised multi-class
+figures in the WDC Products paper (micro-F1 71.50 Word-Occ, 88.63 R-SupCon on
+80cc) assume a known label space and training pairs, so they are not directly
+comparable. The multi-class ablation repeats the pair-wise pattern with the same
+signs: the title comparison is worth 16.4 / 18.7 / 23.7 points on 80cc / 50cc /
+20cc, the level ladder 19.0 / 15.7 / 16.8, the IDF corpus weighting 7.4 / 5.9 /
+3.9, while description, price and the term-frequency correction stay within
+±0.9 points on every split.
 
 **Splink 5 re-measurement.** Splink 5.0.0 (September 2026) changed the input
 registration API (`db_api.register`), renamed the row accessor

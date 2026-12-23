@@ -26,6 +26,8 @@ import { STANDARD_DATASETS } from '../configs/standard.js';
 import {
   loadGroundTruth,
   loadLabeledPairs,
+  loadClusterLabels,
+  clusterGroundTruth,
   bestKeyedPoint,
   aggregateMetrics,
   pairKey,
@@ -154,7 +156,11 @@ function toDatasetResults(
 ): DatasetResult[] {
   return groups.map(({ ds, runs }) => {
     const labeled = ds.labeledPairsPath ? loadLabeledPairs(ds.labeledPairsPath) : null;
-    const groundTruth = labeled ? labeled.positives : loadGroundTruth(ds.mappingPath);
+    const clusterTruth = ds.clusterLabelsPath
+      ? clusterGroundTruth(loadClusterLabels(ds.clusterLabelsPath))
+      : null;
+    const groundTruth =
+      clusterTruth ?? (labeled ? labeled.positives : loadGroundTruth(ds.mappingPath));
     const points = runs.map((run) => {
       let keyed = run.pairs.map(([left, right, score]) => ({
         key: pairKey(left, right),
@@ -239,7 +245,6 @@ function getGoldenMatchVersion(): string {
     return 'unknown';
   }
 }
-
 /**
  * Generate a self-contained Python script for Splink benchmarking.
  *
@@ -247,9 +252,14 @@ function getGoldenMatchVersion(): string {
  * blocking rule, so blocking runs on derived keys and the compared fields stay
  * out of it. Blocking on the compared field made EM fail, which left the
  * weights empty and produced invalid SQL.
+ *
+ * Linkage datasets use `link_only` over two registered frames; dedupe datasets
+ * (the multi-class formulation) register one frame and use `dedupe_only`, with
+ * the prior computed over unordered record pairs.
  */
 export function generateSplinkScript(ds: DatasetConfig, seed = 42): string {
   const { primary, compare } = ds.competitorFields;
+  const dedupe = ds.mode === 'dedupe';
   const renamePart = ds.renameColumns
     ? Object.entries(ds.renameColumns)
         .map(([k, v]) => `right_df = right_df.rename(columns={"${k}": "${v}"})`)
@@ -262,47 +272,39 @@ export function generateSplinkScript(ds: DatasetConfig, seed = 42): string {
         : `        cl.JaroWinklerAtThresholds("${field}", [0.9, 0.8]),`,
     )
     .join('\n');
-
-  return `
-import json, time, pandas as pd
-import splink
-
-_major = int(str(splink.__version__).split(".")[0])
-if _major != ${SUPPORTED_SPLINK_MAJOR}:
-    raise SystemExit(
-        f"splink {splink.__version__} is not supported by this benchmark; "
-        f"install splink>=${SUPPORTED_SPLINK_MAJOR},<${SUPPORTED_SPLINK_MAJOR + 1}"
-    )
-
-from splink import DuckDBAPI, Linker, SettingsCreator, block_on
-from splink import comparison_library as cl
-
-left_df = pd.read_csv("${ds.leftPath}", encoding="${ds.encoding}", dtype=str).fillna("")
+  const readPart = dedupe
+    ? `dedupe_df = pd.read_csv("${ds.leftPath}", encoding="${ds.encoding}", dtype=str).fillna("")`
+    : `left_df = pd.read_csv("${ds.leftPath}", encoding="${ds.encoding}", dtype=str).fillna("")
 right_df = pd.read_csv("${ds.rightPath}", encoding="${ds.encoding}", dtype=str).fillna("")
-${renamePart}
+${renamePart}`;
+  const idPart = dedupe
+    ? `dedupe_df["unique_id"] = [str(i) for i in range(len(dedupe_df))]`
+    : `left_df["unique_id"] = [str(i) for i in range(len(left_df))]
+right_df["unique_id"] = [str(i) for i in range(len(left_df), len(left_df) + len(right_df))]`;
+  const keyFrames = dedupe ? '(dedupe_df,)' : '(left_df, right_df)';
+  const priorExpr = dedupe
+    ? `len(true_pairs) / (len(dedupe_df) * (len(dedupe_df) - 1) / 2.0)`
+    : `len(true_pairs) / float(len(left_df) * len(right_df))`;
+  const settingsBlock = dedupe
+    ? `settings = SettingsCreator(
+    link_type="dedupe_only",
+    comparisons=[
+${comparisonRows}
+    ],
+    blocking_rules_to_generate_predictions=[
+        block_on("bk_prefix"),
+        block_on("bk_first"),
+        block_on("bk_last"),
+    ],
+    probability_two_random_records_match=prior,
+)
 
-mapping = pd.read_csv("${ds.mappingPath}")
-true_pairs = set()
-for _, row in mapping.iterrows():
-    true_pairs.add((str(row.iloc[0]).strip(), str(row.iloc[1]).strip()))
-
-left_df["unique_id"] = [str(i) for i in range(len(left_df))]
-right_df["unique_id"] = [str(i) for i in range(len(left_df), len(left_df) + len(right_df))]
-
-for frame in (left_df, right_df):
-    value = (
-        frame["${primary}"]
-        .fillna("")
-        .str.lower()
-        .str.replace(r"[^a-z0-9\\u4e00-\\u9fff ]", " ", regex=True)
-    )
-    frame["bk_prefix"] = value.str[:4]
-    frame["bk_first"] = value.str.split().str[0].fillna("").str[:6]
-    frame["bk_last"] = value.str.split().str[-1].fillna("").str[:6]
-
-prior = len(true_pairs) / float(len(left_df) * len(right_df))
-
-settings = SettingsCreator(
+# Splink 5 registers the input with the backend before the Linker is built
+# and no longer accepts db_api= in the constructor.
+db_api = DuckDBAPI()
+dedupe_sdf = db_api.register(dedupe_df, dataset_display_name="__dedupe", table_name="__dedupe")
+linker = Linker(splink_dataframe_or_dataframes=[dedupe_sdf], settings=settings)`
+    : `settings = SettingsCreator(
     link_type="link_only",
     comparisons=[
 ${comparisonRows}
@@ -325,20 +327,17 @@ right_sdf = db_api.register(right_df, dataset_display_name="__r", table_name="__
 linker = Linker(
     splink_dataframe_or_dataframes=[left_sdf, right_sdf],
     settings=settings,
-)
-
-linker.training.estimate_u_using_random_sampling(1e6, seed=${seed})
-linker.training.estimate_parameters_using_expectation_maximisation(block_on("bk_prefix"))
-
-left_ids = [str(value).strip() for value in left_df["id"].tolist()]
+)`;
+  const scoreBlock = dedupe
+    ? `ids = [str(value).strip() for value in dedupe_df["id"].tolist()]
+scored = []
+for row in predictions.as_record_list():
+    a = int(row["unique_id_l"])
+    b = int(row["unique_id_r"])
+    if 0 <= a < len(ids) and 0 <= b < len(ids):
+        scored.append([ids[a], ids[b], float(row["match_probability"])])`
+    : `left_ids = [str(value).strip() for value in left_df["id"].tolist()]
 right_ids = [str(value).strip() for value in right_df["id"].tolist()]
-
-# One predict at the floor of the score range: the caller sweeps this
-# distribution itself, so predicting once per threshold would repeat the same
-# work eleven times and time the repeat.
-start = time.time()
-predictions = linker.inference.predict(threshold_match_probability=${COMPETITOR_FLOOR})
-elapsed = time.time() - start
 
 scored = []
 for row in predictions.as_record_list():
@@ -349,11 +348,61 @@ for row in predictions.as_record_list():
             left_ids[left_idx],
             right_ids[right_idx],
             float(row["match_probability"]),
-        ])
+        ])`;
+  const recordsExpr = dedupe ? `len(ids)` : `len(left_ids) + len(right_ids)`;
+
+  return `
+import json, time, pandas as pd
+import splink
+
+_major = int(str(splink.__version__).split(".")[0])
+if _major != ${SUPPORTED_SPLINK_MAJOR}:
+    raise SystemExit(
+        f"splink {splink.__version__} is not supported by this benchmark; "
+        f"install splink>=${SUPPORTED_SPLINK_MAJOR},<${SUPPORTED_SPLINK_MAJOR + 1}"
+    )
+
+from splink import DuckDBAPI, Linker, SettingsCreator, block_on
+from splink import comparison_library as cl
+
+${readPart}
+${idPart}
+
+mapping = pd.read_csv("${ds.mappingPath}")
+true_pairs = set()
+for _, row in mapping.iterrows():
+    true_pairs.add((str(row.iloc[0]).strip(), str(row.iloc[1]).strip()))
+
+for frame in ${keyFrames}:
+    value = (
+        frame["${primary}"]
+        .fillna("")
+        .str.lower()
+        .str.replace(r"[^a-z0-9\\u4e00-\\u9fff ]", " ", regex=True)
+    )
+    frame["bk_prefix"] = value.str[:4]
+    frame["bk_first"] = value.str.split().str[0].fillna("").str[:6]
+    frame["bk_last"] = value.str.split().str[-1].fillna("").str[:6]
+
+prior = ${priorExpr}
+
+${settingsBlock}
+
+linker.training.estimate_u_using_random_sampling(1e6, seed=${seed})
+linker.training.estimate_parameters_using_expectation_maximisation(block_on("bk_prefix"))
+
+# One predict at the floor of the score range: the caller sweeps this
+# distribution itself, so predicting once per threshold would repeat the same
+# work eleven times and time the repeat.
+start = time.time()
+predictions = linker.inference.predict(threshold_match_probability=${COMPETITOR_FLOOR})
+elapsed = time.time() - start
+
+${scoreBlock}
 
 print(json.dumps({
     "dataset": "${ds.name}",
-    "records": len(left_ids) + len(right_ids),
+    "records": ${recordsExpr},
     "trueMatches": len(true_pairs),
     "pairs": scored,
     "timeSec": round(elapsed, 3),
@@ -370,14 +419,47 @@ print(json.dumps({
  * earlier version of this harness imported does not exist in the published
  * package, so every run failed at import and the report recorded a fabricated
  * F1 of 0.
+ *
+ * `dedupe_df` clusters one table. For a linkage dataset that table is the two
+ * sides concatenated and only cross-side pairs are scored; for a dedupe
+ * dataset the table is the single offer list and every pair is scored.
  */
 export function generateGoldenMatchScript(ds: DatasetConfig): string {
   const { primary } = ds.competitorFields;
+  const dedupe = ds.mode === 'dedupe';
   const renamePart = ds.renameColumns
     ? Object.entries(ds.renameColumns)
         .map(([k, v]) => `right_df = right_df.rename({"${k}": "${v}"})`)
         .join('; ')
     : 'pass';
+  const readPart = dedupe
+    ? `dedupe_df = pl.read_csv("${ds.leftPath}", encoding="${ds.encoding}", infer_schema_length=0)`
+    : `left_df = pl.read_csv("${ds.leftPath}", encoding="${ds.encoding}", infer_schema_length=0)
+right_df = pl.read_csv("${ds.rightPath}", encoding="${ds.encoding}", infer_schema_length=0)
+${renamePart}`;
+  const idAndFrame = dedupe
+    ? `ids = [str(value).strip() for value in dedupe_df["id"].to_list()]
+n_left = None
+combined = dedupe_df.select(["${primary}"]).fill_null("")`
+    : `ids = [str(value).strip() for value in left_df["id"].to_list()]
+ids += [str(value).strip() for value in right_df["id"].to_list()]
+n_left = left_df.height
+combined = pl.concat([
+    left_df.select(["${primary}"]).fill_null(""),
+    right_df.select(["${primary}"]).fill_null(""),
+])`;
+  const collectBlock = dedupe
+    ? `scored = []
+for pair in result_obj.scored_pairs or []:
+    a, b = int(pair[0]), int(pair[1])
+    scored.append([ids[a], ids[b], float(pair[2])])`
+    : `scored = []
+for pair in result_obj.scored_pairs or []:
+    left_idx, right_idx = int(pair[0]), int(pair[1])
+    if (left_idx < n_left) == (right_idx < n_left):
+        continue  # same-side pair: linkage ground truth only covers cross pairs
+    a, b = (left_idx, right_idx) if left_idx < n_left else (right_idx, left_idx)
+    scored.append([ids[a], ids[b], float(pair[2])])`;
 
   return `
 import csv, json, time
@@ -391,9 +473,7 @@ if _major != ${SUPPORTED_GOLDENMATCH_MAJOR}:
         f"install goldenmatch>=${SUPPORTED_GOLDENMATCH_MAJOR},<${SUPPORTED_GOLDENMATCH_MAJOR + 1}"
     )
 
-left_df = pl.read_csv("${ds.leftPath}", encoding="${ds.encoding}", infer_schema_length=0)
-right_df = pl.read_csv("${ds.rightPath}", encoding="${ds.encoding}", infer_schema_length=0)
-${renamePart}
+${readPart}
 
 true_pairs = set()
 with open("${ds.mappingPath}", newline="", encoding="${ds.encoding}") as handle:
@@ -403,14 +483,7 @@ with open("${ds.mappingPath}", newline="", encoding="${ds.encoding}") as handle:
         if len(row) >= 2:
             true_pairs.add((row[0].strip(), row[1].strip()))
 
-ids = [str(value).strip() for value in left_df["id"].to_list()]
-ids += [str(value).strip() for value in right_df["id"].to_list()]
-n_left = left_df.height
-
-combined = pl.concat([
-    left_df.select(["${primary}"]).fill_null(""),
-    right_df.select(["${primary}"]).fill_null(""),
-])
+${idAndFrame}
 
 # One call: \`dedupe_df\` returns every scored pair it computed, so the caller
 # owns the operating point instead of inheriting GoldenMatch's default cut.
@@ -418,13 +491,7 @@ start = time.time()
 result_obj = gm.dedupe_df(combined, fuzzy={"${primary}": 0.5})
 elapsed = time.time() - start
 
-scored = []
-for pair in result_obj.scored_pairs or []:
-    left_idx, right_idx = int(pair[0]), int(pair[1])
-    if (left_idx < n_left) == (right_idx < n_left):
-        continue  # same-side pair: linkage ground truth only covers cross pairs
-    a, b = (left_idx, right_idx) if left_idx < n_left else (right_idx, left_idx)
-    scored.append([ids[a], ids[b], float(pair[2])])
+${collectBlock}
 
 print(json.dumps({
     "dataset": "${ds.name}",

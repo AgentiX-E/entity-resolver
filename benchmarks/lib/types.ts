@@ -97,6 +97,15 @@ export interface DatasetConfig {
    * only on the labelled universe, with the positives as ground truth.
    */
   labeledPairsPath?: string;
+  /**
+   * Optional CSV assigning each record to a ground-truth cluster (`id,cluster`).
+   *
+   * Multi-class (clustering) benchmarks label every record rather than a fixed
+   * list of pairs, so the pairwise ground truth is the set of all within-cluster
+   * record pairs. When present, the suite builds that truth from the labels
+   * instead of the mapping file.
+   */
+  clusterLabelsPath?: string;
   /** Wall-clock ceiling for a competitor process on this dataset, in ms. */
   competitorTimeoutMs?: number;
   /** Fields a competitor should compare, so every tool sees the same signal. */

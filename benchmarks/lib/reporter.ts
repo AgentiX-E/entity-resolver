@@ -222,7 +222,7 @@ function generateMethodologySection(): string {
 <h2>Methodology</h2>
 <div class="key-finding">
 <ul>
-  <li><strong>Datasets:</strong> DBLP-ACM, DBLP-Scholar, Abt-Buy, Amazon-Google from Leipzig Group (real); WDC Products 80cc/50cc/20cc pair-wise (Web Data Commons); Walmart-Amazon and iTunes-Amazon test splits (Magellan/DeepMatcher, pair-wise); FEBRL-1000/5000 synthetic (deterministic LCG, seed=42)</li>
+  <li><strong>Datasets:</strong> DBLP-ACM, DBLP-Scholar, Abt-Buy, Amazon-Google from Leipzig Group (real); WDC Products 80cc/50cc/20cc pair-wise and multi-class (Web Data Commons); Walmart-Amazon and iTunes-Amazon test splits (Magellan/DeepMatcher, pair-wise); FEBRL-1000/5000 synthetic (deterministic LCG, seed=42)</li>
   <li><strong>Repetitions:</strong> 3 runs per dataset per tool, mean ± stdDev reported</li>
   <li><strong>Threshold:</strong> Fixed score threshold 0.3 for entity-resolver; 0.5 match probability for Splink</li>
   <li><strong>Preprocessing:</strong> Identical CSV loading and column mapping across all tools</li>

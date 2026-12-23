@@ -21,7 +21,14 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { STANDARD_DATASETS } from '../configs/standard.js';
-import { loadGroundTruth, loadLabeledPairs, pairKey, bestOperatingPoint } from '../lib/metrics.js';
+import {
+  loadGroundTruth,
+  loadLabeledPairs,
+  loadClusterLabels,
+  clusterGroundTruth,
+  pairKey,
+  bestOperatingPoint,
+} from '../lib/metrics.js';
 import type { ClassificationMetrics } from '../lib/types.js';
 import { loadCsvViaPython, ensureIds } from '../lib/csv.js';
 import { getDatasetPipelineConfig } from './accuracy.js';
@@ -32,6 +39,9 @@ const DATASETS = [
   'WDC-Products',
   'WDC-Products-50cc',
   'WDC-Products-20cc',
+  'WDC-Products-Multi',
+  'WDC-Products-Multi-50cc',
+  'WDC-Products-Multi-20cc',
   'Walmart-Amazon',
   'iTunes-Amazon',
   'Abt-Buy',
@@ -176,6 +186,9 @@ function loadDataset(name: string) {
   const right = ds.rightPath ? loadCsvViaPython(ds.rightPath, ds.encoding, ds.renameColumns) : [];
   const { leftIds, rightIds } = ensureIds(left, right);
   const labeled = ds.labeledPairsPath ? loadLabeledPairs(ds.labeledPairsPath) : null;
+  const clusterTruth = ds.clusterLabelsPath
+    ? clusterGroundTruth(loadClusterLabels(ds.clusterLabelsPath))
+    : null;
   return {
     ds,
     left,
@@ -183,7 +196,7 @@ function loadDataset(name: string) {
     leftIds,
     rightIds,
     labeled,
-    groundTruth: labeled ? labeled.positives : loadGroundTruth(ds.mappingPath),
+    groundTruth: clusterTruth ?? (labeled ? labeled.positives : loadGroundTruth(ds.mappingPath)),
   };
 }
 
@@ -199,13 +212,13 @@ export async function runAblationSuite(repeats = 2): Promise<AblationRow[]> {
   const nodeMod = (await import(
     resolve(here, '../../packages/entity-resolver/dist/node/duckdb-backend.js')
   )) as any;
-  const { runSqlLinkage } = core;
+  const { runSqlLinkage, runPipeline } = core;
   const { NodeDuckDBBackend } = nodeMod;
 
   const rows: AblationRow[] = [];
 
   for (const name of DATASETS) {
-    const { left, right, leftIds, rightIds, labeled, groundTruth } = loadDataset(name);
+    const { ds, left, right, leftIds, rightIds, labeled, groundTruth } = loadDataset(name);
     const base = getDatasetPipelineConfig(name);
     const variants = buildVariants(base);
     const threshold = base.matchThreshold ?? 0.3;
@@ -227,7 +240,12 @@ export async function runAblationSuite(repeats = 2): Promise<AblationRow[]> {
         const vslug = variant.name.replace(/[^a-zA-Z0-9]/g, '_');
         const backend = new NodeDuckDBBackend(`/tmp/er_ablation_${slug}_${vslug}_${run}.db`);
         const t0 = performance.now();
-        const result = await runSqlLinkage(left, right, variant.config, backend);
+        // Linkage scores cross-source pairs through the SQL path; dedupe runs
+        // the clustering pipeline over the single offer table.
+        const result =
+          ds.mode === 'linkage'
+            ? await runSqlLinkage(left, right, variant.config, backend)
+            : await runPipeline([...left, ...right], variant.config, { sqlBackend: backend });
         ms += performance.now() - t0;
         await backend.close();
 
@@ -249,7 +267,13 @@ export async function runAblationSuite(repeats = 2): Promise<AblationRow[]> {
           );
         }
         pairs = scored.length;
-        const point = bestOperatingPoint(scored, groundTruth, leftIds, rightIds, threshold);
+        const point = bestOperatingPoint(
+          scored,
+          groundTruth,
+          leftIds,
+          ds.mode === 'dedupe' ? leftIds : rightIds,
+          threshold,
+        );
         metrics = point.metrics;
         f1s.push(point.metrics.f1);
       }

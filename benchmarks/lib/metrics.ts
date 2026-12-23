@@ -57,6 +57,54 @@ export function loadLabeledPairs(path: string): {
 }
 
 /**
+ * Load a cluster assignment (`id,cluster` CSV).
+ *
+ * Multi-class benchmarks label records, not pairs: every record carries the
+ * entity it belongs to. The unordered pair key is built from the labels by
+ * {@link clusterGroundTruth}.
+ */
+export function loadClusterLabels(path: string): Map<string, string> {
+  const raw = fs.readFileSync(path, 'utf-8');
+  const lines = raw.trim().split('\n');
+  const labels = new Map<string, string>();
+  for (let i = 1; i < lines.length; i++) {
+    const parts = lines[i]!.split(',');
+    if (parts.length < 2) continue;
+    const id = parts[0]!.trim().replace(/"/g, '');
+    const cluster = parts[1]!.trim().replace(/"/g, '');
+    if (id && cluster) labels.set(id, cluster);
+  }
+  return labels;
+}
+
+/**
+ * Expand a cluster assignment into its pairwise ground truth.
+ *
+ * The pairwise decisions a clustering implies are exactly the record pairs that
+ * share a cluster. For the WDC Products multi-class splits every cluster holds
+ * two offers, so this returns one pair per product and `trueMatchCount` equals
+ * the cluster count; the loop is quadratic in cluster size to stay correct for
+ * larger clusters.
+ */
+export function clusterGroundTruth(labels: Map<string, string>): Set<string> {
+  const members = new Map<string, string[]>();
+  for (const [id, cluster] of labels) {
+    const bucket = members.get(cluster) ?? [];
+    bucket.push(id);
+    members.set(cluster, bucket);
+  }
+  const truth = new Set<string>();
+  for (const bucket of members.values()) {
+    for (let i = 0; i < bucket.length; i++) {
+      for (let j = i + 1; j < bucket.length; j++) {
+        truth.add(pairKey(bucket[i]!, bucket[j]!));
+      }
+    }
+  }
+  return truth;
+}
+
+/**
  * Canonical key for an unordered pair.
  *
  * In deduplication both records live in the same table, so a predicted pair

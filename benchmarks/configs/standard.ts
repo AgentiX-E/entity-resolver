@@ -140,6 +140,72 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     },
   },
   {
+    // WDC Products 80% corner-case split, multi-class formulation: the same
+    // 1,000 offers (500 products, two offers each) clustered instead of
+    // paired. Clusters are size 2, so the pairwise decisions a clustering
+    // implies are 500 true pairs -- the same count as the pair-wise split.
+    name: 'WDC-Products-Multi',
+    mode: 'dedupe',
+    recordCount: 1000,
+    trueMatchCount: 500,
+    source: 'WDC Products (Web Data Commons, 80% corner cases, multi-class)',
+    leftPath: repoPath('benchmarks/datasets/wdc-products-multi/offers.csv'),
+    rightPath: null,
+    mappingPath: repoPath('benchmarks/datasets/wdc-products-multi/positive_mapping.csv'),
+    clusterLabelsPath: repoPath('benchmarks/datasets/wdc-products-multi/cluster_labels.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'brand', kind: 'exact' },
+        { field: 'description', kind: 'jaroWinkler' },
+      ],
+    },
+  },
+  {
+    // WDC Products 50% corner-case split, multi-class formulation.
+    name: 'WDC-Products-Multi-50cc',
+    mode: 'dedupe',
+    recordCount: 1000,
+    trueMatchCount: 500,
+    source: 'WDC Products (Web Data Commons, 50% corner cases, multi-class)',
+    leftPath: repoPath('benchmarks/datasets/wdc-products-multi-50cc/offers.csv'),
+    rightPath: null,
+    mappingPath: repoPath('benchmarks/datasets/wdc-products-multi-50cc/positive_mapping.csv'),
+    clusterLabelsPath: repoPath('benchmarks/datasets/wdc-products-multi-50cc/cluster_labels.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'brand', kind: 'exact' },
+        { field: 'description', kind: 'jaroWinkler' },
+      ],
+    },
+  },
+  {
+    // WDC Products 20% corner-case split, multi-class formulation.
+    name: 'WDC-Products-Multi-20cc',
+    mode: 'dedupe',
+    recordCount: 1000,
+    trueMatchCount: 500,
+    source: 'WDC Products (Web Data Commons, 20% corner cases, multi-class)',
+    leftPath: repoPath('benchmarks/datasets/wdc-products-multi-20cc/offers.csv'),
+    rightPath: null,
+    mappingPath: repoPath('benchmarks/datasets/wdc-products-multi-20cc/positive_mapping.csv'),
+    clusterLabelsPath: repoPath('benchmarks/datasets/wdc-products-multi-20cc/cluster_labels.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'brand', kind: 'exact' },
+        { field: 'description', kind: 'jaroWinkler' },
+      ],
+    },
+  },
+  {
     // Walmart-Amazon (Magellan/DeepMatcher), fixed test split. The 2,049 test
     // pairs (193 matches) are the evaluation universe, the same split the
     // DeepMatcher and Ditto papers report on; candidates are restricted to it

@@ -2,7 +2,7 @@
 
 ### BrowserApiEmbeddingProvider
 
-Defined in: [browser/embedding/api-provider.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/embedding/api-provider.ts#L13)
+Defined in: [browser/embedding/api-provider.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/embedding/api-provider.ts#L13)
 
 #### Implements
 
@@ -16,7 +16,7 @@ Defined in: [browser/embedding/api-provider.ts:13](https://github.com/AgentiX-E/
 new BrowserApiEmbeddingProvider(cfg): BrowserApiEmbeddingProvider;
 ```
 
-Defined in: [browser/embedding/api-provider.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/embedding/api-provider.ts#L19)
+Defined in: [browser/embedding/api-provider.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/embedding/api-provider.ts#L19)
 
 ###### Parameters
 
@@ -36,7 +36,7 @@ Defined in: [browser/embedding/api-provider.ts:19](https://github.com/AgentiX-E/
 readonly name: string;
 ```
 
-Defined in: [browser/embedding/api-provider.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/embedding/api-provider.ts#L14)
+Defined in: [browser/embedding/api-provider.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/embedding/api-provider.ts#L14)
 
 Unique identifier for this provider (e.g., "minilm", "bge", "vertex-ai").
 
@@ -50,7 +50,7 @@ Unique identifier for this provider (e.g., "minilm", "bge", "vertex-ai").
 readonly dimensions: number;
 ```
 
-Defined in: [browser/embedding/api-provider.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/embedding/api-provider.ts#L15)
+Defined in: [browser/embedding/api-provider.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/embedding/api-provider.ts#L15)
 
 Output dimension of the embedding vectors.
 
@@ -66,7 +66,7 @@ Output dimension of the embedding vectors.
 initialize(): Promise<void>;
 ```
 
-Defined in: [browser/embedding/api-provider.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/embedding/api-provider.ts#L25)
+Defined in: [browser/embedding/api-provider.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/embedding/api-provider.ts#L25)
 
 One-time initialization (model loading, API key validation).
 
@@ -84,7 +84,7 @@ One-time initialization (model loading, API key validation).
 embed(texts): Promise<Float32Array<ArrayBufferLike>[]>;
 ```
 
-Defined in: [browser/embedding/api-provider.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/embedding/api-provider.ts#L30)
+Defined in: [browser/embedding/api-provider.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/embedding/api-provider.ts#L30)
 
 Generate embeddings for a batch of texts.
 
@@ -108,7 +108,7 @@ Generate embeddings for a batch of texts.
 dispose(): Promise<void>;
 ```
 
-Defined in: [browser/embedding/api-provider.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/embedding/api-provider.ts#L61)
+Defined in: [browser/embedding/api-provider.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/embedding/api-provider.ts#L61)
 
 Release resources (model unload, connection close).
 
@@ -124,7 +124,7 @@ Release resources (model unload, connection close).
 
 ### DuckDBWasmStore
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:127](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L127)
+Defined in: [browser/storage/duckdb-wasm-store.ts:127](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L127)
 
 #### Implements
 
@@ -139,7 +139,7 @@ Defined in: [browser/storage/duckdb-wasm-store.ts:127](https://github.com/Agenti
 new DuckDBWasmStore(options?, logger?): DuckDBWasmStore;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:142](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L142)
+Defined in: [browser/storage/duckdb-wasm-store.ts:142](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L142)
 
 ###### Parameters
 
@@ -162,7 +162,7 @@ Defined in: [browser/storage/duckdb-wasm-store.ts:142](https://github.com/Agenti
 get degraded(): boolean;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:171](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L171)
+Defined in: [browser/storage/duckdb-wasm-store.ts:171](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L171)
 
 True while the store is serving from the memory fallback because the WASM
 engine is not active (before init, offline mode, or failed init).
@@ -183,7 +183,7 @@ engine is not active (before init, offline mode, or failed init).
 get persistent(): boolean;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L179)
+Defined in: [browser/storage/duckdb-wasm-store.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L179)
 
 True only when the WASM engine is active on an OPFS-backed database file,
 so entities survive page reloads.
@@ -200,7 +200,7 @@ so entities survive page reloads.
 getInitResult(): DuckDBWasmInitResult;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:163](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L163)
+Defined in: [browser/storage/duckdb-wasm-store.ts:163](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L163)
 
 Get initialization result for health monitoring.
 
@@ -214,7 +214,7 @@ Get initialization result for health monitoring.
 init(): Promise<DuckDBWasmInitResult>;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:194](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L194)
+Defined in: [browser/storage/duckdb-wasm-store.ts:194](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L194)
 
 Initialize DuckDB WASM with enterprise distribution model.
 
@@ -236,7 +236,7 @@ Resolution order:
 getEntity(id): Promise<EntityRecord | null>;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:416](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L416)
+Defined in: [browser/storage/duckdb-wasm-store.ts:416](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L416)
 
 Retrieve a single entity by its cluster ID. Returns null if not found.
 
@@ -260,7 +260,7 @@ Retrieve a single entity by its cluster ID. Returns null if not found.
 queryNeighbors(id, hops?): Promise<EntityRecord[]>;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:439](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L439)
+Defined in: [browser/storage/duckdb-wasm-store.ts:439](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L439)
 
 Find neighboring entities via member overlap.
 
@@ -287,7 +287,7 @@ entities with overlapping memberIds, ordered by proximity
 upsertEntity(e): Promise<void>;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:465](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L465)
+Defined in: [browser/storage/duckdb-wasm-store.ts:465](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L465)
 
 Insert or update an entity record.
 
@@ -311,7 +311,7 @@ Insert or update an entity record.
 deleteEntity(id): Promise<void>;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:485](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L485)
+Defined in: [browser/storage/duckdb-wasm-store.ts:485](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L485)
 
 Remove an entity from the store. Idempotent.
 
@@ -335,7 +335,7 @@ Remove an entity from the store. Idempotent.
 applyMerge(from, into): Promise<void>;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:499](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L499)
+Defined in: [browser/storage/duckdb-wasm-store.ts:499](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L499)
 
 Merge entity `from` into entity `into`.
 After completion: `into` contains union of both member sets,
@@ -362,7 +362,7 @@ After completion: `into` contains union of both member sets,
 applySplit(id, groups): Promise<void>;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:512](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L512)
+Defined in: [browser/storage/duckdb-wasm-store.ts:512](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L512)
 
 Split an entity into multiple sub-entities.
 After completion: original entity is deleted,
@@ -389,7 +389,7 @@ N new entities are created with IDs `${entityId}_split_0..N-1`.
 close(): Promise<void>;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:523](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L523)
+Defined in: [browser/storage/duckdb-wasm-store.ts:523](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L523)
 
 ###### Returns
 
@@ -403,7 +403,7 @@ Defined in: [browser/storage/duckdb-wasm-store.ts:523](https://github.com/Agenti
 
 ### IndexedDbEntityStore
 
-Defined in: [browser/storage/indexeddb-store.ts:125](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L125)
+Defined in: [browser/storage/indexeddb-store.ts:125](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L125)
 
 Durable IEntityStore backed by a browser IndexedDB object store.
 
@@ -425,7 +425,7 @@ read and write so callers never share mutable arrays with the database.
 get degraded(): boolean;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:171](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L171)
+Defined in: [browser/storage/indexeddb-store.ts:171](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L171)
 
 True when the store can no longer serve operations (it has been closed).
 A live IndexedDB store is never degraded: initialization failures reject
@@ -447,7 +447,7 @@ from [create](#create) instead of producing a silent fallback.
 static create(options?): Promise<IndexedDbEntityStore>;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:143](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L143)
+Defined in: [browser/storage/indexeddb-store.ts:143](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L143)
 
 Open (or create) the database and return a ready store.
 
@@ -470,7 +470,7 @@ request fails, so resolvers can report degradation truthfully.
 getEntity(id): Promise<EntityRecord | null>;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:246](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L246)
+Defined in: [browser/storage/indexeddb-store.ts:246](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L246)
 
 Retrieve a single entity by its cluster ID. Returns null if not found.
 
@@ -494,7 +494,7 @@ Retrieve a single entity by its cluster ID. Returns null if not found.
 queryNeighbors(id, hops?): Promise<EntityRecord[]>;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:255](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L255)
+Defined in: [browser/storage/indexeddb-store.ts:255](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L255)
 
 Find neighboring entities via member overlap.
 
@@ -521,7 +521,7 @@ entities with overlapping memberIds, ordered by proximity
 upsertEntity(entity): Promise<void>;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:297](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L297)
+Defined in: [browser/storage/indexeddb-store.ts:297](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L297)
 
 Insert or update an entity record.
 
@@ -545,7 +545,7 @@ Insert or update an entity record.
 deleteEntity(id): Promise<void>;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:308](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L308)
+Defined in: [browser/storage/indexeddb-store.ts:308](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L308)
 
 Remove an entity from the store. Idempotent.
 
@@ -569,7 +569,7 @@ Remove an entity from the store. Idempotent.
 applyMerge(from, into): Promise<void>;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:315](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L315)
+Defined in: [browser/storage/indexeddb-store.ts:315](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L315)
 
 Merge entity `from` into entity `into`.
 After completion: `into` contains union of both member sets,
@@ -596,7 +596,7 @@ After completion: `into` contains union of both member sets,
 applySplit(id, groups): Promise<void>;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:335](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L335)
+Defined in: [browser/storage/indexeddb-store.ts:335](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L335)
 
 Split an entity into multiple sub-entities.
 After completion: original entity is deleted,
@@ -623,7 +623,7 @@ N new entities are created with IDs `${entityId}_split_0..N-1`.
 close(): Promise<void>;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:350](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L350)
+Defined in: [browser/storage/indexeddb-store.ts:350](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L350)
 
 Close the underlying database connection. Idempotent.
 
@@ -639,7 +639,7 @@ Close the underlying database connection. Idempotent.
 
 ### BrowserWorkerPool
 
-Defined in: [browser/worker-pool.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/worker-pool.ts#L33)
+Defined in: [browser/worker-pool.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/worker-pool.ts#L33)
 
 #### Implements
 
@@ -653,7 +653,7 @@ Defined in: [browser/worker-pool.ts:33](https://github.com/AgentiX-E/entity-reso
 new BrowserWorkerPool(config?): BrowserWorkerPool;
 ```
 
-Defined in: [browser/worker-pool.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/worker-pool.ts#L39)
+Defined in: [browser/worker-pool.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/worker-pool.ts#L39)
 
 ###### Parameters
 
@@ -673,7 +673,7 @@ Defined in: [browser/worker-pool.ts:39](https://github.com/AgentiX-E/entity-reso
 readonly maxWorkers: number;
 ```
 
-Defined in: [browser/worker-pool.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/worker-pool.ts#L34)
+Defined in: [browser/worker-pool.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/worker-pool.ts#L34)
 
 Maximum concurrent workers.
 
@@ -691,7 +691,7 @@ Maximum concurrent workers.
 get activeWorkers(): number;
 ```
 
-Defined in: [browser/worker-pool.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/worker-pool.ts#L44)
+Defined in: [browser/worker-pool.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/worker-pool.ts#L44)
 
 Number of active workers.
 
@@ -711,7 +711,7 @@ Number of active workers.
 executeAll<T>(tasks, processor): Promise<Map<number, T>>;
 ```
 
-Defined in: [browser/worker-pool.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/worker-pool.ts#L57)
+Defined in: [browser/worker-pool.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/worker-pool.ts#L57)
 
 Execute arbitrary tasks on the calling thread.
 
@@ -748,7 +748,7 @@ supplied processor, for any batch size.
 scorePairs(tasks): Promise<Map<number, PairScore>>;
 ```
 
-Defined in: [browser/worker-pool.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/worker-pool.ts#L83)
+Defined in: [browser/worker-pool.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/worker-pool.ts#L83)
 
 Score record pairs across a pool of Web Workers.
 
@@ -773,7 +773,7 @@ rounds so no worker ever exceeds its slice.
 terminate(): void;
 ```
 
-Defined in: [browser/worker-pool.ts:171](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/worker-pool.ts#L171)
+Defined in: [browser/worker-pool.ts:171](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/worker-pool.ts#L171)
 
 Shut down all workers.
 
@@ -789,7 +789,7 @@ Shut down all workers.
 
 ### BrowserStorageConfig
 
-Defined in: [browser/storage-resolver.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L35)
+Defined in: [browser/storage-resolver.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L35)
 
 Configuration understood by the built-in browser providers.
 
@@ -801,7 +801,7 @@ Configuration understood by the built-in browser providers.
 readonly indexedDb?: IndexedDbOptions;
 ```
 
-Defined in: [browser/storage-resolver.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L36)
+Defined in: [browser/storage-resolver.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L36)
 
 ##### duckdbWasm?
 
@@ -809,13 +809,13 @@ Defined in: [browser/storage-resolver.ts:36](https://github.com/AgentiX-E/entity
 readonly duckdbWasm?: DuckDBWasmOptions;
 ```
 
-Defined in: [browser/storage-resolver.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L37)
+Defined in: [browser/storage-resolver.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L37)
 
 ***
 
 ### BrowserStorageResolverOptions
 
-Defined in: [browser/storage-resolver.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L41)
+Defined in: [browser/storage-resolver.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L41)
 
 Resolver configuration for browser hosts.
 
@@ -827,7 +827,7 @@ Resolver configuration for browser hosts.
 readonly backend?: BrowserStorageBackend;
 ```
 
-Defined in: [browser/storage-resolver.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L48)
+Defined in: [browser/storage-resolver.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L48)
 
 Backend name. Omitted or 'auto' selects the browser environment default
 (`indexeddb` — durable across reloads); `'duckdb-wasm'` selects the WASM
@@ -840,7 +840,7 @@ zero-dependency choice.
 readonly indexedDb?: IndexedDbOptions;
 ```
 
-Defined in: [browser/storage-resolver.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L50)
+Defined in: [browser/storage-resolver.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L50)
 
 Options forwarded to IndexedDbEntityStore.
 
@@ -850,7 +850,7 @@ Options forwarded to IndexedDbEntityStore.
 readonly duckdbWasm?: DuckDBWasmOptions;
 ```
 
-Defined in: [browser/storage-resolver.ts:52](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L52)
+Defined in: [browser/storage-resolver.ts:52](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L52)
 
 Options forwarded to DuckDBWasmStore.
 
@@ -860,7 +860,7 @@ Options forwarded to DuckDBWasmStore.
 readonly config?: unknown;
 ```
 
-Defined in: [browser/storage-resolver.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L54)
+Defined in: [browser/storage-resolver.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L54)
 
 Provider-specific configuration; defaults to `{ indexedDb, duckdbWasm }`.
 
@@ -870,7 +870,7 @@ Provider-specific configuration; defaults to `{ indexedDb, duckdbWasm }`.
 readonly store?: IEntityStore;
 ```
 
-Defined in: [browser/storage-resolver.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L56)
+Defined in: [browser/storage-resolver.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L56)
 
 Inject a ready store directly; bypasses all engine initialization.
 
@@ -880,7 +880,7 @@ Inject a ready store directly; bypasses all engine initialization.
 readonly persistent?: boolean;
 ```
 
-Defined in: [browser/storage-resolver.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L58)
+Defined in: [browser/storage-resolver.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L58)
 
 Durability hint for an injected store. Defaults to false (unproven).
 
@@ -890,7 +890,7 @@ Durability hint for an injected store. Defaults to false (unproven).
 readonly provider?: IStorageProvider<unknown>;
 ```
 
-Defined in: [browser/storage-resolver.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L60)
+Defined in: [browser/storage-resolver.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L60)
 
 Inject a single provider; selected when no `backend` is named.
 
@@ -900,7 +900,7 @@ Inject a single provider; selected when no `backend` is named.
 readonly providers?: readonly IStorageProvider<unknown>[];
 ```
 
-Defined in: [browser/storage-resolver.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L62)
+Defined in: [browser/storage-resolver.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L62)
 
 Additional providers registered for this resolution only.
 
@@ -910,7 +910,7 @@ Additional providers registered for this resolution only.
 readonly registry?: StorageRegistry;
 ```
 
-Defined in: [browser/storage-resolver.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L64)
+Defined in: [browser/storage-resolver.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L64)
 
 Host-supplied registry replacing the built-in browser registry.
 
@@ -920,7 +920,7 @@ Host-supplied registry replacing the built-in browser registry.
 readonly fallbackToMemory?: boolean;
 ```
 
-Defined in: [browser/storage-resolver.ts:66](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L66)
+Defined in: [browser/storage-resolver.ts:66](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L66)
 
 Fall back to memory when engine initialization fails. Default: true.
 
@@ -928,7 +928,7 @@ Fall back to memory when engine initialization fails. Default: true.
 
 ### DuckDBWasmOptions
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L39)
+Defined in: [browser/storage/duckdb-wasm-store.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L39)
 
 Configuration for DuckDB WASM initialization.
 Designed for enterprise deployment scenarios.
@@ -941,7 +941,7 @@ Designed for enterprise deployment scenarios.
 readonly wasmUrl?: string;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L45)
+Defined in: [browser/storage/duckdb-wasm-store.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L45)
 
 Override the WASM bundle URL.
 Use for enterprise self-hosting: '/assets/duckdb-eh.wasm'
@@ -953,7 +953,7 @@ or internal artifact server: 'https://artifacts.corp.com/duckdb.wasm'
 readonly wasmFallbackUrls?: readonly string[];
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L51)
+Defined in: [browser/storage/duckdb-wasm-store.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L51)
 
 Fallback URLs to try in order if the primary URL fails.
 Example: ['https://cdn1.corp.com/duckdb.wasm', 'https://cdn2.corp.com/duckdb.wasm']
@@ -964,7 +964,7 @@ Example: ['https://cdn1.corp.com/duckdb.wasm', 'https://cdn2.corp.com/duckdb.was
 readonly offline?: boolean;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L57)
+Defined in: [browser/storage/duckdb-wasm-store.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L57)
 
 Skip WASM initialization entirely — use MemoryEntityStore directly.
 Set to true for: air-gapped environments, CI without network, development.
@@ -975,7 +975,7 @@ Set to true for: air-gapped environments, CI without network, development.
 readonly downloadTimeout?: number;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L63)
+Defined in: [browser/storage/duckdb-wasm-store.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L63)
 
 Maximum time (ms) to wait for WASM download before falling back.
 Default: 30000 (30 seconds).
@@ -986,7 +986,7 @@ Default: 30000 (30 seconds).
 readonly debug?: boolean;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L69)
+Defined in: [browser/storage/duckdb-wasm-store.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L69)
 
 Enable debug logging for WASM initialization steps.
 Useful for diagnosing network/CDN issues in enterprise environments.
@@ -997,7 +997,7 @@ Useful for diagnosing network/CDN issues in enterprise environments.
 readonly persistence?: "memory" | "opfs";
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:78](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L78)
+Defined in: [browser/storage/duckdb-wasm-store.ts:78](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L78)
 
 Storage mode for the WASM database. Default: `'memory'` (worker-scoped,
 lost on reload). `'opfs'` opens the database file in the origin-private
@@ -1011,7 +1011,7 @@ store degrades honestly to the memory fallback (`degraded: true`).
 readonly opfsPath?: string;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:85](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L85)
+Defined in: [browser/storage/duckdb-wasm-store.ts:85](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L85)
 
 Database filename inside OPFS when `persistence: 'opfs'`.
 Must be a single filename (no path separators or traversal).
@@ -1021,7 +1021,7 @@ Default: [DEFAULT\_OPFS\_DATABASE](#default-opfs-database).
 
 ### DuckDBWasmInitResult
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:89](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L89)
+Defined in: [browser/storage/duckdb-wasm-store.ts:89](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L89)
 
 Result of WASM initialization — provides status for monitoring.
 
@@ -1038,7 +1038,7 @@ readonly tier:
   | "memory_fallback";
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:91](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L91)
+Defined in: [browser/storage/duckdb-wasm-store.ts:91](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L91)
 
 Which tier was used for WASM.
 
@@ -1048,7 +1048,7 @@ Which tier was used for WASM.
 readonly wasmActive: boolean;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:93](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L93)
+Defined in: [browser/storage/duckdb-wasm-store.ts:93](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L93)
 
 Whether WASM SQL engine is active.
 
@@ -1058,7 +1058,7 @@ Whether WASM SQL engine is active.
 readonly status: string;
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:95](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L95)
+Defined in: [browser/storage/duckdb-wasm-store.ts:95](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L95)
 
 Human-readable status message for health endpoints.
 
@@ -1066,7 +1066,7 @@ Human-readable status message for health endpoints.
 
 ### IndexedDbOptions
 
-Defined in: [browser/storage/indexeddb-store.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L26)
+Defined in: [browser/storage/indexeddb-store.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L26)
 
 Configuration for [IndexedDbEntityStore](#indexeddbentitystore).
 
@@ -1078,7 +1078,7 @@ Configuration for [IndexedDbEntityStore](#indexeddbentitystore).
 readonly databaseName?: string;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L28)
+Defined in: [browser/storage/indexeddb-store.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L28)
 
 Database name (default: `entity-resolver`).
 
@@ -1088,7 +1088,7 @@ Database name (default: `entity-resolver`).
 readonly storeName?: string;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L30)
+Defined in: [browser/storage/indexeddb-store.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L30)
 
 Object store name (default: `entities`).
 
@@ -1098,7 +1098,7 @@ Object store name (default: `entities`).
 readonly factory?: IDBFactory;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L35)
+Defined in: [browser/storage/indexeddb-store.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L35)
 
 Explicit IndexedDB factory. Defaults to the global `indexedDB`. Useful for
 tests (fake-indexeddb), workers, or polyfilled environments.
@@ -1109,7 +1109,7 @@ tests (fake-indexeddb), workers, or polyfilled environments.
 readonly logger?: ILogger;
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L37)
+Defined in: [browser/storage/indexeddb-store.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L37)
 
 Optional logger for diagnostics.
 
@@ -1117,7 +1117,7 @@ Optional logger for diagnostics.
 
 ### ApiEmbeddingConfig
 
-Defined in: [embedding/adapters.ts:8](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/embedding/adapters.ts#L8)
+Defined in: [embedding/adapters.ts:8](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/embedding/adapters.ts#L8)
 
 #### Properties
 
@@ -1127,7 +1127,7 @@ Defined in: [embedding/adapters.ts:8](https://github.com/AgentiX-E/entity-resolv
 readonly name: string;
 ```
 
-Defined in: [embedding/adapters.ts:9](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/embedding/adapters.ts#L9)
+Defined in: [embedding/adapters.ts:9](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/embedding/adapters.ts#L9)
 
 ##### endpoint
 
@@ -1135,7 +1135,7 @@ Defined in: [embedding/adapters.ts:9](https://github.com/AgentiX-E/entity-resolv
 readonly endpoint: string;
 ```
 
-Defined in: [embedding/adapters.ts:10](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/embedding/adapters.ts#L10)
+Defined in: [embedding/adapters.ts:10](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/embedding/adapters.ts#L10)
 
 ##### dimensions
 
@@ -1143,7 +1143,7 @@ Defined in: [embedding/adapters.ts:10](https://github.com/AgentiX-E/entity-resol
 readonly dimensions: number;
 ```
 
-Defined in: [embedding/adapters.ts:11](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/embedding/adapters.ts#L11)
+Defined in: [embedding/adapters.ts:11](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/embedding/adapters.ts#L11)
 
 ##### headers
 
@@ -1151,7 +1151,7 @@ Defined in: [embedding/adapters.ts:11](https://github.com/AgentiX-E/entity-resol
 readonly headers: Record<string, string>;
 ```
 
-Defined in: [embedding/adapters.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/embedding/adapters.ts#L12)
+Defined in: [embedding/adapters.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/embedding/adapters.ts#L12)
 
 ##### buildRequest
 
@@ -1159,7 +1159,7 @@ Defined in: [embedding/adapters.ts:12](https://github.com/AgentiX-E/entity-resol
 readonly buildRequest: EmbedRequestBuilder;
 ```
 
-Defined in: [embedding/adapters.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/embedding/adapters.ts#L13)
+Defined in: [embedding/adapters.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/embedding/adapters.ts#L13)
 
 ##### parseResponse
 
@@ -1167,7 +1167,7 @@ Defined in: [embedding/adapters.ts:13](https://github.com/AgentiX-E/entity-resol
 readonly parseResponse: EmbedResponseParser;
 ```
 
-Defined in: [embedding/adapters.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/embedding/adapters.ts#L14)
+Defined in: [embedding/adapters.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/embedding/adapters.ts#L14)
 
 ##### maxBatchSize?
 
@@ -1175,7 +1175,7 @@ Defined in: [embedding/adapters.ts:14](https://github.com/AgentiX-E/entity-resol
 readonly maxBatchSize?: number;
 ```
 
-Defined in: [embedding/adapters.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/embedding/adapters.ts#L15)
+Defined in: [embedding/adapters.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/embedding/adapters.ts#L15)
 
 ##### timeoutMs?
 
@@ -1183,7 +1183,7 @@ Defined in: [embedding/adapters.ts:15](https://github.com/AgentiX-E/entity-resol
 readonly timeoutMs?: number;
 ```
 
-Defined in: [embedding/adapters.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/embedding/adapters.ts#L16)
+Defined in: [embedding/adapters.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/embedding/adapters.ts#L16)
 
 ## Type Aliases
 
@@ -1193,7 +1193,7 @@ Defined in: [embedding/adapters.ts:16](https://github.com/AgentiX-E/entity-resol
 type BuiltinBrowserStorageBackend = "auto" | "indexeddb" | "duckdb-wasm" | "memory";
 ```
 
-Defined in: [browser/storage-resolver.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L29)
+Defined in: [browser/storage-resolver.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L29)
 
 Built-in backends plus 'auto' for environment-based selection.
 
@@ -1208,7 +1208,7 @@ type BrowserStorageBackend =
 };
 ```
 
-Defined in: [browser/storage-resolver.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L32)
+Defined in: [browser/storage-resolver.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L32)
 
 Backend name: a built-in or any provider registered by the host.
 
@@ -1220,7 +1220,7 @@ Backend name: a built-in or any provider registered by the host.
 const DEFAULT_OPFS_DATABASE: "entity-resolver.duckdb" = 'entity-resolver.duckdb';
 ```
 
-Defined in: [browser/storage/duckdb-wasm-store.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L21)
+Defined in: [browser/storage/duckdb-wasm-store.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/duckdb-wasm-store.ts#L21)
 
 Default filename for an OPFS-backed DuckDB WASM database.
 
@@ -1232,7 +1232,7 @@ Default filename for an OPFS-backed DuckDB WASM database.
 const DEFAULT_INDEXEDDB_DATABASE: "entity-resolver" = 'entity-resolver';
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L21)
+Defined in: [browser/storage/indexeddb-store.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L21)
 
 Default database name when the host does not configure one.
 
@@ -1244,7 +1244,7 @@ Default database name when the host does not configure one.
 const DEFAULT_INDEXEDDB_STORE: "entities" = 'entities';
 ```
 
-Defined in: [browser/storage/indexeddb-store.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L23)
+Defined in: [browser/storage/indexeddb-store.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage/indexeddb-store.ts#L23)
 
 Default object store name when the host does not configure one.
 
@@ -1256,7 +1256,7 @@ Default object store name when the host does not configure one.
 function createBrowserStorageRegistry(): StorageRegistry;
 ```
 
-Defined in: [browser/storage-resolver.ts:105](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L105)
+Defined in: [browser/storage-resolver.ts:105](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L105)
 
 Create a fresh registry containing the built-in browser providers.
 
@@ -1272,7 +1272,7 @@ Create a fresh registry containing the built-in browser providers.
 function resolveBrowserStorage(options?, logger?): Promise<StorageResolution>;
 ```
 
-Defined in: [browser/storage-resolver.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/browser/storage-resolver.ts#L126)
+Defined in: [browser/storage-resolver.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/browser/storage-resolver.ts#L126)
 
 Resolve and initialize an entity store for a browser host.
 

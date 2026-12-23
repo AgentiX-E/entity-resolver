@@ -92,7 +92,7 @@ console.log(result.diagnostics);   // learned m/u parameters, weight histogram
 | Evaluation Metrics | 12 (Pairwise, Cluster, B³, ARI, FMI, V-measure) |
 | WASM Kernels | 5 (Rust → WASM, ~5x speedup) |
 | Storage Backends | 5 (Memory, IndexedDB, DuckDB, PostgreSQL, DuckDB WASM) |
-| Benchmarked Datasets | 13 (FEBRL 5000, DBLP-ACM, DBLP-Scholar, Walmart-Amazon, iTunes-Amazon, Abt-Buy, Amazon-Google, WDC Products 80cc/50cc/20cc, WDC Offers, Cora + Synthetic 1M) |
+| Benchmarked Datasets | 16 (FEBRL 5000, DBLP-ACM, DBLP-Scholar, Walmart-Amazon, iTunes-Amazon, Abt-Buy, Amazon-Google, WDC Products 80cc/50cc/20cc pair-wise and multi-class, WDC Offers, Cora + Synthetic 1M) |
 | Scalability | Linear O(N) scaling verified 1K→1M at ~400K rec/s (20% dup) |
 | Test Coverage (package) | 98.92% statements, 96.54% branches, 98.94% functions, 99.41% lines |
 | Total Tests | 4,600+ |

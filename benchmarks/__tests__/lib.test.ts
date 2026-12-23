@@ -8,6 +8,8 @@ import { describe, it, expect } from 'vitest';
 import {
   loadGroundTruth,
   loadLabeledPairs,
+  loadClusterLabels,
+  clusterGroundTruth,
   computeMetrics,
   aggregateMetrics,
   mcnemarTest,
@@ -176,6 +178,68 @@ describe('STANDARD_DATASETS', () => {
     expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['Song_Name', 'Album_Name']);
     expect(cfg.comparisons[0].scorerName).toBe('idf_cosine');
     expect(cfg.blocking.passes).toHaveLength(1);
+  });
+
+  it('registers the three WDC Products multi-class splits as dedupe datasets', () => {
+    for (const name of [
+      'WDC-Products-Multi',
+      'WDC-Products-Multi-50cc',
+      'WDC-Products-Multi-20cc',
+    ]) {
+      const ds = STANDARD_DATASETS.find((entry) => entry.name === name);
+      expect(ds).toBeDefined();
+      expect(ds!.mode).toBe('dedupe');
+      expect(ds!.rightPath).toBeNull();
+      expect(ds!.recordCount).toBe(1000);
+      expect(ds!.trueMatchCount).toBe(500);
+      expect(ds!.clusterLabelsPath).toBeDefined();
+      expect(fs.existsSync(ds!.clusterLabelsPath!)).toBe(true);
+      expect(fs.existsSync(ds!.leftPath)).toBe(true);
+      expect(ds!.labeledPairsPath).toBeUndefined();
+      // Same shipped configuration as the pair-wise splits: only the task
+      // shape changes, the engine does not get a second tuned config.
+      const cfg = getDatasetPipelineConfig(name);
+      expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['title', 'description', 'price']);
+      expect(cfg.blocking.passes[0].fields).toEqual(['title']);
+    }
+  });
+
+  it('expands cluster labels into the within-cluster pairwise truth', () => {
+    const labels = loadClusterLabels(
+      STANDARD_DATASETS.find((entry) => entry.name === 'WDC-Products-Multi')!.clusterLabelsPath!,
+    );
+    expect(labels.size).toBe(1000);
+    const truth = clusterGroundTruth(labels);
+    // 500 products, two offers each: the clustering implies 500 true pairs.
+    expect(truth.size).toBe(500);
+    const mapping = loadGroundTruth(
+      STANDARD_DATASETS.find((entry) => entry.name === 'WDC-Products-Multi')!.mappingPath,
+    );
+    expect(truth.size).toBe(mapping.size);
+  });
+});
+
+describe('clusterGroundTruth', () => {
+  it('enumerates every pair within a cluster of size greater than two', () => {
+    const labels = new Map([
+      ['a', '1'],
+      ['b', '1'],
+      ['c', '1'],
+      ['d', '2'],
+    ]);
+    const truth = clusterGroundTruth(labels);
+    expect([...truth].sort()).toEqual(['a|b', 'a|c', 'b|c']);
+  });
+
+  it('returns an empty set when every record is its own cluster', () => {
+    expect(
+      clusterGroundTruth(
+        new Map([
+          ['a', '1'],
+          ['b', '2'],
+        ]),
+      ).size,
+    ).toBe(0);
   });
 });
 

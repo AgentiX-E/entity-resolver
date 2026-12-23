@@ -109,3 +109,43 @@ describe('generateGoldenMatchScript', () => {
     expect(script).toContain('"pairs": scored');
   });
 });
+
+describe('dedupe (multi-class) scripts', () => {
+  const multi = STANDARD_DATASETS.find((d) => d.name === 'WDC-Products-Multi')!;
+
+  it('splink uses dedupe_only over one registered frame', () => {
+    const script = generateSplinkScript(multi);
+    expect(script).toContain('link_type="dedupe_only"');
+    expect(script).toContain('db_api.register(dedupe_df');
+    expect(script).toContain('splink_dataframe_or_dataframes=[dedupe_sdf]');
+    expect(script).not.toContain('right_df');
+    expect(script).not.toContain('link_only');
+  });
+
+  it('splink computes the prior over unordered record pairs', () => {
+    const script = generateSplinkScript(multi);
+    expect(script).toContain('len(dedupe_df) * (len(dedupe_df) - 1) / 2.0');
+    expect(script).not.toContain('len(left_df) * len(right_df)');
+  });
+
+  it('splink scores both ends from the single id list', () => {
+    const script = generateSplinkScript(multi);
+    expect(script).toContain('ids = [str(value).strip() for value in dedupe_df["id"].tolist()]');
+    expect(script).toContain('scored.append([ids[a], ids[b], float(row["match_probability"])])');
+    expect(script).not.toContain('- len(left_ids)');
+  });
+
+  it('goldenmatch keeps every pair instead of dropping same-side pairs', () => {
+    const script = generateGoldenMatchScript(multi);
+    expect(script).toContain('dedupe_df = pl.read_csv');
+    expect(script).not.toContain('right_df');
+    expect(script).not.toContain('(left_idx < n_left) == (right_idx < n_left)');
+    expect(script).toContain('scored.append([ids[a], ids[b], float(pair[2])])');
+  });
+
+  it('goldenmatch still drops same-side pairs for linkage datasets', () => {
+    const script = generateGoldenMatchScript(dblp);
+    expect(script).toContain('n_left = left_df.height');
+    expect(script).toContain('continue  # same-side pair');
+  });
+});
