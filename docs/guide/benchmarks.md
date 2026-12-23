@@ -50,9 +50,11 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
   pairs), the partition the DeepMatcher and Ditto papers report on.
 - **Multi-class formulation.** WDC Products publishes every split both
   pair-wise and multi-class over the same 1,000 offers clustered instead of
-  paired (500 products, two offers each). The board carries the full test
+  paired (500 products, two offers each). Both boards carry the full test
   grid: 3 corner-case ratios (80/50/20%) x 3 seen/unseen ratios (0/50/100% of
-  the test offers absent from the development sets), nine splits in all. A
+  the test offers absent from the development sets), nine splits in each
+  formulation, with the pair-wise and multi-class split of a cell sharing the
+  exact same 1,000 offers. A
   clustering implies a pairwise decision for every pair of offers that share a
   cluster, so the harness scores those 500 implied pairs against the 500 true
   pairs with the same pairwise F1, and the competitors run their own dedupe
@@ -92,11 +94,14 @@ The linkage corpora live under `benchmarks/datasets/`:
   UTF-8 BOM and quoted first header. It is scored with its own bibliographic
   configuration (title `token_set`, author `idf_cosine`, venue Jaro-Winkler,
   year exact; title/author token and venue composite blocking).
-- **WDC-Products**, **WDC-Products-50cc**, **WDC-Products-20cc** — the WDC
-  Products pair-wise splits at 80%, 50% and 20% corner-case ratios (4,500
-  labelled pairs and 500 matches in each). `benchmarks/datasets/wdc-products/prepare.py`
-  materialises a split into linkage tables and the labelled universe; the
-  harness restricts scoring to that universe.
+- **WDC-Products(-HalfSeen/-Unseen)(-50cc/-20cc variants)** — the nine
+  pair-wise splits of the WDC Products test grid: three corner-case ratios
+  (80/50/20%) crossed with the seen (0%), half-seen (50%) and unseen (100%)
+  test-offer ratios. Each publishes 4,500 labelled pairs (500 matches) over
+  the same 1,000 offers as its multi-class counterpart.
+  `benchmarks/datasets/wdc-products/prepare.py` materialises a split into
+  linkage tables and the labelled universe; the harness restricts scoring to
+  that universe.
 - **WDC-Products-Multi(-50cc/-20cc)(-HalfSeen/-Unseen)** — the nine multi-class
   splits of the WDC Products test grid: three corner-case ratios crossed with
   the seen (0%), half-seen (50%) and unseen (100%) test-offer ratios. Each

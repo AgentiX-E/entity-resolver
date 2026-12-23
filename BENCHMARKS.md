@@ -70,8 +70,14 @@ zero-config mode. Both are re-measured by the same harness on every run.
 | DBLP-ACM         |   4,910 |      2,224 | **0.9562** ±0.0000 | 0.9652 | 0.9474 | 0.8680 ±0.0107 |         0.9332 | entity-resolver |
 | DBLP-Scholar     |  66,879 |      5,347 | **0.8329** ±0.0000 | 0.8854 | 0.7862 | 0.7822 ±0.0179 |         0.7302 | entity-resolver |
 | WDC-Products     |   1,990 |        500 | **0.3433** ±0.0000 | 0.2491 | 0.5520 | 0.2334 ±0.0000 |         0.1250 | entity-resolver |
+| WDC-Products-HalfSeen | 1,987 | 500 | **0.4111** ±0.0000 | 0.3282 | 0.5500 | 0.2595 ±0.0000 |         0.2181 | entity-resolver |
+| WDC-Products-Unseen | 1,986 | 500 | **0.3931** ±0.0000 | 0.2755 | 0.6860 | 0.2579 ±0.0000 |         0.1797 | entity-resolver |
 | WDC-Products-50cc | 1,990 |        500 | **0.4124** ±0.0000 | 0.3016 | 0.6520 | 0.2580 ±0.0000 |         0.2120 | entity-resolver |
+| WDC-Products-50cc-HalfSeen | 1,989 | 500 | **0.4675** ±0.0000 | 0.3480 | 0.7120 | 0.2520 ±0.0000 |         0.2152 | entity-resolver |
+| WDC-Products-50cc-Unseen | 1,989 | 500 | **0.4647** ±0.0000 | 0.3942 | 0.5660 | 0.2338 ±0.0000 |         0.1800 | entity-resolver |
 | WDC-Products-20cc | 1,990 |        500 | **0.4824** ±0.0000 | 0.3808 | 0.6580 | 0.2302 ±0.0000 |         0.2367 | entity-resolver |
+| WDC-Products-20cc-HalfSeen | 1,990 | 500 | **0.5281** ±0.0000 | 0.4457 | 0.6480 | 0.3055 ±0.0000 |         0.2797 | entity-resolver |
+| WDC-Products-20cc-Unseen | 1,989 | 500 | **0.5026** ±0.0000 | 0.4483 | 0.5720 | 0.3051 ±0.0000 |         0.2901 | entity-resolver |
 | WDC-Products-Multi | 1,000 | 500 | **0.3026** ±0.0000 | 0.2154 | 0.5080 | 0.1493 ±0.0000 |         0.1476 | entity-resolver |
 | WDC-Products-Multi-HalfSeen | 1,000 | 500 | **0.3804** ±0.0000 | 0.2860 | 0.5680 | 0.2288 ±0.0000 |         0.2119 | entity-resolver |
 | WDC-Products-Multi-Unseen | 1,000 | 500 | **0.3523** ±0.0000 | 0.2680 | 0.5140 | 0.1859 ±0.0000 |         0.1943 | entity-resolver |
@@ -139,6 +145,24 @@ signs: the title comparison is worth 16.4 / 18.7 / 23.7 points on 80cc / 50cc /
 20cc, the level ladder 19.0 / 15.7 / 16.8, the IDF corpus weighting 7.4 / 5.9 /
 3.9, while description, price and the term-frequency correction stay within
 ±0.9 points on every split.
+
+**WDC Products pair-wise 3x3 grid** (new in this run) completes the
+pair-wise board with the same seen/unseen axis as the multi-class grid: 0%,
+50% and 100% of the test offers absent from the development sets, crossed with
+the three corner-case ratios, nine splits in all. Every split publishes 4,500
+labelled pairs (500 matches) over exactly the same 1,000 offers as its
+multi-class counterpart (offer-set equality checked to the id), scored inside
+its labelled universe with the one shipped WDC configuration. entity-resolver
+leads all nine cells: 0.3433 / 0.4111 / 0.3931 on 80cc, 0.4124 / 0.4675 /
+0.4647 on 50cc and 0.4824 / 0.5281 / 0.5026 on 20cc (seen / half-seen /
+unseen) against Splink 0.2334 / 0.2595 / 0.2579, 0.2580 / 0.2520 / 0.2338 and
+0.2302 / 0.3055 / 0.3051 and GoldenMatch 0.1250 / 0.2181 / 0.1797, 0.2120 /
+0.2152 / 0.1800 and 0.2367 / 0.2797 / 0.2901. The corner-case gradient holds at
+every unseen level, and the unseen axis does not lower the unsupervised score
+(all six half-seen/unseen cells sit above the seen cell of the same ratio):
+the axis moves only offers a supervised system would have trained on. Each
+pair-wise cell sits 3-6 points above its multi-class counterpart because the
+4,500 labelled pairs bound the candidate space instead of the whole table.
 
 **WDC Products multi-class 3x3 grid** (new in this run) completes the
 multi-class board with the seen/unseen axis: 0%, 50% and 100% of the test

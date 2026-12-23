@@ -126,23 +126,72 @@ describe('STANDARD_DATASETS', () => {
     expect(cfg.comparisons[0].scorerName).toBe('idf_cosine');
   });
 
-  it('registers the 50cc and 20cc WDC Products splits under the same protocol and config', () => {
-    for (const name of ['WDC-Products-50cc', 'WDC-Products-20cc']) {
+  it('registers the full WDC Products pair-wise grid under the same protocol and config', () => {
+    const grid = [
+      'WDC-Products',
+      'WDC-Products-HalfSeen',
+      'WDC-Products-Unseen',
+      'WDC-Products-50cc',
+      'WDC-Products-50cc-HalfSeen',
+      'WDC-Products-50cc-Unseen',
+      'WDC-Products-20cc',
+      'WDC-Products-20cc-HalfSeen',
+      'WDC-Products-20cc-Unseen',
+    ];
+    for (const name of grid) {
       const ds = STANDARD_DATASETS.find((entry) => entry.name === name);
       expect(ds).toBeDefined();
+      expect(ds!.mode).toBe('linkage');
       expect(ds!.labeledPairsPath).toBeDefined();
       expect(fs.existsSync(ds!.labeledPairsPath!)).toBe(true);
       expect(ds!.trueMatchCount).toBe(500);
+      // 4,500 labelled pairs per split; the distinct-offer count is left plus
+      // right rows of the two tables.
+      expect(loadLabeledPairs(ds!.labeledPairsPath!).positives.size).toBe(500);
+      expect(loadLabeledPairs(ds!.labeledPairsPath!).universe.size).toBe(4500);
+      const rows = (path: string) => fs.readFileSync(path, 'utf-8').trim().split('\n').length - 1;
+      expect(rows(ds!.leftPath) + rows(ds!.rightPath!)).toBe(ds!.recordCount);
       const cfg = getDatasetPipelineConfig(name);
       expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['title', 'description', 'price']);
       expect(cfg.blocking.passes[0].fields).toEqual(['title']);
     }
-    // The 3 corner-case ratios x 3 seen/unseen ratios test grid is complete:
-    // nine splits, all under the same one configuration.
     const registered = STANDARD_DATASETS.filter(
-      (ds) => ds.mode === 'dedupe' && ds.name.startsWith('WDC-Products-Multi'),
+      (ds) => ds.mode === 'linkage' && ds.name.startsWith('WDC-Products'),
     );
     expect(registered).toHaveLength(9);
+  });
+
+  it('shares each split offer set between the pair-wise and multi-class formulations', () => {
+    const pairs: Array<[string, string]> = [
+      ['WDC-Products', 'WDC-Products-Multi'],
+      ['WDC-Products-HalfSeen', 'WDC-Products-Multi-HalfSeen'],
+      ['WDC-Products-Unseen', 'WDC-Products-Multi-Unseen'],
+      ['WDC-Products-50cc', 'WDC-Products-Multi-50cc'],
+      ['WDC-Products-50cc-HalfSeen', 'WDC-Products-Multi-50cc-HalfSeen'],
+      ['WDC-Products-50cc-Unseen', 'WDC-Products-Multi-50cc-Unseen'],
+      ['WDC-Products-20cc', 'WDC-Products-Multi-20cc'],
+      ['WDC-Products-20cc-HalfSeen', 'WDC-Products-Multi-20cc-HalfSeen'],
+      ['WDC-Products-20cc-Unseen', 'WDC-Products-Multi-20cc-Unseen'],
+    ];
+    const ids = (ds: (typeof STANDARD_DATASETS)[number], stripPrefix: boolean) => {
+      const set = new Set<string>();
+      const files = ds.rightPath ? [ds.leftPath, ds.rightPath] : [ds.leftPath];
+      for (const file of files) {
+        for (const row of fs.readFileSync(file, 'utf-8').trim().split('\n').slice(1)) {
+          const id = row.split(',')[0]!;
+          set.add(stripPrefix ? id.slice(1) : id);
+        }
+      }
+      return set;
+    };
+    for (const [pairName, multiName] of pairs) {
+      const pairDs = STANDARD_DATASETS.find((entry) => entry.name === pairName)!;
+      const multiDs = STANDARD_DATASETS.find((entry) => entry.name === multiName)!;
+      const pairOffers = ids(pairDs, true);
+      const multiOffers = ids(multiDs, false);
+      expect(pairOffers.size).toBe(1000);
+      expect([...pairOffers].sort()).toEqual([...multiOffers].sort());
+    }
   });
 
   it('keeps the seen, half-seen and unseen test offer sets distinct on the 80cc axis', () => {
@@ -255,6 +304,36 @@ describe('STANDARD_DATASETS', () => {
       const cfg = getDatasetPipelineConfig(name);
       expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['title', 'description', 'price']);
       expect(cfg.blocking.passes[0].fields).toEqual(['title']);
+    }
+    const registered = STANDARD_DATASETS.filter(
+      (ds) => ds.mode === 'dedupe' && ds.name.startsWith('WDC-Products-Multi'),
+    );
+    expect(registered).toHaveLength(9);
+  });
+
+  it('keeps the pair-wise seen, half-seen and unseen offer sets distinct per ratio', () => {
+    const pairOffers = (suffix: string) => {
+      const ds = STANDARD_DATASETS.find((entry) => entry.name === `WDC-Products${suffix}`)!;
+      const ids = new Set<string>();
+      for (const file of [ds.leftPath, ds.rightPath!]) {
+        for (const row of fs.readFileSync(file, 'utf-8').trim().split('\n').slice(1)) {
+          ids.add(row.split(',')[0]!.slice(1));
+        }
+      }
+      return ids;
+    };
+    for (const cc of ['', '-50cc', '-20cc']) {
+      const seen = pairOffers(cc);
+      const halfSeen = pairOffers(`${cc}-HalfSeen`);
+      const unseen = pairOffers(`${cc}-Unseen`);
+      expect(seen.size).toBe(1000);
+      expect(halfSeen.size).toBe(1000);
+      expect(unseen.size).toBe(1000);
+      const sharedHalf = [...seen].filter((id) => halfSeen.has(id)).length;
+      expect(sharedHalf).toBeGreaterThan(0);
+      expect(sharedHalf).toBeLessThan(1000);
+      expect([...seen].filter((id) => unseen.has(id))).toHaveLength(0);
+      expect([...halfSeen].filter((id) => unseen.has(id)).length).toBeGreaterThan(0);
     }
   });
 

@@ -23,6 +23,39 @@ function repoPath(relative: string): string {
 }
 
 /**
+ * Build a WDC Products pair-wise split entry. Every split is 4,500 labelled
+ * pairs (500 matches) over ~1,000 offers per side; only the corner-case ratio,
+ * the seen/unseen ratio and the distinct-offer count vary.
+ */
+function wdcPairDataset(
+  name: string,
+  dir: string,
+  cell: string,
+  recordCount: number,
+): DatasetConfig {
+  return {
+    name,
+    mode: 'linkage',
+    recordCount,
+    trueMatchCount: 500,
+    source: `WDC Products (Web Data Commons, ${cell}, pair-wise)`,
+    leftPath: repoPath(`benchmarks/datasets/${dir}/left.csv`),
+    rightPath: repoPath(`benchmarks/datasets/${dir}/right.csv`),
+    mappingPath: repoPath(`benchmarks/datasets/${dir}/positive_mapping.csv`),
+    labeledPairsPath: repoPath(`benchmarks/datasets/${dir}/labeled_pairs.csv`),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'brand', kind: 'exact' },
+        { field: 'description', kind: 'jaroWinkler' },
+      ],
+    },
+  };
+}
+
+/**
  * Build a WDC Products multi-class split entry. Every split is 1,000 offers
  * clustered into 500 products of two offers; only the corner-case ratio and
  * the seen/unseen ratio of the test offers vary.
@@ -97,76 +130,51 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     },
     competitorTimeoutMs: 600_000,
   },
-  {
-    // WDC Products 80% corner-case split, pair-wise formulation. The 4,500
-    // labelled pairs are the evaluation universe (500 matches); the harness
-    // restricts candidates to that universe so unlabelled pairs are not
-    // counted as negatives.
-    name: 'WDC-Products',
-    mode: 'linkage',
-    recordCount: 1990,
-    trueMatchCount: 500,
-    source: 'WDC Products (Web Data Commons, 80% corner cases, pair-wise)',
-    leftPath: repoPath('benchmarks/datasets/wdc-products/left.csv'),
-    rightPath: repoPath('benchmarks/datasets/wdc-products/right.csv'),
-    mappingPath: repoPath('benchmarks/datasets/wdc-products/positive_mapping.csv'),
-    labeledPairsPath: repoPath('benchmarks/datasets/wdc-products/labeled_pairs.csv'),
-    encoding: 'utf-8',
-    competitorFields: {
-      primary: 'title',
-      compare: [
-        { field: 'title', kind: 'jaroWinkler' },
-        { field: 'brand', kind: 'exact' },
-        { field: 'description', kind: 'jaroWinkler' },
-      ],
-    },
-  },
-  {
-    // WDC Products 50% corner-case split: same pair-wise protocol and same
-    // ~1,000 offers per side as the 80% split, but half of the pairs are
-    // corner cases (hard positives and hard negatives). It answers whether
-    // the 80% score is specific to that difficulty level.
-    name: 'WDC-Products-50cc',
-    mode: 'linkage',
-    recordCount: 1990,
-    trueMatchCount: 500,
-    source: 'WDC Products (Web Data Commons, 50% corner cases, pair-wise)',
-    leftPath: repoPath('benchmarks/datasets/wdc-products-50cc/left.csv'),
-    rightPath: repoPath('benchmarks/datasets/wdc-products-50cc/right.csv'),
-    mappingPath: repoPath('benchmarks/datasets/wdc-products-50cc/positive_mapping.csv'),
-    labeledPairsPath: repoPath('benchmarks/datasets/wdc-products-50cc/labeled_pairs.csv'),
-    encoding: 'utf-8',
-    competitorFields: {
-      primary: 'title',
-      compare: [
-        { field: 'title', kind: 'jaroWinkler' },
-        { field: 'brand', kind: 'exact' },
-        { field: 'description', kind: 'jaroWinkler' },
-      ],
-    },
-  },
-  {
-    // WDC Products 20% corner-case split: the easiest of the three
-    // corner-case ratios in the paper, same protocol.
-    name: 'WDC-Products-20cc',
-    mode: 'linkage',
-    recordCount: 1990,
-    trueMatchCount: 500,
-    source: 'WDC Products (Web Data Commons, 20% corner cases, pair-wise)',
-    leftPath: repoPath('benchmarks/datasets/wdc-products-20cc/left.csv'),
-    rightPath: repoPath('benchmarks/datasets/wdc-products-20cc/right.csv'),
-    mappingPath: repoPath('benchmarks/datasets/wdc-products-20cc/positive_mapping.csv'),
-    labeledPairsPath: repoPath('benchmarks/datasets/wdc-products-20cc/labeled_pairs.csv'),
-    encoding: 'utf-8',
-    competitorFields: {
-      primary: 'title',
-      compare: [
-        { field: 'title', kind: 'jaroWinkler' },
-        { field: 'brand', kind: 'exact' },
-        { field: 'description', kind: 'jaroWinkler' },
-      ],
-    },
-  },
+  // WDC Products pair-wise splits: 4,500 labelled pairs (500 matches) over
+  // ~1,000 offers per side. The labelled pairs are the evaluation universe
+  // (the harness restricts candidates to it so unlabelled pairs are never
+  // counted as negatives), and the L/R side prefixes keep the two id spaces
+  // disjoint because most offer ids appear on both sides. recordCount is the
+  // number of distinct offers across both sides of the published split.
+  wdcPairDataset('WDC-Products', 'wdc-products', '80% corner cases, seen', 1990),
+  wdcPairDataset('WDC-Products-50cc', 'wdc-products-50cc', '50% corner cases, seen', 1990),
+  wdcPairDataset('WDC-Products-20cc', 'wdc-products-20cc', '20% corner cases, seen', 1990),
+  wdcPairDataset(
+    'WDC-Products-HalfSeen',
+    'wdc-products-80cc-halfseen',
+    '80% corner cases, half-seen',
+    1987,
+  ),
+  wdcPairDataset(
+    'WDC-Products-Unseen',
+    'wdc-products-80cc-unseen',
+    '80% corner cases, unseen',
+    1986,
+  ),
+  wdcPairDataset(
+    'WDC-Products-50cc-HalfSeen',
+    'wdc-products-50cc-halfseen',
+    '50% corner cases, half-seen',
+    1989,
+  ),
+  wdcPairDataset(
+    'WDC-Products-50cc-Unseen',
+    'wdc-products-50cc-unseen',
+    '50% corner cases, unseen',
+    1989,
+  ),
+  wdcPairDataset(
+    'WDC-Products-20cc-HalfSeen',
+    'wdc-products-20cc-halfseen',
+    '20% corner cases, half-seen',
+    1990,
+  ),
+  wdcPairDataset(
+    'WDC-Products-20cc-Unseen',
+    'wdc-products-20cc-unseen',
+    '20% corner cases, unseen',
+    1989,
+  ),
   // WDC Products publishes every split in a multi-class formulation over the
   // same 1,000 offers: 500 products of two offers, the pair-wise split's own
   // offer set. Each row below is one cell of the 3 corner-case ratios x 3

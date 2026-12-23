@@ -759,6 +759,13 @@ export function getDatasetPipelineConfig(name: string): any {
     case 'WDC-Products':
     case 'WDC-Products-50cc':
     case 'WDC-Products-20cc':
+    case 'WDC-Products-HalfSeen':
+    case 'WDC-Products-Unseen':
+    case 'WDC-Products-Unseen':
+    case 'WDC-Products-50cc-HalfSeen':
+    case 'WDC-Products-50cc-Unseen':
+    case 'WDC-Products-20cc-HalfSeen':
+    case 'WDC-Products-20cc-Unseen':
     case 'WDC-Products-Multi':
     case 'WDC-Products-Multi-50cc':
     case 'WDC-Products-Multi-20cc':
