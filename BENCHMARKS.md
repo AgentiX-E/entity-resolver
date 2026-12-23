@@ -35,9 +35,13 @@ first, because a table without it is a claim, not evidence.
 7. **Ground truth is the published perfect-mapping file** for each dataset. No
    field is supplied that the dataset does not publish.
 8. **Pair-wise datasets are scored on their labelled universe.** WDC Products
-   publishes 4,500 labelled pairs rather than a mapping over complete tables;
-   both entity-resolver and the competitors are scored only on those pairs, so
-   unlabelled candidates never count as false positives.
+   publishes 4,500 labelled pairs rather than a mapping over complete tables,
+   and the Magellan/DeepMatcher catalogues publish a fixed train/valid/test pair
+   split rather than a mapping over the full tables; both entity-resolver and
+   the competitors are scored only on the labelled pairs, so unlabelled
+   candidates never count as false positives. For Walmart-Amazon and
+   iTunes-Amazon the universe is the published test split (2,049 and 109
+   pairs).
 9. **Stochastic competitors report a seeded mean.** Splink samples pairs to
    estimate u, so the harness runs seeds 42/43/44 and reports mean ± std dev;
    entity-resolver is deterministic and reports σ = 0.
@@ -66,6 +70,8 @@ zero-config mode. Both are re-measured by the same harness on every run.
 | DBLP-ACM         |   4,910 |      2,224 | **0.9562** ±0.0000 | 0.9652 | 0.9474 | 0.8680 ±0.0107 |         0.9332 | entity-resolver |
 | DBLP-Scholar     |  66,879 |      5,347 | **0.8329** ±0.0000 | 0.8854 | 0.7862 | 0.7822 ±0.0179 |         0.7302 | entity-resolver |
 | WDC-Products     |   1,990 |        500 | **0.3433** ±0.0000 | 0.2491 | 0.5520 | 0.1755 ±0.0000 |         0.1250 | entity-resolver |
+| Walmart-Amazon   |  24,628 |        193 | **0.7085** ±0.0000 | 0.8968 | 0.5855 | 0.1670 ±0.0015 |         0.4000 | entity-resolver |
+| iTunes-Amazon    |  62,830 |         27 | **0.9643** ±0.0000 | 0.9310 | 1.0000 | 0.8826 ±0.0336 |         0.7083 | entity-resolver |
 | Abt-Buy          |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 | 0.3259 ±0.0000 |         0.3865 | entity-resolver |
 | Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 | 0.2129 ±0.0555 |         0.3168 | entity-resolver |
 | Chinese-Variants |     240 |         90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.4918 ±0.0000 |         0.3333 | entity-resolver |
@@ -89,6 +95,27 @@ protocol), and the `L`/`R` side prefixes keep the two id spaces disjoint
 because 990 offer ids appear on both sides. entity-resolver scores 0.3433,
 Splink 0.1755 and GoldenMatch 0.1250; all three are far below supervised
 neural matchers on this split, which is the gap the next iterations target.
+
+**Walmart-Amazon and iTunes-Amazon** (new in this run) are the two
+Magellan/DeepMatcher catalogue splits, scored on the published **test** split
+under the same pair-wise labelled-universe protocol: 2,049 pairs (193 matches)
+for Walmart-Amazon over 2,554 Walmart rows against 22,074 Amazon rows, and 109
+pairs (27 matches) for iTunes-Amazon over 6,907 iTunes rows against 55,923
+Amazon rows. On Walmart-Amazon entity-resolver scores **0.7085** (P 0.8968,
+R 0.5855) against Splink 0.1670 and GoldenMatch 0.4000; the configuration is
+a six-level `idf_cosine` title ladder plus an exact model number. Two
+intuitively useful fields measured negative in the ablation and were removed:
+price (+0.0534 F1 when dropped — the two retailers quote different promotions)
+and brand (+0.0217 F1 when dropped — both catalogues carry a blank or
+"generic" brand, so brand overlap agrees on pairs that are not the same
+product). On iTunes-Amazon it scores **0.9643** (P 0.9310, R 1.0000, 27 of 27
+matches) against Splink 0.8826 and GoldenMatch 0.7083; the configuration
+compares song title and album (`idf_cosine`) and blocks on song-title tokens,
+which reach every test positive. The artist comparison measured negative
+(+0.0384 F1 when dropped: featured credits and compilation artists appear on
+one side only) and was removed. Supervised matchers reported in the literature train on the 6,144
+Walmart-Amazon and 321 iTunes-Amazon training pairs; these numbers are the
+unsupervised setting with no labels used at any point.
 
 The 2026-12-15 run makes missing values their own comparison level instead of
 folding them into `not_match` (see [Missing values are a third

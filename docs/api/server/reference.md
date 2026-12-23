@@ -2,7 +2,7 @@
 
 ### ComponentStatus
 
-Defined in: [logging/health.ts:4](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L4)
+Defined in: [logging/health.ts:4](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L4)
 
 Status of an individual component.
 
@@ -14,7 +14,7 @@ Status of an individual component.
 readonly status: "degraded" | "ok" | "unavailable";
 ```
 
-Defined in: [logging/health.ts:5](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L5)
+Defined in: [logging/health.ts:5](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L5)
 
 ##### message?
 
@@ -22,13 +22,13 @@ Defined in: [logging/health.ts:5](https://github.com/AgentiX-E/entity-resolver/b
 readonly message?: string;
 ```
 
-Defined in: [logging/health.ts:6](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L6)
+Defined in: [logging/health.ts:6](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L6)
 
 ***
 
 ### HealthCheckResult
 
-Defined in: [logging/health.ts:10](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L10)
+Defined in: [logging/health.ts:10](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L10)
 
 Full health check response.
 
@@ -40,7 +40,7 @@ Full health check response.
 readonly status: "degraded" | "ok" | "unavailable";
 ```
 
-Defined in: [logging/health.ts:11](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L11)
+Defined in: [logging/health.ts:11](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L11)
 
 ##### uptime
 
@@ -48,7 +48,7 @@ Defined in: [logging/health.ts:11](https://github.com/AgentiX-E/entity-resolver/
 readonly uptime: number;
 ```
 
-Defined in: [logging/health.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L12)
+Defined in: [logging/health.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L12)
 
 ##### memory
 
@@ -56,7 +56,7 @@ Defined in: [logging/health.ts:12](https://github.com/AgentiX-E/entity-resolver/
 readonly memory: MemoryUsage;
 ```
 
-Defined in: [logging/health.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L13)
+Defined in: [logging/health.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L13)
 
 ##### components
 
@@ -64,7 +64,7 @@ Defined in: [logging/health.ts:13](https://github.com/AgentiX-E/entity-resolver/
 readonly components: Record<string, ComponentStatus>;
 ```
 
-Defined in: [logging/health.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L14)
+Defined in: [logging/health.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L14)
 
 ##### version
 
@@ -72,7 +72,7 @@ Defined in: [logging/health.ts:14](https://github.com/AgentiX-E/entity-resolver/
 readonly version: string;
 ```
 
-Defined in: [logging/health.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L15)
+Defined in: [logging/health.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L15)
 
 ##### timestamp
 
@@ -80,13 +80,13 @@ Defined in: [logging/health.ts:15](https://github.com/AgentiX-E/entity-resolver/
 readonly timestamp: string;
 ```
 
-Defined in: [logging/health.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L16)
+Defined in: [logging/health.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L16)
 
 ***
 
 ### JsonRpcRequest
 
-Defined in: [mcp/jsonrpc.ts:9](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L9)
+Defined in: [mcp/jsonrpc.ts:9](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L9)
 
 JSON-RPC 2.0 request object.
 
@@ -98,7 +98,7 @@ JSON-RPC 2.0 request object.
 readonly jsonrpc: "2.0";
 ```
 
-Defined in: [mcp/jsonrpc.ts:10](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L10)
+Defined in: [mcp/jsonrpc.ts:10](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L10)
 
 ##### id
 
@@ -106,7 +106,7 @@ Defined in: [mcp/jsonrpc.ts:10](https://github.com/AgentiX-E/entity-resolver/blo
 readonly id: string | number;
 ```
 
-Defined in: [mcp/jsonrpc.ts:11](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L11)
+Defined in: [mcp/jsonrpc.ts:11](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L11)
 
 ##### method
 
@@ -114,7 +114,7 @@ Defined in: [mcp/jsonrpc.ts:11](https://github.com/AgentiX-E/entity-resolver/blo
 readonly method: string;
 ```
 
-Defined in: [mcp/jsonrpc.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L12)
+Defined in: [mcp/jsonrpc.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L12)
 
 ##### params?
 
@@ -122,13 +122,13 @@ Defined in: [mcp/jsonrpc.ts:12](https://github.com/AgentiX-E/entity-resolver/blo
 readonly params?: Record<string, unknown>;
 ```
 
-Defined in: [mcp/jsonrpc.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L13)
+Defined in: [mcp/jsonrpc.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L13)
 
 ***
 
 ### JsonRpcNotification
 
-Defined in: [mcp/jsonrpc.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L17)
+Defined in: [mcp/jsonrpc.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L17)
 
 JSON-RPC 2.0 notification (no response expected).
 
@@ -140,7 +140,7 @@ JSON-RPC 2.0 notification (no response expected).
 readonly jsonrpc: "2.0";
 ```
 
-Defined in: [mcp/jsonrpc.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L18)
+Defined in: [mcp/jsonrpc.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L18)
 
 ##### method
 
@@ -148,7 +148,7 @@ Defined in: [mcp/jsonrpc.ts:18](https://github.com/AgentiX-E/entity-resolver/blo
 readonly method: string;
 ```
 
-Defined in: [mcp/jsonrpc.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L19)
+Defined in: [mcp/jsonrpc.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L19)
 
 ##### params?
 
@@ -156,13 +156,13 @@ Defined in: [mcp/jsonrpc.ts:19](https://github.com/AgentiX-E/entity-resolver/blo
 readonly params?: Record<string, unknown>;
 ```
 
-Defined in: [mcp/jsonrpc.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L20)
+Defined in: [mcp/jsonrpc.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L20)
 
 ***
 
 ### JsonRpcResponse
 
-Defined in: [mcp/jsonrpc.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L24)
+Defined in: [mcp/jsonrpc.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L24)
 
 JSON-RPC 2.0 successful response.
 
@@ -174,7 +174,7 @@ JSON-RPC 2.0 successful response.
 readonly jsonrpc: "2.0";
 ```
 
-Defined in: [mcp/jsonrpc.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L25)
+Defined in: [mcp/jsonrpc.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L25)
 
 ##### id
 
@@ -182,7 +182,7 @@ Defined in: [mcp/jsonrpc.ts:25](https://github.com/AgentiX-E/entity-resolver/blo
 readonly id: string | number;
 ```
 
-Defined in: [mcp/jsonrpc.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L26)
+Defined in: [mcp/jsonrpc.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L26)
 
 ##### result
 
@@ -190,13 +190,13 @@ Defined in: [mcp/jsonrpc.ts:26](https://github.com/AgentiX-E/entity-resolver/blo
 readonly result: unknown;
 ```
 
-Defined in: [mcp/jsonrpc.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L27)
+Defined in: [mcp/jsonrpc.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L27)
 
 ***
 
 ### JsonRpcError
 
-Defined in: [mcp/jsonrpc.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L31)
+Defined in: [mcp/jsonrpc.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L31)
 
 JSON-RPC 2.0 error object.
 
@@ -208,7 +208,7 @@ JSON-RPC 2.0 error object.
 readonly code: number;
 ```
 
-Defined in: [mcp/jsonrpc.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L32)
+Defined in: [mcp/jsonrpc.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L32)
 
 ##### message
 
@@ -216,7 +216,7 @@ Defined in: [mcp/jsonrpc.ts:32](https://github.com/AgentiX-E/entity-resolver/blo
 readonly message: string;
 ```
 
-Defined in: [mcp/jsonrpc.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L33)
+Defined in: [mcp/jsonrpc.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L33)
 
 ##### data?
 
@@ -224,13 +224,13 @@ Defined in: [mcp/jsonrpc.ts:33](https://github.com/AgentiX-E/entity-resolver/blo
 readonly data?: unknown;
 ```
 
-Defined in: [mcp/jsonrpc.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L34)
+Defined in: [mcp/jsonrpc.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L34)
 
 ***
 
 ### JsonRpcErrorResponse
 
-Defined in: [mcp/jsonrpc.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L38)
+Defined in: [mcp/jsonrpc.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L38)
 
 JSON-RPC 2.0 error response.
 
@@ -242,7 +242,7 @@ JSON-RPC 2.0 error response.
 readonly jsonrpc: "2.0";
 ```
 
-Defined in: [mcp/jsonrpc.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L39)
+Defined in: [mcp/jsonrpc.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L39)
 
 ##### id
 
@@ -250,7 +250,7 @@ Defined in: [mcp/jsonrpc.ts:39](https://github.com/AgentiX-E/entity-resolver/blo
 readonly id: string | number | null;
 ```
 
-Defined in: [mcp/jsonrpc.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L40)
+Defined in: [mcp/jsonrpc.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L40)
 
 ##### error
 
@@ -258,13 +258,13 @@ Defined in: [mcp/jsonrpc.ts:40](https://github.com/AgentiX-E/entity-resolver/blo
 readonly error: JsonRpcError;
 ```
 
-Defined in: [mcp/jsonrpc.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L41)
+Defined in: [mcp/jsonrpc.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L41)
 
 ***
 
 ### McpServerInfo
 
-Defined in: [mcp/jsonrpc.ts:59](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L59)
+Defined in: [mcp/jsonrpc.ts:59](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L59)
 
 MCP server information (returned by initialize).
 
@@ -276,7 +276,7 @@ MCP server information (returned by initialize).
 readonly name: string;
 ```
 
-Defined in: [mcp/jsonrpc.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L60)
+Defined in: [mcp/jsonrpc.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L60)
 
 ##### version
 
@@ -284,13 +284,13 @@ Defined in: [mcp/jsonrpc.ts:60](https://github.com/AgentiX-E/entity-resolver/blo
 readonly version: string;
 ```
 
-Defined in: [mcp/jsonrpc.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L61)
+Defined in: [mcp/jsonrpc.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L61)
 
 ***
 
 ### McpCapabilities
 
-Defined in: [mcp/jsonrpc.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L65)
+Defined in: [mcp/jsonrpc.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L65)
 
 MCP server capabilities.
 
@@ -302,13 +302,13 @@ MCP server capabilities.
 readonly tools: McpToolsCapability;
 ```
 
-Defined in: [mcp/jsonrpc.ts:66](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L66)
+Defined in: [mcp/jsonrpc.ts:66](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L66)
 
 ***
 
 ### McpInitializeResult
 
-Defined in: [mcp/jsonrpc.ts:85](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L85)
+Defined in: [mcp/jsonrpc.ts:85](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L85)
 
 MCP initialize result.
 
@@ -320,7 +320,7 @@ MCP initialize result.
 readonly protocolVersion: string;
 ```
 
-Defined in: [mcp/jsonrpc.ts:86](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L86)
+Defined in: [mcp/jsonrpc.ts:86](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L86)
 
 ##### capabilities
 
@@ -328,7 +328,7 @@ Defined in: [mcp/jsonrpc.ts:86](https://github.com/AgentiX-E/entity-resolver/blo
 readonly capabilities: McpCapabilities;
 ```
 
-Defined in: [mcp/jsonrpc.ts:87](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L87)
+Defined in: [mcp/jsonrpc.ts:87](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L87)
 
 ##### serverInfo
 
@@ -336,13 +336,13 @@ Defined in: [mcp/jsonrpc.ts:87](https://github.com/AgentiX-E/entity-resolver/blo
 readonly serverInfo: McpServerInfo;
 ```
 
-Defined in: [mcp/jsonrpc.ts:88](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L88)
+Defined in: [mcp/jsonrpc.ts:88](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L88)
 
 ***
 
 ### McpToolsListResult
 
-Defined in: [mcp/jsonrpc.ts:92](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L92)
+Defined in: [mcp/jsonrpc.ts:92](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L92)
 
 MCP tools/list result.
 
@@ -354,13 +354,13 @@ MCP tools/list result.
 readonly tools: McpToolDefinition[];
 ```
 
-Defined in: [mcp/jsonrpc.ts:93](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L93)
+Defined in: [mcp/jsonrpc.ts:93](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L93)
 
 ***
 
 ### McpToolDefinition
 
-Defined in: [mcp/jsonrpc.ts:97](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L97)
+Defined in: [mcp/jsonrpc.ts:97](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L97)
 
 MCP tool definition.
 
@@ -372,7 +372,7 @@ MCP tool definition.
 readonly name: string;
 ```
 
-Defined in: [mcp/jsonrpc.ts:98](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L98)
+Defined in: [mcp/jsonrpc.ts:98](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L98)
 
 ##### description
 
@@ -380,7 +380,7 @@ Defined in: [mcp/jsonrpc.ts:98](https://github.com/AgentiX-E/entity-resolver/blo
 readonly description: string;
 ```
 
-Defined in: [mcp/jsonrpc.ts:99](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L99)
+Defined in: [mcp/jsonrpc.ts:99](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L99)
 
 ##### inputSchema
 
@@ -392,7 +392,7 @@ readonly inputSchema: {
 };
 ```
 
-Defined in: [mcp/jsonrpc.ts:100](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L100)
+Defined in: [mcp/jsonrpc.ts:100](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L100)
 
 ###### type
 
@@ -416,7 +416,7 @@ readonly required?: string[];
 
 ### McpToolsCallResult
 
-Defined in: [mcp/jsonrpc.ts:114](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L114)
+Defined in: [mcp/jsonrpc.ts:114](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L114)
 
 MCP tools/call result.
 
@@ -428,7 +428,7 @@ MCP tools/call result.
 readonly content: McpContent[];
 ```
 
-Defined in: [mcp/jsonrpc.ts:115](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L115)
+Defined in: [mcp/jsonrpc.ts:115](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L115)
 
 ##### isError?
 
@@ -436,13 +436,13 @@ Defined in: [mcp/jsonrpc.ts:115](https://github.com/AgentiX-E/entity-resolver/bl
 readonly isError?: boolean;
 ```
 
-Defined in: [mcp/jsonrpc.ts:116](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L116)
+Defined in: [mcp/jsonrpc.ts:116](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L116)
 
 ***
 
 ### McpContent
 
-Defined in: [mcp/jsonrpc.ts:120](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L120)
+Defined in: [mcp/jsonrpc.ts:120](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L120)
 
 Content block within a tool result.
 
@@ -454,7 +454,7 @@ Content block within a tool result.
 readonly type: "text" | "image" | "resource";
 ```
 
-Defined in: [mcp/jsonrpc.ts:121](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L121)
+Defined in: [mcp/jsonrpc.ts:121](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L121)
 
 ##### text?
 
@@ -462,7 +462,7 @@ Defined in: [mcp/jsonrpc.ts:121](https://github.com/AgentiX-E/entity-resolver/bl
 readonly text?: string;
 ```
 
-Defined in: [mcp/jsonrpc.ts:122](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L122)
+Defined in: [mcp/jsonrpc.ts:122](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L122)
 
 ##### data?
 
@@ -470,7 +470,7 @@ Defined in: [mcp/jsonrpc.ts:122](https://github.com/AgentiX-E/entity-resolver/bl
 readonly data?: string;
 ```
 
-Defined in: [mcp/jsonrpc.ts:123](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L123)
+Defined in: [mcp/jsonrpc.ts:123](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L123)
 
 ##### mimeType?
 
@@ -478,13 +478,13 @@ Defined in: [mcp/jsonrpc.ts:123](https://github.com/AgentiX-E/entity-resolver/bl
 readonly mimeType?: string;
 ```
 
-Defined in: [mcp/jsonrpc.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L124)
+Defined in: [mcp/jsonrpc.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L124)
 
 ***
 
 ### SseClient
 
-Defined in: [mcp/server.ts:160](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/server.ts#L160)
+Defined in: [mcp/server.ts:160](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/server.ts#L160)
 
 A live SSE client.
 
@@ -496,7 +496,7 @@ A live SSE client.
 readonly send: (event, data) => void;
 ```
 
-Defined in: [mcp/server.ts:167](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/server.ts#L167)
+Defined in: [mcp/server.ts:167](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/server.ts#L167)
 
 Push one SSE frame to the client. Throws if the stream is closed.
 
@@ -517,7 +517,7 @@ Push one SSE frame to the client. Throws if the stream is closed.
 lastPing: number;
 ```
 
-Defined in: [mcp/server.ts:169](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/server.ts#L169)
+Defined in: [mcp/server.ts:169](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/server.ts#L169)
 
 Timestamp of the last successful write, used for staleness sweeps.
 
@@ -525,7 +525,7 @@ Timestamp of the last successful write, used for staleness sweeps.
 
 ### McpTool
 
-Defined in: [mcp/tools.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/tools.ts#L16)
+Defined in: [mcp/tools.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/tools.ts#L16)
 
 MCP tool definition.
 
@@ -537,7 +537,7 @@ MCP tool definition.
 readonly name: string;
 ```
 
-Defined in: [mcp/tools.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/tools.ts#L17)
+Defined in: [mcp/tools.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/tools.ts#L17)
 
 ##### description
 
@@ -545,7 +545,7 @@ Defined in: [mcp/tools.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly description: string;
 ```
 
-Defined in: [mcp/tools.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/tools.ts#L18)
+Defined in: [mcp/tools.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/tools.ts#L18)
 
 ##### parameters
 
@@ -553,13 +553,13 @@ Defined in: [mcp/tools.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/
 readonly parameters: Record<string, unknown>;
 ```
 
-Defined in: [mcp/tools.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/tools.ts#L19)
+Defined in: [mcp/tools.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/tools.ts#L19)
 
 ***
 
 ### AuthConfig
 
-Defined in: [middleware/auth.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/auth.ts#L13)
+Defined in: [middleware/auth.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/auth.ts#L13)
 
 Auth configuration.
 
@@ -571,7 +571,7 @@ Auth configuration.
 readonly apiKeys?: readonly string[];
 ```
 
-Defined in: [middleware/auth.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/auth.ts#L15)
+Defined in: [middleware/auth.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/auth.ts#L15)
 
 Valid API keys. If set, `Authorization: Bearer <key>` is accepted.
 
@@ -581,7 +581,7 @@ Valid API keys. If set, `Authorization: Bearer <key>` is accepted.
 readonly jwtSecret?: string;
 ```
 
-Defined in: [middleware/auth.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/auth.ts#L17)
+Defined in: [middleware/auth.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/auth.ts#L17)
 
 JWT secret for token validation. If set, JWT tokens are accepted.
 
@@ -591,7 +591,7 @@ JWT secret for token validation. If set, JWT tokens are accepted.
 readonly jwtAlgorithm?: string;
 ```
 
-Defined in: [middleware/auth.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/auth.ts#L19)
+Defined in: [middleware/auth.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/auth.ts#L19)
 
 JWT algorithm to accept. Default: 'HS256'.
 
@@ -601,7 +601,7 @@ JWT algorithm to accept. Default: 'HS256'.
 readonly jwtIssuer?: string;
 ```
 
-Defined in: [middleware/auth.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/auth.ts#L21)
+Defined in: [middleware/auth.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/auth.ts#L21)
 
 Expected JWT issuer claim.
 
@@ -611,7 +611,7 @@ Expected JWT issuer claim.
 readonly jwtAudience?: string;
 ```
 
-Defined in: [middleware/auth.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/auth.ts#L23)
+Defined in: [middleware/auth.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/auth.ts#L23)
 
 Expected JWT audience claim.
 
@@ -621,7 +621,7 @@ Expected JWT audience claim.
 readonly allowUnauthenticated?: boolean;
 ```
 
-Defined in: [middleware/auth.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/auth.ts#L25)
+Defined in: [middleware/auth.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/auth.ts#L25)
 
 Whether to allow unauthenticated requests (dev mode). Default: false.
 
@@ -629,7 +629,7 @@ Whether to allow unauthenticated requests (dev mode). Default: false.
 
 ### RateLimitConfig
 
-Defined in: [middleware/rate-limit.ts:7](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L7)
+Defined in: [middleware/rate-limit.ts:7](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L7)
 
 Rate limit configuration.
 
@@ -641,7 +641,7 @@ Rate limit configuration.
 readonly maxRequests?: number;
 ```
 
-Defined in: [middleware/rate-limit.ts:9](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L9)
+Defined in: [middleware/rate-limit.ts:9](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L9)
 
 Maximum requests allowed in the window. Default: 100.
 
@@ -651,7 +651,7 @@ Maximum requests allowed in the window. Default: 100.
 readonly windowMs?: number;
 ```
 
-Defined in: [middleware/rate-limit.ts:11](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L11)
+Defined in: [middleware/rate-limit.ts:11](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L11)
 
 Time window in milliseconds. Default: 60000 (1 minute).
 
@@ -661,7 +661,7 @@ Time window in milliseconds. Default: 60000 (1 minute).
 readonly keyGenerator?: (c) => string;
 ```
 
-Defined in: [middleware/rate-limit.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L13)
+Defined in: [middleware/rate-limit.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L13)
 
 Custom key generator (default: IP-based with trusted proxy support).
 
@@ -681,7 +681,7 @@ Custom key generator (default: IP-based with trusted proxy support).
 readonly trustedProxies?: readonly string[];
 ```
 
-Defined in: [middleware/rate-limit.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L21)
+Defined in: [middleware/rate-limit.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L21)
 
 List of trusted proxy IPs or CIDR ranges.
 When configured, only these proxies' X-Forwarded-For headers are trusted.
@@ -693,7 +693,7 @@ Default: empty (no proxies trusted — use direct connection IP).
 
 ### TraceContext
 
-Defined in: [middleware/trace.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/trace.ts#L15)
+Defined in: [middleware/trace.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/trace.ts#L15)
 
 Trace context carried through a single request.
 
@@ -705,7 +705,7 @@ Trace context carried through a single request.
 readonly traceId: string;
 ```
 
-Defined in: [middleware/trace.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/trace.ts#L16)
+Defined in: [middleware/trace.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/trace.ts#L16)
 
 ##### spanId
 
@@ -713,7 +713,7 @@ Defined in: [middleware/trace.ts:16](https://github.com/AgentiX-E/entity-resolve
 readonly spanId: string;
 ```
 
-Defined in: [middleware/trace.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/trace.ts#L17)
+Defined in: [middleware/trace.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/trace.ts#L17)
 
 ##### sampled
 
@@ -721,13 +721,13 @@ Defined in: [middleware/trace.ts:17](https://github.com/AgentiX-E/entity-resolve
 readonly sampled: boolean;
 ```
 
-Defined in: [middleware/trace.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/trace.ts#L18)
+Defined in: [middleware/trace.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/trace.ts#L18)
 
 ***
 
 ### ServerConfig
 
-Defined in: [rest/app.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L38)
+Defined in: [rest/app.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L38)
 
 Server configuration.
 
@@ -739,7 +739,7 @@ Server configuration.
 readonly auth?: AuthConfig;
 ```
 
-Defined in: [rest/app.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L39)
+Defined in: [rest/app.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L39)
 
 ##### rateLimit?
 
@@ -747,7 +747,7 @@ Defined in: [rest/app.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/4
 readonly rateLimit?: RateLimitConfig;
 ```
 
-Defined in: [rest/app.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L40)
+Defined in: [rest/app.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L40)
 
 ##### corsOrigins?
 
@@ -755,7 +755,7 @@ Defined in: [rest/app.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/4
 readonly corsOrigins?: readonly string[];
 ```
 
-Defined in: [rest/app.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L42)
+Defined in: [rest/app.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L42)
 
 Allowed CORS origins. Default: ['*'] (all origins).
 
@@ -765,7 +765,7 @@ Allowed CORS origins. Default: ['*'] (all origins).
 readonly maxBodySize?: number;
 ```
 
-Defined in: [rest/app.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L44)
+Defined in: [rest/app.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L44)
 
 Maximum request body size in bytes. Default: 10MB.
 
@@ -775,7 +775,7 @@ Maximum request body size in bytes. Default: 10MB.
 readonly debug?: boolean;
 ```
 
-Defined in: [rest/app.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L46)
+Defined in: [rest/app.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L46)
 
 Whether to include stack traces in error responses. Default: false.
 
@@ -785,7 +785,7 @@ Whether to include stack traces in error responses. Default: false.
 readonly skipSecurityHeaders?: boolean;
 ```
 
-Defined in: [rest/app.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L48)
+Defined in: [rest/app.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L48)
 
 Whether to skip security headers (not recommended). Default: false.
 
@@ -793,7 +793,7 @@ Whether to skip security headers (not recommended). Default: false.
 
 ### DrainOptions
 
-Defined in: [rest/app.ts:98](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L98)
+Defined in: [rest/app.ts:98](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L98)
 
 Wait for pending requests to drain, then resolve.
 Used by process.on('SIGTERM') handlers.
@@ -809,7 +809,7 @@ exercised deterministically instead of racing real in-flight requests.
 readonly timeoutMs?: number;
 ```
 
-Defined in: [rest/app.ts:100](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L100)
+Defined in: [rest/app.ts:100](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L100)
 
 Upper bound on the wait. Default: 15 000 ms.
 
@@ -819,7 +819,7 @@ Upper bound on the wait. Default: 15 000 ms.
 readonly pollIntervalMs?: number;
 ```
 
-Defined in: [rest/app.ts:102](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L102)
+Defined in: [rest/app.ts:102](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L102)
 
 Delay between pending-count polls. Default: 100 ms.
 
@@ -829,7 +829,7 @@ Delay between pending-count polls. Default: 100 ms.
 readonly pending?: () => number;
 ```
 
-Defined in: [rest/app.ts:104](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L104)
+Defined in: [rest/app.ts:104](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L104)
 
 Pending-request reader. Default: the live in-flight counter.
 
@@ -843,7 +843,7 @@ Pending-request reader. Default: the live in-flight counter.
 readonly sleep?: (ms) => Promise<void>;
 ```
 
-Defined in: [rest/app.ts:106](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L106)
+Defined in: [rest/app.ts:106](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L106)
 
 Sleep implementation. Default: `setTimeout` based.
 
@@ -861,7 +861,7 @@ Sleep implementation. Default: `setTimeout` based.
 
 ### FormattedError
 
-Defined in: [rest/format-error.ts:7](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/format-error.ts#L7)
+Defined in: [rest/format-error.ts:7](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/format-error.ts#L7)
 
 Error body returned to API clients.
 
@@ -873,7 +873,7 @@ Error body returned to API clients.
 readonly error: string;
 ```
 
-Defined in: [rest/format-error.ts:8](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/format-error.ts#L8)
+Defined in: [rest/format-error.ts:8](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/format-error.ts#L8)
 
 ##### detail?
 
@@ -881,7 +881,7 @@ Defined in: [rest/format-error.ts:8](https://github.com/AgentiX-E/entity-resolve
 readonly detail?: string;
 ```
 
-Defined in: [rest/format-error.ts:9](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/format-error.ts#L9)
+Defined in: [rest/format-error.ts:9](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/format-error.ts#L9)
 
 ## Type Aliases
 
@@ -899,7 +899,7 @@ type JwtValidationResult =
 };
 ```
 
-Defined in: [middleware/auth.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/auth.ts#L34)
+Defined in: [middleware/auth.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/auth.ts#L34)
 
 Result of JWT validation.
 
@@ -914,7 +914,7 @@ A discriminated union so callers cannot read `payload` on a failure or
 const logger: Logger<never, boolean>;
 ```
 
-Defined in: [logging/logger.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/logger.ts#L14)
+Defined in: [logging/logger.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/logger.ts#L14)
 
 Default server-wide logger.
 
@@ -951,7 +951,7 @@ const JSONRPC_ERRORS: {
 };
 ```
 
-Defined in: [mcp/jsonrpc.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L45)
+Defined in: [mcp/jsonrpc.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L45)
 
 Standard JSON-RPC error codes.
 
@@ -959,24 +959,24 @@ Standard JSON-RPC error codes.
 
 | Name | Type | Default value | Defined in |
 | ------ | ------ | ------ | ------ |
-| <a id="property-parse_error"></a> `PARSE_ERROR` | \{ `code`: `-32700`; `message`: `"Parse error"`; \} | - | [mcp/jsonrpc.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L46) |
-| `PARSE_ERROR.code` | `-32700` | `-32700` | [mcp/jsonrpc.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L46) |
-| `PARSE_ERROR.message` | `"Parse error"` | `'Parse error'` | [mcp/jsonrpc.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L46) |
-| <a id="property-invalid_request"></a> `INVALID_REQUEST` | \{ `code`: `-32600`; `message`: `"Invalid Request"`; \} | - | [mcp/jsonrpc.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L47) |
-| `INVALID_REQUEST.code` | `-32600` | `-32600` | [mcp/jsonrpc.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L47) |
-| `INVALID_REQUEST.message` | `"Invalid Request"` | `'Invalid Request'` | [mcp/jsonrpc.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L47) |
-| <a id="property-method_not_found"></a> `METHOD_NOT_FOUND` | \{ `code`: `-32601`; `message`: `"Method not found"`; \} | - | [mcp/jsonrpc.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L48) |
-| `METHOD_NOT_FOUND.code` | `-32601` | `-32601` | [mcp/jsonrpc.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L48) |
-| `METHOD_NOT_FOUND.message` | `"Method not found"` | `'Method not found'` | [mcp/jsonrpc.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L48) |
-| <a id="property-invalid_params"></a> `INVALID_PARAMS` | \{ `code`: `-32602`; `message`: `"Invalid params"`; \} | - | [mcp/jsonrpc.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L49) |
-| `INVALID_PARAMS.code` | `-32602` | `-32602` | [mcp/jsonrpc.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L49) |
-| `INVALID_PARAMS.message` | `"Invalid params"` | `'Invalid params'` | [mcp/jsonrpc.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L49) |
-| <a id="property-internal_error"></a> `INTERNAL_ERROR` | \{ `code`: `-32603`; `message`: `"Internal error"`; \} | - | [mcp/jsonrpc.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L50) |
-| `INTERNAL_ERROR.code` | `-32603` | `-32603` | [mcp/jsonrpc.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L50) |
-| `INTERNAL_ERROR.message` | `"Internal error"` | `'Internal error'` | [mcp/jsonrpc.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L50) |
-| <a id="property-tool_execution_error"></a> `TOOL_EXECUTION_ERROR` | \{ `code`: `-32000`; `message`: `"Tool execution error"`; \} | - | [mcp/jsonrpc.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L51) |
-| `TOOL_EXECUTION_ERROR.code` | `-32000` | `-32000` | [mcp/jsonrpc.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L51) |
-| `TOOL_EXECUTION_ERROR.message` | `"Tool execution error"` | `'Tool execution error'` | [mcp/jsonrpc.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L51) |
+| <a id="property-parse_error"></a> `PARSE_ERROR` | \{ `code`: `-32700`; `message`: `"Parse error"`; \} | - | [mcp/jsonrpc.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L46) |
+| `PARSE_ERROR.code` | `-32700` | `-32700` | [mcp/jsonrpc.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L46) |
+| `PARSE_ERROR.message` | `"Parse error"` | `'Parse error'` | [mcp/jsonrpc.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L46) |
+| <a id="property-invalid_request"></a> `INVALID_REQUEST` | \{ `code`: `-32600`; `message`: `"Invalid Request"`; \} | - | [mcp/jsonrpc.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L47) |
+| `INVALID_REQUEST.code` | `-32600` | `-32600` | [mcp/jsonrpc.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L47) |
+| `INVALID_REQUEST.message` | `"Invalid Request"` | `'Invalid Request'` | [mcp/jsonrpc.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L47) |
+| <a id="property-method_not_found"></a> `METHOD_NOT_FOUND` | \{ `code`: `-32601`; `message`: `"Method not found"`; \} | - | [mcp/jsonrpc.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L48) |
+| `METHOD_NOT_FOUND.code` | `-32601` | `-32601` | [mcp/jsonrpc.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L48) |
+| `METHOD_NOT_FOUND.message` | `"Method not found"` | `'Method not found'` | [mcp/jsonrpc.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L48) |
+| <a id="property-invalid_params"></a> `INVALID_PARAMS` | \{ `code`: `-32602`; `message`: `"Invalid params"`; \} | - | [mcp/jsonrpc.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L49) |
+| `INVALID_PARAMS.code` | `-32602` | `-32602` | [mcp/jsonrpc.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L49) |
+| `INVALID_PARAMS.message` | `"Invalid params"` | `'Invalid params'` | [mcp/jsonrpc.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L49) |
+| <a id="property-internal_error"></a> `INTERNAL_ERROR` | \{ `code`: `-32603`; `message`: `"Internal error"`; \} | - | [mcp/jsonrpc.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L50) |
+| `INTERNAL_ERROR.code` | `-32603` | `-32603` | [mcp/jsonrpc.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L50) |
+| `INTERNAL_ERROR.message` | `"Internal error"` | `'Internal error'` | [mcp/jsonrpc.ts:50](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L50) |
+| <a id="property-tool_execution_error"></a> `TOOL_EXECUTION_ERROR` | \{ `code`: `-32000`; `message`: `"Tool execution error"`; \} | - | [mcp/jsonrpc.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L51) |
+| `TOOL_EXECUTION_ERROR.code` | `-32000` | `-32000` | [mcp/jsonrpc.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L51) |
+| `TOOL_EXECUTION_ERROR.message` | `"Tool execution error"` | `'Tool execution error'` | [mcp/jsonrpc.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L51) |
 
 ***
 
@@ -986,7 +986,7 @@ Standard JSON-RPC error codes.
 const requestCounter: Counter;
 ```
 
-Defined in: [metrics/prometheus.ts:195](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/metrics/prometheus.ts#L195)
+Defined in: [metrics/prometheus.ts:195](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/metrics/prometheus.ts#L195)
 
 Request counter: er_requests_total{method, route, status}
 
@@ -998,7 +998,7 @@ Request counter: er_requests_total{method, route, status}
 const requestDuration: Histogram;
 ```
 
-Defined in: [metrics/prometheus.ts:202](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/metrics/prometheus.ts#L202)
+Defined in: [metrics/prometheus.ts:202](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/metrics/prometheus.ts#L202)
 
 Request duration: er_request_duration_seconds{method, route}
 
@@ -1010,7 +1010,7 @@ Request duration: er_request_duration_seconds{method, route}
 const pipelineDuration: Histogram;
 ```
 
-Defined in: [metrics/prometheus.ts:209](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/metrics/prometheus.ts#L209)
+Defined in: [metrics/prometheus.ts:209](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/metrics/prometheus.ts#L209)
 
 Pipeline duration: er_pipeline_duration_seconds
 
@@ -1022,7 +1022,7 @@ Pipeline duration: er_pipeline_duration_seconds
 const pipelineRecordsTotal: Counter;
 ```
 
-Defined in: [metrics/prometheus.ts:216](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/metrics/prometheus.ts#L216)
+Defined in: [metrics/prometheus.ts:216](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/metrics/prometheus.ts#L216)
 
 Pipeline records processed: er_pipeline_records_total
 
@@ -1034,7 +1034,7 @@ Pipeline records processed: er_pipeline_records_total
 const pipelineClustersTotal: Counter;
 ```
 
-Defined in: [metrics/prometheus.ts:222](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/metrics/prometheus.ts#L222)
+Defined in: [metrics/prometheus.ts:222](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/metrics/prometheus.ts#L222)
 
 Pipeline clusters generated: er_pipeline_clusters_total
 
@@ -1046,7 +1046,7 @@ Pipeline clusters generated: er_pipeline_clusters_total
 function initHealthComponents(readMemory?): void;
 ```
 
-Defined in: [logging/health.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L36)
+Defined in: [logging/health.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L36)
 
 Initialize built-in health checks (memory, uptime).
 
@@ -1068,7 +1068,7 @@ Initialize built-in health checks (memory, uptime).
 function clearHealthComponents(): void;
 ```
 
-Defined in: [logging/health.ts:53](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L53)
+Defined in: [logging/health.ts:53](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L53)
 
 Remove every registered component. Intended for test isolation.
 
@@ -1084,7 +1084,7 @@ Remove every registered component. Intended for test isolation.
 function registerHealthComponent(name, checker): void;
 ```
 
-Defined in: [logging/health.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L58)
+Defined in: [logging/health.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L58)
 
 Register a component for health checking.
 
@@ -1107,7 +1107,7 @@ Register a component for health checking.
 function getHealth(): HealthCheckResult;
 ```
 
-Defined in: [logging/health.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/health.ts#L63)
+Defined in: [logging/health.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/health.ts#L63)
 
 Collect and return the full health check result.
 
@@ -1123,7 +1123,7 @@ Collect and return the full health check result.
 function createLogger(name, level?): Logger;
 ```
 
-Defined in: [logging/logger.ts:6](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/logging/logger.ts#L6)
+Defined in: [logging/logger.ts:6](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/logging/logger.ts#L6)
 
 Create a logger instance with the given configuration.
 
@@ -1146,7 +1146,7 @@ Create a logger instance with the given configuration.
 function isJsonRpcRequest(value): value is JsonRpcRequest;
 ```
 
-Defined in: [mcp/jsonrpc.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L132)
+Defined in: [mcp/jsonrpc.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L132)
 
 Check if a value looks like a valid JSON-RPC 2.0 request.
 
@@ -1168,7 +1168,7 @@ Check if a value looks like a valid JSON-RPC 2.0 request.
 function isJsonRpcNotification(value): value is JsonRpcNotification;
 ```
 
-Defined in: [mcp/jsonrpc.ts:143](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L143)
+Defined in: [mcp/jsonrpc.ts:143](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L143)
 
 Check if a value looks like a valid JSON-RPC 2.0 notification.
 
@@ -1190,7 +1190,7 @@ Check if a value looks like a valid JSON-RPC 2.0 notification.
 function buildResponse(id, result): JsonRpcResponse;
 ```
 
-Defined in: [mcp/jsonrpc.ts:150](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L150)
+Defined in: [mcp/jsonrpc.ts:150](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L150)
 
 Build a success response.
 
@@ -1213,7 +1213,7 @@ Build a success response.
 function buildErrorResponse(id, error): JsonRpcErrorResponse;
 ```
 
-Defined in: [mcp/jsonrpc.ts:155](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L155)
+Defined in: [mcp/jsonrpc.ts:155](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/jsonrpc.ts#L155)
 
 Build an error response.
 
@@ -1236,7 +1236,7 @@ Build an error response.
 function resetMcpState(): void;
 ```
 
-Defined in: [mcp/server.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/server.ts#L36)
+Defined in: [mcp/server.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/server.ts#L36)
 
 Reset server state (for testing).
 
@@ -1256,7 +1256,7 @@ function sweepSseClients(
 ): void;
 ```
 
-Defined in: [mcp/server.ts:194](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/server.ts#L194)
+Defined in: [mcp/server.ts:194](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/server.ts#L194)
 
 Drop stale or broken clients and ping the healthy ones.
 
@@ -1283,7 +1283,7 @@ waiting on a real 30 s timer.
 function getSseSessionCount(): number;
 ```
 
-Defined in: [mcp/server.ts:231](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/server.ts#L231)
+Defined in: [mcp/server.ts:231](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/server.ts#L231)
 
 Number of live SSE sessions.
 
@@ -1299,7 +1299,7 @@ Number of live SSE sessions.
 function createMcpApp(): Hono;
 ```
 
-Defined in: [mcp/server.ts:291](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/server.ts#L291)
+Defined in: [mcp/server.ts:291](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/server.ts#L291)
 
 Create the MCP server Hono app.
 
@@ -1319,7 +1319,7 @@ Endpoints:
 function getMcpTools(): McpTool[];
 ```
 
-Defined in: [mcp/tools.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/tools.ts#L23)
+Defined in: [mcp/tools.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/tools.ts#L23)
 
 All available MCP tools with metadata.
 
@@ -1335,7 +1335,7 @@ All available MCP tools with metadata.
 function executeMcpTool(toolName, params): Promise<unknown>;
 ```
 
-Defined in: [mcp/tools.ts:148](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/mcp/tools.ts#L148)
+Defined in: [mcp/tools.ts:148](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/mcp/tools.ts#L148)
 
 Execute a named MCP tool with the given parameters.
 
@@ -1358,7 +1358,7 @@ Execute a named MCP tool with the given parameters.
 function metricsMiddleware(): (c, next) => Promise<void>;
 ```
 
-Defined in: [metrics/prometheus.ts:240](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/metrics/prometheus.ts#L240)
+Defined in: [metrics/prometheus.ts:240](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/metrics/prometheus.ts#L240)
 
 Hono middleware: track request count and duration for every route.
 
@@ -1374,7 +1374,7 @@ Hono middleware: track request count and duration for every route.
 function metricsEndpoint(c): Response;
 ```
 
-Defined in: [metrics/prometheus.ts:260](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/metrics/prometheus.ts#L260)
+Defined in: [metrics/prometheus.ts:260](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/metrics/prometheus.ts#L260)
 
 GET /metrics endpoint — returns all metrics in Prometheus text format.
 
@@ -1400,7 +1400,7 @@ function recordPipeline(
 ): void;
 ```
 
-Defined in: [metrics/prometheus.ts:269](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/metrics/prometheus.ts#L269)
+Defined in: [metrics/prometheus.ts:269](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/metrics/prometheus.ts#L269)
 
 Record a pipeline completion for metrics.
 
@@ -1431,7 +1431,7 @@ function createAuthMiddleware(config): (c, next) => Promise<
 }, 403>>;
 ```
 
-Defined in: [middleware/auth.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/auth.ts#L49)
+Defined in: [middleware/auth.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/auth.ts#L49)
 
 Create an auth middleware.
 
@@ -1468,7 +1468,7 @@ If API key fails and jwtSecret is configured, falls through to JWT verification.
 function createRateLimitMiddleware(config?): RateLimiter;
 ```
 
-Defined in: [middleware/rate-limit.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L47)
+Defined in: [middleware/rate-limit.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L47)
 
 Create a rate limiting middleware using token bucket algorithm.
 
@@ -1497,7 +1497,7 @@ Call `dispose()` during graceful shutdown to prevent memory leaks.
 function startBucketCleanup(_intervalMs?): () => void;
 ```
 
-Defined in: [middleware/rate-limit.ts:165](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L165)
+Defined in: [middleware/rate-limit.ts:165](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/rate-limit.ts#L165)
 
 #### Parameters
 
@@ -1523,7 +1523,7 @@ Use the `dispose()` method on the RateLimiter returned by
 function traceContextMiddleware(): (c, next) => Promise<void>;
 ```
 
-Defined in: [middleware/trace.ts:88](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/trace.ts#L88)
+Defined in: [middleware/trace.ts:88](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/trace.ts#L88)
 
 Hono middleware that extracts or creates trace context.
 
@@ -1550,7 +1550,7 @@ This enables:
 function getTraceContext(c): TraceContext | null;
 ```
 
-Defined in: [middleware/trace.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/middleware/trace.ts#L124)
+Defined in: [middleware/trace.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/middleware/trace.ts#L124)
 
 Extract trace context from a Hono context.
 Returns null if the trace middleware hasn't executed.
@@ -1573,7 +1573,7 @@ Returns null if the trace middleware hasn't executed.
 function initiateShutdown(): void;
 ```
 
-Defined in: [rest/app.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L60)
+Defined in: [rest/app.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L60)
 
 Mark the server as shutting down. New requests will be rejected.
 
@@ -1589,7 +1589,7 @@ Mark the server as shutting down. New requests will be rejected.
 function drainConnections(options?): Promise<void>;
 ```
 
-Defined in: [rest/app.ts:109](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L109)
+Defined in: [rest/app.ts:109](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L109)
 
 #### Parameters
 
@@ -1609,7 +1609,7 @@ Defined in: [rest/app.ts:109](https://github.com/AgentiX-E/entity-resolver/blob/
 function createApp(config?): Hono;
 ```
 
-Defined in: [rest/app.ts:224](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/app.ts#L224)
+Defined in: [rest/app.ts:224](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/app.ts#L224)
 
 Create the entity-resolver Hono app with production security middleware.
 
@@ -1631,7 +1631,7 @@ Create the entity-resolver Hono app with production security middleware.
 function formatError(err, debug): FormattedError;
 ```
 
-Defined in: [rest/format-error.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/server/rest/format-error.ts#L20)
+Defined in: [rest/format-error.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/server/rest/format-error.ts#L20)
 
 Format an arbitrary thrown value for an API response.
 

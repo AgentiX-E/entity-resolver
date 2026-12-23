@@ -25,7 +25,12 @@ import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { STANDARD_DATASETS } from './configs/standard.js';
 import { loadCsvViaPython, ensureIds } from './lib/csv.js';
-import { loadGroundTruth, bestKeyedPoint, keyedAtThreshold } from './lib/metrics.js';
+import {
+  loadGroundTruth,
+  loadLabeledPairs,
+  bestKeyedPoint,
+  keyedAtThreshold,
+} from './lib/metrics.js';
 import {
   applyRerank,
   summariseUsage,
@@ -278,11 +283,23 @@ async function main(): Promise<void> {
   const leftIds = leftRecords.map((record) => String(record.id));
   const rightIds = rightRecords.map((record) => String(record.id));
 
+  // Pair-wise datasets publish a labelled universe rather than a perfect
+  // mapping over the full tables: the test split of Walmart-Amazon, for
+  // instance, names 2,049 pairs of which 193 match. Scoring against the full
+  // tables would count every unlabelled true match as a false positive, so the
+  // truth is the labelled positives and the ranking is restricted to the
+  // labelled universe, exactly as the leaderboard scores it.
+  const labeled = dataset.labeledPairsPath ? loadLabeledPairs(dataset.labeledPairsPath) : null;
   const truth = new Set<string>();
-  for (const entry of loadGroundTruth(dataset.mappingPath)) {
-    const [l, r] = entry.split('|');
-    if (l !== undefined && r !== undefined) truth.add(normalizePair(l, r));
+  if (labeled !== null) {
+    for (const entry of labeled.positives) truth.add(entry);
+  } else {
+    for (const entry of loadGroundTruth(dataset.mappingPath)) {
+      const [l, r] = entry.split('|');
+      if (l !== undefined && r !== undefined) truth.add(normalizePair(l, r));
+    }
   }
+  const universe = labeled?.universe ?? null;
 
   // ── The shipped product's own scores ──
   const backend = new NodeDuckDBBackend(':memory:');
@@ -303,7 +320,12 @@ async function main(): Promise<void> {
     probability?: number;
   }[];
 
-  const ranked: RankedPair[] = pairs.map((pair) => ({
+  const inUniverse = (pair: (typeof pairs)[number]): boolean =>
+    universe === null ||
+    universe.has(normalizePair(leftIds[pair.leftId]!, rightIds[pair.rightId]!));
+
+  const scoredPairs = pairs.filter(inUniverse);
+  const ranked: RankedPair[] = scoredPairs.map((pair) => ({
     key: normalizePair(leftIds[pair.leftId]!, rightIds[pair.rightId]!),
     score: pair.probability ?? pair.score,
   }));
@@ -311,7 +333,7 @@ async function main(): Promise<void> {
   const baseline = bestKeyedPoint(ranked, truth, zeroMetrics(), 0.5);
 
   // ── The pairs worth asking about ──
-  const rankedWithIndex = pairs
+  const rankedWithIndex = scoredPairs
     .map((pair) => ({
       pair,
       key: normalizePair(leftIds[pair.leftId]!, rightIds[pair.rightId]!),
@@ -364,6 +386,7 @@ async function main(): Promise<void> {
       leftIds,
       rightIds,
       truth,
+      universe,
       baseline,
       pipelineMs,
       ranked,
@@ -530,9 +553,13 @@ function project(record: Record<string, string>, datasetName: string): Record<st
       ? ['title', 'description', 'price']
       : datasetName === 'DBLP-ACM'
         ? ['title', 'authors', 'venue', 'year']
-        : datasetName.startsWith('FEBRL')
-          ? ['first', 'last', 'city', 'email', 'dob']
-          : ['name', 'description', 'price'];
+        : datasetName === 'Walmart-Amazon'
+          ? ['title', 'category', 'brand', 'modelno', 'price']
+          : datasetName === 'iTunes-Amazon'
+            ? ['Song_Name', 'Artist_Name', 'Album_Name', 'Genre', 'Price', 'Released']
+            : datasetName.startsWith('FEBRL')
+              ? ['first', 'last', 'city', 'email', 'dob']
+              : ['name', 'description', 'price'];
   const out: Record<string, unknown> = {};
   for (const field of fields) {
     const value = record[field];
@@ -565,6 +592,8 @@ async function measureThroughProduct(
     readonly leftIds: readonly string[];
     readonly rightIds: readonly string[];
     readonly truth: Set<string>;
+    /** Pair-wise labelled universe, or null when the mapping covers the tables. */
+    readonly universe: Set<string> | null;
     readonly baseline: { readonly metrics: ClassificationMetrics; readonly threshold: number };
     readonly pipelineMs: number;
     readonly ranked: readonly RankedPair[];
@@ -591,10 +620,12 @@ async function measureThroughProduct(
   const elapsed = Math.round(performance.now() - started);
   await backend.close();
 
-  const gatedPairs: RankedPair[] = result.pairs.map((pair) => ({
-    key: normalizePair(context.leftIds[pair.leftId]!, context.rightIds[pair.rightId]!),
-    score: pair.probability ?? pair.score,
-  }));
+  const gatedPairs: RankedPair[] = result.pairs
+    .map((pair) => ({
+      key: normalizePair(context.leftIds[pair.leftId]!, context.rightIds[pair.rightId]!),
+      score: pair.probability ?? pair.score,
+    }))
+    .filter((pair) => context.universe === null || context.universe.has(pair.key));
   const gated = bestKeyedPoint(gatedPairs, context.truth, zeroMetrics(), 0.5);
   const cut = config.matchThreshold;
   // The operator's own cut, which is where the gate acted. A sweep hides it: a

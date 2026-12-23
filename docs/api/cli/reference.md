@@ -2,7 +2,7 @@
 
 ### CliDependencies
 
-Defined in: [index.ts:76](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/index.ts#L76)
+Defined in: [index.ts:76](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/index.ts#L76)
 
 Collaborators that embedding callers (and tests) may substitute.
 
@@ -19,7 +19,7 @@ readonly runAllBenchmarks?: () => Promise<{
 }>;
 ```
 
-Defined in: [index.ts:78](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/index.ts#L78)
+Defined in: [index.ts:78](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/index.ts#L78)
 
 Runs the benchmark suite. Defaults to the core runner over all datasets.
 
@@ -37,7 +37,7 @@ Runs the benchmark suite. Defaults to the core runner over all datasets.
 function errorMessage(err): string;
 ```
 
-Defined in: [index.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/index.ts#L25)
+Defined in: [index.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/index.ts#L25)
 
 Render a thrown value as a single-line message for stderr.
 
@@ -62,7 +62,7 @@ Shared by every command so failure output stays consistent and the
 function main(args?, dependencies?): Promise<void>;
 ```
 
-Defined in: [index.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/index.ts#L84)
+Defined in: [index.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/index.ts#L84)
 
 CLI entry point — called when the package is invoked as a command.
 
@@ -85,7 +85,7 @@ CLI entry point — called when the package is invoked as a command.
 function reportFatal(reason, prefix?): void;
 ```
 
-Defined in: [index.ts:369](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/index.ts#L369)
+Defined in: [index.ts:369](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/index.ts#L369)
 
 Report a fatal error on stderr and terminate with exit code 1.
 
@@ -110,7 +110,7 @@ Exported so the bootstrap can be exercised without ending the test process.
 function handleUnhandledRejection(reason): void;
 ```
 
-Defined in: [index.ts:376](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/index.ts#L376)
+Defined in: [index.ts:376](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/index.ts#L376)
 
 Process-level handler for rejections nobody awaited.
 
@@ -132,7 +132,7 @@ Process-level handler for rejections nobody awaited.
 function renderWaterfallTUI(data, maxWidth?): string;
 ```
 
-Defined in: [tui/renderers.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/tui/renderers.ts#L49)
+Defined in: [tui/renderers.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/tui/renderers.ts#L49)
 
 #### Parameters
 
@@ -153,7 +153,7 @@ Defined in: [tui/renderers.ts:49](https://github.com/AgentiX-E/entity-resolver/b
 function renderHistogramTUI(data, maxWidth?): string;
 ```
 
-Defined in: [tui/renderers.ts:74](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/tui/renderers.ts#L74)
+Defined in: [tui/renderers.ts:74](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/tui/renderers.ts#L74)
 
 #### Parameters
 
@@ -174,7 +174,7 @@ Defined in: [tui/renderers.ts:74](https://github.com/AgentiX-E/entity-resolver/b
 function renderMuTableTUI(data, maxWidth?): string;
 ```
 
-Defined in: [tui/renderers.ts:104](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/tui/renderers.ts#L104)
+Defined in: [tui/renderers.ts:104](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/tui/renderers.ts#L104)
 
 #### Parameters
 
@@ -195,7 +195,7 @@ Defined in: [tui/renderers.ts:104](https://github.com/AgentiX-E/entity-resolver/
 function renderClusterTreeTUI(data, maxWidth?): string;
 ```
 
-Defined in: [tui/renderers.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/tui/renderers.ts#L141)
+Defined in: [tui/renderers.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/tui/renderers.ts#L141)
 
 #### Parameters
 
@@ -221,7 +221,7 @@ function renderThresholdTUI(
 ): string;
 ```
 
-Defined in: [tui/renderers.ts:168](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/tui/renderers.ts#L168)
+Defined in: [tui/renderers.ts:168](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/tui/renderers.ts#L168)
 
 #### Parameters
 
@@ -244,7 +244,7 @@ Defined in: [tui/renderers.ts:168](https://github.com/AgentiX-E/entity-resolver/
 function renderNavHint(): string;
 ```
 
-Defined in: [tui/renderers.ts:207](https://github.com/AgentiX-E/entity-resolver/blob/409d7ac8567b34f33173744b9f77b38e1aae6c3c/packages/entity-resolver/src/cli/tui/renderers.ts#L207)
+Defined in: [tui/renderers.ts:207](https://github.com/AgentiX-E/entity-resolver/blob/40b95370715cbdf3b88b6dbc1173f1dc6f35e92c/packages/entity-resolver/src/cli/tui/renderers.ts#L207)
 
 #### Returns
 

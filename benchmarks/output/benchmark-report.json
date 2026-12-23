@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-23T05:11:34.356Z",
+  "timestamp": "2026-12-23T06:59:59.618Z",
   "entityResolverVersion": "1.0.0",
   "competitorVersions": {
     "splink": "4.0.17",
@@ -32,15 +32,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1326,
-        "stdDevMs": 93,
-        "minMs": 1221,
-        "maxMs": 1400,
+        "meanMs": 1505,
+        "stdDevMs": 140,
+        "minMs": 1343,
+        "maxMs": 1598,
         "runs": 3,
         "perRunMs": [
-          1400,
-          1355,
-          1221
+          1573,
+          1598,
+          1343
         ]
       },
       "candidatePairs": 2183,
@@ -73,15 +73,15 @@
         ]
       },
       "timing": {
-        "meanMs": 35423,
-        "stdDevMs": 845,
-        "minMs": 34471,
-        "maxMs": 36085,
+        "meanMs": 45957,
+        "stdDevMs": 14342,
+        "minMs": 37186,
+        "maxMs": 62508,
         "runs": 3,
         "perRunMs": [
-          35712,
-          34471,
-          36085
+          62508,
+          37186,
+          38176
         ]
       },
       "candidatePairs": 4748,
@@ -114,19 +114,101 @@
         ]
       },
       "timing": {
-        "meanMs": 1308,
-        "stdDevMs": 37,
-        "minMs": 1276,
-        "maxMs": 1349,
+        "meanMs": 1215,
+        "stdDevMs": 55,
+        "minMs": 1176,
+        "maxMs": 1278,
         "runs": 3,
         "perRunMs": [
-          1276,
-          1349,
-          1299
+          1176,
+          1189,
+          1278
         ]
       },
       "candidatePairs": 1108,
       "configFingerprint": "er-WDC-Products-v1",
+      "toolVersion": "1.0.0"
+    },
+    {
+      "dataset": "Walmart-Amazon",
+      "mode": "linkage",
+      "tool": "entity-resolver",
+      "recordCount": 24628,
+      "trueMatchCount": 193,
+      "metrics": {
+        "precision": 0.8968253968253969,
+        "recall": 0.5854922279792746,
+        "f1": 0.7084639498432602,
+        "truePositives": 113,
+        "falsePositives": 13,
+        "falseNegatives": 80,
+        "predictedPairs": 126,
+        "truePairs": 193,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.7084639498432602,
+          0.7084639498432602,
+          0.7084639498432602
+        ]
+      },
+      "timing": {
+        "meanMs": 4755,
+        "stdDevMs": 307,
+        "minMs": 4472,
+        "maxMs": 5082,
+        "runs": 3,
+        "perRunMs": [
+          4472,
+          4711,
+          5082
+        ]
+      },
+      "candidatePairs": 126,
+      "configFingerprint": "er-Walmart-Amazon-v1",
+      "toolVersion": "1.0.0"
+    },
+    {
+      "dataset": "iTunes-Amazon",
+      "mode": "linkage",
+      "tool": "entity-resolver",
+      "recordCount": 62830,
+      "trueMatchCount": 27,
+      "metrics": {
+        "precision": 0.9310344827586207,
+        "recall": 1,
+        "f1": 0.9642857142857143,
+        "truePositives": 27,
+        "falsePositives": 2,
+        "falseNegatives": 0,
+        "predictedPairs": 29,
+        "truePairs": 27,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 3,
+        "f1Values": [
+          0.9642857142857143,
+          0.9642857142857143,
+          0.9642857142857143
+        ]
+      },
+      "timing": {
+        "meanMs": 7671,
+        "stdDevMs": 745,
+        "minMs": 6813,
+        "maxMs": 8152,
+        "runs": 3,
+        "perRunMs": [
+          6813,
+          8152,
+          8048
+        ]
+      },
+      "candidatePairs": 29,
+      "configFingerprint": "er-iTunes-Amazon-v1",
       "toolVersion": "1.0.0"
     },
     {
@@ -155,15 +237,15 @@
         ]
       },
       "timing": {
-        "meanMs": 3593,
-        "stdDevMs": 21,
-        "minMs": 3571,
-        "maxMs": 3613,
+        "meanMs": 3854,
+        "stdDevMs": 134,
+        "minMs": 3775,
+        "maxMs": 4009,
         "runs": 3,
         "perRunMs": [
-          3571,
-          3613,
-          3596
+          3775,
+          4009,
+          3778
         ]
       },
       "candidatePairs": 1530,
@@ -196,15 +278,15 @@
         ]
       },
       "timing": {
-        "meanMs": 12959,
-        "stdDevMs": 217,
-        "minMs": 12709,
-        "maxMs": 13094,
+        "meanMs": 13657,
+        "stdDevMs": 419,
+        "minMs": 13195,
+        "maxMs": 14012,
         "runs": 3,
         "perRunMs": [
-          13094,
-          13074,
-          12709
+          13764,
+          14012,
+          13195
         ]
       },
       "candidatePairs": 2212,
@@ -237,15 +319,15 @@
         ]
       },
       "timing": {
-        "meanMs": 3537,
-        "stdDevMs": 39,
-        "minMs": 3493,
-        "maxMs": 3566,
+        "meanMs": 4025,
+        "stdDevMs": 368,
+        "minMs": 3728,
+        "maxMs": 4436,
         "runs": 3,
         "perRunMs": [
-          3551,
-          3493,
-          3566
+          4436,
+          3728,
+          3911
         ]
       },
       "candidatePairs": 90,
@@ -278,15 +360,15 @@
         ]
       },
       "timing": {
-        "meanMs": 14211,
-        "stdDevMs": 3780,
-        "minMs": 9872,
-        "maxMs": 16796,
+        "meanMs": 13251,
+        "stdDevMs": 3890,
+        "minMs": 9833,
+        "maxMs": 17483,
         "runs": 3,
         "perRunMs": [
-          16796,
-          15963,
-          9872
+          17483,
+          12438,
+          9833
         ]
       },
       "candidatePairs": 651,
@@ -319,15 +401,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1937,
-        "stdDevMs": 13,
-        "minMs": 1922,
-        "maxMs": 1947,
+        "meanMs": 1995,
+        "stdDevMs": 37,
+        "minMs": 1971,
+        "maxMs": 2038,
         "runs": 3,
         "perRunMs": [
-          1947,
-          1922,
-          1941
+          1977,
+          2038,
+          1971
         ]
       },
       "candidatePairs": 100,
@@ -360,15 +442,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1846,
-        "stdDevMs": 55,
-        "minMs": 1814,
-        "maxMs": 1909,
+        "meanMs": 1812,
+        "stdDevMs": 7,
+        "minMs": 1807,
+        "maxMs": 1820,
         "runs": 3,
         "perRunMs": [
-          1909,
-          1814,
-          1816
+          1807,
+          1810,
+          1820
         ]
       },
       "candidatePairs": 90,
@@ -401,15 +483,15 @@
         ]
       },
       "timing": {
-        "meanMs": 364,
-        "stdDevMs": 12,
-        "minMs": 353,
-        "maxMs": 377,
+        "meanMs": 313,
+        "stdDevMs": 17,
+        "minMs": 299,
+        "maxMs": 332,
         "runs": 3,
         "perRunMs": [
-          377,
-          353,
-          361
+          332,
+          299,
+          308
         ]
       },
       "candidatePairs": 200,
@@ -442,15 +524,15 @@
         ]
       },
       "timing": {
-        "meanMs": 9582,
-        "stdDevMs": 631,
-        "minMs": 9004,
-        "maxMs": 10254,
+        "meanMs": 8502,
+        "stdDevMs": 640,
+        "minMs": 7833,
+        "maxMs": 9108,
         "runs": 3,
         "perRunMs": [
-          9489,
-          10254,
-          9004
+          7833,
+          9108,
+          8565
         ]
       },
       "candidatePairs": 1000,
@@ -483,15 +565,15 @@
         ]
       },
       "timing": {
-        "meanMs": 459,
-        "stdDevMs": 4,
-        "minMs": 455,
-        "maxMs": 463,
+        "meanMs": 458,
+        "stdDevMs": 7,
+        "minMs": 453,
+        "maxMs": 466,
         "runs": 3,
         "perRunMs": [
-          455,
-          460,
-          463
+          453,
+          466,
+          455
         ]
       },
       "candidatePairs": 2591,
@@ -524,15 +606,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1989,
-        "stdDevMs": 38,
-        "minMs": 1965,
-        "maxMs": 2033,
+        "meanMs": 1981,
+        "stdDevMs": 47,
+        "minMs": 1934,
+        "maxMs": 2027,
         "runs": 3,
         "perRunMs": [
-          2033,
-          1965,
-          1968
+          2027,
+          1934,
+          1983
         ]
       },
       "candidatePairs": 3894,
@@ -565,19 +647,101 @@
         ]
       },
       "timing": {
-        "meanMs": 211,
-        "stdDevMs": 3,
-        "minMs": 209,
-        "maxMs": 214,
+        "meanMs": 219,
+        "stdDevMs": 5,
+        "minMs": 214,
+        "maxMs": 224,
         "runs": 3,
         "perRunMs": [
-          209,
+          224,
           214,
-          210
+          219
         ]
       },
       "candidatePairs": 628,
       "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0002",
+      "toolVersion": "4.0.17"
+    },
+    {
+      "dataset": "Walmart-Amazon",
+      "mode": "linkage",
+      "tool": "splink",
+      "recordCount": 24628,
+      "trueMatchCount": 193,
+      "metrics": {
+        "precision": 0.09471527847151247,
+        "recall": 0.7063903281519863,
+        "f1": 0.16703314495664226,
+        "truePositives": 136,
+        "falsePositives": 1303,
+        "falseNegatives": 57,
+        "predictedPairs": 1439,
+        "truePairs": 193,
+        "f1StdDev": 0.0015229902014772816,
+        "precisionStdDev": 0.0007647618409747065,
+        "recallStdDev": 0.01196580868786787,
+        "runs": 3,
+        "f1Values": [
+          0.16615384615384618,
+          0.1687917425622344,
+          0.16615384615384618
+        ]
+      },
+      "timing": {
+        "meanMs": 693,
+        "stdDevMs": 10,
+        "minMs": 683,
+        "maxMs": 702,
+        "runs": 3,
+        "perRunMs": [
+          702,
+          693,
+          683
+        ]
+      },
+      "candidatePairs": 1439,
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0002",
+      "toolVersion": "4.0.17"
+    },
+    {
+      "dataset": "iTunes-Amazon",
+      "mode": "linkage",
+      "tool": "splink",
+      "recordCount": 62830,
+      "trueMatchCount": 27,
+      "metrics": {
+        "precision": 0.8821321321321322,
+        "recall": 0.9012345679012346,
+        "f1": 0.8825571895424837,
+        "truePositives": 24,
+        "falsePositives": 4,
+        "falseNegatives": 3,
+        "predictedPairs": 28,
+        "truePairs": 27,
+        "f1StdDev": 0.033608011993268794,
+        "precisionStdDev": 0.1319843520782591,
+        "recallStdDev": 0.08553337321327789,
+        "runs": 3,
+        "f1Values": [
+          0.9019607843137256,
+          0.9019607843137256,
+          0.8437499999999999
+        ]
+      },
+      "timing": {
+        "meanMs": 1113,
+        "stdDevMs": 11,
+        "minMs": 1102,
+        "maxMs": 1123,
+        "runs": 3,
+        "perRunMs": [
+          1102,
+          1114,
+          1123
+        ]
+      },
+      "candidatePairs": 28,
+      "configFingerprint": "splink-shared-fields-exact-pr-curve@0.0071",
       "toolVersion": "4.0.17"
     },
     {
@@ -606,15 +770,15 @@
         ]
       },
       "timing": {
-        "meanMs": 318,
-        "stdDevMs": 9,
-        "minMs": 312,
-        "maxMs": 329,
+        "meanMs": 319,
+        "stdDevMs": 1,
+        "minMs": 318,
+        "maxMs": 320,
         "runs": 3,
         "perRunMs": [
-          314,
-          329,
-          312
+          318,
+          320,
+          319
         ]
       },
       "candidatePairs": 2671,
@@ -647,15 +811,15 @@
         ]
       },
       "timing": {
-        "meanMs": 1419,
-        "stdDevMs": 20,
-        "minMs": 1399,
-        "maxMs": 1438,
+        "meanMs": 1437,
+        "stdDevMs": 30,
+        "minMs": 1402,
+        "maxMs": 1459,
         "runs": 3,
         "perRunMs": [
-          1399,
-          1420,
-          1438
+          1449,
+          1459,
+          1402
         ]
       },
       "candidatePairs": 2374,
@@ -688,15 +852,15 @@
         ]
       },
       "timing": {
-        "meanMs": 97,
-        "stdDevMs": 5,
-        "minMs": 93,
-        "maxMs": 102,
+        "meanMs": 98,
+        "stdDevMs": 3,
+        "minMs": 95,
+        "maxMs": 100,
         "runs": 3,
         "perRunMs": [
-          93,
-          102,
-          97
+          100,
+          95,
+          98
         ]
       },
       "candidatePairs": 32,
@@ -729,15 +893,15 @@
         ]
       },
       "timing": {
-        "meanMs": 95,
-        "stdDevMs": 4,
-        "minMs": 92,
-        "maxMs": 100,
+        "meanMs": 106,
+        "stdDevMs": 8,
+        "minMs": 97,
+        "maxMs": 113,
         "runs": 3,
         "perRunMs": [
-          100,
-          92,
-          93
+          97,
+          107,
+          113
         ]
       },
       "candidatePairs": 786,
@@ -770,15 +934,15 @@
         ]
       },
       "timing": {
-        "meanMs": 103,
-        "stdDevMs": 1,
-        "minMs": 102,
-        "maxMs": 104,
+        "meanMs": 118,
+        "stdDevMs": 3,
+        "minMs": 115,
+        "maxMs": 120,
         "runs": 3,
         "perRunMs": [
-          103,
-          102,
-          104
+          118,
+          120,
+          115
         ]
       },
       "candidatePairs": 100,
@@ -811,15 +975,15 @@
         ]
       },
       "timing": {
-        "meanMs": 113,
-        "stdDevMs": 1,
-        "minMs": 113,
-        "maxMs": 114,
+        "meanMs": 127,
+        "stdDevMs": 5,
+        "minMs": 124,
+        "maxMs": 132,
         "runs": 3,
         "perRunMs": [
-          114,
-          113,
-          113
+          132,
+          124,
+          124
         ]
       },
       "candidatePairs": 39,
@@ -850,13 +1014,13 @@
         ]
       },
       "timing": {
-        "meanMs": 2929,
+        "meanMs": 3096,
         "stdDevMs": 0,
-        "minMs": 2929,
-        "maxMs": 2929,
+        "minMs": 3096,
+        "maxMs": 3096,
         "runs": 1,
         "perRunMs": [
-          2929
+          3096
         ]
       },
       "candidatePairs": 2238,
@@ -887,13 +1051,13 @@
         ]
       },
       "timing": {
-        "meanMs": 8800,
+        "meanMs": 9548,
         "stdDevMs": 0,
-        "minMs": 8800,
-        "maxMs": 8800,
+        "minMs": 9548,
+        "maxMs": 9548,
         "runs": 1,
         "perRunMs": [
-          8800
+          9548
         ]
       },
       "candidatePairs": 5089,
@@ -924,17 +1088,91 @@
         ]
       },
       "timing": {
-        "meanMs": 2567,
+        "meanMs": 2279,
         "stdDevMs": 0,
-        "minMs": 2567,
-        "maxMs": 2567,
+        "minMs": 2279,
+        "maxMs": 2279,
         "runs": 1,
         "perRunMs": [
-          2567
+          2279
         ]
       },
       "candidatePairs": 188,
       "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8510",
+      "toolVersion": "3.28.0"
+    },
+    {
+      "dataset": "Walmart-Amazon",
+      "mode": "linkage",
+      "tool": "goldenmatch",
+      "recordCount": 24628,
+      "trueMatchCount": 193,
+      "metrics": {
+        "precision": 0.40641711229946526,
+        "recall": 0.39378238341968913,
+        "f1": 0.4,
+        "truePositives": 76,
+        "falsePositives": 111,
+        "falseNegatives": 117,
+        "predictedPairs": 187,
+        "truePairs": 193,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 1,
+        "f1Values": [
+          0.4
+        ]
+      },
+      "timing": {
+        "meanMs": 7560,
+        "stdDevMs": 0,
+        "minMs": 7560,
+        "maxMs": 7560,
+        "runs": 1,
+        "perRunMs": [
+          7560
+        ]
+      },
+      "candidatePairs": 187,
+      "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8523",
+      "toolVersion": "3.28.0"
+    },
+    {
+      "dataset": "iTunes-Amazon",
+      "mode": "linkage",
+      "tool": "goldenmatch",
+      "recordCount": 62830,
+      "trueMatchCount": 27,
+      "metrics": {
+        "precision": 0.8095238095238095,
+        "recall": 0.6296296296296297,
+        "f1": 0.7083333333333334,
+        "truePositives": 17,
+        "falsePositives": 4,
+        "falseNegatives": 10,
+        "predictedPairs": 21,
+        "truePairs": 27,
+        "f1StdDev": 0,
+        "precisionStdDev": 0,
+        "recallStdDev": 0,
+        "runs": 1,
+        "f1Values": [
+          0.7083333333333334
+        ]
+      },
+      "timing": {
+        "meanMs": 9706,
+        "stdDevMs": 0,
+        "minMs": 9706,
+        "maxMs": 9706,
+        "runs": 1,
+        "perRunMs": [
+          9706
+        ]
+      },
+      "candidatePairs": 21,
+      "configFingerprint": "goldenmatch-shared-fields-exact-pr-curve@0.8824",
       "toolVersion": "3.28.0"
     },
     {
@@ -961,13 +1199,13 @@
         ]
       },
       "timing": {
-        "meanMs": 1581,
+        "meanMs": 1649,
         "stdDevMs": 0,
-        "minMs": 1581,
-        "maxMs": 1581,
+        "minMs": 1649,
+        "maxMs": 1649,
         "runs": 1,
         "perRunMs": [
-          1581
+          1649
         ]
       },
       "candidatePairs": 1206,
@@ -998,13 +1236,13 @@
         ]
       },
       "timing": {
-        "meanMs": 2282,
+        "meanMs": 2462,
         "stdDevMs": 0,
-        "minMs": 2282,
-        "maxMs": 2282,
+        "minMs": 2462,
+        "maxMs": 2462,
         "runs": 1,
         "perRunMs": [
-          2282
+          2462
         ]
       },
       "candidatePairs": 941,
@@ -1035,13 +1273,13 @@
         ]
       },
       "timing": {
-        "meanMs": 271,
+        "meanMs": 293,
         "stdDevMs": 0,
-        "minMs": 271,
-        "maxMs": 271,
+        "minMs": 293,
+        "maxMs": 293,
         "runs": 1,
         "perRunMs": [
-          271
+          293
         ]
       },
       "candidatePairs": 90,
@@ -1072,13 +1310,13 @@
         ]
       },
       "timing": {
-        "meanMs": 631,
+        "meanMs": 646,
         "stdDevMs": 0,
-        "minMs": 631,
-        "maxMs": 631,
+        "minMs": 646,
+        "maxMs": 646,
         "runs": 1,
         "perRunMs": [
-          631
+          646
         ]
       },
       "candidatePairs": 442,
@@ -1109,13 +1347,13 @@
         ]
       },
       "timing": {
-        "meanMs": 294,
+        "meanMs": 286,
         "stdDevMs": 0,
-        "minMs": 294,
-        "maxMs": 294,
+        "minMs": 286,
+        "maxMs": 286,
         "runs": 1,
         "perRunMs": [
-          294
+          286
         ]
       },
       "candidatePairs": 420,
@@ -1146,13 +1384,13 @@
         ]
       },
       "timing": {
-        "meanMs": 322,
+        "meanMs": 265,
         "stdDevMs": 0,
-        "minMs": 322,
-        "maxMs": 322,
+        "minMs": 265,
+        "maxMs": 265,
         "runs": 1,
         "perRunMs": [
-          322
+          265
         ]
       },
       "candidatePairs": 9,
@@ -1165,6 +1403,8 @@
       "DBLP-ACM",
       "DBLP-Scholar",
       "WDC-Products",
+      "Walmart-Amazon",
+      "iTunes-Amazon",
       "Abt-Buy",
       "Amazon-Google",
       "Chinese-Variants",
@@ -1186,21 +1426,21 @@
           "f1StdDev": 0,
           "precision": 0.9651855245075586,
           "recall": 0.9473920863309354,
-          "timeMeanMs": 1326
+          "timeMeanMs": 1505
         },
         "splink": {
           "f1": 0.8680386956532048,
           "f1StdDev": 0.010741831614988675,
           "precision": 0.8140988165892641,
           "recall": 0.9389988009592326,
-          "timeMeanMs": 459
+          "timeMeanMs": 458
         },
         "goldenmatch": {
           "f1": 0.9332138054683997,
           "f1StdDev": 0,
           "precision": 0.9302949061662198,
           "recall": 0.9361510791366906,
-          "timeMeanMs": 2929
+          "timeMeanMs": 3096
         }
       },
       "DBLP-Scholar": {
@@ -1209,21 +1449,21 @@
           "f1StdDev": 1.3597399555105182e-16,
           "precision": 0.8854254422914911,
           "recall": 0.7862352721152049,
-          "timeMeanMs": 35423
+          "timeMeanMs": 45957
         },
         "splink": {
           "f1": 0.7822339220533946,
           "f1StdDev": 0.01791587815951397,
           "precision": 0.9286895571965444,
           "recall": 0.6762047253911851,
-          "timeMeanMs": 1989
+          "timeMeanMs": 1981
         },
         "goldenmatch": {
           "f1": 0.7301648141050211,
           "f1StdDev": 0,
           "precision": 0.7486736097465121,
           "recall": 0.7125490929493173,
-          "timeMeanMs": 8800
+          "timeMeanMs": 9548
         }
       },
       "WDC-Products": {
@@ -1232,21 +1472,67 @@
           "f1StdDev": 6.798699777552591e-17,
           "precision": 0.2490974729241877,
           "recall": 0.552,
-          "timeMeanMs": 1308
+          "timeMeanMs": 1215
         },
         "splink": {
           "f1": 0.17553191489361705,
           "f1StdDev": 3.3993498887762956e-17,
           "precision": 0.15764331210191082,
           "recall": 0.19800000000000004,
-          "timeMeanMs": 211
+          "timeMeanMs": 219
         },
         "goldenmatch": {
           "f1": 0.125,
           "f1StdDev": 0,
           "precision": 0.22872340425531915,
           "recall": 0.086,
-          "timeMeanMs": 2567
+          "timeMeanMs": 2279
+        }
+      },
+      "Walmart-Amazon": {
+        "entity-resolver": {
+          "f1": 0.7084639498432602,
+          "f1StdDev": 0,
+          "precision": 0.8968253968253969,
+          "recall": 0.5854922279792746,
+          "timeMeanMs": 4755
+        },
+        "splink": {
+          "f1": 0.16703314495664226,
+          "f1StdDev": 0.0015229902014772816,
+          "precision": 0.09471527847151247,
+          "recall": 0.7063903281519863,
+          "timeMeanMs": 693
+        },
+        "goldenmatch": {
+          "f1": 0.4,
+          "f1StdDev": 0,
+          "precision": 0.40641711229946526,
+          "recall": 0.39378238341968913,
+          "timeMeanMs": 7560
+        }
+      },
+      "iTunes-Amazon": {
+        "entity-resolver": {
+          "f1": 0.9642857142857143,
+          "f1StdDev": 0,
+          "precision": 0.9310344827586207,
+          "recall": 1,
+          "timeMeanMs": 7671
+        },
+        "splink": {
+          "f1": 0.8825571895424837,
+          "f1StdDev": 0.033608011993268794,
+          "precision": 0.8821321321321322,
+          "recall": 0.9012345679012346,
+          "timeMeanMs": 1113
+        },
+        "goldenmatch": {
+          "f1": 0.7083333333333334,
+          "f1StdDev": 0,
+          "precision": 0.8095238095238095,
+          "recall": 0.6296296296296297,
+          "timeMeanMs": 9706
         }
       },
       "Abt-Buy": {
@@ -1255,21 +1541,21 @@
           "f1StdDev": 0,
           "precision": 0.48104575163398694,
           "recall": 0.6709206927985415,
-          "timeMeanMs": 3593
+          "timeMeanMs": 3854
         },
         "splink": {
           "f1": 0.32590233545647557,
           "f1StdDev": 0,
           "precision": 0.22987645076750282,
           "recall": 0.5597082953509571,
-          "timeMeanMs": 318
+          "timeMeanMs": 319
         },
         "goldenmatch": {
           "f1": 0.38645245332175415,
           "f1StdDev": 0,
           "precision": 0.36898839137645106,
           "recall": 0.4056517775752051,
-          "timeMeanMs": 1581
+          "timeMeanMs": 1649
         }
       },
       "Amazon-Google": {
@@ -1278,21 +1564,21 @@
           "f1StdDev": 0,
           "precision": 0.42314647377938525,
           "recall": 0.7200000000000001,
-          "timeMeanMs": 12959
+          "timeMeanMs": 13657
         },
         "splink": {
           "f1": 0.21287230479845679,
           "f1StdDev": 0.05546103365159672,
           "precision": 0.25103716626197564,
           "recall": 0.26256410256410256,
-          "timeMeanMs": 1419
+          "timeMeanMs": 1437
         },
         "goldenmatch": {
           "f1": 0.31682284694332885,
           "f1StdDev": 0,
           "precision": 0.37725823591923485,
           "recall": 0.27307692307692305,
-          "timeMeanMs": 2282
+          "timeMeanMs": 2462
         }
       },
       "Chinese-Variants": {
@@ -1301,21 +1587,21 @@
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 3537
+          "timeMeanMs": 4025
         },
         "splink": {
           "f1": 0.49180327868852464,
           "f1StdDev": 0,
           "precision": 0.9375,
           "recall": 0.3333333333333333,
-          "timeMeanMs": 97
+          "timeMeanMs": 98
         },
         "goldenmatch": {
           "f1": 0.3333333333333333,
           "f1StdDev": 0,
           "precision": 0.3333333333333333,
           "recall": 0.3333333333333333,
-          "timeMeanMs": 271
+          "timeMeanMs": 293
         }
       },
       "Chinese-Hospital-Aliases": {
@@ -1324,21 +1610,21 @@
           "f1StdDev": 1.3597399555105182e-16,
           "precision": 1,
           "recall": 0.8691588785046728,
-          "timeMeanMs": 14211
+          "timeMeanMs": 13251
         },
         "splink": {
           "f1": 0.673615635179153,
           "f1StdDev": 0,
           "precision": 0.6577608142493638,
           "recall": 0.6902536715620827,
-          "timeMeanMs": 95
+          "timeMeanMs": 106
         },
         "goldenmatch": {
           "f1": 0.45172124265323255,
           "f1StdDev": 0,
           "precision": 0.6085972850678733,
           "recall": 0.3591455273698264,
-          "timeMeanMs": 631
+          "timeMeanMs": 646
         }
       },
       "Chinese-Field-Ambiguity": {
@@ -1347,21 +1633,21 @@
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 1937
+          "timeMeanMs": 1995
         },
         "splink": {
           "f1": 1,
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 103
+          "timeMeanMs": 118
         },
         "goldenmatch": {
           "f1": 0.3846153846153846,
           "f1StdDev": 0,
           "precision": 0.23809523809523808,
           "recall": 1,
-          "timeMeanMs": 294
+          "timeMeanMs": 286
         }
       },
       "Japanese-Korean-Variants": {
@@ -1370,21 +1656,21 @@
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 1846
+          "timeMeanMs": 1812
         },
         "splink": {
           "f1": 0.15503875968992248,
           "f1StdDev": 0,
           "precision": 0.2564102564102564,
           "recall": 0.1111111111111111,
-          "timeMeanMs": 113
+          "timeMeanMs": 127
         },
         "goldenmatch": {
           "f1": 0.101010101010101,
           "f1StdDev": 0,
           "precision": 0.5555555555555556,
           "recall": 0.05555555555555555,
-          "timeMeanMs": 322
+          "timeMeanMs": 265
         }
       },
       "FEBRL-1000": {
@@ -1393,7 +1679,7 @@
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 364
+          "timeMeanMs": 313
         }
       },
       "FEBRL-5000": {
@@ -1402,7 +1688,7 @@
           "f1StdDev": 0,
           "precision": 1,
           "recall": 1,
-          "timeMeanMs": 9582
+          "timeMeanMs": 8502
         }
       }
     }

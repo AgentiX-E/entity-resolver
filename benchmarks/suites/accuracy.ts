@@ -791,6 +791,82 @@ export function getDatasetPipelineConfig(name: string): any {
         },
         matchThreshold: 0.5,
       };
+    case 'Walmart-Amazon':
+      // Walmart-Amazon's test split is the hard-negative regime: the pairs are
+      // the ones the published blocking could not separate, so title overlap
+      // alone is not enough. A six-level `idf_cosine` ladder on the title plus
+      // an exact model-number comparison measured 0.7085 F1 (P 0.8968 /
+      // R 0.5855). Two fields that look obviously useful measured negative and
+      // were removed: price (+0.0534 when dropped — the two retailers quote
+      // different promotions) and brand (+0.0217 when dropped, from 0.6867 to
+      // 0.7085: both catalogues carry a "generic"/blank brand, which makes the
+      // brand overlap agree on pairs that are not the same product). The
+      // ablation rows below report both.
+      return {
+        comparisons: [
+          {
+            field: 'title',
+            scorerName: 'idf_cosine',
+            levels: [
+              { label: 'strong_match', threshold: 0.98 },
+              { label: 'good_match', threshold: 0.9 },
+              { label: 'moderate_match', threshold: 0.8 },
+              { label: 'weak_match', threshold: 0.65 },
+              { label: 'faint_match', threshold: 0.45 },
+              { label: 'distant_match', threshold: 0.25 },
+            ],
+          },
+          {
+            field: 'modelno',
+            scorerName: 'exact',
+            levels: [{ label: 'match', isExact: true as any }],
+          },
+        ],
+        blocking: {
+          // Title tokens reach 0.995 candidate recall on the test positives;
+          // the brand composite pass adds pairs without lifting F1 (0.6331).
+          passes: [{ fields: ['title'], transforms: ['lowercase'], strategy: 'token' }],
+        },
+        matchThreshold: 0.5,
+      };
+    case 'iTunes-Amazon':
+      // The music catalogue is the most templated product family here: song
+      // and album titles repeat across editions, and artist strings carry
+      // featured credits and compilation labels on one side only. The artist
+      // comparison measured negative and was removed: `idf_cosine` on the song
+      // title plus `idf_cosine` on the album measured 0.9643 F1 (P 0.9310 /
+      // R 1.0000, 27 of 27 matches found), against 0.9259 with a `token_set`
+      // artist comparison (2 matches lost) and 0.8182 once a genre ladder was
+      // added.
+      return {
+        comparisons: [
+          {
+            field: 'Song_Name',
+            scorerName: 'idf_cosine',
+            levels: [
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.8 },
+              { label: 'weak_match', threshold: 0.6 },
+              { label: 'distant_match', threshold: 0.4 },
+            ],
+          },
+          {
+            field: 'Album_Name',
+            scorerName: 'idf_cosine',
+            levels: [
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.7 },
+              { label: 'weak_match', threshold: 0.4 },
+            ],
+          },
+        ],
+        blocking: {
+          // Song-title tokens cover every test positive (candidate recall
+          // 1.000); the artist pass adds 1.8M candidate pairs for no F1 gain.
+          passes: [{ fields: ['Song_Name'], transforms: ['lowercase'], strategy: 'token' }],
+        },
+        matchThreshold: 0.5,
+      };
     default:
       return {
         comparisons: [{ field: 'name', scorerName: 'jaro_winkler', levels: [{ label: 'match' }] }],

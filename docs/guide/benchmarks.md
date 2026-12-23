@@ -39,11 +39,15 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
   the chosen cut.
 - **Pair-wise labelled universe.** WDC Products publishes a fixed set of 4,500
   labelled pairs (500 matches) rather than a perfect mapping over two complete
-  tables. When a dataset declares `labeledPairsPath`, both entity-resolver and
-  every competitor are scored only on pairs in that labelled universe, with the
-  labelled positives as ground truth, so unlabelled candidate pairs are never
-  counted as false positives. The WDC side prefixes (`L`/`R`) keep the two ID
-  spaces disjoint because 990 offer IDs appear on both sides of the split.
+  tables, and the Magellan/DeepMatcher catalogues publish a fixed train/valid/
+  test pair split rather than a mapping over the full tables. When a dataset
+  declares `labeledPairsPath`, both entity-resolver and every competitor are
+  scored only on pairs in that labelled universe, with the labelled positives
+  as ground truth, so unlabelled candidate pairs are never counted as false
+  positives. The `L`/`R` side prefixes keep the two ID spaces disjoint because
+  offer IDs are numbered from 0 on both sides. For Walmart-Amazon and
+  iTunes-Amazon the universe is the published **test** split (2,049 and 109
+  pairs), the partition the DeepMatcher and Ditto papers report on.
 - **Best-F1 operating point.** For every engine the harness computes the exact
   precision–recall curve over all candidate pairs and reports the cut that
   maximises F1 on the ground truth. Every engine is scored the same way, so the
@@ -78,6 +82,15 @@ The linkage corpora live under `benchmarks/datasets/`:
   (4,500 labelled pairs, 500 matches). `benchmarks/datasets/wdc-products/prepare.py`
   materialises the pair-wise split into linkage tables and the labelled
   universe; the harness restricts scoring to that universe.
+- **Walmart-Amazon** — Magellan/DeepMatcher cross-retailer catalogue (2,554
+  Walmart rows against 22,074 Amazon rows) scored on its fixed test split
+  (2,049 pairs, 193 matches). `benchmarks/datasets/Walmart-Amazon/prepare.py`
+  writes the side-prefixed linkage tables and the labelled universe.
+- **iTunes-Amazon** — Magellan/DeepMatcher music catalogue (6,907 iTunes rows
+  against 55,923 Amazon rows) scored on its fixed test split (109 pairs, 27
+  matches). The tables are the repository's existing `Magellan-iTunes.csv` and
+  `Magellan-Amazon.csv`; `benchmarks/datasets/iTunes-Amazon/prepare.py` writes
+  the side-prefixed tables and the labelled universe.
 - **FEBRL-1000 / FEBRL-5000** — generated with the published FEBRL generator
   configuration in `benchmarks/configs/standard.ts`.
 - **Chinese-Variants**, **Japanese-Korean-Variants**, **Chinese-Field-Ambiguity**

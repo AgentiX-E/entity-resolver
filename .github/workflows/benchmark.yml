@@ -28,6 +28,11 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      rerank_cascade:
+        description: 'Measure the boundary gate on the two new pair-wise datasets (costs API tokens)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
       zeroshot:
         description: 'Run the zero-shot LLM baseline (one call per document, no pipeline)'
         type: choice
@@ -831,7 +836,9 @@ jobs:
     # measured one. Paying for both to learn one is not a budget.
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      (github.event.inputs.rerank == 'true' || github.event.inputs.rerank_product == 'true')
+      (github.event.inputs.rerank == 'true' ||
+       github.event.inputs.rerank_product == 'true' ||
+       github.event.inputs.rerank_cascade == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -896,6 +903,19 @@ jobs:
           node --import tsx benchmarks/rerank.ts --dataset Amazon-Google --via-product --top 600 --max-tokens 900 --model deepseek-chat --out benchmarks/output/rerank-product-Amazon-Google.json
           node --import tsx benchmarks/rerank.ts --dataset DBLP-ACM --via-product --top 600 --max-tokens 900 --model deepseek-chat --out benchmarks/output/rerank-product-DBLP-ACM.json
           node --import tsx benchmarks/rerank.ts --dataset FEBRL-5000 --dedupe --top 600 --max-tokens 900 --model deepseek-chat --out benchmarks/output/rerank-dedupe-FEBRL-5000.json
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      # The two pair-wise datasets carry the boundary the lexical matcher cannot
+      # resolve: the labelled test split is made of pairs the published blocking
+      # could not separate. The gate is asked to read the 300 weakest pairs at or
+      # above the cut, the same cost dial the product exposes, and the step
+      # records the verdict counts next to the token bill.
+      - name: Measure the gate on the pair-wise datasets
+        if: github.event.inputs.rerank_cascade == 'true'
+        run: |
+          node --import tsx benchmarks/rerank.ts --dataset Walmart-Amazon --via-product --top 300 --max-tokens 600 --model deepseek-chat --out benchmarks/output/rerank-product-Walmart-Amazon.json
+          node --import tsx benchmarks/rerank.ts --dataset iTunes-Amazon --via-product --top 300 --max-tokens 600 --model deepseek-chat --out benchmarks/output/rerank-product-iTunes-Amazon.json
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 

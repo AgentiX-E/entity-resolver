@@ -94,6 +94,56 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     },
   },
   {
+    // Walmart-Amazon (Magellan/DeepMatcher), fixed test split. The 2,049 test
+    // pairs (193 matches) are the evaluation universe, the same split the
+    // DeepMatcher and Ditto papers report on; candidates are restricted to it
+    // so unlabelled pairs never count as false positives.
+    name: 'Walmart-Amazon',
+    mode: 'linkage',
+    recordCount: 24628,
+    trueMatchCount: 193,
+    source: 'Magellan/DeepMatcher (real cross-retailer, test split, pair-wise)',
+    leftPath: repoPath('benchmarks/datasets/Walmart-Amazon/left.csv'),
+    rightPath: repoPath('benchmarks/datasets/Walmart-Amazon/right.csv'),
+    mappingPath: repoPath('benchmarks/datasets/Walmart-Amazon/positive_mapping.csv'),
+    labeledPairsPath: repoPath('benchmarks/datasets/Walmart-Amazon/labeled_pairs.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'brand', kind: 'exact' },
+        { field: 'modelno', kind: 'exact' },
+      ],
+    },
+    competitorTimeoutMs: 600_000,
+  },
+  {
+    // iTunes-Amazon (Magellan/DeepMatcher), fixed test split: 109 test pairs
+    // (27 matches) over 6,907 iTunes rows against 55,923 Amazon rows. The
+    // split is small because it is the published held-out partition, not a
+    // sample of the harness's choosing; it is reported at the same protocol
+    // as the other pair-wise datasets.
+    name: 'iTunes-Amazon',
+    mode: 'linkage',
+    recordCount: 62830,
+    trueMatchCount: 27,
+    source: 'Magellan/DeepMatcher (real music catalogue, test split, pair-wise)',
+    leftPath: repoPath('benchmarks/datasets/iTunes-Amazon/left.csv'),
+    rightPath: repoPath('benchmarks/datasets/iTunes-Amazon/right.csv'),
+    mappingPath: repoPath('benchmarks/datasets/iTunes-Amazon/positive_mapping.csv'),
+    labeledPairsPath: repoPath('benchmarks/datasets/iTunes-Amazon/labeled_pairs.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'Song_Name',
+      compare: [
+        { field: 'Song_Name', kind: 'jaroWinkler' },
+        { field: 'Artist_Name', kind: 'exact' },
+      ],
+    },
+    competitorTimeoutMs: 900_000,
+  },
+  {
     name: 'Abt-Buy',
     mode: 'linkage',
     recordCount: 2173,

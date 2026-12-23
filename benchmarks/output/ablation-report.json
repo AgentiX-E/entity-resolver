@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T05:19:50.630Z",
+  "generatedAt": "2026-12-23T07:12:06.085Z",
   "rows": [
     {
       "dataset": "DBLP-ACM",
@@ -9,7 +9,7 @@
       "precision": 0.9651855245075585,
       "recall": 0.9473920863309353,
       "candidatePairs": 59837,
-      "ms": 1395,
+      "ms": 1462,
       "deltaF1": 0,
       "spread": 0
     },
@@ -21,7 +21,7 @@
       "precision": 0.8962510897994769,
       "recall": 0.9244604316546763,
       "candidatePairs": 59837,
-      "ms": 1149,
+      "ms": 1102,
       "deltaF1": -0.04606880698972515,
       "spread": 0
     },
@@ -33,7 +33,7 @@
       "precision": 0.9302937308198159,
       "recall": 0.954136690647482,
       "candidatePairs": 59837,
-      "ms": 925,
+      "ms": 913,
       "deltaF1": -0.014141662933074728,
       "spread": 0
     },
@@ -45,7 +45,7 @@
       "precision": 0.9555056179775281,
       "recall": 0.9559352517985612,
       "candidatePairs": 59837,
-      "ms": 1172,
+      "ms": 1231,
       "deltaF1": -0.0004856492483223951,
       "spread": 0
     },
@@ -57,7 +57,7 @@
       "precision": 0.9373068432671081,
       "recall": 0.9545863309352518,
       "candidatePairs": 59837,
-      "ms": 1202,
+      "ms": 1324,
       "deltaF1": -0.010338359309393863,
       "spread": 0
     },
@@ -81,7 +81,7 @@
       "precision": 0.9651855245075585,
       "recall": 0.9473920863309353,
       "candidatePairs": 59837,
-      "ms": 1308,
+      "ms": 1318,
       "deltaF1": 0,
       "spread": 0
     },
@@ -93,7 +93,7 @@
       "precision": 0.971131093232371,
       "recall": 0.9226618705035972,
       "candidatePairs": 59837,
-      "ms": 1177,
+      "ms": 1145,
       "deltaF1": -0.009929808044813693,
       "spread": 0
     },
@@ -105,7 +105,7 @@
       "precision": 0.9682835820895522,
       "recall": 0.9334532374100719,
       "candidatePairs": 59837,
-      "ms": 4122,
+      "ms": 4063,
       "deltaF1": -0.0056565853026031565,
       "spread": 0
     },
@@ -117,7 +117,7 @@
       "precision": 0.2490974729241877,
       "recall": 0.552,
       "candidatePairs": 2566,
-      "ms": 1126,
+      "ms": 1164,
       "deltaF1": 0,
       "spread": 0
     },
@@ -129,7 +129,7 @@
       "precision": 0.18550272798129383,
       "recall": 0.952,
       "candidatePairs": 2566,
-      "ms": 1027,
+      "ms": 1009,
       "deltaF1": -0.03278129898452936,
       "spread": 0
     },
@@ -141,7 +141,7 @@
       "precision": 0.23099850968703428,
       "recall": 0.62,
       "candidatePairs": 2566,
-      "ms": 596,
+      "ms": 655,
       "deltaF1": -0.006692919765990846,
       "spread": 0
     },
@@ -153,7 +153,7 @@
       "precision": 0.24798387096774194,
       "recall": 0.492,
       "candidatePairs": 2566,
-      "ms": 1164,
+      "ms": 1096,
       "deltaF1": -0.013524868952823066,
       "spread": 0
     },
@@ -165,7 +165,7 @@
       "precision": 0.20441001191895114,
       "recall": 0.686,
       "candidatePairs": 2566,
-      "ms": 1158,
+      "ms": 1232,
       "deltaF1": -0.028315721667146354,
       "spread": 0
     },
@@ -177,7 +177,7 @@
       "precision": 0.25327102803738316,
       "recall": 0.542,
       "candidatePairs": 2566,
-      "ms": 1292,
+      "ms": 1516,
       "deltaF1": 0.0019393478467534808,
       "spread": 0
     },
@@ -189,8 +189,152 @@
       "precision": 0.20138089758342922,
       "recall": 0.7,
       "candidatePairs": 2566,
-      "ms": 9495,
+      "ms": 10466,
       "deltaF1": -0.03050431488669253,
+      "spread": 0
+    },
+    {
+      "dataset": "Walmart-Amazon",
+      "variant": "full",
+      "description": "shipped configuration",
+      "f1": 0.7084639498432602,
+      "precision": 0.8968253968253969,
+      "recall": 0.5854922279792746,
+      "candidatePairs": 1915,
+      "ms": 4171,
+      "deltaF1": 0,
+      "spread": 0
+    },
+    {
+      "dataset": "Walmart-Amazon",
+      "variant": "drop:title",
+      "description": "no title comparison",
+      "f1": 0.6689655172413793,
+      "precision": 1,
+      "recall": 0.5025906735751295,
+      "candidatePairs": 1915,
+      "ms": 2760,
+      "deltaF1": -0.039498432601880906,
+      "spread": 0
+    },
+    {
+      "dataset": "Walmart-Amazon",
+      "variant": "drop:modelno",
+      "description": "no modelno comparison",
+      "f1": 0.46268656716417916,
+      "precision": 0.36151603498542273,
+      "recall": 0.6424870466321243,
+      "candidatePairs": 1915,
+      "ms": 3940,
+      "deltaF1": -0.24577738267908106,
+      "spread": 0
+    },
+    {
+      "dataset": "Walmart-Amazon",
+      "variant": "levels:single",
+      "description": "one level per comparison instead of a graded scale",
+      "f1": 0.6719160104986877,
+      "precision": 0.6808510638297872,
+      "recall": 0.6632124352331606,
+      "candidatePairs": 1915,
+      "ms": 4139,
+      "deltaF1": -0.036547939344572566,
+      "spread": 0
+    },
+    {
+      "dataset": "Walmart-Amazon",
+      "variant": "tf:on",
+      "description": "term-frequency correction on title, modelno",
+      "f1": 0.6962025316455697,
+      "precision": 0.8943089430894309,
+      "recall": 0.5699481865284974,
+      "candidatePairs": 1915,
+      "ms": 4583,
+      "deltaF1": -0.012261418197690555,
+      "spread": 0
+    },
+    {
+      "dataset": "Walmart-Amazon",
+      "variant": "corpus:unweighted",
+      "description": "idf_cosine replaced by unweighted token_set",
+      "f1": 0.6786786786786786,
+      "precision": 0.8071428571428572,
+      "recall": 0.5854922279792746,
+      "candidatePairs": 1915,
+      "ms": 13736,
+      "deltaF1": -0.029785271164581628,
+      "spread": 0
+    },
+    {
+      "dataset": "iTunes-Amazon",
+      "variant": "full",
+      "description": "shipped configuration",
+      "f1": 0.9642857142857143,
+      "precision": 0.9310344827586207,
+      "recall": 1,
+      "candidatePairs": 51,
+      "ms": 7402,
+      "deltaF1": 0,
+      "spread": 0
+    },
+    {
+      "dataset": "iTunes-Amazon",
+      "variant": "drop:Song_Name",
+      "description": "no Song_Name comparison",
+      "f1": 0.8076923076923077,
+      "precision": 0.84,
+      "recall": 0.7777777777777778,
+      "candidatePairs": 51,
+      "ms": 6963,
+      "deltaF1": -0.1565934065934066,
+      "spread": 0
+    },
+    {
+      "dataset": "iTunes-Amazon",
+      "variant": "drop:Album_Name",
+      "description": "no Album_Name comparison",
+      "f1": 0.9259259259259259,
+      "precision": 0.9259259259259259,
+      "recall": 0.9259259259259259,
+      "candidatePairs": 51,
+      "ms": 7157,
+      "deltaF1": -0.03835978835978837,
+      "spread": 0
+    },
+    {
+      "dataset": "iTunes-Amazon",
+      "variant": "levels:single",
+      "description": "one level per comparison instead of a graded scale",
+      "f1": 0.9473684210526316,
+      "precision": 0.9,
+      "recall": 1,
+      "candidatePairs": 51,
+      "ms": 7424,
+      "deltaF1": -0.016917293233082664,
+      "spread": 0
+    },
+    {
+      "dataset": "iTunes-Amazon",
+      "variant": "tf:on",
+      "description": "term-frequency correction on Song_Name, Album_Name",
+      "f1": 0.8524590163934426,
+      "precision": 0.7647058823529411,
+      "recall": 0.9629629629629629,
+      "candidatePairs": 51,
+      "ms": 7803,
+      "deltaF1": -0.11182669789227173,
+      "spread": 0
+    },
+    {
+      "dataset": "iTunes-Amazon",
+      "variant": "corpus:unweighted",
+      "description": "idf_cosine replaced by unweighted token_set",
+      "f1": 0.8571428571428571,
+      "precision": 0.75,
+      "recall": 1,
+      "candidatePairs": 51,
+      "ms": 30319,
+      "deltaF1": -0.1071428571428572,
       "spread": 0
     },
     {
@@ -201,7 +345,7 @@
       "precision": 0.48104575163398694,
       "recall": 0.6709206927985415,
       "candidatePairs": 15163,
-      "ms": 3548,
+      "ms": 3676,
       "deltaF1": 0,
       "spread": 0
     },
@@ -213,7 +357,7 @@
       "precision": 0.06436720965508144,
       "recall": 0.8896991795806746,
       "candidatePairs": 15163,
-      "ms": 3291,
+      "ms": 3314,
       "deltaF1": -0.4402857823781893,
       "spread": 0
     },
@@ -225,7 +369,7 @@
       "precision": 0.4861205145565335,
       "recall": 0.6545123062898814,
       "candidatePairs": 15163,
-      "ms": 483,
+      "ms": 502,
       "deltaF1": -0.002448424983636399,
       "spread": 0
     },
@@ -237,7 +381,7 @@
       "precision": 0.48104575163398694,
       "recall": 0.6709206927985415,
       "candidatePairs": 15163,
-      "ms": 3455,
+      "ms": 3565,
       "deltaF1": 0,
       "spread": 0
     },
@@ -249,7 +393,7 @@
       "precision": 0.9003690036900369,
       "recall": 0.22242479489516864,
       "candidatePairs": 15163,
-      "ms": 3477,
+      "ms": 3613,
       "deltaF1": -0.20360983667136384,
       "spread": 0
     },
@@ -261,7 +405,7 @@
       "precision": 0.4986301369863014,
       "recall": 0.6636280765724704,
       "candidatePairs": 15163,
-      "ms": 3581,
+      "ms": 3729,
       "deltaF1": 0.009082303011698545,
       "spread": 0
     },
@@ -273,7 +417,7 @@
       "precision": 0.42364917776037586,
       "recall": 0.49316317228805834,
       "candidatePairs": 15163,
-      "ms": 5161,
+      "ms": 5267,
       "deltaF1": -0.10456413198561126,
       "spread": 0
     },
@@ -285,7 +429,7 @@
       "precision": 0.4231464737793852,
       "recall": 0.72,
       "candidatePairs": 30799,
-      "ms": 12810,
+      "ms": 13145,
       "deltaF1": 0,
       "spread": 0
     },
@@ -297,7 +441,7 @@
       "precision": 0.2152242863615768,
       "recall": 0.36538461538461536,
       "candidatePairs": 30799,
-      "ms": 12602,
+      "ms": 13086,
       "deltaF1": -0.2621428149233586,
       "spread": 0
     },
@@ -309,7 +453,7 @@
       "precision": 0.42574257425742573,
       "recall": 0.6946153846153846,
       "candidatePairs": 30799,
-      "ms": 772,
+      "ms": 812,
       "deltaF1": -0.005113798666816716,
       "spread": 0
     },
@@ -321,7 +465,7 @@
       "precision": 0.5124610591900312,
       "recall": 0.5061538461538462,
       "candidatePairs": 30799,
-      "ms": 12668,
+      "ms": 12971,
       "deltaF1": -0.023741687059669836,
       "spread": 0
     },
@@ -333,7 +477,7 @@
       "precision": 0.5121746431570109,
       "recall": 0.46923076923076923,
       "candidatePairs": 30799,
-      "ms": 12868,
+      "ms": 13292,
       "deltaF1": -0.04326646542587487,
       "spread": 0
     },
@@ -345,7 +489,7 @@
       "precision": 0.4114184814596822,
       "recall": 0.5376923076923077,
       "candidatePairs": 30799,
-      "ms": 13251,
+      "ms": 13692,
       "deltaF1": -0.06687422762788814,
       "spread": 0
     },
@@ -357,7 +501,7 @@
       "precision": 0.5103244837758112,
       "recall": 0.5323076923076923,
       "candidatePairs": 30799,
-      "ms": 14964,
+      "ms": 15276,
       "deltaF1": -0.011945275406866851,
       "spread": 0
     },
@@ -369,7 +513,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2820,
+      "ms": 3005,
       "deltaF1": 0,
       "spread": 0
     },
@@ -381,7 +525,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2581,
+      "ms": 2712,
       "deltaF1": 0,
       "spread": 0
     },
@@ -393,7 +537,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2051,
+      "ms": 2085,
       "deltaF1": 0,
       "spread": 0
     },
@@ -405,7 +549,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2207,
+      "ms": 2278,
       "deltaF1": 0,
       "spread": 0
     },
@@ -417,7 +561,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2246,
+      "ms": 2384,
       "deltaF1": 0,
       "spread": 0
     },
@@ -429,7 +573,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2168,
+      "ms": 2231,
       "deltaF1": 0,
       "spread": 0
     },
@@ -441,7 +585,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 3051,
+      "ms": 2907,
       "deltaF1": 0,
       "spread": 0
     },
@@ -453,7 +597,7 @@
       "precision": 1,
       "recall": 0.6555555555555556,
       "candidatePairs": 120,
-      "ms": 2530,
+      "ms": 2818,
       "deltaF1": -0.2080536912751677,
       "spread": 0
     },
@@ -465,7 +609,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 1918,
-      "ms": 2848,
+      "ms": 2939,
       "deltaF1": 0,
       "spread": 0
     },
@@ -477,7 +621,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 1934,
+      "ms": 2122,
       "deltaF1": 0,
       "spread": 0
     },
@@ -489,7 +633,7 @@
       "precision": 0.5555555555555556,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 1880,
+      "ms": 1905,
       "deltaF1": -0.2857142857142857,
       "spread": 0
     },
@@ -501,7 +645,7 @@
       "precision": 0.5555555555555556,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 1589,
+      "ms": 1712,
       "deltaF1": -0.2857142857142857,
       "spread": 0
     },
@@ -513,7 +657,7 @@
       "precision": 0.5555555555555556,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 1557,
+      "ms": 1452,
       "deltaF1": -0.2857142857142857,
       "spread": 0
     },
@@ -525,7 +669,7 @@
       "precision": 0.5555555555555556,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 1589,
+      "ms": 1610,
       "deltaF1": -0.2857142857142857,
       "spread": 0
     },
@@ -537,7 +681,7 @@
       "precision": 0.5555555555555556,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 1449,
+      "ms": 1584,
       "deltaF1": -0.2857142857142857,
       "spread": 0
     },
@@ -549,7 +693,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 2202,
-      "ms": 1955,
+      "ms": 2019,
       "deltaF1": 0,
       "spread": 0
     },
@@ -561,7 +705,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 420,
-      "ms": 1799,
+      "ms": 1840,
       "deltaF1": 0,
       "spread": 0
     },
@@ -573,7 +717,7 @@
       "precision": 1,
       "recall": 0.98,
       "candidatePairs": 2202,
-      "ms": 2119,
+      "ms": 2122,
       "deltaF1": -0.010101010101010055,
       "spread": 0
     },
@@ -585,7 +729,7 @@
       "precision": 1,
       "recall": 0.8691588785046729,
       "candidatePairs": 11330,
-      "ms": 10032,
+      "ms": 10077,
       "deltaF1": 0,
       "spread": 0
     },
@@ -597,7 +741,7 @@
       "precision": 0.11984,
       "recall": 1,
       "candidatePairs": 11330,
-      "ms": 2668,
+      "ms": 2658,
       "deltaF1": -0.7159694242034575,
       "spread": 0
     },
@@ -609,7 +753,7 @@
       "precision": 0.9910313901345291,
       "recall": 0.8851802403204272,
       "candidatePairs": 11330,
-      "ms": 8577,
+      "ms": 8857,
       "deltaF1": 0.0051198871650212086,
       "spread": 0
     },
@@ -621,7 +765,7 @@
       "precision": 1,
       "recall": 0.8691588785046729,
       "candidatePairs": 11330,
-      "ms": 8255,
+      "ms": 9236,
       "deltaF1": 0,
       "spread": 0
     },
@@ -633,7 +777,7 @@
       "precision": 0.991044776119403,
       "recall": 0.8865153538050734,
       "candidatePairs": 11330,
-      "ms": 9698,
+      "ms": 10506,
       "deltaF1": 0.005870331219168579,
       "spread": 0
     },
@@ -645,7 +789,7 @@
       "precision": 1,
       "recall": 0.8237650200267023,
       "candidatePairs": 7183,
-      "ms": 9232,
+      "ms": 9692,
       "deltaF1": -0.026632503660322104,
       "spread": 0
     },
@@ -657,7 +801,7 @@
       "precision": 0.8894080996884736,
       "recall": 0.7623497997329773,
       "candidatePairs": 11330,
-      "ms": 9605,
+      "ms": 10246,
       "deltaF1": -0.10900790797987059,
       "spread": 0
     },
@@ -669,7 +813,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1801,
+      "ms": 1816,
       "deltaF1": 0,
       "spread": 0
     },
@@ -681,7 +825,7 @@
       "precision": 0.9473684210526315,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1575,
+      "ms": 1691,
       "deltaF1": -0.027027027027026973,
       "spread": 0
     },
@@ -693,7 +837,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1558,
+      "ms": 1625,
       "deltaF1": 0,
       "spread": 0
     },
@@ -705,7 +849,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1169,
+      "ms": 1224,
       "deltaF1": 0,
       "spread": 0
     },
@@ -717,7 +861,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1341,
+      "ms": 1289,
       "deltaF1": 0,
       "spread": 0
     },
@@ -729,7 +873,7 @@
       "precision": 1,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1646,
+      "ms": 1891,
       "deltaF1": 0,
       "spread": 0
     },
@@ -741,7 +885,7 @@
       "precision": 0.9782608695652174,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1734,
+      "ms": 1815,
       "deltaF1": -0.01098901098901095,
       "spread": 0
     },
@@ -753,7 +897,7 @@
       "precision": 1,
       "recall": 0.3888888888888889,
       "candidatePairs": 40,
-      "ms": 1727,
+      "ms": 1834,
       "deltaF1": -0.43999999999999995,
       "spread": 0
     },
@@ -765,7 +909,7 @@
       "precision": 0.989010989010989,
       "recall": 1,
       "candidatePairs": 948,
-      "ms": 1963,
+      "ms": 1879,
       "deltaF1": -0.0055248618784530246,
       "spread": 0
     }

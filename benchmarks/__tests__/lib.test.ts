@@ -124,6 +124,46 @@ describe('STANDARD_DATASETS', () => {
     expect(fs.existsSync(scholar!.rightPath!)).toBe(true);
     expect(fs.existsSync(scholar!.mappingPath)).toBe(true);
   });
+
+  it('registers Walmart-Amazon with the DeepMatcher test split as its labelled universe', () => {
+    const ds = STANDARD_DATASETS.find((entry) => entry.name === 'Walmart-Amazon');
+    expect(ds).toBeDefined();
+    expect(ds!.mode).toBe('linkage');
+    expect(ds!.trueMatchCount).toBe(193);
+    expect(ds!.labeledPairsPath).toBeDefined();
+    expect(fs.existsSync(ds!.leftPath)).toBe(true);
+    expect(fs.existsSync(ds!.rightPath!)).toBe(true);
+    const labeled = loadLabeledPairs(ds!.labeledPairsPath!);
+    expect(labeled.universe.size).toBe(2049);
+    expect(labeled.positives.size).toBe(193);
+  });
+
+  it('registers iTunes-Amazon with the DeepMatcher test split as its labelled universe', () => {
+    const ds = STANDARD_DATASETS.find((entry) => entry.name === 'iTunes-Amazon');
+    expect(ds).toBeDefined();
+    expect(ds!.mode).toBe('linkage');
+    expect(ds!.trueMatchCount).toBe(27);
+    const labeled = loadLabeledPairs(ds!.labeledPairsPath!);
+    expect(labeled.universe.size).toBe(109);
+    expect(labeled.positives.size).toBe(27);
+  });
+
+  it('gives Walmart-Amazon the measured title/modelno field set', () => {
+    // Price and brand both measured negative in the ablation and are dropped.
+    const cfg = getDatasetPipelineConfig('Walmart-Amazon');
+    expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['title', 'modelno']);
+    expect(cfg.comparisons[0].scorerName).toBe('idf_cosine');
+    expect(cfg.comparisons[0].levels).toHaveLength(6);
+  });
+
+  it('gives iTunes-Amazon the measured song/album field set', () => {
+    // The artist comparison measured negative (featured credits differ by
+    // source) and is dropped.
+    const cfg = getDatasetPipelineConfig('iTunes-Amazon');
+    expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['Song_Name', 'Album_Name']);
+    expect(cfg.comparisons[0].scorerName).toBe('idf_cosine');
+    expect(cfg.blocking.passes).toHaveLength(1);
+  });
 });
 
 // ── computeMetrics ──
