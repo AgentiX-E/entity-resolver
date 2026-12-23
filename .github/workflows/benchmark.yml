@@ -202,7 +202,7 @@ jobs:
       - name: Cache embedding model
         uses: actions/cache@v4
         with:
-          path: node_modules/.pnpm/@xenova+transformers@*/.cache/Xenova/bge-small-en-v1.5
+          path: node_modules/.pnpm/@xenova+transformers@*/node_modules/@xenova/transformers/.cache/Xenova/bge-small-en-v1.5
           key: transformers-bge-small-en-v1.5
 
       - name: Install
@@ -210,6 +210,11 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      # The WDC CSV loader delegates to pandas, exactly like the accuracy job;
+      # without it the study cannot open the dataset and fails before embedding.
+      - name: Install dataset loader
+        run: pip install pandas
 
       - name: Run embedding comparator study
         run: node --import tsx benchmarks/embedding.ts
