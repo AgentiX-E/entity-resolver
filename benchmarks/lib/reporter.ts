@@ -97,7 +97,7 @@ ${generateMethodologySection()}
 
 <footer>
   <p>Entity Resolver Benchmarks · ${report.timestamp} · Configs &amp; seeds documented in benchmarks/configs/standard.ts</p>
-  <p>All benchmarks run with fixed seed=42, 3-iteration mean ± stdDev. Splink used with default SettingsCreator. GoldenMatch used in zero-config mode.</p>
+  <p>All benchmarks run with fixed seed=42, 3-iteration mean ± stdDev. Splink runs seeds 42/43/44 with default SettingsCreator (mean ± stdDev). GoldenMatch used in zero-config mode.</p>
 </footer>
 </body>
 </html>`;
@@ -222,7 +222,7 @@ function generateMethodologySection(): string {
 <h2>Methodology</h2>
 <div class="key-finding">
 <ul>
-  <li><strong>Datasets:</strong> DBLP-ACM, Abt-Buy, Amazon-Google from Leipzig Group (real); FEBRL-1000/5000 synthetic (deterministic LCG, seed=42)</li>
+  <li><strong>Datasets:</strong> DBLP-ACM, DBLP-Scholar, Abt-Buy, Amazon-Google from Leipzig Group (real); WDC Products 80cc pair-wise (Web Data Commons); FEBRL-1000/5000 synthetic (deterministic LCG, seed=42)</li>
   <li><strong>Repetitions:</strong> 3 runs per dataset per tool, mean ± stdDev reported</li>
   <li><strong>Threshold:</strong> Fixed score threshold 0.3 for entity-resolver; 0.5 match probability for Splink</li>
   <li><strong>Preprocessing:</strong> Identical CSV loading and column mapping across all tools</li>

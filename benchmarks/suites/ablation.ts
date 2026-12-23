@@ -21,7 +21,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { STANDARD_DATASETS } from '../configs/standard.js';
-import { loadGroundTruth, bestOperatingPoint } from '../lib/metrics.js';
+import { loadGroundTruth, loadLabeledPairs, pairKey, bestOperatingPoint } from '../lib/metrics.js';
 import type { ClassificationMetrics } from '../lib/types.js';
 import { loadCsvViaPython, ensureIds } from '../lib/csv.js';
 import { getDatasetPipelineConfig } from './accuracy.js';
@@ -29,6 +29,7 @@ import { getDatasetPipelineConfig } from './accuracy.js';
 const OUTPUT_DIR = resolve(new URL('.', import.meta.url).pathname, '..', 'output');
 const DATASETS = [
   'DBLP-ACM',
+  'WDC-Products',
   'Abt-Buy',
   'Amazon-Google',
   'Chinese-Variants',
@@ -170,7 +171,16 @@ function loadDataset(name: string) {
   const left = loadCsvViaPython(ds.leftPath, ds.encoding);
   const right = ds.rightPath ? loadCsvViaPython(ds.rightPath, ds.encoding, ds.renameColumns) : [];
   const { leftIds, rightIds } = ensureIds(left, right);
-  return { ds, left, right, leftIds, rightIds, groundTruth: loadGroundTruth(ds.mappingPath) };
+  const labeled = ds.labeledPairsPath ? loadLabeledPairs(ds.labeledPairsPath) : null;
+  return {
+    ds,
+    left,
+    right,
+    leftIds,
+    rightIds,
+    labeled,
+    groundTruth: labeled ? labeled.positives : loadGroundTruth(ds.mappingPath),
+  };
 }
 
 /**
@@ -191,7 +201,7 @@ export async function runAblationSuite(repeats = 2): Promise<AblationRow[]> {
   const rows: AblationRow[] = [];
 
   for (const name of DATASETS) {
-    const { left, right, leftIds, rightIds, groundTruth } = loadDataset(name);
+    const { left, right, leftIds, rightIds, labeled, groundTruth } = loadDataset(name);
     const base = getDatasetPipelineConfig(name);
     const variants = buildVariants(base);
     const threshold = base.matchThreshold ?? 0.3;
@@ -217,13 +227,23 @@ export async function runAblationSuite(repeats = 2): Promise<AblationRow[]> {
         ms += performance.now() - t0;
         await backend.close();
 
-        const scored = (result.pairs ?? result.scoredPairs ?? []) as Array<{
+        let scored = (result.pairs ?? result.scoredPairs ?? []) as Array<{
           leftId: number;
           rightId: number;
           score: number;
           probability?: number;
           weight?: number;
         }>;
+        if (labeled) {
+          scored = scored.filter((p) =>
+            labeled.universe.has(
+              pairKey(
+                leftIds[p.leftId] ?? String(p.leftId),
+                rightIds[p.rightId] ?? String(p.rightId),
+              ),
+            ),
+          );
+        }
         pairs = scored.length;
         const point = bestOperatingPoint(scored, groundTruth, leftIds, rightIds, threshold);
         metrics = point.metrics;

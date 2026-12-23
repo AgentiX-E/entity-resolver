@@ -23,7 +23,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatasetResult, DatasetConfig, AggregatedMetrics, TimingStats } from '../lib/types.js';
 import { STANDARD_DATASETS } from '../configs/standard.js';
-import { loadGroundTruth, bestKeyedPoint, pairKey } from '../lib/metrics.js';
+import {
+  loadGroundTruth,
+  loadLabeledPairs,
+  bestKeyedPoint,
+  aggregateMetrics,
+  pairKey,
+} from '../lib/metrics.js';
 
 /** Splink major version {@link generateSplinkScript} targets. */
 export const SUPPORTED_SPLINK_MAJOR = 4;
@@ -58,13 +64,13 @@ interface CompetitorRun {
  * quoting rules silently corrupted earlier runs. Any failure propagates so the
  * caller can record the dataset as "not measured".
  */
-function runPythonScript(script: string, tag: string): string {
+function runPythonScript(script: string, tag: string, timeoutMs = 300_000): string {
   const path = join(tmpdir(), `er-bench-${tag}.py`);
   writeFileSync(path, script, 'utf-8');
   return execSync(`python3 "${path}"`, {
     encoding: 'utf-8',
     maxBuffer: 50 * 1024 * 1024,
-    timeout: 300_000,
+    timeout: timeoutMs,
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
 }
@@ -72,18 +78,29 @@ function runPythonScript(script: string, tag: string): string {
 /** Run one competitor over every standard dataset, skipping failed runs. */
 function runCompetitorSuites(
   tool: string,
-  generate: (ds: DatasetConfig) => string,
-): Array<{ ds: DatasetConfig; run: CompetitorRun }> {
-  const results: Array<{ ds: DatasetConfig; run: CompetitorRun }> = [];
+  generate: (ds: DatasetConfig, seed?: number) => string,
+  seeds?: number[],
+): Array<{ ds: DatasetConfig; runs: CompetitorRun[] }> {
+  const results: Array<{ ds: DatasetConfig; runs: CompetitorRun[] }> = [];
   const skipped: string[] = [];
 
   for (const ds of STANDARD_DATASETS) {
     console.log(`  ${ds.name}...`);
+    const runs: CompetitorRun[] = [];
     try {
-      const raw = runPythonScript(generate(ds), `${tool}-${ds.name}`);
-      const parsed = JSON.parse(raw) as CompetitorRun;
-      results.push({ ds, run: parsed });
-      console.log(`    scored pairs=${parsed.pairs.length} time=${parsed.timeSec.toFixed(2)}s`);
+      for (const seed of seeds ?? [undefined]) {
+        const raw = runPythonScript(
+          generate(ds, seed),
+          `${tool}-${ds.name}${seed === undefined ? '' : `-seed${seed}`}`,
+          ds.competitorTimeoutMs ?? 300_000,
+        );
+        const parsed = JSON.parse(raw) as CompetitorRun;
+        runs.push(parsed);
+        console.log(
+          `    seed=${seed ?? 'default'} scored pairs=${parsed.pairs.length} time=${parsed.timeSec.toFixed(2)}s`,
+        );
+      }
+      results.push({ ds, runs });
     } catch (err: unknown) {
       skipped.push(ds.name);
       const message = err instanceof Error ? err.message : String(err);
@@ -99,10 +116,16 @@ function runCompetitorSuites(
   return results;
 }
 
+/** Seeds used for Splink's u-estimation sample; reported as mean ± stdDev. */
+export const SPLINK_SEEDS = [42, 43, 44];
+
 /** Run Splink benchmarks on all standard datasets. */
 export function runSplinkBenchmarks(): DatasetResult[] {
-  console.log('\n=== Splink 4.x Benchmarks ===');
-  return toDatasetResults(runCompetitorSuites('splink', generateSplinkScript), getSplinkVersion());
+  console.log('\n=== Splink 4.x Benchmarks (3 seeds) ===');
+  return toDatasetResults(
+    runCompetitorSuites('splink', (ds, seed) => generateSplinkScript(ds, seed ?? 42), SPLINK_SEEDS),
+    getSplinkVersion(),
+  );
 }
 
 /**
@@ -112,7 +135,7 @@ export function runSplinkBenchmarks(): DatasetResult[] {
 export function runGoldenMatchBenchmarks(): DatasetResult[] {
   console.log('\n=== GoldenMatch 3.x Benchmarks (zero-config) ===');
   return toDatasetResults(
-    runCompetitorSuites('goldenmatch', generateGoldenMatchScript),
+    runCompetitorSuites('goldenmatch', (ds) => generateGoldenMatchScript(ds)),
     getGoldenMatchVersion(),
   );
 }
@@ -126,66 +149,72 @@ export function runGoldenMatchBenchmarks(): DatasetResult[] {
  * sides of the table are computed by the same code.
  */
 function toDatasetResults(
-  runs: Array<{ ds: DatasetConfig; run: CompetitorRun }>,
+  groups: Array<{ ds: DatasetConfig; runs: CompetitorRun[] }>,
   version: string,
 ): DatasetResult[] {
-  return runs.map(({ ds, run }) => {
-    const groundTruth = loadGroundTruth(ds.mappingPath);
-    const keyed = run.pairs.map(([left, right, score]) => ({
-      key: pairKey(left, right),
-      score,
-    }));
-    const empty: AggregatedMetrics = {
-      precision: 0,
-      recall: 0,
-      f1: 0,
-      truePositives: 0,
-      falsePositives: 0,
-      falseNegatives: groundTruth.size,
-      predictedPairs: keyed.length,
-      truePairs: groundTruth.size,
-      f1StdDev: 0,
-      precisionStdDev: 0,
-      recallStdDev: 0,
-      runs: 1,
-      f1Values: [0],
-    };
-    const point = bestKeyedPoint(keyed, groundTruth, empty, COMPETITOR_FLOOR);
-    const m = point.metrics;
+  return groups.map(({ ds, runs }) => {
+    const labeled = ds.labeledPairsPath ? loadLabeledPairs(ds.labeledPairsPath) : null;
+    const groundTruth = labeled ? labeled.positives : loadGroundTruth(ds.mappingPath);
+    const points = runs.map((run) => {
+      let keyed = run.pairs.map(([left, right, score]) => ({
+        key: pairKey(left, right),
+        score,
+      }));
+      if (labeled) keyed = keyed.filter((pair) => labeled.universe.has(pair.key));
+      const empty: AggregatedMetrics = {
+        precision: 0,
+        recall: 0,
+        f1: 0,
+        truePositives: 0,
+        falsePositives: 0,
+        falseNegatives: groundTruth.size,
+        predictedPairs: keyed.length,
+        truePairs: groundTruth.size,
+        f1StdDev: 0,
+        precisionStdDev: 0,
+        recallStdDev: 0,
+        runs: 1,
+        f1Values: [0],
+      };
+      return bestKeyedPoint(keyed, groundTruth, empty, COMPETITOR_FLOOR);
+    });
+
+    const metrics: AggregatedMetrics = aggregateMetrics(points.map((p) => p.metrics));
+    const first = points[0]!;
+    const lastRun = runs[runs.length - 1]!;
 
     console.log(
-      `    F1=${m.f1.toFixed(4)} P=${m.precision.toFixed(4)} R=${m.recall.toFixed(4)} ` +
-        `cut=${point.threshold.toFixed(4)}`,
+      `    F1=${metrics.f1.toFixed(4)}±${metrics.f1StdDev.toFixed(4)} ` +
+        `P=${metrics.precision.toFixed(4)} R=${metrics.recall.toFixed(4)} ` +
+        `cut=${first.threshold.toFixed(4)}`,
     );
 
-    const metrics: AggregatedMetrics = {
-      ...m,
-      f1StdDev: 0,
-      precisionStdDev: 0,
-      recallStdDev: 0,
-      runs: 1,
-      f1Values: [m.f1],
-    };
-
+    const times = runs.map((r) => Math.round(r.timeSec * 1000));
+    const meanMs = Math.round(times.reduce((a, b) => a + b, 0) / times.length);
     const timing: TimingStats = {
-      meanMs: Math.round(run.timeSec * 1000),
-      stdDevMs: 0,
-      minMs: Math.round(run.timeSec * 1000),
-      maxMs: Math.round(run.timeSec * 1000),
-      runs: 1,
-      perRunMs: [Math.round(run.timeSec * 1000)],
+      meanMs,
+      stdDevMs:
+        times.length > 1
+          ? Math.round(
+              Math.sqrt(times.reduce((s, t) => s + (t - meanMs) ** 2, 0) / (times.length - 1)),
+            )
+          : 0,
+      minMs: Math.min(...times),
+      maxMs: Math.max(...times),
+      runs: times.length,
+      perRunMs: times,
     };
 
     return {
       dataset: ds.name,
       mode: ds.mode,
-      tool: run.tool,
-      recordCount: run.records,
-      trueMatchCount: run.trueMatches,
+      tool: lastRun.tool,
+      recordCount: lastRun.records,
+      trueMatchCount: lastRun.trueMatches,
       metrics,
       timing,
-      candidatePairs: m.predictedPairs,
-      configFingerprint: `${run.tool}-shared-fields-exact-pr-curve@${point.threshold.toFixed(4)}`,
+      candidatePairs: metrics.predictedPairs,
+      configFingerprint: `${lastRun.tool}-shared-fields-exact-pr-curve@${first.threshold.toFixed(4)}`,
       toolVersion: version,
     };
   });
@@ -219,7 +248,7 @@ function getGoldenMatchVersion(): string {
  * out of it. Blocking on the compared field made EM fail, which left the
  * weights empty and produced invalid SQL.
  */
-export function generateSplinkScript(ds: DatasetConfig): string {
+export function generateSplinkScript(ds: DatasetConfig, seed = 42): string {
   const { primary, compare } = ds.competitorFields;
   const renamePart = ds.renameColumns
     ? Object.entries(ds.renameColumns)
@@ -293,7 +322,7 @@ linker = Linker(
     input_table_aliases=["__l", "__r"],
 )
 
-linker.training.estimate_u_using_random_sampling(1e6)
+linker.training.estimate_u_using_random_sampling(1e6, seed=${seed})
 linker.training.estimate_parameters_using_expectation_maximisation(block_on("bk_prefix"))
 
 left_ids = [str(value).strip() for value in left_df["id"].tolist()]

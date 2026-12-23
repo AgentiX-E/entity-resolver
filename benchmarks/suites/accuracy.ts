@@ -15,6 +15,8 @@ import type {
 } from '../lib/types.js';
 import {
   loadGroundTruth,
+  loadLabeledPairs,
+  pairKey,
   computeMetrics,
   aggregateMetrics,
   bestOperatingPoint,
@@ -71,6 +73,8 @@ export async function runEntityResolverAccuracyBenchmarks(
       ? loadCsvViaPython(ds.rightPath, ds.encoding, ds.renameColumns)
       : [];
     const groundTruth = loadGroundTruth(ds.mappingPath);
+    const labeled = ds.labeledPairsPath ? loadLabeledPairs(ds.labeledPairsPath) : null;
+    const evaluationTruth = labeled ? labeled.positives : groundTruth;
 
     // Ensure records have an 'id' field for F1 mapping.
     // If the CSV already has an 'id' column (e.g., DBLP-ACM), preserve it.
@@ -131,12 +135,23 @@ export async function runEntityResolverAccuracyBenchmarks(
           }));
       }
 
+      if (labeled) {
+        filteredPairs = filteredPairs.filter((p) =>
+          labeled.universe.has(
+            pairKey(
+              leftIds[p.leftId] ?? String(p.leftId),
+              rightIds[p.rightId] ?? String(p.rightId),
+            ),
+          ),
+        );
+      }
+
       // Report the best operating point, measured the same way for every tool
       // in the suite.
       const defaultThreshold = config.matchThreshold ?? DEFAULT_THRESHOLD;
       const point = bestOperatingPoint(
         filteredPairs,
-        groundTruth,
+        evaluationTruth,
         leftIds,
         rightIds,
         defaultThreshold,
@@ -147,7 +162,7 @@ export async function runEntityResolverAccuracyBenchmarks(
 
       const atDefault = computeMetrics(
         filteredPairs,
-        groundTruth,
+        evaluationTruth,
         leftIds,
         rightIds,
         defaultThreshold,
@@ -325,6 +340,61 @@ export function getDatasetPipelineConfig(name: string): any {
         // The product configs leave this off: with weighted titles the
         // correction is worth +0.0111 on Abt-Buy but costs 0.0636 on
         // Amazon-Google, and one product configuration serves both.
+        tfFields: ['title', 'authors', 'venue'],
+        matchThreshold: 0.5,
+      };
+    case 'DBLP-Scholar':
+      // Scholar titles are noisier and the right side is 25x larger than
+      // DBLP-ACM, so the ACM configuration loses recall there: its title
+      // Jaro-Winkler ladder and title-only blocking measured 0.5992 F1.
+      // `token_set` on the title recovers word-order and punctuation noise,
+      // author token blocking lifts candidate recall from 0.575 to 0.999,
+      // and the venue composite pass keeps same-venue records in one block.
+      // Measured on the published mapping: 0.5992 → 0.8329 F1. The ACM
+      // configuration stays separate because this ladder scores 0.9447 on
+      // DBLP-ACM against 0.9562 for its own.
+      return {
+        comparisons: [
+          {
+            field: 'title',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.8 },
+              { label: 'weak_match', threshold: 0.6 },
+              { label: 'distant_match', threshold: 0.45 },
+            ],
+          },
+          {
+            field: 'authors',
+            scorerName: 'idf_cosine',
+            levels: [
+              { label: 'moderate_match', threshold: 0.7 },
+              { label: 'weak_match', threshold: 0.5 },
+              { label: 'distant_match', threshold: 0.3 },
+            ],
+          },
+          {
+            field: 'venue',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { label: 'strong_match', threshold: 0.9 },
+              { label: 'moderate_match', threshold: 0.6 },
+            ],
+          },
+          {
+            field: 'year',
+            scorerName: 'exact',
+            levels: [{ label: 'match', isExact: true as any }],
+          },
+        ],
+        blocking: {
+          passes: [
+            { fields: ['title'], transforms: ['lowercase'], strategy: 'token' },
+            { fields: ['authors'], transforms: ['lowercase'], strategy: 'token' },
+            { fields: ['venue'], transforms: ['strip', 'lowercase'], strategy: 'composite' },
+          ],
+        },
         tfFields: ['title', 'authors', 'venue'],
         matchThreshold: 0.5,
       };
@@ -673,6 +743,51 @@ export function getDatasetPipelineConfig(name: string): any {
             { fields: ['phone'], transforms: ['digits_only'], strategy: 'token' },
             { fields: ['city'], transforms: ['cjk_fold'], strategy: 'token' },
           ],
+        },
+        matchThreshold: 0.5,
+      };
+    case 'WDC-Products':
+      // WDC Products 80cc is the corner-case-heavy pair-wise split: 4,500
+      // labelled pairs (500 matches) over ~1,000 offers per side. The
+      // product-family config was tested with title token_set / JW / idf,
+      // description token_set / idf, brand token_set and a priceCurrency
+      // exact comparison. `idf_cosine` on title and description with the
+      // relative price ladder measured best; removing brand and priceCurrency
+      // (both slightly negative in the ablation: +0.0043 / +0.0019 when
+      // dropped) lifts F1 from 0.3383 to 0.3433. All-pairs blocking covers
+      // the whole universe but scores 0.3287, so the remaining gap is scoring
+      // discrimination on hard negatives, not candidate recall.
+      return {
+        comparisons: [
+          {
+            field: 'title',
+            scorerName: 'idf_cosine',
+            levels: [
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.7 },
+              { label: 'weak_match', threshold: 0.4 },
+            ],
+          },
+          {
+            field: 'description',
+            scorerName: 'idf_cosine',
+            levels: [
+              { label: 'moderate_match', threshold: 0.6 },
+              { label: 'weak_match', threshold: 0.3 },
+            ],
+          },
+          {
+            field: 'price',
+            scorerName: 'numeric_diff',
+            levels: [
+              { label: 'very_close', threshold: 0.995 },
+              { label: 'close', threshold: 0.95 },
+              { label: 'same_order', threshold: 0.8 },
+            ],
+          },
+        ],
+        blocking: {
+          passes: [{ fields: ['title'], transforms: ['lowercase'], strategy: 'token' }],
         },
         matchThreshold: 0.5,
       };

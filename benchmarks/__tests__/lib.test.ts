@@ -5,7 +5,15 @@
  * so they can be fast and deterministic.
  */
 import { describe, it, expect } from 'vitest';
-import { loadGroundTruth, computeMetrics, aggregateMetrics, mcnemarTest } from '../lib/metrics.js';
+import {
+  loadGroundTruth,
+  loadLabeledPairs,
+  computeMetrics,
+  aggregateMetrics,
+  mcnemarTest,
+} from '../lib/metrics.js';
+import { STANDARD_DATASETS } from '../configs/standard.js';
+import { getDatasetPipelineConfig } from '../suites/accuracy.js';
 import { generateFebrlRecords } from '../configs/standard.js';
 import type { ClassificationMetrics, MatchPair } from '../lib/types.js';
 import * as fs from 'node:fs';
@@ -47,6 +55,74 @@ describe('loadGroundTruth', () => {
     const truth = loadGroundTruth(tmp);
     expect(truth.size).toBe(0);
     fs.unlinkSync(tmp);
+  });
+});
+
+// ── loadLabeledPairs ──
+describe('loadLabeledPairs', () => {
+  it('separates the labelled universe from its positives', () => {
+    const tmp = '/tmp/test-labeled-pairs.csv';
+    fs.writeFileSync(tmp, 'id_left,id_right,label\nA1,B1,1\nA2,B2,0\nA3,B3,1\n');
+    const { universe, positives } = loadLabeledPairs(tmp);
+    expect(universe.size).toBe(3);
+    expect(positives.size).toBe(2);
+    expect(positives.has('A1|B1')).toBe(true);
+    expect(positives.has('A2|B2')).toBe(false);
+    expect(universe.has('A2|B2')).toBe(true);
+    fs.unlinkSync(tmp);
+  });
+
+  it('canonicalises orientation so reversed pairs are the same key', () => {
+    const tmp = '/tmp/test-labeled-pairs-orientation.csv';
+    fs.writeFileSync(tmp, 'id_left,id_right,label\nB2,A2,1\n');
+    const { universe, positives } = loadLabeledPairs(tmp);
+    expect(universe.has('A2|B2')).toBe(true);
+    expect(positives.has('A2|B2')).toBe(true);
+    fs.unlinkSync(tmp);
+  });
+
+  it('skips malformed rows and keeps the positives empty for a header-only file', () => {
+    const tmp = '/tmp/test-labeled-pairs-malformed.csv';
+    fs.writeFileSync(tmp, 'id_left,id_right,label\nA1\nA2,B2\n');
+    expect(loadLabeledPairs(tmp).universe.size).toBe(0);
+    fs.writeFileSync(tmp, 'id_left,id_right,label\n');
+    expect(loadLabeledPairs(tmp).positives.size).toBe(0);
+    fs.unlinkSync(tmp);
+  });
+});
+
+// ── standard dataset registry ──
+describe('STANDARD_DATASETS', () => {
+  it('registers the pair-wise WDC Products split with a labelled universe', () => {
+    const wdc = STANDARD_DATASETS.find((ds) => ds.name === 'WDC-Products');
+    expect(wdc).toBeDefined();
+    expect(wdc!.labeledPairsPath).toBeDefined();
+    expect(fs.existsSync(wdc!.labeledPairsPath!)).toBe(true);
+    expect(wdc!.trueMatchCount).toBe(500);
+  });
+
+  it('gives DBLP-Scholar its own token_set title ladder and three blocking passes', () => {
+    const cfg = getDatasetPipelineConfig('DBLP-Scholar');
+    expect(cfg.comparisons[0].scorerName).toBe('token_set');
+    expect(cfg.comparisons[0].levels).toHaveLength(4);
+    expect(cfg.blocking.passes).toHaveLength(3);
+    expect(cfg.blocking.passes.map((p: any) => p.fields[0])).toEqual(['title', 'authors', 'venue']);
+  });
+
+  it('gives WDC Products the measured title/description/price field set', () => {
+    const cfg = getDatasetPipelineConfig('WDC-Products');
+    expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['title', 'description', 'price']);
+    expect(cfg.comparisons[0].scorerName).toBe('idf_cosine');
+  });
+
+  it('registers DBLP-Scholar as a bibliographic linkage dataset', () => {
+    const scholar = STANDARD_DATASETS.find((ds) => ds.name === 'DBLP-Scholar');
+    expect(scholar).toBeDefined();
+    expect(scholar!.mode).toBe('linkage');
+    expect(scholar!.trueMatchCount).toBe(5347);
+    expect(fs.existsSync(scholar!.leftPath)).toBe(true);
+    expect(fs.existsSync(scholar!.rightPath!)).toBe(true);
+    expect(fs.existsSync(scholar!.mappingPath)).toBe(true);
   });
 });
 

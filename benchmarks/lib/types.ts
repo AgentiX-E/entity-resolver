@@ -87,6 +87,18 @@ export interface DatasetConfig {
   encoding: string;
   /** Column renames for right-side CSV (e.g., {name: "title"}). */
   renameColumns?: Record<string, string>;
+  /**
+   * Optional CSV listing the labelled pair universe (`id_left,id_right,label`).
+   *
+   * Pair-wise benchmarks such as WDC Products publish a fixed set of labelled
+   * pairs rather than a perfect mapping over two complete tables. Scoring every
+   * candidate the blocker emits would count unlabelled pairs as negatives, so
+   * when this file is present both the pipeline and the competitors are scored
+   * only on the labelled universe, with the positives as ground truth.
+   */
+  labeledPairsPath?: string;
+  /** Wall-clock ceiling for a competitor process on this dataset, in ms. */
+  competitorTimeoutMs?: number;
   /** Fields a competitor should compare, so every tool sees the same signal. */
   competitorFields: CompetitorProfile;
 }

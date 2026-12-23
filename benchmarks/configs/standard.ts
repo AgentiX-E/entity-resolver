@@ -44,6 +44,56 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     },
   },
   {
+    // DBLP-Scholar is the larger bibliographic pair of the Leipzig family:
+    // 2,616 DBLP records against 64,263 Scholar records. It is scored with the
+    // same bibliographic configuration as DBLP-ACM (one config per family, not
+    // per dataset) and exercises blocking at a scale an order of magnitude
+    // above DBLP-ACM.
+    name: 'DBLP-Scholar',
+    mode: 'linkage',
+    recordCount: 66879,
+    trueMatchCount: 5347,
+    source: 'Leipzig Group (real bibliographic)',
+    leftPath: repoPath('benchmarks/datasets/DBLP-Scholar/dblp1.csv'),
+    rightPath: repoPath('benchmarks/datasets/DBLP-Scholar/scholar.csv'),
+    mappingPath: repoPath('benchmarks/datasets/DBLP-Scholar/DBLP-Scholar_perfectMapping.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'authors', kind: 'jaroWinkler' },
+        { field: 'venue', kind: 'exact' },
+        { field: 'year', kind: 'exact' },
+      ],
+    },
+    competitorTimeoutMs: 600_000,
+  },
+  {
+    // WDC Products 80% corner-case split, pair-wise formulation. The 4,500
+    // labelled pairs are the evaluation universe (500 matches); the harness
+    // restricts candidates to that universe so unlabelled pairs are not
+    // counted as negatives.
+    name: 'WDC-Products',
+    mode: 'linkage',
+    recordCount: 1990,
+    trueMatchCount: 500,
+    source: 'WDC Products (Web Data Commons, 80% corner cases, pair-wise)',
+    leftPath: repoPath('benchmarks/datasets/wdc-products/left.csv'),
+    rightPath: repoPath('benchmarks/datasets/wdc-products/right.csv'),
+    mappingPath: repoPath('benchmarks/datasets/wdc-products/positive_mapping.csv'),
+    labeledPairsPath: repoPath('benchmarks/datasets/wdc-products/labeled_pairs.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'brand', kind: 'exact' },
+        { field: 'description', kind: 'jaroWinkler' },
+      ],
+    },
+  },
+  {
     name: 'Abt-Buy',
     mode: 'linkage',
     recordCount: 2173,

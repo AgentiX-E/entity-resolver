@@ -27,6 +27,36 @@ export function loadGroundTruth(mappingPath: string, delimiter = ','): Set<strin
 }
 
 /**
+ * Load a labelled pair universe (`id_left,id_right,label` CSV).
+ *
+ * Returns both the universe (every labelled pair, match or not) and the
+ * positives. The harness filters candidate pairs through the universe before
+ * scoring, which is the pair-wise protocol: only pairs the benchmark actually
+ * labelled count as predictions or non-predictions.
+ */
+export function loadLabeledPairs(path: string): {
+  universe: Set<string>;
+  positives: Set<string>;
+} {
+  const raw = fs.readFileSync(path, 'utf-8');
+  const lines = raw.trim().split('\n');
+  const universe = new Set<string>();
+  const positives = new Set<string>();
+  for (let i = 1; i < lines.length; i++) {
+    const parts = lines[i]!.split(',');
+    if (parts.length < 3) continue;
+    const left = parts[0]!.trim().replace(/"/g, '');
+    const right = parts[1]!.trim().replace(/"/g, '');
+    const label = parts[2]!.trim().replace(/"/g, '');
+    if (!left || !right) continue;
+    const key = pairKey(left, right);
+    universe.add(key);
+    if (label === '1') positives.add(key);
+  }
+  return { universe, positives };
+}
+
+/**
  * Canonical key for an unordered pair.
  *
  * In deduplication both records live in the same table, so a predicted pair

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Entity Resolver Benchmarks — 2026-12-15T01:07:12.314Z</title>
+<title>Entity Resolver Benchmarks — 2026-12-23T05:11:34.356Z</title>
 <style>
   :root {
     --bg: #ffffff; --fg: #1a1a2e; --border: #e2e8f0;
@@ -52,27 +52,32 @@
 </head>
 <body>
 <h1>📊 Entity Resolver Benchmarks</h1>
-<p class="subtitle">Generated 2026-12-15T01:07:12.314Z · Entity Resolver v0.1.0-beta</p>
+<p class="subtitle">Generated 2026-12-23T05:11:34.356Z · Entity Resolver v1.0.0</p>
 
 <div class="legend">
   <span><span class="swatch" style="background:var(--accent)"></span> <strong>entity-resolver</strong></span>
   <span><span class="swatch" style="background:var(--orange)"></span> Splink 4.0.17</span>
-  <span><span class="swatch" style="background:var(--green)"></span> GoldenMatch 3.23.2</span>
+  <span><span class="swatch" style="background:var(--green)"></span> GoldenMatch 3.28.0</span>
 </div>
 
 <div class="key-finding">
 <h3>Key Findings</h3>
-<ul><li><strong>DBLP-ACM:</strong> ER F1 = 0.9562 ± 0.0000 vs GoldenMatch 0.9332 vs Splink 0.8618 <span class="badge badge-win">🏆 Best</span></li>
+<ul><li><strong>DBLP-ACM:</strong> ER F1 = 0.9562 ± 0.0000 vs GoldenMatch 0.9332 vs Splink 0.8680 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>DBLP-Scholar:</strong> ER F1 = 0.8329 ± 0.0000 vs GoldenMatch 0.7302 vs Splink 0.7822 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>WDC-Products:</strong> ER F1 = 0.3433 ± 0.0000 vs GoldenMatch 0.1250 vs Splink 0.1755 <span class="badge badge-win">🏆 Best</span></li>
 <li><strong>Abt-Buy:</strong> ER F1 = 0.5603 ± 0.0000 vs GoldenMatch 0.3865 vs Splink 0.3259 <span class="badge badge-win">🏆 Best</span></li>
-<li><strong>Amazon-Google:</strong> ER F1 = 0.5330 ± 0.0000 vs GoldenMatch 0.3168 vs Splink 0.2582 <span class="badge badge-win">🏆 Best</span></li>
-<li><strong>Chinese-Variants:</strong> ER F1 = 0.9945 ± 0.0000 vs GoldenMatch 0.3333 vs Splink 0.4918 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>Amazon-Google:</strong> ER F1 = 0.5330 ± 0.0000 vs GoldenMatch 0.3168 vs Splink 0.2129 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>Chinese-Variants:</strong> ER F1 = 1.0000 ± 0.0000 vs GoldenMatch 0.3333 vs Splink 0.4918 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>Chinese-Hospital-Aliases:</strong> ER F1 = 0.9300 ± 0.0000 vs GoldenMatch 0.4517 vs Splink 0.6736 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>Chinese-Field-Ambiguity:</strong> ER F1 = 1.0000 ± 0.0000 vs GoldenMatch 0.3846 vs Splink 1.0000 <span class="badge badge-win">🏆 Best</span></li>
+<li><strong>Japanese-Korean-Variants:</strong> ER F1 = 1.0000 ± 0.0000 vs GoldenMatch 0.1010 vs Splink 0.1550 <span class="badge badge-win">🏆 Best</span></li>
 <li><strong>FEBRL-1000:</strong> ER F1 = 1.0000 ± 0.0000 <span class="badge badge-win">🏆 Best</span></li>
 <li><strong>FEBRL-5000:</strong> ER F1 = 1.0000 ± 0.0000 <span class="badge badge-win">🏆 Best</span></li></ul>
 </div>
 
 <div class="section">
 <h2>Accuracy Comparison (F1 Score)</h2>
-<table><thead><tr><th>Dataset</th><th class="tool-header">Entity Resolver F1</th><th class="tool-header">Splink F1</th><th class="tool-header">GoldenMatch F1</th><th>Winner</th></tr></thead><tbody><tr><td><strong>DBLP-ACM</strong></td><td class="winner"><span class="f1-value">0.9562</span></td><td class=""><span class="f1-value">0.8618</span></td><td class=""><span class="f1-value">0.9332</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Abt-Buy</strong></td><td class="winner"><span class="f1-value">0.5603</span></td><td class=""><span class="f1-value">0.3259</span></td><td class=""><span class="f1-value">0.3865</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Amazon-Google</strong></td><td class="winner"><span class="f1-value">0.5330</span></td><td class=""><span class="f1-value">0.2582</span></td><td class=""><span class="f1-value">0.3168</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Chinese-Variants</strong></td><td class="winner"><span class="f1-value">0.9945</span></td><td class=""><span class="f1-value">0.4918</span></td><td class=""><span class="f1-value">0.3333</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>FEBRL-1000</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">—</span></td><td class=""><span class="f1-value">—</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>FEBRL-5000</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">—</span></td><td class=""><span class="f1-value">—</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr></tbody></table>
+<table><thead><tr><th>Dataset</th><th class="tool-header">Entity Resolver F1</th><th class="tool-header">Splink F1</th><th class="tool-header">GoldenMatch F1</th><th>Winner</th></tr></thead><tbody><tr><td><strong>DBLP-ACM</strong></td><td class="winner"><span class="f1-value">0.9562</span></td><td class=""><span class="f1-value">0.8680</span> <span class="stddev">±0.0107</span></td><td class=""><span class="f1-value">0.9332</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>DBLP-Scholar</strong></td><td class="winner"><span class="f1-value">0.8329</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.7822</span> <span class="stddev">±0.0179</span></td><td class=""><span class="f1-value">0.7302</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>WDC-Products</strong></td><td class="winner"><span class="f1-value">0.3433</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.1755</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.1250</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Abt-Buy</strong></td><td class="winner"><span class="f1-value">0.5603</span></td><td class=""><span class="f1-value">0.3259</span></td><td class=""><span class="f1-value">0.3865</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Amazon-Google</strong></td><td class="winner"><span class="f1-value">0.5330</span></td><td class=""><span class="f1-value">0.2129</span> <span class="stddev">±0.0555</span></td><td class=""><span class="f1-value">0.3168</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Chinese-Variants</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">0.4918</span></td><td class=""><span class="f1-value">0.3333</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Chinese-Hospital-Aliases</strong></td><td class="winner"><span class="f1-value">0.9300</span> <span class="stddev">±0.0000</span></td><td class=""><span class="f1-value">0.6736</span></td><td class=""><span class="f1-value">0.4517</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Chinese-Field-Ambiguity</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">0.3846</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>Japanese-Korean-Variants</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">0.1550</span></td><td class=""><span class="f1-value">0.1010</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>FEBRL-1000</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">—</span></td><td class=""><span class="f1-value">—</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr><tr><td><strong>FEBRL-5000</strong></td><td class="winner"><span class="f1-value">1.0000</span></td><td class=""><span class="f1-value">—</span></td><td class=""><span class="f1-value">—</span></td><td><span class="badge badge-win">Entity Resolver</span></td></tr></tbody></table>
 </div>
 
 <div class="section">
@@ -84,7 +89,23 @@
 <td>0.9474</td>
 <td class="f1-value">0.9562</td>
 <td>2,183</td>
-<td>1,312</td>
+<td>1,326</td>
+</tr><tr>
+<td>DBLP-Scholar</td>
+<td class="tool-er">Entity Resolver</td>
+<td>0.8854</td>
+<td>0.7862</td>
+<td class="f1-value">0.8329</td>
+<td>4,748</td>
+<td>35,423</td>
+</tr><tr>
+<td>WDC-Products</td>
+<td class="tool-er">Entity Resolver</td>
+<td>0.2491</td>
+<td>0.5520</td>
+<td class="f1-value">0.3433</td>
+<td>1,108</td>
+<td>1,308</td>
 </tr><tr>
 <td>Abt-Buy</td>
 <td class="tool-er">Entity Resolver</td>
@@ -92,7 +113,7 @@
 <td>0.6709</td>
 <td class="f1-value">0.5603</td>
 <td>1,530</td>
-<td>3,091</td>
+<td>3,593</td>
 </tr><tr>
 <td>Amazon-Google</td>
 <td class="tool-er">Entity Resolver</td>
@@ -100,15 +121,39 @@
 <td>0.7200</td>
 <td class="f1-value">0.5330</td>
 <td>2,212</td>
-<td>11,474</td>
+<td>12,959</td>
 </tr><tr>
 <td>Chinese-Variants</td>
 <td class="tool-er">Entity Resolver</td>
-<td>0.9890</td>
 <td>1.0000</td>
-<td class="f1-value">0.9945</td>
-<td>91</td>
-<td>1,893</td>
+<td>1.0000</td>
+<td class="f1-value">1.0000</td>
+<td>90</td>
+<td>3,537</td>
+</tr><tr>
+<td>Chinese-Hospital-Aliases</td>
+<td class="tool-er">Entity Resolver</td>
+<td>1.0000</td>
+<td>0.8692</td>
+<td class="f1-value">0.9300</td>
+<td>651</td>
+<td>14,211</td>
+</tr><tr>
+<td>Chinese-Field-Ambiguity</td>
+<td class="tool-er">Entity Resolver</td>
+<td>1.0000</td>
+<td>1.0000</td>
+<td class="f1-value">1.0000</td>
+<td>100</td>
+<td>1,937</td>
+</tr><tr>
+<td>Japanese-Korean-Variants</td>
+<td class="tool-er">Entity Resolver</td>
+<td>1.0000</td>
+<td>1.0000</td>
+<td class="f1-value">1.0000</td>
+<td>90</td>
+<td>1,846</td>
 </tr><tr>
 <td>FEBRL-1000</td>
 <td class="tool-er">Entity Resolver</td>
@@ -116,7 +161,7 @@
 <td>1.0000</td>
 <td class="f1-value">1.0000</td>
 <td>200</td>
-<td>317</td>
+<td>364</td>
 </tr><tr>
 <td>FEBRL-5000</td>
 <td class="tool-er">Entity Resolver</td>
@@ -124,15 +169,31 @@
 <td>1.0000</td>
 <td class="f1-value">1.0000</td>
 <td>1,000</td>
-<td>8,561</td>
+<td>9,582</td>
 </tr><tr>
 <td>DBLP-ACM</td>
 <td class="tool-splink">Splink</td>
-<td>0.7698</td>
-<td>0.9789</td>
-<td class="f1-value">0.8618</td>
-<td>2,828</td>
-<td>447</td>
+<td>0.8141</td>
+<td>0.9390</td>
+<td class="f1-value">0.8680</td>
+<td>2,591</td>
+<td>459</td>
+</tr><tr>
+<td>DBLP-Scholar</td>
+<td class="tool-splink">Splink</td>
+<td>0.9287</td>
+<td>0.6762</td>
+<td class="f1-value">0.7822</td>
+<td>3,894</td>
+<td>1,989</td>
+</tr><tr>
+<td>WDC-Products</td>
+<td class="tool-splink">Splink</td>
+<td>0.1576</td>
+<td>0.1980</td>
+<td class="f1-value">0.1755</td>
+<td>628</td>
+<td>211</td>
 </tr><tr>
 <td>Abt-Buy</td>
 <td class="tool-splink">Splink</td>
@@ -140,15 +201,15 @@
 <td>0.5597</td>
 <td class="f1-value">0.3259</td>
 <td>2,671</td>
-<td>310</td>
+<td>318</td>
 </tr><tr>
 <td>Amazon-Google</td>
 <td class="tool-splink">Splink</td>
-<td>0.3392</td>
-<td>0.2085</td>
-<td class="f1-value">0.2582</td>
-<td>799</td>
-<td>1,316</td>
+<td>0.2510</td>
+<td>0.2626</td>
+<td class="f1-value">0.2129</td>
+<td>2,374</td>
+<td>1,419</td>
 </tr><tr>
 <td>Chinese-Variants</td>
 <td class="tool-splink">Splink</td>
@@ -156,7 +217,31 @@
 <td>0.3333</td>
 <td class="f1-value">0.4918</td>
 <td>32</td>
-<td>94</td>
+<td>97</td>
+</tr><tr>
+<td>Chinese-Hospital-Aliases</td>
+<td class="tool-splink">Splink</td>
+<td>0.6578</td>
+<td>0.6903</td>
+<td class="f1-value">0.6736</td>
+<td>786</td>
+<td>95</td>
+</tr><tr>
+<td>Chinese-Field-Ambiguity</td>
+<td class="tool-splink">Splink</td>
+<td>1.0000</td>
+<td>1.0000</td>
+<td class="f1-value">1.0000</td>
+<td>100</td>
+<td>103</td>
+</tr><tr>
+<td>Japanese-Korean-Variants</td>
+<td class="tool-splink">Splink</td>
+<td>0.2564</td>
+<td>0.1111</td>
+<td class="f1-value">0.1550</td>
+<td>39</td>
+<td>113</td>
 </tr><tr>
 <td>DBLP-ACM</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -164,7 +249,23 @@
 <td>0.9362</td>
 <td class="f1-value">0.9332</td>
 <td>2,238</td>
-<td>2,625</td>
+<td>2,929</td>
+</tr><tr>
+<td>DBLP-Scholar</td>
+<td class="tool-gm">GoldenMatch</td>
+<td>0.7487</td>
+<td>0.7125</td>
+<td class="f1-value">0.7302</td>
+<td>5,089</td>
+<td>8,800</td>
+</tr><tr>
+<td>WDC-Products</td>
+<td class="tool-gm">GoldenMatch</td>
+<td>0.2287</td>
+<td>0.0860</td>
+<td class="f1-value">0.1250</td>
+<td>188</td>
+<td>2,567</td>
 </tr><tr>
 <td>Abt-Buy</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -172,7 +273,7 @@
 <td>0.4057</td>
 <td class="f1-value">0.3865</td>
 <td>1,206</td>
-<td>1,509</td>
+<td>1,581</td>
 </tr><tr>
 <td>Amazon-Google</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -180,7 +281,7 @@
 <td>0.2731</td>
 <td class="f1-value">0.3168</td>
 <td>941</td>
-<td>2,197</td>
+<td>2,282</td>
 </tr><tr>
 <td>Chinese-Variants</td>
 <td class="tool-gm">GoldenMatch</td>
@@ -188,7 +289,31 @@
 <td>0.3333</td>
 <td class="f1-value">0.3333</td>
 <td>90</td>
-<td>244</td>
+<td>271</td>
+</tr><tr>
+<td>Chinese-Hospital-Aliases</td>
+<td class="tool-gm">GoldenMatch</td>
+<td>0.6086</td>
+<td>0.3591</td>
+<td class="f1-value">0.4517</td>
+<td>442</td>
+<td>631</td>
+</tr><tr>
+<td>Chinese-Field-Ambiguity</td>
+<td class="tool-gm">GoldenMatch</td>
+<td>0.2381</td>
+<td>1.0000</td>
+<td class="f1-value">0.3846</td>
+<td>420</td>
+<td>294</td>
+</tr><tr>
+<td>Japanese-Korean-Variants</td>
+<td class="tool-gm">GoldenMatch</td>
+<td>0.5556</td>
+<td>0.0556</td>
+<td class="f1-value">0.1010</td>
+<td>9</td>
+<td>322</td>
 </tr></tbody></table>
 </div>
 
@@ -205,7 +330,7 @@ See <code>benchmarks/output/benchmark-report.json</code> for full statistical de
 <h2>Methodology</h2>
 <div class="key-finding">
 <ul>
-  <li><strong>Datasets:</strong> DBLP-ACM, Abt-Buy, Amazon-Google from Leipzig Group (real); FEBRL-1000/5000 synthetic (deterministic LCG, seed=42)</li>
+  <li><strong>Datasets:</strong> DBLP-ACM, DBLP-Scholar, Abt-Buy, Amazon-Google from Leipzig Group (real); WDC Products 80cc pair-wise (Web Data Commons); FEBRL-1000/5000 synthetic (deterministic LCG, seed=42)</li>
   <li><strong>Repetitions:</strong> 3 runs per dataset per tool, mean ± stdDev reported</li>
   <li><strong>Threshold:</strong> Fixed score threshold 0.3 for entity-resolver; 0.5 match probability for Splink</li>
   <li><strong>Preprocessing:</strong> Identical CSV loading and column mapping across all tools</li>
@@ -217,8 +342,8 @@ See <code>benchmarks/output/benchmark-report.json</code> for full statistical de
 </div>
 
 <footer>
-  <p>Entity Resolver Benchmarks · 2026-12-15T01:07:12.314Z · Configs &amp; seeds documented in benchmarks/configs/standard.ts</p>
-  <p>All benchmarks run with fixed seed=42, 3-iteration mean ± stdDev. Splink used with default SettingsCreator. GoldenMatch used in zero-config mode.</p>
+  <p>Entity Resolver Benchmarks · 2026-12-23T05:11:34.356Z · Configs &amp; seeds documented in benchmarks/configs/standard.ts</p>
+  <p>All benchmarks run with fixed seed=42, 3-iteration mean ± stdDev. Splink runs seeds 42/43/44 with default SettingsCreator (mean ± stdDev). GoldenMatch used in zero-config mode.</p>
 </footer>
 </body>
 </html>

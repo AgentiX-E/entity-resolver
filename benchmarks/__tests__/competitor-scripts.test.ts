@@ -16,10 +16,18 @@ import {
   COMPETITOR_FLOOR,
   SUPPORTED_SPLINK_MAJOR,
   SUPPORTED_GOLDENMATCH_MAJOR,
+  SPLINK_SEEDS,
 } from '../suites/competitors.js';
 import { STANDARD_DATASETS } from '../configs/standard.js';
 
 const dblp = STANDARD_DATASETS[0]!;
+
+describe('SPLINK_SEEDS', () => {
+  it('runs three distinct seeds so the mean has a spread to report', () => {
+    expect(SPLINK_SEEDS).toEqual([42, 43, 44]);
+    expect(new Set(SPLINK_SEEDS).size).toBe(3);
+  });
+});
 
 describe('generateSplinkScript', () => {
   const script = generateSplinkScript(dblp);
@@ -38,6 +46,13 @@ describe('generateSplinkScript', () => {
   it('returns the raw scored pairs', () => {
     expect(script).toContain('"pairs": scored');
     expect(script).toContain('match_probability');
+  });
+
+  it('seeds the u-estimation sample so a rerun is reproducible', () => {
+    expect(script).toContain('estimate_u_using_random_sampling(1e6, seed=42)');
+    expect(generateSplinkScript(dblp, 43)).toContain(
+      'estimate_u_using_random_sampling(1e6, seed=43)',
+    );
   });
 
   it('keeps the compared field out of the blocking rules', () => {

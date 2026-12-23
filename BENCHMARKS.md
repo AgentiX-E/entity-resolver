@@ -34,6 +34,13 @@ first, because a table without it is a claim, not evidence.
    process start, library import and CSV parsing.
 7. **Ground truth is the published perfect-mapping file** for each dataset. No
    field is supplied that the dataset does not publish.
+8. **Pair-wise datasets are scored on their labelled universe.** WDC Products
+   publishes 4,500 labelled pairs rather than a mapping over complete tables;
+   both entity-resolver and the competitors are scored only on those pairs, so
+   unlabelled candidates never count as false positives.
+9. **Stochastic competitors report a seeded mean.** Splink samples pairs to
+   estimate u, so the harness runs seeds 42/43/44 and reports mean ± std dev;
+   entity-resolver is deterministic and reports σ = 0.
 
 Reproduce locally:
 
@@ -48,23 +55,40 @@ node --import tsx benchmarks/extract.ts    # document extraction (needs DEEPSEEK
 
 ## Linkage and deduplication results
 
-Latest run: 2026-12-16, Node 22, 3 runs per dataset (mean ± std dev), same
+Latest run: 2026-12-23, Node 22, 3 runs per dataset (mean ± std dev), same
 harness as the CI Benchmark workflow (`node --import tsx benchmarks/run.ts`).
-Splink 4.0.17 and GoldenMatch 3.23.2 are the pinned baselines recorded on
-2026-12-13; they are not re-tuned per iteration, and the harness re-measures
-them only to check that the gap has not moved.
+Splink 4.0.17 runs seeds 42/43/44 (u-estimation sampling is random, so the
+table reports the seeded mean ± std dev); GoldenMatch 3.28.0 runs in
+zero-config mode. Both are re-measured by the same harness on every run.
 
 | Dataset          | Records | True pairs | entity-resolver F1 |      P |      R | Splink F1 | GoldenMatch F1 | Winner          |
 | ---------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
-| DBLP-ACM         |   4,910 |      2,224 | **0.9562** ±0.0000 | 0.9652 | 0.9474 |    0.8804 |         0.9332 | entity-resolver |
-| Abt-Buy          |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 |    0.3259 |         0.3865 | entity-resolver |
-| Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 |    0.2582 |         0.3168 | entity-resolver |
-| Chinese-Variants |     240 |         90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.4918 |         0.3333 | entity-resolver |
-| Japanese-Korean-Variants | 240 |      90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    0.1550 |         0.1010 | entity-resolver |
-| Chinese-Hospital-Aliases | 1,095 |    749 | **0.9300** ±0.0000 | 1.0000 | 0.8692 |    0.6736 |         0.4517 | entity-resolver |
-| Chinese-Field-Ambiguity | 200 |      100 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |    1.0000 |         0.3846 | tie (Splink) |
+| DBLP-ACM         |   4,910 |      2,224 | **0.9562** ±0.0000 | 0.9652 | 0.9474 | 0.8680 ±0.0107 |         0.9332 | entity-resolver |
+| DBLP-Scholar     |  66,879 |      5,347 | **0.8329** ±0.0000 | 0.8854 | 0.7862 | 0.7822 ±0.0179 |         0.7302 | entity-resolver |
+| WDC-Products     |   1,990 |        500 | **0.3433** ±0.0000 | 0.2491 | 0.5520 | 0.1755 ±0.0000 |         0.1250 | entity-resolver |
+| Abt-Buy          |   2,173 |      1,097 | **0.5603** ±0.0000 | 0.4810 | 0.6709 | 0.3259 ±0.0000 |         0.3865 | entity-resolver |
+| Amazon-Google    |   4,589 |      1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 | 0.2129 ±0.0555 |         0.3168 | entity-resolver |
+| Chinese-Variants |     240 |         90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.4918 ±0.0000 |         0.3333 | entity-resolver |
+| Japanese-Korean-Variants | 240 |      90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.1550 ±0.0000 |         0.1010 | entity-resolver |
+| Chinese-Hospital-Aliases | 1,095 |    749 | **0.9300** ±0.0000 | 1.0000 | 0.8692 | 0.6736 ±0.0000 |         0.4517 | entity-resolver |
+| Chinese-Field-Ambiguity | 200 |      100 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 1.0000 ±0.0000 |         0.3846 | tie (Splink) |
 | FEBRL-1000       |   1,200 |        200 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
 | FEBRL-5000       |   6,000 |      1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 |         — |              — | entity-resolver |
+
+**DBLP-Scholar** (new in this run) is the larger Leipzig bibliographic pair:
+2,616 DBLP records against 64,263 Scholar records. Its own configuration
+(title `token_set` with four levels, author `idf_cosine`, venue Jaro-Winkler,
+year exact; title/author token and venue composite blocking) scores **0.8329**
+against Splink 0.7822 and GoldenMatch 0.7302. Reusing the DBLP-ACM config
+scored 0.5992, so the two bibliographic datasets carry separate configurations.
+
+**WDC-Products** (new in this run) is the WDC Products 80% corner-case split
+in pair-wise formulation: 4,500 labelled pairs (500 matches) over ~1,000 offers
+per side. Scoring is restricted to the labelled universe (the pair-wise
+protocol), and the `L`/`R` side prefixes keep the two id spaces disjoint
+because 990 offer ids appear on both sides. entity-resolver scores 0.3433,
+Splink 0.1755 and GoldenMatch 0.1250; all three are far below supervised
+neural matchers on this split, which is the gap the next iterations target.
 
 The 2026-12-15 run makes missing values their own comparison level instead of
 folding them into `not_match` (see [Missing values are a third
