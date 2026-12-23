@@ -1,20 +1,20 @@
 name: PR Review Automation
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
 
-# Read-only on purpose, and not because these jobs are quiet.
+# Read-only on purpose.
 #
-# Dependabot pull requests run with a read-only token. A workflow that asks for
-# `pull-requests: write` at this level cannot be granted it on those runs, and
-# GitHub fails the run before any job starts — `startup_failure`, no jobs, a red
-# cross on every dependency bump. The review job below does not post a comment
-# (it writes the job summary), and the dependency review fails the job rather
-# than commenting, so nothing here needs to write.
+# The workflow used to trigger on `pull_request_target`. Every Dependabot pull
+# request then failed with `startup_failure` and zero jobs — a run that never
+# started, on a workflow that already asked for no write permission. The CI
+# workflow runs the same read-only build on `pull_request` without incident, so
+# this one does too: it checks out the pull request's merge commit and needs no
+# secret and no write scope. The dependency review reads the same diff.
 jobs:
   auto-review:
     name: Automated PR Review
@@ -55,7 +55,7 @@ jobs:
     name: Dependency Review
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/dependency-review-action@v5

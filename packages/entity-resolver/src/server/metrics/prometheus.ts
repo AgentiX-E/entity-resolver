@@ -12,6 +12,7 @@
 //   process_* (Node.js defaults)
 
 import type { Context, Next } from 'hono';
+import { routePath } from 'hono/route';
 
 // ══════════════════════════════════════════════════════════════
 // Metric types
@@ -243,8 +244,10 @@ export function metricsMiddleware(): (c: Context, next: Next) => Promise<void> {
     const duration = (performance.now() - start) / 1000;
     // `routePath` stays a route pattern (bounded label cardinality); Hono
     // reports the wildcard pattern for unmatched paths, so it is never empty.
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
-    const route = c.req.routePath;
+    // Hono 5 removed the `c.req.routePath` getter and restores `routeIndex` to
+    // this middleware after `next()`, so the final matched route is addressed
+    // explicitly with the last-route index (`-1`).
+    const route = routePath(c, -1);
     const status = String(c.res.status);
     requestCounter.inc({ method: c.req.method, route, status });
     requestDuration.observe(duration, { method: c.req.method, route });
