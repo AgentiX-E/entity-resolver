@@ -35,6 +35,15 @@ export interface DetectedField {
   readonly sampleValues: readonly string[];
   /** Internal hint: alphanumeric short code, scored with q-grams. */
   readonly shortCode?: boolean;
+  /**
+   * Every value in the corpus is distinct.
+   *
+   * A surrogate key carries no entity signal: across two sources the two id
+   * spaces do not overlap, and within one table no two rows share it. Comparing
+   * it adds a column of noise to the match weight, so it is left out of the
+   * comparisons while remaining available to callers.
+   */
+  readonly unique?: boolean;
   /** Internal hint: comma/semicolon-delimited multi-value field. */
   readonly multiValue?: boolean;
 }
@@ -56,6 +65,7 @@ const PATTERNS: Readonly<Record<SemanticType, readonly RegExp[]>> = {
   phone: [/^phone$/i, /^tel$/i, /^telephone$/i, /^mobile$/i, /^cell$/i, /^contact$/i],
   name: [
     /^name$/i,
+    /^artist_name$/i,
     /^full_name$/i,
     /^fullname$/i,
     /^given_name$/i,
@@ -91,13 +101,27 @@ const PATTERNS: Readonly<Record<SemanticType, readonly RegExp[]>> = {
   ],
   company: [
     /^company$/i,
+    /^brand$/i,
+    /^manufacturer$/i,
     /^org$/i,
     /^organization$/i,
     /^organisation$/i,
     /^business$/i,
     /^employer$/i,
   ],
-  product: [/^product$/i, /^item$/i, /^sku$/i, /^title$/i, /^description$/i, /^desc$/i],
+  product: [
+    /^product$/i,
+    /^item$/i,
+    /^sku$/i,
+    /^title$/i,
+    /^description$/i,
+    /^desc$/i,
+    // Catalogue schemas name the title after the thing being sold. The music
+    // catalogue is the common case: `Song_Name` and `Album_Name` are the
+    // product title, and without these patterns a 62,830-record linkage got a
+    // config with no title comparison at all.
+    /^(song|track|album|product|item)_name$/i,
+  ],
   numeric: [/^(price|cost|amount|quantity|age|count|number|num|id|rating|score)$/i],
   identifier: [/^(id|uuid|guid|key|code|ref|reference)$/i],
   text: [/.*/], // fallback
@@ -118,11 +142,16 @@ function detectByValue(values: string[]): { type: SemanticType; ratio: number } 
   const emailRatio = sample.filter((v) => /^[^@]+@[^@]+\.[^@]+$/.test(v)).length / sample.length;
   if (emailRatio > 0.8) return { type: 'email', ratio: emailRatio };
 
-  // Date detection (YYYY-MM-DD or DD-MM-YYYY — must check before phone
-  // because date strings also match the loose phone regex)
+  // Date detection (YYYY-MM-DD, DD-MM-YYYY, DD-Mon-YY, "Mon DD, YYYY" — must
+  // check before phone because date strings also match the loose phone regex,
+  // and before postcode because `31-Mar-15` also matches `[\dA-Z\s-]{3,10}`)
   const dateRatio =
     sample.filter(
-      (v) => /^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}$/.test(v) || /^\d{1,2}[-\/]\d{1,2}[-\/]\d{4}$/.test(v),
+      (v) =>
+        /^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}$/.test(v) ||
+        /^\d{1,2}[-\/]\d{1,2}[-\/]\d{4}$/.test(v) ||
+        /^\d{1,2}-[A-Za-z]{3,9}-\d{2,4}$/.test(v) ||
+        /^[A-Za-z]{3,9}\s+\d{1,2}\s*,\s*\d{4}$/.test(v),
     ).length / sample.length;
   if (dateRatio > 0.8) return { type: 'date', ratio: dateRatio };
 
@@ -193,11 +222,13 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
       confidence = 0.5;
     }
 
+    const cardinality = new Set(nonNull).size;
     result.push({
       name: field,
       semanticType,
       confidence,
-      cardinality: new Set(nonNull).size,
+      cardinality,
+      unique: nonNull.length > 0 && cardinality === nonNull.length,
       nullRatio: (values.length - nonNull.length) / values.length,
       isNumeric: (() => {
         const sample = nonNull.slice(0, 100);
@@ -538,41 +569,47 @@ function recommendBlockingPasses(
 }
 
 function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[] {
-  return fields
-    .filter((f) => f.semanticType !== 'text' || f.confidence > 0.6)
-    .slice(0, 6) // Limit to top 6 fields
-    .map((f) => {
-      // `SCORER_MAP` covers every semantic type exhaustively.
-      let scorer = SCORER_MAP[f.semanticType];
+  return (
+    fields
+      .filter((f) => f.semanticType !== 'text' || f.confidence > 0.6)
+      // A column whose values are all distinct is a surrogate key, not an
+      // attribute: comparing it adds noise to the weight and cannot agree across
+      // two sources that number their rows independently.
+      .filter((f) => !(f.semanticType === 'identifier' && f.unique === true))
+      .slice(0, 6) // Limit to top 6 fields
+      .map((f) => {
+        // `SCORER_MAP` covers every semantic type exhaustively.
+        let scorer = SCORER_MAP[f.semanticType];
 
-      // ── Short-code scorer selection (I36) ──
-      if (f.shortCode) {
-        scorer = 'qgram_jaccard';
-      }
+        // ── Short-code scorer selection (I36) ──
+        if (f.shortCode) {
+          scorer = 'qgram_jaccard';
+        }
 
-      // ── Multi-value scorer selection (I36) ──
-      if (f.multiValue) {
-        scorer = 'token_sort';
-      }
+        // ── Multi-value scorer selection (I36) ──
+        if (f.multiValue) {
+          scorer = 'token_sort';
+        }
 
-      // ── Noise-aware scorer upgrade (I35) ──
-      if (scorer === 'token_sort' && f.cardinality / f.sampleValues.length < 0.5) {
-        scorer = 'jaro_winkler';
-      }
+        // ── Noise-aware scorer upgrade (I35) ──
+        if (scorer === 'token_sort' && f.cardinality / f.sampleValues.length < 0.5) {
+          scorer = 'jaro_winkler';
+        }
 
-      const thresholds = computeFieldThresholds(f);
+        const thresholds = computeFieldThresholds(f);
 
-      return {
-        field: f.name,
-        scorerName: scorer,
-        levels: [
-          { label: 'exact_match', threshold: thresholds.exact },
-          { label: 'strong_match', threshold: thresholds.strong },
-          { label: 'moderate_match', threshold: thresholds.moderate },
-          { label: 'weak_match', threshold: thresholds.weak },
-        ],
-      };
-    });
+        return {
+          field: f.name,
+          scorerName: scorer,
+          levels: [
+            { label: 'exact_match', threshold: thresholds.exact },
+            { label: 'strong_match', threshold: thresholds.strong },
+            { label: 'moderate_match', threshold: thresholds.moderate },
+            { label: 'weak_match', threshold: thresholds.weak },
+          ],
+        };
+      })
+  );
 }
 
 /** Compute per-field threshold levels based on field statistics. */

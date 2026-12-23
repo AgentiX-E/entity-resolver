@@ -904,6 +904,13 @@ function renderSimilarity(scorerName: string, left: string, right: string): stri
     case 'numeric_diff':
     case 'numericDiff':
       return numericDifferenceSimilarity(a, b);
+    case 'qgram_jaccard':
+    case 'qgram_tfidf':
+      // `autoConfigure` recommends this for short alphanumeric codes; without
+      // a case here the SQL path rejected a config the product generated
+      // itself. Mirrors `qgramJaccardScorer`: lowercase, trim, 1 on equality,
+      // 0 below three characters, otherwise trigram-set Jaccard.
+      return qgramJaccardSimilarity(a, b);
     case 'date_diff':
     case 'dateDiff':
       // Mirrors `dateDiffScorer`: full score for the same day, linear decay to
@@ -949,6 +956,32 @@ function numericDifferenceSimilarity(a: string, b: string): string {
   return `CASE
       WHEN ${left} IS NULL OR ${right} IS NULL THEN 0.0
       ELSE 1.0 - abs(${left} - ${right}) / GREATEST(abs(${left}), abs(${right}), 1.0)
+    END`;
+}
+
+/**
+ * Trigram-set Jaccard as a SQL expression, in [0, 1].
+ *
+ * Mirrors `qgramJaccardScorer`. DuckDB builds the trigram set with
+ * `list_transform(range(1, length(s) - 1), i -> substr(s, i, 3))`, which
+ * yields `length(s) - 2` overlapping trigrams; the union is deduplicated
+ * before counting, because the scorer compares *sets*, not multisets.
+ */
+function qgramJaccardSimilarity(a: string, b: string): string {
+  // Normalise once into a subquery-free expression: the trigrams must be built
+  // from the lowercased, trimmed value, not from the raw column, or `AB-1234`
+  // and `ab-1234` share only their lowercase trigrams by accident.
+  const na = `lower(trim(${a}))`;
+  const nb = `lower(trim(${b}))`;
+  const ga = `list_distinct(list_transform(range(1, length(${na}) - 1), i -> substr(${na}, i, 3)))`;
+  const gb = `list_distinct(list_transform(range(1, length(${nb}) - 1), i -> substr(${nb}, i, 3)))`;
+  return `CASE
+      WHEN ${na} = ${nb} THEN 1.0
+      WHEN length(${na}) < 3 OR length(${nb}) < 3 THEN 0.0
+      ELSE (
+        list_count(list_intersect(${ga}, ${gb}))::DOUBLE /
+        GREATEST(list_count(list_distinct(list_concat(${ga}, ${gb}))), 1)::DOUBLE
+      )
     END`;
 }
 
@@ -1223,6 +1256,9 @@ const DUCKDB_SCORER_MAP: Readonly<Record<string, string>> = {
   ensemble: 'ensemble_similarity',
   token_sort: 'token_sort_similarity',
   token_set: '__token_jaccard__',
+  // Rendered as a trigram-set expression in `renderSimilarity`, not called.
+  qgram_jaccard: '__qgram_jaccard__',
+  qgram_tfidf: '__qgram_jaccard__',
   cjk_pinyin: 'cjk_pinyin',
   cjk_org: 'cjk_org',
   numeric_diff: '__numeric_diff__',
