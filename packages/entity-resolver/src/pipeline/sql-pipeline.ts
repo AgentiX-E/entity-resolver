@@ -42,17 +42,22 @@ import {
 import type { EmbeddingRunOptions } from '../matching/embedding-cosine.js';
 import { getFieldString } from '../types/core.js';
 import {
+  CHANCE_PAIR_SAMPLE,
   MISSING_LEVEL_INDEX,
   NO_LEVEL,
   levelWeight,
   priorLogOdds,
   trainFromLevels,
+  uniformParameters,
 } from '../fellegi-sunter/level-training.js';
+import { preprocessRecords } from '../preprocessing/cleaner.js';
 import { buildBlockingKeys, buildTokenVocabulary } from '../blocking/standard.js';
 import {
   fitContinuousTilt,
   resolveContinuousAggregation,
+  sampleRecordIndices,
 } from '../fellegi-sunter/continuous-tilt.js';
+import { sampleChancePairs } from './chance-sample.js';
 import type { ResolvedContinuousAggregation } from '../fellegi-sunter/continuous-tilt.js';
 import {
   FULLWIDTH_TO_ASCII_FROM,
@@ -99,7 +104,6 @@ const MAX_TRAINING_PAIRS = 50_000;
  * the point: these pairs are never selected for agreeing, so the level
  * distribution they show is the one u is defined by.
  */
-const RANDOM_PAIRS_PER_SIDE = 200;
 
 /** Which side of a key table a record belongs to. */
 const SIDE_LEFT = 0;
@@ -115,6 +119,70 @@ interface KeyRow extends Record<string, unknown> {
 
 // ─── Public entry points ───────────────────────────────────────────
 
+/**
+ * Materialize the record ids the chance-agreement sample compares.
+ *
+ * The continuous tilt reads its chance expectation on a record sample chosen by
+ * `sampleRecordIndices`; the SQL layer writes exactly those ids so the JS and
+ * SQL tilt fits see the same chance pairs.
+ */
+async function createChanceSampleTable(
+  backend: ISqlBackend,
+  name: string,
+  leftCount: number,
+  rightCount: number,
+  perSide: number,
+  sample: (total: number, count: number) => number[],
+): Promise<void> {
+  const rows: Record<string, unknown>[] = [];
+  for (const id of sample(leftCount, perSide)) rows.push({ __side: 0, __rid: id });
+  for (const id of sample(rightCount, perSide)) rows.push({ __side: 1, __rid: id });
+  await backend.createTempTable(rows, { name });
+}
+
+/**
+ * Materialize the chance-agreement pair list the in-memory estimator compares.
+ *
+ * The rows are the exact pair ids `sampleChancePairs` draws over the full
+ * product, so the SQL layer never re-draws its own sample: both paths fit `u`
+ * on the same pairs. `skipSelfPairs` mirrors the dedupe guard on one pool.
+ */
+async function createChancePairTable(
+  backend: ISqlBackend,
+  name: string,
+  leftCount: number,
+  rightCount: number,
+  pairCount: number,
+  skipSelfPairs: boolean,
+): Promise<number> {
+  const pairs = sampleChancePairs(leftCount, rightCount, pairCount, skipSelfPairs);
+  const rows = pairs.map((pair) => ({ __lid: pair.leftId, __rid: pair.rightId }));
+  if (rows.length > 0) await backend.createTempTable(rows, { name });
+  return rows.length;
+}
+
+/** Join a side of the chance sample to its record table. */
+function chanceCte(alias: string, table: string, chanceTable: string, side: number): string {
+  return `SELECT ${alias}.* FROM ${table} ${alias}
+JOIN ${chanceTable} c ON CAST(c.__side AS INTEGER) = ${side}
+  AND CAST(${alias}.__row_id AS BIGINT) = CAST(c.__rid AS BIGINT)`;
+}
+
+/**
+ * Normalize a record pool before it is written to SQL.
+ *
+ * The in-memory pipeline runs `preprocessRecords` — Unicode repair, NFKC and
+ * lowercasing — before blocking and comparison. Skipping it here made the SQL
+ * path score raw text: `Intel® Core™` only yields the token `tm` after repair,
+ * so the two paths disagreed on candidate pairs and weights. The copy keeps
+ * the caller's array untouched.
+ */
+function preprocessPool(records: readonly Record<string, unknown>[]): Record<string, unknown>[] {
+  const copy = records.map((record) => ({ ...record }));
+  preprocessRecords(copy);
+  return copy;
+}
+
 /** Deduplicate a single record pool. */
 export async function runSqlPipeline(
   records: readonly Record<string, unknown>[],
@@ -122,11 +190,12 @@ export async function runSqlPipeline(
   backend: ISqlBackend,
   embedding?: EmbeddingRunOptions,
 ): Promise<SqlPipelineResult> {
-  const cols = Object.keys(records[0] ?? {});
+  const prepared = preprocessPool(records);
+  const cols = Object.keys(prepared[0] ?? {});
   const inputTable = `__er_in_${Date.now()}`;
 
   await backend.createTempTable(
-    records.map((r, i) => ({ __row_id: i, ...r })),
+    prepared.map((r, i) => ({ __row_id: i, ...r })),
     { name: inputTable },
   );
 
@@ -143,10 +212,10 @@ export async function runSqlPipeline(
     comparisons: activeComps,
     leftTable: inputTable,
     rightTable: inputTable,
-    inputRows: records.length,
+    inputRows: prepared.length,
     // Records per side, used to build keys and to report left/right identity.
-    leftRecords: records,
-    rightRecords: records,
+    leftRecords: prepared,
+    rightRecords: prepared,
     lineage: 'dedupe',
     ...(config.tfFields === undefined ? {} : { tfFields: config.tfFields }),
     ...(embedding === undefined ? {} : { embedding }),
@@ -155,7 +224,7 @@ export async function runSqlPipeline(
       : { continuous: resolveContinuousAggregation(config.continuousAggregation) }),
   });
 
-  return gateSqlResult(result, config, { left: records });
+  return gateSqlResult(result, config, { left: prepared });
 }
 
 /**
@@ -174,20 +243,22 @@ export async function runSqlLinkage(
   // Only columns present on both sides can take part in a join predicate or a
   // comparison. Reading the left schema alone makes every right-side reference
   // to a left-only column a binder error.
-  const leftCols = Object.keys(leftRecords[0] ?? {});
-  const rightCols = Object.keys(rightRecords[0] ?? {});
+  const leftPrepared = preprocessPool(leftRecords);
+  const rightPrepared = preprocessPool(rightRecords);
+  const leftCols = Object.keys(leftPrepared[0] ?? {});
+  const rightCols = Object.keys(rightPrepared[0] ?? {});
   const cols = leftCols.filter((c) => rightCols.includes(c));
   const leftTable = `__er_l_${Date.now()}`;
   const rightTable = `__er_r_${Date.now()}`;
 
   await backend.createTempTable(
-    leftRecords.map((r, i) => ({ __row_id: i, ...r })),
+    leftPrepared.map((r, i) => ({ __row_id: i, ...r })),
     { name: leftTable },
   );
   // Right-hand rows keep their own index space; the key table's side column
   // prevents a left row from ever joining a left row.
   await backend.createTempTable(
-    rightRecords.map((r, i) => ({ __row_id: i, ...r })),
+    rightPrepared.map((r, i) => ({ __row_id: i, ...r })),
     { name: rightTable },
   );
 
@@ -204,9 +275,9 @@ export async function runSqlLinkage(
     comparisons: activeComps,
     leftTable,
     rightTable,
-    inputRows: leftRecords.length + rightRecords.length,
-    leftRecords,
-    rightRecords,
+    inputRows: leftPrepared.length + rightPrepared.length,
+    leftRecords: leftPrepared,
+    rightRecords: rightPrepared,
     lineage: 'linkage',
     ...(config.tfFields === undefined ? {} : { tfFields: config.tfFields }),
     ...(embedding === undefined ? {} : { embedding }),
@@ -215,7 +286,7 @@ export async function runSqlLinkage(
       : { continuous: resolveContinuousAggregation(config.continuousAggregation) }),
   });
 
-  return gateSqlResult(result, config, { left: leftRecords, right: rightRecords });
+  return gateSqlResult(result, config, { left: leftPrepared, right: rightPrepared });
 }
 
 /**
@@ -523,6 +594,16 @@ ${joins.join('\n')}`,
       // scores with the chance expectation read from random pairs, then score
       // every candidate pair linearly in its similarity scores.
       const candidateScores = await readScoreSample(backend, levelTable, comparisons, blockedRows);
+      const chanceTable = `__er_cs_${stamp}`;
+      tables.push(chanceTable);
+      await createChanceSampleTable(
+        backend,
+        chanceTable,
+        args.leftRecords.length,
+        args.rightRecords.length,
+        args.continuous.samplePerSide,
+        sampleRecordIndices,
+      );
       const chanceScores = await readRandomScores(
         backend,
         comparisons,
@@ -532,7 +613,7 @@ ${joins.join('\n')}`,
         lineage === 'linkage' ? args.leftRecords.length : 0,
         vectorTable,
         embeddingTable,
-        args.continuous.samplePerSide,
+        chanceTable,
       );
       const tilt = fitContinuousTilt(
         comparisons.map((c) => comparisonKey(c)),
@@ -552,19 +633,31 @@ ${joins.join('\n')}`,
         comparisons.length > 0
           ? await readLevelSample(backend, levelTable, comparisons, blockedRows)
           : [];
-      const randomRows =
-        comparisons.length > 0
-          ? await readRandomLevels(
-              backend,
-              comparisons,
-              leftTable,
-              rightTable,
-              lineage,
-              lineage === 'linkage' ? args.leftRecords.length : 0,
-              vectorTable,
-              embeddingTable,
-            )
-          : [];
+      let randomRows: number[][] = [];
+      if (comparisons.length > 0) {
+        const chanceTable = `__er_cs_${stamp}`;
+        tables.push(chanceTable);
+        const counted = await createChancePairTable(
+          backend,
+          chanceTable,
+          args.leftRecords.length,
+          args.rightRecords.length,
+          CHANCE_PAIR_SAMPLE,
+          lineage === 'dedupe',
+        );
+        if (counted >= 2) {
+          randomRows = await readRandomLevels(
+            backend,
+            comparisons,
+            leftTable,
+            rightTable,
+            lineage === 'linkage' ? args.leftRecords.length : 0,
+            chanceTable,
+            vectorTable,
+            embeddingTable,
+          );
+        }
+      }
       // One-to-one linkage bound: at most `min(|L|, |R|)` pairs can match.
       const matchRateBound =
         lineage === 'linkage'
@@ -728,7 +821,7 @@ async function readRandomScores(
   rightOffset: number,
   vectorTable: string | undefined,
   embeddingTable: string | undefined,
-  perSide: number,
+  chanceTable: string,
 ): Promise<number[][]> {
   const { inner, joins } = renderEvidence(
     comparisons,
@@ -748,8 +841,8 @@ async function readRandomScores(
     (expression, index) => `${expression} AS "__score_${index}"`,
   );
   const rows = await backend.query(
-    `WITH ls AS (SELECT * FROM ${leftTable} USING SAMPLE ${perSide} ROWS (reservoir, 42)),
-     rs AS (SELECT * FROM ${rightTable} USING SAMPLE ${perSide} ROWS (reservoir, 7))
+    `WITH ls AS (${chanceCte('l', leftTable, chanceTable, 0)}),
+     rs AS (${chanceCte('r', rightTable, chanceTable, 1)})
 SELECT ${selects.join(',\n')}
 FROM (
   SELECT ${inner.join(',\n  ')}
@@ -796,8 +889,8 @@ async function readRandomLevels(
   comparisons: readonly ComparisonSpec[],
   leftTable: string,
   rightTable: string,
-  lineage: 'dedupe' | 'linkage',
   rightOffset: number,
+  chanceTable: string,
   vectorTable?: string,
   embeddingTable?: string,
 ): Promise<number[][]> {
@@ -812,43 +905,19 @@ async function readRandomLevels(
     ...(vectorTable === undefined ? {} : { vectorTable }),
     ...(embeddingTable === undefined ? {} : { embeddingTable }),
   });
-  const selfPairGuard =
-    lineage === 'dedupe' ? ' WHERE CAST(l.__row_id AS BIGINT) <> CAST(r.__row_id AS BIGINT)' : '';
   const rows = await backend.query(
-    `WITH ls AS (SELECT * FROM ${leftTable} USING SAMPLE ${RANDOM_PAIRS_PER_SIDE} ROWS (reservoir, 42)),
-     rs AS (SELECT * FROM ${rightTable} USING SAMPLE ${RANDOM_PAIRS_PER_SIDE} ROWS (reservoir, 7))
-SELECT ${levels.join(',\n')}
+    `SELECT ${levels.join(',\n')}
 FROM (
   SELECT ${inner.join(',\n  ')}
-  FROM ls l CROSS JOIN rs r
+  FROM ${chanceTable} ch
+  JOIN ${leftTable} l ON CAST(l.__row_id AS BIGINT) = CAST(ch.__lid AS BIGINT)
+  JOIN ${rightTable} r ON CAST(r.__row_id AS BIGINT) = CAST(ch.__rid AS BIGINT)
   ${joins.join('\n  ')}
-  ${selfPairGuard}
 ) evidence`,
   );
   return rows.map((r: SqlRow) =>
     comparisons.map((c) => Number(r[`${comparisonKey(c)}_level`] ?? NO_LEVEL)),
   );
-}
-
-/** Uniform fallback: every agreement is 10:1, the pre-EM behaviour. */
-function uniformParameters(comparisons: readonly ComparisonSpec[]): FSParameters {
-  const m = new Map<string, number>();
-  const u = new Map<string, number>();
-  for (const spec of comparisons) {
-    for (const level of comparisonLevels(spec)) {
-      m.set(`${comparisonKey(spec)}:${level.label}`, 0.9);
-      u.set(`${comparisonKey(spec)}:${level.label}`, 0.1);
-    }
-    if (!spec.levels.some((level) => level.isNull === true)) {
-      // Absence is neutral without training: it is neither agreement nor a
-      // contradiction.
-      m.set(`${comparisonKey(spec)}:${MISSING_LEVEL}`, 0.5);
-      u.set(`${comparisonKey(spec)}:${MISSING_LEVEL}`, 0.5);
-    }
-    m.set(`${comparisonKey(spec)}:not_match`, 0.1);
-    u.set(`${comparisonKey(spec)}:not_match`, 0.9);
-  }
-  return { lambda: 0.5, mProbabilities: m, uProbabilities: u };
 }
 
 /**

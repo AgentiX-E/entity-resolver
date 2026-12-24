@@ -17,6 +17,8 @@ import {
   probabilityForLevelRow,
   scoreLevelRow,
   trainFromLevels,
+  levelRowsFromVectors,
+  uniformParameters,
 } from '../../fellegi-sunter/level-training.js';
 import type { ComparisonSpec } from '../../matching/comparison.js';
 import type { FSParameters } from '../../fellegi-sunter/parameters.js';
@@ -314,5 +316,81 @@ describe('short level rows', () => {
     const withGap = scoreLevelRow([0], specs, params);
     const explicit = scoreLevelRow([0, NO_LEVEL], specs, params);
     expect(withGap).toBeCloseTo(explicit, 12);
+  });
+});
+
+describe('levelRowsFromVectors', () => {
+  it('maps configured levels, disagreement and implicit missing to level rows', () => {
+    const vectors = [
+      [
+        { field: 'name', level: 'strong_match', score: 0.95, scorer: 'jaro_winkler' },
+        { field: 'year', level: 'match', score: 1, scorer: 'exact' },
+      ],
+      [
+        { field: 'name', level: 'missing', score: 0, scorer: 'jaro_winkler' },
+        { field: 'year', level: 'not_match', score: 0, scorer: 'exact' },
+      ],
+      [
+        { field: 'name', level: 'weak_match', score: 0.7, scorer: 'jaro_winkler' },
+        { field: 'year', level: 'match', score: 1, scorer: 'exact' },
+      ],
+    ];
+    expect(levelRowsFromVectors(vectors, specs)).toStrictEqual([
+      [0, 0],
+      [MISSING_LEVEL_INDEX, NO_LEVEL],
+      [1, 0],
+    ]);
+  });
+
+  it('keeps an explicit isNull level at its configured index', () => {
+    const explicit: ComparisonSpec[] = [
+      {
+        field: 'name',
+        scorerName: 'jaro_winkler',
+        levels: [
+          { label: 'absent', isNull: true, threshold: 0 },
+          { label: 'match', threshold: 0.8 },
+        ],
+      },
+    ];
+    const vectors = [[{ field: 'name', level: 'absent', score: 0, scorer: 'jaro_winkler' }]];
+    expect(levelRowsFromVectors(vectors, explicit)).toStrictEqual([[0]]);
+  });
+
+  it('treats a missing vector slot as no level', () => {
+    expect(
+      levelRowsFromVectors(
+        [[{ field: 'name', level: 'strong_match', score: 1, scorer: 'jaro_winkler' }]],
+        specs,
+      ),
+    ).toStrictEqual([[0, NO_LEVEL]]);
+  });
+});
+
+describe('uniformParameters', () => {
+  it('gives every agreement level 10:1 odds and keeps absence neutral', () => {
+    const params = uniformParameters(specs);
+    expect(params.lambda).toBe(0.5);
+    expect(params.mProbabilities.get('name:strong_match')).toBe(0.9);
+    expect(params.uProbabilities.get('name:strong_match')).toBe(0.1);
+    expect(params.mProbabilities.get('name:missing')).toBe(0.5);
+    expect(params.uProbabilities.get('name:missing')).toBe(0.5);
+    expect(params.mProbabilities.get('year:not_match')).toBe(0.1);
+  });
+});
+
+describe('training diagnostics', () => {
+  it('reports log-likelihood history and posteriors like estimateParameters', () => {
+    const rows = [
+      [0, 0],
+      [0, 0],
+      [1, 1],
+      [1, NO_LEVEL],
+    ];
+    const result = trainFromLevels(rows, specs)!;
+    expect(result.logLikelihoodHistory.length).toBeGreaterThan(0);
+    expect(result.logLikelihoodHistory.at(-1)).toBeCloseTo(result.logLikelihood, 10);
+    expect(result.posteriors).toHaveLength(rows.length);
+    expect(result.uSource).toBe('candidates');
   });
 });

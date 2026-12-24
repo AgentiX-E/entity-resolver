@@ -174,7 +174,7 @@ export function uniqueMapping(
  * - `unique`: greedy one-to-one matching (best match). Pairs are accepted in
  *   descending score order and only while both endpoints are still free, so a
  *   record joins at most one cluster and no edge propagates. Measured on the
- *   nine WDC Products multi-class cells at +0.0416 B-cubed mean over connected
+ *   nine WDC Products multi-class cells at +0.0407 B-cubed mean over connected
  *   components (9/9), because those entities have exactly two offers each and
  *   transitive closure was chaining them.
  */

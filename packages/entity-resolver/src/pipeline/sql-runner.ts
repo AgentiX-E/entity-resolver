@@ -33,6 +33,15 @@ import {
 } from '../matching/sql-comparison.js';
 import { estimateParameters, levelRanksFromSpecs } from '../fellegi-sunter/em.js';
 import {
+  CHANCE_PAIR_SAMPLE,
+  levelRowsFromVectors,
+  trainFromLevels,
+  uniformParameters,
+} from '../fellegi-sunter/level-training.js';
+import type { LevelRow } from '../fellegi-sunter/level-training.js';
+import { sampleChancePairs } from './chance-sample.js';
+import { preprocessRecords } from '../preprocessing/cleaner.js';
+import {
   computeAggregateMatchWeight,
   weightToProbability,
 } from '../fellegi-sunter/match-weight.js';
@@ -46,7 +55,8 @@ import type { MergePolicy } from '../clustering/algorithms.js';
 import { getScorer } from '../matching/scorers/registry.js';
 import type { CandidatePair } from '../blocking/types.js';
 import { comparisonKey } from '../matching/comparison.js';
-import type { ComparisonVector } from '../matching/comparison.js';
+import type { ComparisonSpec, ComparisonVector } from '../matching/comparison.js';
+import type { FSParameters } from '../fellegi-sunter/parameters.js';
 import { IOError, ValidationError } from '../errors/hierarchy.js';
 
 const RECORDS_TABLE = '__er_records';
@@ -105,7 +115,7 @@ export async function runPipelineFromSqlSource(
 
   // ── Stage 1: Stream records into SQL temp table ──
   const streamStart = Date.now();
-  await config.backend.streamToTable(source, { name: RECORDS_TABLE });
+  await config.backend.streamToTable(preprocessStream(source), { name: RECORDS_TABLE });
   const totalRecords = await config.backend.rowCount(RECORDS_TABLE);
 
   if (totalRecords === 0) {
@@ -281,10 +291,40 @@ export async function runPipelineFromSqlSource(
   });
 
   // ── Stage 5: EM parameter estimation ──
-  const emResult = estimateParameters(pairVectors, {
-    maxIterations: config.options?.maxEmIterations ?? 30,
-    levelRanks: levelRanksFromSpecs(config.pipeline.comparisons),
+  //
+  // Same estimator as the other two paths: u from a chance sample drawn
+  // without blocking, m from the blocked candidates. The chance pairs are
+  // compared by the engine through the same comparison query so corpus-fitted
+  // and UDF scorers read the same tables the candidates did.
+  const randomRows = await chanceLevelsFromSql({
+    backend: config.backend,
+    comparisons: config.pipeline.comparisons,
+    totalRecords,
+    records,
+    scorers,
+    needsPatch,
   });
+  let parameters: FSParameters;
+  if (randomRows.length >= 2) {
+    const trained = trainFromLevels(
+      levelRowsFromVectors(pairVectors, config.pipeline.comparisons),
+      config.pipeline.comparisons,
+      {
+        ...(config.options?.maxEmIterations === undefined
+          ? {}
+          : { maxIterations: config.options.maxEmIterations }),
+        randomRows,
+      },
+    );
+    parameters = trained?.parameters ?? uniformParameters(config.pipeline.comparisons);
+  } else {
+    // No chance sample came back (a backend that cannot compare unblocked
+    // pairs): fall back to the candidate-fitted estimator rather than silence.
+    parameters = estimateParameters(pairVectors, {
+      maxIterations: config.options?.maxEmIterations ?? 30,
+      levelRanks: levelRanksFromSpecs(config.pipeline.comparisons),
+    }).parameters;
+  }
 
   // ── Stage 6: Compute match weights ──
   let tfLookup: TFAdjustmentLookup | undefined;
@@ -297,7 +337,7 @@ export async function runPipelineFromSqlSource(
 
   const scoredPairs: ScoredPair[] = candidates.map((pair, idx) => {
     const vecs = pairVectors[idx]!;
-    const mw = computeAggregateMatchWeight(vecs, emResult.parameters);
+    const mw = computeAggregateMatchWeight(vecs, parameters);
     // Term-frequency correction in weight space, exactly as in `runner.ts`:
     // multiplying a probability by a factor below one, once per field, drove
     // confident matches below any fixed threshold. Reading from `records` here
@@ -379,4 +419,67 @@ async function loadRecords(backend: ISqlBackend, table: string): Promise<RawReco
     }
     return rec;
   });
+}
+
+/** Normalize each streamed record the way the in-memory pipeline does. */
+async function* preprocessStream(
+  source: AsyncIterable<Record<string, unknown>>,
+): AsyncIterable<Record<string, unknown>> {
+  for await (const record of source) {
+    const copy = { ...record };
+    preprocessRecords([copy]);
+    yield copy;
+  }
+}
+
+/** Async view of the chance pairs for `ISqlBackend.streamToTable`. */
+// eslint-disable-next-line @typescript-eslint/require-await -- the backend consumes an async iterable
+async function* chancePairStream(
+  pairs: readonly { readonly left_id: number; readonly right_id: number }[],
+): AsyncGenerator<{ readonly left_id: number; readonly right_id: number }> {
+  for (const pair of pairs) yield pair;
+}
+
+/**
+ * Compare a chance sample of record pairs inside the engine and return them
+ * as level rows. An empty list (a single-record corpus) leaves the estimator
+ * on its candidate fallback.
+ */
+async function chanceLevelsFromSql(args: {
+  readonly backend: ISqlBackend;
+  readonly comparisons: readonly ComparisonSpec[];
+  readonly totalRecords: number;
+  readonly records: readonly RawRecord[];
+  readonly scorers: Map<string, (a: unknown, b: unknown) => number>;
+  readonly needsPatch: boolean;
+}): Promise<LevelRow[]> {
+  const pairs = sampleChancePairs(
+    args.totalRecords,
+    args.totalRecords,
+    CHANCE_PAIR_SAMPLE,
+    true,
+  ).map((pair) => ({ left_id: pair.leftId, right_id: pair.rightId }));
+  if (pairs.length < 2) return [];
+  const chanceTable = '__er_chance';
+  await args.backend.exec(`DROP TABLE IF EXISTS ${chanceTable}`);
+  await args.backend.streamToTable(chancePairStream(pairs), { name: chanceTable });
+  const rows = await args.backend.query(
+    buildComparisonQuery({
+      comparisons: args.comparisons,
+      recordsTable: RECORDS_TABLE,
+      candidatesTable: chanceTable,
+    }),
+  );
+  const parsed = parseComparisonRowsWithIds(rows, args.comparisons);
+  const vectors = parsed.map((row) => [...row.vectors]);
+  if (args.needsPatch) {
+    patchUdfVectors(
+      vectors,
+      parsed.map((row) => ({ leftId: row.leftId, rightId: row.rightId })),
+      args.comparisons,
+      args.records,
+      args.scorers,
+    );
+  }
+  return levelRowsFromVectors(vectors, args.comparisons);
 }

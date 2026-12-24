@@ -103,9 +103,9 @@ class ScriptedBackend implements ISqlBackend {
     return this.queries.find((sql) => sql.includes('ORDER BY hash(')) ?? '';
   }
 
-  /** The query that draws pairs without blocking, for u. */
+  /** The query that draws chance pairs without blocking, for u. */
   randomSql(): string {
-    return this.queries.find((sql) => sql.includes('CROSS JOIN')) ?? '';
+    return this.queries.find((sql) => sql.includes('__lid')) ?? '';
   }
 }
 
@@ -433,15 +433,33 @@ describe('runSqlPipeline — training and scoring', () => {
     const backend = withCandidates();
     await runSqlPipeline(records, config, backend);
     const random = backend.randomSql();
-    expect(random).toContain('USING SAMPLE');
-    expect(random).toContain('CROSS JOIN');
+    expect(random).toContain('__er_cs_');
+    expect(random).toContain('ch.__lid');
+    expect(random).toContain('ch.__rid');
+  });
+
+  it('writes the same chance pairs the in-memory estimator draws', async () => {
+    const backend = withCandidates();
+    await runSqlPipeline(records, config, backend);
+    const sample = backend.tables.find((t) => t.name.startsWith('__er_cs_'))?.records ?? [];
+    // Three records: the full six-pair product, identical to the in-memory
+    // estimator's draw (a 3x3 cross would have included the self-pairs).
+    expect(sample.map((r) => [r.__lid, r.__rid])).toStrictEqual([
+      [0, 1],
+      [0, 2],
+      [1, 0],
+      [1, 2],
+      [2, 0],
+      [2, 1],
+    ]);
   });
 
   it('excludes a record from pairing with itself in dedupe', async () => {
     const backend = withCandidates();
     await runSqlPipeline(records, config, backend);
-    expect(backend.randomSql()).toContain('__row_id');
-    expect(backend.randomSql()).toContain('<>');
+    const sample = backend.tables.find((t) => t.name.startsWith('__er_cs_'))?.records ?? [];
+    expect(sample.length).toBeGreaterThan(0);
+    for (const row of sample) expect(row.__lid).not.toBe(row.__rid);
   });
 
   it('scores the level table with a prior plus per-field evidence', async () => {
@@ -652,7 +670,7 @@ describe('runSqlPipeline — comparison shapes the default config never produces
     const backend = new ScriptedBackend((sql) => {
       if (sql.includes('AS match_weight')) return [{ left_id: 0, right_id: 1, match_weight: 1 }];
       if (sql.includes('ORDER BY hash(')) return [{ other_level: 0 }];
-      if (sql.includes('CROSS JOIN')) return [{ other_level: 1 }];
+      if (sql.includes('__lid')) return [{ other_level: 1 }];
       return [];
     });
     const result = await runSqlPipeline(records, config, backend);

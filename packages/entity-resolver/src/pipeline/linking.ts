@@ -10,7 +10,12 @@ import { preprocessRecords } from '../preprocessing/cleaner.js';
 import { generateComparisonVectors } from '../matching/comparison.js';
 import { buildCorpusScorer } from './runner.js';
 import { computeAggregateMatchWeight } from '../fellegi-sunter/match-weight.js';
-import { estimateParameters, levelRanksFromSpecs } from '../fellegi-sunter/em.js';
+import {
+  levelRowsFromVectors,
+  trainFromLevels,
+  uniformParameters,
+} from '../fellegi-sunter/level-training.js';
+import { chanceLevelRows } from './chance-sample.js';
 import { standardBlocking } from '../blocking/standard.js';
 import { connectedComponents } from '../clustering/algorithms.js';
 
@@ -78,11 +83,26 @@ export async function gazetteerMatch(
     return generateComparisonVectors(a, b, config.comparisons, new Map(), corpus);
   });
 
-  // Estimate FS parameters from cross-set pairs
-  const emResult = estimateParameters(pairVectors, {
-    levelRanks: levelRanksFromSpecs(config.comparisons),
-  });
-  const params = emResult.parameters;
+  // Estimate FS parameters the same way the SQL path does: u from a
+  // chance sample of cross-set pairs, m from the candidate pairs.
+  const chanceRows = chanceLevelRows(
+    queries,
+    index,
+    config.comparisons,
+    corpus,
+    undefined,
+    queryCount,
+    false,
+  );
+  const trained = trainFromLevels(
+    levelRowsFromVectors(pairVectors, config.comparisons),
+    config.comparisons,
+    {
+      ...(chanceRows.length >= 2 ? { randomRows: chanceRows } : {}),
+      initialMatchRate: Math.min(queryCount, indexCount) / crossPairs.length,
+    },
+  );
+  const params = trained?.parameters ?? uniformParameters(config.comparisons);
 
   // Compute match weights for each cross-set pair
   const scoredPairs: ScoredPair[] = [];
@@ -196,10 +216,24 @@ export async function linkRecords(
     return generateComparisonVectors(a, b, config.comparisons, new Map(), corpus);
   });
 
-  const emResult = estimateParameters(pairVectors, {
-    levelRanks: levelRanksFromSpecs(config.comparisons),
-  });
-  const params = emResult.parameters;
+  const chanceRows = chanceLevelRows(
+    left,
+    right,
+    config.comparisons,
+    corpus,
+    undefined,
+    leftCount,
+    false,
+  );
+  const trained = trainFromLevels(
+    levelRowsFromVectors(pairVectors, config.comparisons),
+    config.comparisons,
+    {
+      ...(chanceRows.length >= 2 ? { randomRows: chanceRows } : {}),
+      initialMatchRate: Math.min(leftCount, right.length) / candidates.length,
+    },
+  );
+  const params = trained?.parameters ?? uniformParameters(config.comparisons);
 
   const scoredPairs: ScoredPair[] = [];
   for (let pi = 0; pi < candidates.length; pi++) {

@@ -19,11 +19,16 @@ import { runBoundaryGate } from './boundary-gate.js';
 import type { BoundaryGateConfig, BoundaryGateReport } from './boundary-gate.js';
 import type { ISqlBackend } from '../interfaces/ISqlBackend.js';
 import { NoopLogger } from '../interfaces/ILogger.js';
-import { ValidationError } from '../errors/hierarchy.js';
+import { ConvergenceError, ValidationError } from '../errors/hierarchy.js';
 import { preprocessRecords } from '../preprocessing/cleaner.js';
 import { standardBlocking } from '../blocking/standard.js';
-import { estimateParameters, levelRanksFromSpecs } from '../fellegi-sunter/em.js';
 import type { EMOptions, EMResult } from '../fellegi-sunter/em.js';
+import {
+  levelRowsFromVectors,
+  trainFromLevels,
+  uniformParameters,
+} from '../fellegi-sunter/level-training.js';
+import { chanceLevelRows } from './chance-sample.js';
 import { computeAggregateMatchWeight } from '../fellegi-sunter/match-weight.js';
 import {
   continuousTiltWeight,
@@ -66,7 +71,7 @@ export interface PipelineConfig {
    * `unique` is greedy one-to-one matching: each record joins at most one
    * cluster and no pair chains. On the WDC Products multi-class grid — where
    * every entity has exactly two offers — it beats connected components by
-   * +0.0416 B-cubed mean (9/9). It is opt-in because a dataset whose entities
+   * +0.0407 B-cubed mean (9/9). It is opt-in because a dataset whose entities
    * have three or more records needs transitive closure.
    */
   readonly mergePolicy?: MergePolicy;
@@ -337,13 +342,44 @@ export async function runPipeline(
       elapsedMs: Date.now() - startTime,
     });
   } else {
+    if (pairVectors.length === 0) {
+      throw new ConvergenceError('Cannot estimate parameters from empty pair set', {
+        details: { pairCount: 0 },
+      });
+    }
     const emOpts: EMOptions = {
-      maxIterations: options?.maxEmIterations ?? 30,
-      epsilon: options?.emEpsilon ?? 1e-6,
+      ...(options?.maxEmIterations === undefined ? {} : { maxIterations: options.maxEmIterations }),
+      ...(options?.emEpsilon === undefined ? {} : { epsilon: options.emEpsilon }),
       ...(options?.maxEmPairs ? { maxPairs: options.maxEmPairs } : {}),
-      levelRanks: levelRanksFromSpecs(config.comparisons),
     };
-    const emResult = estimateParameters(pairVectors, emOpts);
+    // Same estimator as the SQL pushdown path: u from chance pairs, m from
+    // the blocked candidates, so both paths report one set of weights.
+    const chanceRows = chanceLevelRows(
+      cleaned,
+      cleaned,
+      config.comparisons,
+      corpusScorer,
+      preparedEmbedding?.scorer,
+      0,
+      true,
+    );
+    const trained = trainFromLevels(
+      levelRowsFromVectors(pairVectors, config.comparisons),
+      config.comparisons,
+      {
+        ...emOpts,
+        ...(chanceRows.length >= 2 ? { randomRows: chanceRows } : {}),
+      },
+    );
+    const parameters = trained?.parameters ?? uniformParameters(config.comparisons);
+    const emResult: EMResult = {
+      parameters,
+      iterations: trained?.iterations ?? 0,
+      converged: trained?.converged ?? false,
+      logLikelihood: trained?.logLikelihood ?? 0,
+      logLikelihoodHistory: trained?.logLikelihoodHistory ?? [],
+      posteriors: trained?.posteriors ?? [],
+    };
     evidenceModel = { kind: 'levels', emResult };
     logger.debug('EM parameter estimation complete', {
       operation: 'runPipeline',

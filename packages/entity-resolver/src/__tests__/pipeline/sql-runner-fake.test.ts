@@ -88,7 +88,8 @@ const exactConfig: PipelineConfig = {
 };
 
 const isBlocking = (sql: string): boolean => sql.includes('as left_id');
-const isComparison = (sql: string): boolean => sql.includes('__score');
+const isComparison = (sql: string): boolean =>
+  sql.includes('__score') && !sql.includes('__er_chance');
 const isCorpus = (sql: string): boolean => sql.includes('ORDER BY __row_id__');
 
 describe('runPipelineFromSqlSource', () => {

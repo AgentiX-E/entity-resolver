@@ -132,7 +132,12 @@ export function probabilityToWeight(probability: number): number {
  * Formula: M_prior = log2(lambda / (1 - lambda))
  */
 export function priorWeight(lambda: number): number {
-  return safeLog2(lambda) - safeLog2(1 - lambda);
+  // Same clamp as the level training's `priorLogOdds`: the SQL scoring
+  // expression and the in-memory weight must agree on the prior for every
+  // lambda, including the degenerate all-duplicates fit that drives lambda to
+  // its bound.
+  const bounded = Math.min(1 - 1e-4, Math.max(1e-4, Number.isFinite(lambda) ? lambda : 0.5));
+  return safeLog2(bounded) - safeLog2(1 - bounded);
 }
 
 /**

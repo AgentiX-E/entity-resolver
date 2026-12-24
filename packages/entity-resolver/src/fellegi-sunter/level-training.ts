@@ -16,8 +16,8 @@ import { estimateFromKeyRows, levelRanksFromSpecs } from './em.js';
 import type { EMOptions } from './em.js';
 import type { FSParameters } from './parameters.js';
 import { MISSING_LEVEL, comparisonKey } from '../matching/comparison.js';
-import type { ComparisonSpec } from '../matching/comparison.js';
-import { weightToProbability } from './match-weight.js';
+import type { ComparisonSpec, ComparisonVector } from '../matching/comparison.js';
+import { priorWeight, weightToProbability } from './match-weight.js';
 
 /**
  * One candidate pair as the SQL layer reports it: the level index each
@@ -42,14 +42,9 @@ export const NO_LEVEL = -1;
  */
 export const MISSING_LEVEL_INDEX = -2;
 
-/** Prior odds are clamped away from 0 and 1 so log2 stays finite. */
-const MIN_PRIOR = 1e-4;
-const MAX_PRIOR = 1 - 1e-4;
-
 /** `log2(λ / (1-λ))` — the weight a pair carries before any field evidence. */
 export function priorLogOdds(lambda: number): number {
-  const bounded = Math.min(MAX_PRIOR, Math.max(MIN_PRIOR, Number.isFinite(lambda) ? lambda : 0.5));
-  return Math.log2(bounded / (1 - bounded));
+  return priorWeight(lambda);
 }
 
 /** Label for a level index, or `not_match` beyond the configured levels. */
@@ -80,11 +75,19 @@ export function levelsToVectors(
   );
 }
 
+/** Records sampled per side for the chance-agreement (u) distribution. */
+export const CHANCE_PAIR_SAMPLE = 40_000;
+
 /** Result of training on level rows. */
 export interface LevelTrainingResult {
   readonly parameters: FSParameters;
   readonly iterations: number;
   readonly converged: boolean;
+  readonly logLikelihood: number;
+  /** Log-likelihood at each EM iteration, as `estimateParameters` reports it. */
+  readonly logLikelihoodHistory: readonly number[];
+  /** Per-pair posterior match probabilities from the final E-step. */
+  readonly posteriors: readonly number[];
   readonly pairsUsed: number;
   /** How u was obtained: from the random-pair sample, or from the candidates. */
   readonly uSource: 'random-pairs' | 'candidates';
@@ -147,6 +150,8 @@ export function trainFromLevels(
     iterations: number;
     converged: boolean;
     logLikelihood: number;
+    logLikelihoodHistory: readonly number[];
+    posteriors: readonly number[];
   } => {
     const result = estimateFromKeyRows(keyRows, {
       maxIterations: 40,
@@ -165,6 +170,8 @@ export function trainFromLevels(
       iterations: result.iterations,
       converged: result.converged,
       logLikelihood: result.logLikelihood,
+      logLikelihoodHistory: result.logLikelihoodHistory,
+      posteriors: result.posteriors,
     };
   };
 
@@ -186,9 +193,65 @@ export function trainFromLevels(
     parameters: fitted.parameters,
     iterations: fitted.iterations,
     converged: fitted.converged,
+    logLikelihood: fitted.logLikelihood,
+    logLikelihoodHistory: fitted.logLikelihoodHistory,
+    posteriors: fitted.posteriors,
     pairsUsed: rows.length,
     uSource: fixedU === undefined ? 'candidates' : 'random-pairs',
   };
+}
+
+/**
+ * Convert comparison vectors into the level rows the SQL path trains on.
+ *
+ * Both pipeline paths must learn from the same estimator, so the in-memory
+ * vectors are projected onto the same `(level index)` encoding the SQL layer
+ * produces: a configured level keeps its index, disagreement is `-1` and an
+ * implicit missing value is `-2`.
+ */
+export function levelRowsFromVectors(
+  pairVectors: readonly (readonly ComparisonVector[])[],
+  specs: readonly ComparisonSpec[],
+): LevelRow[] {
+  const labelToIndex = specs.map((spec) => {
+    const lookup = new Map<string, number>();
+    spec.levels.forEach((level, index) => lookup.set(level.label, index));
+    return lookup;
+  });
+  return pairVectors.map((vectors) =>
+    specs.map((_spec, i) => {
+      const level = vectors[i]?.level;
+      if (level === undefined) return NO_LEVEL;
+      if (level === MISSING_LEVEL) return MISSING_LEVEL_INDEX;
+      if (level === 'not_match') return NO_LEVEL;
+      return labelToIndex[i]!.get(level) ?? NO_LEVEL;
+    }),
+  );
+}
+
+/**
+ * Uniform fallback when there are too few rows to learn from: every agreement
+ * is 10:1, the pre-EM behaviour. Shared with the SQL path so both fall back
+ * identically.
+ */
+export function uniformParameters(comparisons: readonly ComparisonSpec[]): FSParameters {
+  const m = new Map<string, number>();
+  const u = new Map<string, number>();
+  for (const spec of comparisons) {
+    for (const level of spec.levels) {
+      m.set(`${comparisonKey(spec)}:${level.label}`, 0.9);
+      u.set(`${comparisonKey(spec)}:${level.label}`, 0.1);
+    }
+    if (!spec.levels.some((level) => level.isNull === true)) {
+      // Absence is neutral without training: it is neither agreement nor a
+      // contradiction.
+      m.set(`${comparisonKey(spec)}:${MISSING_LEVEL}`, 0.5);
+      u.set(`${comparisonKey(spec)}:${MISSING_LEVEL}`, 0.5);
+    }
+    m.set(`${comparisonKey(spec)}:not_match`, 0.1);
+    u.set(`${comparisonKey(spec)}:not_match`, 0.9);
+  }
+  return { lambda: 0.5, mProbabilities: m, uProbabilities: u };
 }
 
 /**
