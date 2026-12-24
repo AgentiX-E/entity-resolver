@@ -32,6 +32,7 @@ const budget = argValue('--budget=');
 const maxTokens = argValue('--max-tokens=');
 const model = argValue('--model=');
 const provider = argValue('--provider=');
+const mergePolicy = argValue('--merge-policy=');
 
 function parsePairs(value: string): number | number[] {
   const parts = value.split(',').filter(Boolean).map(Number);
@@ -47,6 +48,7 @@ try {
     ...(maxTokens === undefined ? {} : { maxTokensPerPair: Number(maxTokens) }),
     ...(model === undefined ? {} : { model }),
     ...(provider === undefined ? {} : { provider: provider as EscalationProvider }),
+    ...(mergePolicy === undefined ? {} : { mergePolicy: mergePolicy as 'connected' | 'unique' }),
     ...(process.env['DEEPSEEK_API_KEY'] === undefined
       ? {}
       : { apiKey: process.env['DEEPSEEK_API_KEY'] }),

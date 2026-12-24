@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T02:10:58.780Z",
+  "generatedAt": "2026-12-24T10:40:57.105Z",
   "protocol": "logistic regression trained on the published WDC Products train_small split",
   "results": [
     {
@@ -241,7 +241,7 @@
     {
       "dataset": "WDC-Products-Multi",
       "variant": "raw",
-      "candidatePairs": 21622,
+      "candidatePairs": 21651,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 3,
@@ -257,7 +257,7 @@
     {
       "dataset": "WDC-Products-Multi",
       "variant": "levels",
-      "candidatePairs": 21622,
+      "candidatePairs": 21651,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 11,
@@ -273,7 +273,7 @@
     {
       "dataset": "WDC-Products-Multi-HalfSeen",
       "variant": "raw",
-      "candidatePairs": 18749,
+      "candidatePairs": 18865,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 3,
@@ -289,7 +289,7 @@
     {
       "dataset": "WDC-Products-Multi-HalfSeen",
       "variant": "levels",
-      "candidatePairs": 18749,
+      "candidatePairs": 18865,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 11,
@@ -305,7 +305,7 @@
     {
       "dataset": "WDC-Products-Multi-Unseen",
       "variant": "raw",
-      "candidatePairs": 17160,
+      "candidatePairs": 17185,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 3,
@@ -321,7 +321,7 @@
     {
       "dataset": "WDC-Products-Multi-Unseen",
       "variant": "levels",
-      "candidatePairs": 17160,
+      "candidatePairs": 17185,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 11,
@@ -337,7 +337,7 @@
     {
       "dataset": "WDC-Products-Multi-50cc",
       "variant": "raw",
-      "candidatePairs": 20091,
+      "candidatePairs": 20102,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 3,
@@ -353,7 +353,7 @@
     {
       "dataset": "WDC-Products-Multi-50cc",
       "variant": "levels",
-      "candidatePairs": 20091,
+      "candidatePairs": 20102,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 11,
@@ -369,7 +369,7 @@
     {
       "dataset": "WDC-Products-Multi-50cc-HalfSeen",
       "variant": "raw",
-      "candidatePairs": 18735,
+      "candidatePairs": 18758,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 3,
@@ -385,7 +385,7 @@
     {
       "dataset": "WDC-Products-Multi-50cc-HalfSeen",
       "variant": "levels",
-      "candidatePairs": 18735,
+      "candidatePairs": 18758,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 11,
@@ -401,7 +401,7 @@
     {
       "dataset": "WDC-Products-Multi-50cc-Unseen",
       "variant": "raw",
-      "candidatePairs": 16429,
+      "candidatePairs": 16436,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 3,
@@ -417,7 +417,7 @@
     {
       "dataset": "WDC-Products-Multi-50cc-Unseen",
       "variant": "levels",
-      "candidatePairs": 16429,
+      "candidatePairs": 16436,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 11,
@@ -433,7 +433,7 @@
     {
       "dataset": "WDC-Products-Multi-20cc",
       "variant": "raw",
-      "candidatePairs": 19067,
+      "candidatePairs": 19078,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 3,
@@ -449,7 +449,7 @@
     {
       "dataset": "WDC-Products-Multi-20cc",
       "variant": "levels",
-      "candidatePairs": 19067,
+      "candidatePairs": 19078,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 11,
@@ -465,7 +465,7 @@
     {
       "dataset": "WDC-Products-Multi-20cc-HalfSeen",
       "variant": "raw",
-      "candidatePairs": 17205,
+      "candidatePairs": 17210,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 3,
@@ -481,7 +481,7 @@
     {
       "dataset": "WDC-Products-Multi-20cc-HalfSeen",
       "variant": "levels",
-      "candidatePairs": 17205,
+      "candidatePairs": 17210,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 11,
@@ -497,7 +497,7 @@
     {
       "dataset": "WDC-Products-Multi-20cc-Unseen",
       "variant": "raw",
-      "candidatePairs": 17617,
+      "candidatePairs": 17621,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 3,
@@ -513,7 +513,7 @@
     {
       "dataset": "WDC-Products-Multi-20cc-Unseen",
       "variant": "levels",
-      "candidatePairs": 17617,
+      "candidatePairs": 17621,
       "trainPairs": 2500,
       "trainPositives": 500,
       "featureCount": 11,

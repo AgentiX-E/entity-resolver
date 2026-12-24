@@ -49,9 +49,10 @@ export function bCubedAtCut(
   labels: ReadonlyMap<string, string>,
   ids: readonly string[],
   cut: number,
+  mergePolicy: 'connected' | 'unique' = 'connected',
 ): BCubedScores {
   const reference = referenceAssignment(labels, ids);
-  const clusters = predictedClusters(pairs, totalRecords, cut);
+  const clusters = predictedClusters(pairs, totalRecords, cut, mergePolicy);
   const assignment = new Int32Array(totalRecords).fill(-1);
   let clusterIndex = 0;
   for (const cluster of clusters.values()) {

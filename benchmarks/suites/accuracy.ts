@@ -25,6 +25,7 @@ import {
 } from '../lib/metrics.js';
 import { STANDARD_DATASETS, FEBRL_CONFIGS, generateFebrlRecords } from '../configs/standard.js';
 import { loadCsvViaPython } from '../lib/csv.js';
+import { bestClusterPoint } from '../lib/cluster-metrics.js';
 
 /** Number of repeated runs per dataset for statistical significance. */
 const RUNS = 3;
@@ -104,6 +105,13 @@ export async function runEntityResolverAccuracyBenchmarks(
     const scoreRightIds = ds.mode === 'dedupe' ? leftIds : rightIds;
 
     const config = getDatasetPipelineConfig(ds.name);
+    let lastPairs: Array<{
+      leftId: number;
+      rightId: number;
+      score: number;
+      probability?: number;
+      weight?: number;
+    }> = [];
 
     for (let run = 0; run < RUNS; run++) {
       console.log(`  Run ${run + 1}/${RUNS}...`);
@@ -168,6 +176,7 @@ export async function runEntityResolverAccuracyBenchmarks(
       );
       const { metrics } = point;
       metricsRuns.push(metrics);
+      lastPairs = filteredPairs;
       await backend.close();
 
       const atDefault = computeMetrics(
@@ -202,6 +211,20 @@ export async function runEntityResolverAccuracyBenchmarks(
       perRunMs: timingRuns.map((t) => Math.round(t)),
     };
 
+    let clusterMetrics;
+    if (ds.mode === 'dedupe' && ds.clusterLabelsPath !== undefined) {
+      const labels = loadClusterLabels(ds.clusterLabelsPath);
+      const best = bestClusterPoint(lastPairs, leftRecords.length, labels, leftIds);
+      if (best !== null) {
+        clusterMetrics = {
+          bCubedBest: best.f1,
+          precision: best.precision,
+          recall: best.recall,
+          threshold: best.threshold,
+        };
+      }
+    }
+
     results.push({
       dataset: ds.name,
       mode: ds.mode,
@@ -213,6 +236,7 @@ export async function runEntityResolverAccuracyBenchmarks(
       candidatePairs: aggregated.predictedPairs,
       configFingerprint: `er-${ds.name}-v1`,
       toolVersion: entityResolverVersion,
+      ...(clusterMetrics === undefined ? {} : { clusterMetrics }),
     });
   }
 

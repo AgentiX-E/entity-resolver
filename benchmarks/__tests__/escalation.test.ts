@@ -55,6 +55,34 @@ describe('bCubedAtCut', () => {
   });
 });
 
+describe('bCubedAtCut with mergePolicy', () => {
+  it('keeps the partition layered under unique matching where closure would chain', () => {
+    // Two true pairs and a bridge edge above the cut: closure merges all four
+    // records into one cluster (B³ 2/3); unique matching accepts the two
+    // true pairs and leaves the bridge unused (B³ 1.0).
+    const bridge: MatchPair[] = [
+      { leftId: 0, rightId: 1, score: 0.95 },
+      { leftId: 2, rightId: 3, score: 0.9 },
+      { leftId: 1, rightId: 2, score: 0.85 },
+    ];
+    expect(bCubedAtCut(bridge, 4, labels, ids, 0.8).f1).toBeCloseTo(2 / 3, 12);
+    expect(bCubedAtCut(bridge, 4, labels, ids, 0.8, 'unique').f1).toBeCloseTo(1, 12);
+  });
+});
+
+describe('runEscalationStudy', () => {
+  it('rejects an unknown merge policy before touching the provider', async () => {
+    const { runEscalationStudy } = await import('../suites/escalation.js');
+    await expect(
+      runEscalationStudy({
+        datasets: ['WDC-Products-Multi-20cc-Unseen'],
+        mergePolicy: 'greedy' as unknown as 'connected',
+        dryRun: true,
+      }),
+    ).rejects.toThrow(/mergePolicy must be "connected" or "unique", got greedy/);
+  });
+});
+
 describe('dropLowestAtCut', () => {
   const pairs: MatchPair[] = [
     { leftId: 0, rightId: 1, score: 0.9 },
@@ -105,6 +133,7 @@ describe('renderEscalationMarkdown', () => {
     const metrics = { f1: 0.75, precision: 0.8, recall: 0.7 };
     const row: EscalationRow = {
       dataset: 'WDC-Products-Multi-20cc-Unseen',
+      mergePolicy: 'connected',
       pairs: 17617,
       cut: 3.2941,
       selected: 200,
@@ -134,10 +163,10 @@ describe('renderEscalationMarkdown', () => {
     };
     const md = renderEscalationMarkdown([row]);
     expect(md).toContain(
-      '| Dataset | Cap | Pairs | Sent | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / neutral | Tokens | USD/1k pairs |',
+      '| Dataset | Merge | Cap | Pairs | Sent | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / neutral | Tokens | USD/1k pairs |',
     );
     expect(md).toContain(
-      '| WDC-Products-Multi-20cc-Unseen | 200 | 17617 | 200 | 0.7500 | 0.7600 | +0.0100 | +0.0050 | 0.7510 | 12 / 8 | 34000 | 0.03 |',
+      '| WDC-Products-Multi-20cc-Unseen | connected | 200 | 17617 | 200 | 0.7500 | 0.7600 | +0.0100 | +0.0050 | 0.7510 | 12 / 8 | 34000 | 0.03 |',
     );
     expect(md).toContain('Gate reads at most 200 boundary pairs per cell');
     expect(md).toContain('Claude Sonnet 4.6 $3.95');

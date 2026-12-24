@@ -129,7 +129,9 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
   control, plus tokens and USD per 1,000 pairs against the 2026 published
   escalation ladder. `--pairs` takes one cap or a comma-separated list, each cap
   runs under its own `tokenBudget`, and the report carries a `Cap` column;
-  `--provider` defaults to `deepseek` and selects the shipped provider adapter.
+  `--provider` defaults to `deepseek` and selects the shipped provider adapter;
+  `--merge-policy=connected|unique` chooses the clustering rule applied to both
+  the baseline and the gated ranking (the report adds a `Merge` column);
   `--dry-run` selects without calling the provider.
 - **Merge policy.** `benchmarks/merge-policy.ts` runs the shipped pipeline once
   per multi-class split (SQL pushdown path) and scores the same ranking under
@@ -138,6 +140,19 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
   reports the best B-cubed point for each policy and B-cubed at the fixed
   connected-components best cut (converted from log-odds to probability), so the
   policy is measured apart from the cut position. Zero tokens.
+- **One parameter-estimation chain, pinned across paths.** The in-memory path,
+  the SQL pushdown path and the streaming SQL source path fit the same
+  level-wise model on the same candidate pairs with the same chance-agreement
+  sample: 40,000 independent uniform record pairs over the full product
+  (`sampleChancePairs`), deduplicated and independent of file order. The sample
+  is deliberately pair-level rather than a `perSide × perSide` cross of a few
+  hundred records: a record cross caps a sparse field's effective observations
+  at the record count, which moved Walmart-Amazon F1 between 0.6644 and 0.7085
+  across draws; independent pair sampling reproduces 0.7085 and returns
+  iTunes-Amazon to 0.9643. `sql-parity.test.ts` pins the two paths to the same
+  candidate list, weights (1e-4), and clustering on a real DuckDB; the same
+  protocol is applied to `DatasetResult.clusterMetrics` for entity-resolver and
+  the competitors (best B-cubed over each engine's own scored pairs).
 - **Best-F1 operating point.** For every engine the harness computes the exact
   precision–recall curve over all candidate pairs and reports the cut that
   maximises F1 on the ground truth. Every engine is scored the same way, so the

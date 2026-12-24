@@ -38,6 +38,11 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      escalation_policy:
+        description: 'Merge rule for the escalation sweep: connected or unique (greedy one-to-one)'
+        type: choice
+        options: ['connected', 'unique']
+        default: 'connected'
       zeroshot:
         description: 'Run the zero-shot LLM baseline (one call per document, no pipeline)'
         type: choice
@@ -1115,6 +1120,7 @@ jobs:
         run: >-
           node --import tsx benchmarks/escalation.ts
           --pairs=100,200,400 --budget=200000 --max-tokens=200 --model=deepseek-chat
+          --merge-policy=${{ inputs.escalation_policy || 'connected' }}
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 

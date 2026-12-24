@@ -26,7 +26,8 @@ const result = await runPipeline(records, config);
 
 - **Fellegi-Sunter probabilistic model** with EM estimation, match weights, TF adjustments
 - **Continuous-score aggregation**: label-free exponential tilt of the chance score distribution over raw similarity scores (`withContinuousAggregation` / `continuousAggregation`), zero labels and zero provider calls, in-memory and SQL pushdown parity
-- **Merge policy**: `mergePolicy: 'connected'` (default, transitive closure) or `'unique'` (greedy one-to-one matching via `uniqueMapping`), dispatched by `clusterScoredPairs`; on the WDC Products multi-class grid `'unique'` gains +0.0416 mean B-cubed (9/9 cells) at the best point and +0.0138 at the fixed cut, zero tokens
+- **Merge policy**: `mergePolicy: 'connected'` (default, transitive closure) or `'unique'` (greedy one-to-one matching via `uniqueMapping`), dispatched by `clusterScoredPairs`; on the WDC Products multi-class grid `'unique'` gains +0.0407 mean B-cubed (9/9 cells) at the best point and +0.0115 at the fixed cut, zero tokens
+- **Path parity**: in-memory, SQL pushdown and streaming SQL source paths share one estimator (same candidate pairs, 40,000 independent uniform chance pairs `sampleChancePairs`, same prior clamp); 20cc-Unseen agrees on 17,621 pairs, B-cubed 0.7521, cut 3.5894 bits and max weight difference 1.4e-6, pinned by `sql-parity.test.ts` on a real DuckDB
 - **Semantic view preset**: `withCompositeSemanticView` / `withSemanticView` append a calibrated `embedding_cosine` comparison (`TITLE_SEMANTIC_LEVELS`, `COMPOSED_SEMANTIC_LEVELS`); local ONNX encoder with a `maxTexts` budget
 - **8 blocking strategies**: Standard, Token, Sorted Neighborhood, Multi-pass, Meta-blocking, Suffix Arrays, Extended Q-Grams, TF-IDF
 - **23 scorers** (22 measures) with WASM acceleration (~5x faster), including CJK pinyin and organisation matching

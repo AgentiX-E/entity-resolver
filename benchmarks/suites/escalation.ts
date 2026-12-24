@@ -57,6 +57,8 @@ export interface EscalationOptions {
   readonly tokenBudget?: number;
   /** Model name; the gate defaults to its provider's chat model. */
   readonly model?: string;
+  /** Merge rule applied to the accepted pairs (default `connected`). */
+  readonly mergePolicy?: 'connected' | 'unique';
   /** Select and report without calling the provider; no key needed. */
   readonly dryRun?: boolean;
   /** Provider API key; required unless `dryRun`. */
@@ -72,6 +74,7 @@ interface ClusterMetricsRow {
 
 export interface EscalationRow {
   readonly dataset: string;
+  readonly mergePolicy: 'connected' | 'unique';
   readonly pairs: number;
   readonly cut: number;
   readonly selected: number;
@@ -160,6 +163,10 @@ export async function runEscalationStudy(
   const tokenBudget = options.tokenBudget ?? 150_000;
   const model = options.model ?? 'deepseek-chat';
   const provider = options.provider ?? 'deepseek';
+  const mergePolicy = options.mergePolicy ?? 'connected';
+  if (mergePolicy !== 'connected' && mergePolicy !== 'unique') {
+    throw new Error(`mergePolicy must be "connected" or "unique", got ${String(mergePolicy)}`);
+  }
   const dryRun = options.dryRun === true;
 
   if (!dryRun && (options.apiKey === undefined || options.apiKey === '')) {
@@ -218,21 +225,34 @@ export async function runEscalationStudy(
     const runBase = async () => {
       const backend = new NodeDuckDBBackend(':memory:');
       try {
-        return await runPipeline(pool, base, { sqlBackend: backend });
+        return await runPipeline(
+          pool,
+          mergePolicy === 'connected' ? base : { ...base, mergePolicy },
+          { sqlBackend: backend },
+        );
       } finally {
         await backend.close();
       }
     };
 
     const baseline = await runBase();
-    const baselinePoint = bestClusterPoint(baseline.scoredPairs, pool.length, labels, ids);
+    const baselinePoint = bestClusterPoint(baseline.scoredPairs, pool.length, labels, ids, {
+      mergePolicy,
+    });
     if (baselinePoint === null) throw new Error(`no cluster point for ${name}`);
     // The cluster sweep ranks on the log-odds bits (`weight`); the gate's
     // threshold and the product's matching cut live on the probability scale.
     // Converting once here keeps both sides of the comparison at the same cut.
     const cut = baselinePoint.threshold;
     const cutProbability = weightToProbability(cut);
-    const baselineAtCut = bCubedAtCut(baseline.scoredPairs, pool.length, labels, ids, cut);
+    const baselineAtCut = bCubedAtCut(
+      baseline.scoredPairs,
+      pool.length,
+      labels,
+      ids,
+      cut,
+      mergePolicy,
+    );
 
     if (dryRun) {
       for (const cap of pairCaps) {
@@ -241,7 +261,7 @@ export async function runEscalationStudy(
           `[dry-run] ${name}: pairs=${baseline.scoredPairs.length} cut=${cut.toFixed(4)} ` +
             `pCut=${cutProbability.toFixed(4)} baselineB3=${baselinePoint.f1.toFixed(4)} ` +
             `cap=${cap} wouldSend=${selected}/${cap} budget=${tokenBudget} ` +
-            `maxTokensPerPair=${maxTokensPerPair} provider=${provider}`,
+            `maxTokensPerPair=${maxTokensPerPair} provider=${provider} mergePolicy=${mergePolicy}`,
         );
       }
       continue;
@@ -264,7 +284,12 @@ export async function runEscalationStudy(
       try {
         escalated = await runPipeline(
           pool.map((record) => ({ ...record })),
-          { ...base, matchThreshold: cutProbability, boundaryGate: gateConfig },
+          {
+            ...base,
+            ...(mergePolicy === 'connected' ? {} : { mergePolicy }),
+            matchThreshold: cutProbability,
+            boundaryGate: gateConfig,
+          },
           { sqlBackend: backend },
         );
       } finally {
@@ -274,19 +299,31 @@ export async function runEscalationStudy(
       const gate = escalated.boundaryGate;
       if (gate === undefined) throw new Error(`the gate did not run for ${name}`);
 
-      const gatedPoint = bestClusterPoint(escalated.scoredPairs, pool.length, labels, ids);
+      const gatedPoint = bestClusterPoint(escalated.scoredPairs, pool.length, labels, ids, {
+        mergePolicy,
+      });
       if (gatedPoint === null) throw new Error(`no gated cluster point for ${name}`);
-      const gatedAtCut = bCubedAtCut(escalated.scoredPairs, pool.length, labels, ids, cut);
+      const gatedAtCut = bCubedAtCut(
+        escalated.scoredPairs,
+        pool.length,
+        labels,
+        ids,
+        cut,
+        mergePolicy,
+      );
 
       const controlPairs = dropLowestAtCut(baseline.scoredPairs, cut, gate.rejected);
-      const controlPoint = bestClusterPoint(controlPairs, pool.length, labels, ids);
+      const controlPoint = bestClusterPoint(controlPairs, pool.length, labels, ids, {
+        mergePolicy,
+      });
       if (controlPoint === null) throw new Error(`no control cluster point for ${name}`);
-      const controlAtCut = bCubedAtCut(controlPairs, pool.length, labels, ids, cut);
+      const controlAtCut = bCubedAtCut(controlPairs, pool.length, labels, ids, cut, mergePolicy);
 
       const totalTokens = gate.promptTokens + gate.completionTokens;
       const costUSD = gate.costUSD;
       const row: EscalationRow = {
         dataset: name,
+        mergePolicy,
         pairs: baseline.scoredPairs.length,
         cut,
         selected: gate.evaluated,
@@ -346,13 +383,13 @@ export async function runEscalationStudy(
 /** Markdown table for the report artifact. */
 export function renderEscalationMarkdown(rows: readonly EscalationRow[]): string {
   const lines: string[] = [
-    '| Dataset | Cap | Pairs | Sent | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / neutral | Tokens | USD/1k pairs |',
-    '| ------- | --: | ----: | ---: | ----------: | -------: | -----: | -------: | ---------: | -----------------: | -----: | -----------: |',
+    '| Dataset | Merge | Cap | Pairs | Sent | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / neutral | Tokens | USD/1k pairs |',
+    '| ------- | ----- | --: | ----: | ---: | ----------: | -------: | -----: | -------: | ---------: | -----------------: | -----: | -----------: |',
   ];
   for (const row of rows) {
     const signed = (value: number): string => `${value >= 0 ? '+' : ''}${value.toFixed(4)}`;
     lines.push(
-      `| ${row.dataset} | ${row.pairsPerRun} | ${row.pairs} | ${row.selected} | ` +
+      `| ${row.dataset} | ${row.mergePolicy} | ${row.pairsPerRun} | ${row.pairs} | ${row.selected} | ` +
         `${row.baselineBest.f1.toFixed(4)} | ` +
         `${row.gatedBest.f1.toFixed(4)} | ${signed(row.deltaBestF1)} | ${signed(row.deltaAtCutF1)} | ` +
         `${row.controlBest.f1.toFixed(4)} | ${row.verdicts.rejected} / ${row.verdicts.neutral} | ` +

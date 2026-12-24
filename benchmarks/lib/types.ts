@@ -113,6 +113,16 @@ export interface DatasetConfig {
 }
 
 /** Result for a single tool on a single dataset. */
+/** Best B-cubed clustering reached by a tool's own score ranking. */
+export interface ClusterSummary {
+  /** B-cubed F1 at the ranking's best cut under connected-components closure. */
+  readonly bCubedBest: number;
+  readonly precision: number;
+  readonly recall: number;
+  /** Score threshold at the best B-cubed point (log-odds bits when available). */
+  readonly threshold: number;
+}
+
 export interface DatasetResult {
   dataset: string;
   mode: string;
@@ -121,6 +131,8 @@ export interface DatasetResult {
   trueMatchCount: number;
   metrics: AggregatedMetrics;
   timing: TimingStats;
+  /** Present for record-labelled datasets, measured on the same protocol for every tool. */
+  clusterMetrics?: ClusterSummary;
   /** Total candidate pairs produced. */
   candidatePairs: number;
   /** Configuration fingerprint for reproducibility. */

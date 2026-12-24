@@ -179,8 +179,8 @@ low-level building blocks (`fitContinuousTilt`, `continuousTiltWeight`,
 `sampleRecordIndices`, `resolveContinuousAggregation`) are exported as well,
 and the configuration option is named `continuousAggregation`. Measured on the
 WDC Products multi-class grid the tilt recovers the supervised raw headroom
-without labels (+0.0182 pair F1 on 8/9 cells and +0.0224 B-cubed on 9/9); on
-the pair-wise labelled universe it trades on seen cells (mean -0.0076 F1, 2/9
+without labels (+0.0187 pair F1 on 8/9 cells and +0.0198 B-cubed on 9/9); on
+the pair-wise labelled universe it trades on seen cells (mean -0.0131 F1, 1/9
 positive), so it ships as an explicit mode rather than replacing the discrete
 estimator by default. It degrades when stacked on top of the composite semantic
 view (the semantic ladder's level weights carry more information than a linear
@@ -212,8 +212,8 @@ dispatcher that the in-memory path, the SQL pushdown path and
 runners before any engine work.
 
 Measured on the nine WDC Products multi-class cells (1,000 offers, 500
-reference clusters of exactly two offers each), `'unique'` gains **+0.0416 mean
-B³ at the best point (9/9 cells)** and **+0.0138 at the fixed connected-
+reference clusters of exactly two offers each), `'unique'` gains **+0.0407 mean
+B³ at the best point (9/9 cells)** and **+0.0115 at the fixed connected-
 components cut (9/9)** with the identical ranking and zero model tokens (see
 `BENCHMARKS.md`). It is opt-in because one-to-one matching caps an entity at two
 records: on catalogues where one entity legitimately owns three or more records

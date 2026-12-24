@@ -32,6 +32,8 @@ import {
   aggregateMetrics,
   pairKey,
 } from '../lib/metrics.js';
+import { bestClusterPoint } from '../lib/cluster-metrics.js';
+import { loadCsvViaPython } from '../lib/csv.js';
 
 /** Splink major version {@link generateSplinkScript} targets. */
 export const SUPPORTED_SPLINK_MAJOR = 5;
@@ -189,6 +191,32 @@ function toDatasetResults(
     const first = points[0]!;
     const lastRun = runs[runs.length - 1]!;
 
+    // B-cubed on the same record-labelled datasets and the same protocol as
+    // entity-resolver: the tool's own pair ranking clustered by closure.
+    let clusterMetrics;
+    if (ds.mode === 'dedupe' && ds.clusterLabelsPath !== undefined) {
+      const labels = loadClusterLabels(ds.clusterLabelsPath);
+      const records = loadCsvViaPython(ds.leftPath, ds.encoding);
+      const ids = records.map((record) => String(record.id ?? ''));
+      const indexById = new Map(ids.map((id, index) => [id, index]));
+      const matchPairs = runs[0]!.pairs
+        .map(([left, right, score]) => ({
+          leftId: indexById.get(left) ?? -1,
+          rightId: indexById.get(right) ?? -1,
+          score,
+        }))
+        .filter((pair) => pair.leftId >= 0 && pair.rightId >= 0 && pair.leftId !== pair.rightId);
+      const best = bestClusterPoint(matchPairs, records.length, labels, ids);
+      if (best !== null) {
+        clusterMetrics = {
+          bCubedBest: best.f1,
+          precision: best.precision,
+          recall: best.recall,
+          threshold: best.threshold,
+        };
+      }
+    }
+
     console.log(
       `    F1=${metrics.f1.toFixed(4)}±${metrics.f1StdDev.toFixed(4)} ` +
         `P=${metrics.precision.toFixed(4)} R=${metrics.recall.toFixed(4)} ` +
@@ -222,6 +250,7 @@ function toDatasetResults(
       candidatePairs: metrics.predictedPairs,
       configFingerprint: `${lastRun.tool}-shared-fields-exact-pr-curve@${first.threshold.toFixed(4)}`,
       toolVersion: version,
+      ...(clusterMetrics === undefined ? {} : { clusterMetrics }),
     };
   });
 }

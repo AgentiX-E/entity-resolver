@@ -206,20 +206,41 @@ export function predictedClusters(
   pairs: readonly MatchPair[],
   totalRecords: number,
   threshold: number,
+  mergePolicy: 'connected' | 'unique' = 'connected',
 ): Map<EntityId, Cluster> {
-  const parent = Array.from({ length: totalRecords }, (_, i) => i);
-  for (const pair of validPairs(pairs, totalRecords)) {
-    if (rankScore(pair) < threshold) continue;
-    const a = find(parent, pair.leftId);
-    const b = find(parent, pair.rightId);
-    if (a !== b) parent[b] = a;
-  }
   const groups = new Map<number, number[]>();
-  for (let i = 0; i < totalRecords; i++) {
-    const root = find(parent, i);
-    const members = groups.get(root);
-    if (members === undefined) groups.set(root, [i]);
-    else members.push(i);
+  if (mergePolicy === 'unique') {
+    // Greedy one-to-one matching: the product's `uniqueMapping` accepts an
+    // edge only while both endpoints are free, walking the ranking in
+    // descending rank with the canonical tie order.
+    const ranked = validPairs(pairs, totalRecords)
+      .filter((pair) => rankScore(pair) >= threshold)
+      .map((pair) => ({ left: pair.leftId, right: pair.rightId, rank: rankScore(pair) }))
+      .sort((a, b) => b.rank - a.rank || a.left - b.left || a.right - b.right);
+    const used = new Uint8Array(totalRecords);
+    for (const edge of ranked) {
+      if (used[edge.left] === 1 || used[edge.right] === 1) continue;
+      used[edge.left] = 1;
+      used[edge.right] = 1;
+      groups.set(edge.left, [edge.left, edge.right]);
+    }
+    for (let i = 0; i < totalRecords; i++) {
+      if (used[i] === 0) groups.set(i, [i]);
+    }
+  } else {
+    const parent = Array.from({ length: totalRecords }, (_, i) => i);
+    for (const pair of validPairs(pairs, totalRecords)) {
+      if (rankScore(pair) < threshold) continue;
+      const a = find(parent, pair.leftId);
+      const b = find(parent, pair.rightId);
+      if (a !== b) parent[b] = a;
+    }
+    for (let i = 0; i < totalRecords; i++) {
+      const root = find(parent, i);
+      const members = groups.get(root);
+      if (members === undefined) groups.set(root, [i]);
+      else members.push(i);
+    }
   }
   const clusters = new Map<EntityId, Cluster>();
   for (const [root, memberIds] of groups) {
