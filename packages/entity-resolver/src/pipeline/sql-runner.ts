@@ -41,12 +41,13 @@ import {
   computeTermFrequencyCorrection,
   TFAdjustmentLookup,
 } from '../fellegi-sunter/tf-adjust.js';
-import { connectedComponents } from '../clustering/algorithms.js';
+import { clusterScoredPairs } from '../clustering/algorithms.js';
+import type { MergePolicy } from '../clustering/algorithms.js';
 import { getScorer } from '../matching/scorers/registry.js';
 import type { CandidatePair } from '../blocking/types.js';
 import { comparisonKey } from '../matching/comparison.js';
 import type { ComparisonVector } from '../matching/comparison.js';
-import { IOError } from '../errors/hierarchy.js';
+import { IOError, ValidationError } from '../errors/hierarchy.js';
 
 const RECORDS_TABLE = '__er_records';
 const CANDIDATES_TABLE = '__er_candidates';
@@ -80,6 +81,19 @@ export async function runPipelineFromSqlSource(
 ): Promise<PipelineResult> {
   const logger = config.options?.logger ?? NoopLogger;
   const startTime = Date.now();
+
+  const requestedPolicy = config.pipeline.mergePolicy as string | undefined;
+  if (
+    requestedPolicy !== undefined &&
+    requestedPolicy !== 'connected' &&
+    requestedPolicy !== 'unique'
+  ) {
+    throw new ValidationError(
+      `config.mergePolicy must be "connected" or "unique", got ${requestedPolicy}`,
+      { operation: 'runPipelineFromSqlSource' },
+    );
+  }
+  const mergePolicy: MergePolicy = requestedPolicy ?? 'connected';
 
   if (config.sqlRules.length === 0) {
     // Without a rule the generated statement would be empty, which every
@@ -308,7 +322,12 @@ export async function runPipelineFromSqlSource(
   });
 
   // ── Stage 7: Clustering ──
-  const clustering = connectedComponents(scoredPairs, totalRecords, config.pipeline.matchThreshold);
+  const clustering = clusterScoredPairs(
+    scoredPairs,
+    totalRecords,
+    config.pipeline.matchThreshold,
+    mergePolicy,
+  );
 
   // ── Cleanup ──
   await config.backend.close();

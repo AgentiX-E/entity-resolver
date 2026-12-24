@@ -62,7 +62,15 @@ first, because a table without it is a claim, not evidence.
     explicit pair count, per-request token cap and total token budget; the
     escalation study reports its bill per 1,000 pairs beside the 2026 published
     escalation prices, and a run whose neutral share exceeds the threshold fails
-    rather than billing an unparseable reply as a verdict.
+    rather than billing an unparseable     reply as a verdict.
+13. **Merge policies are compared on the same ranking.** The merge-policy study
+    (`benchmarks/merge-policy.ts`) scores the multi-class grid once through the
+    shipped pipeline, then scores B-cubed under two merge policies over the
+    identical score ranking: the default connected components and greedy
+    one-to-one matching (`uniqueMapping`, exposed as `mergePolicy: 'unique'`).
+    Both the best-B-cubed point and a fixed cut (the connected-components best
+    cut, converted from log-odds to probability) are reported, so the policy is
+    isolated from where the cut sits; the arm is zero-token.
 
 Reproduce locally:
 
@@ -3957,7 +3965,9 @@ errors live at that cut's margin. `benchmarks/escalation.ts` runs the shipped
 is converted from log-odds bits to its probability threshold, the gate reads
 at most 200 weakest pairs at or above it under a 150,000-token ceiling
 (`deepseek-chat`, `maxTokensPerPair: 200`, `circuitBreakerThreshold: 3`), and
-each cell reports B-cubed at the fixed cut before the gate, after the gate and
+the study accepts a list of caps (`--pairs=100,200,400`, each under its own
+budget) and reports a `Cap` column; the rows below are the 200-pair cap. Each
+cell reports B-cubed at the fixed cut before the gate, after the gate and
 after a same-size drop-by-score control that removes the same number of pairs
 the gate rejected.
 
@@ -3995,6 +4005,91 @@ the gate rejected.
   what it read or spent. Fixed in the same iteration with a regression test
   through `runPipeline` + `sqlBackend` (failing test written first). The
   escalation study is dispatch-only and budgeted; a dry run needs no key.
+
+---
+
+## Merge policy on the multi-class grid
+
+Connected components and greedy one-to-one matching read the same scored pairs
+differently once a candidate has more than one edge. The multi-class grid makes
+the difference visible: every split has 1,000 offers and 500 reference clusters
+of exactly two offers, so connected components can chain three or four records
+through weak bridge pairs into one cluster, while one-to-one matching
+(`uniqueMapping`, shipped as `mergePolicy: 'unique'`) pairs each record at most
+once. `benchmarks/merge-policy.ts` runs the shipped pipeline through the SQL
+pushdown path once per cell and scores the identical ranking under both
+policies — best B-cubed point and a fixed cut (the connected-components best
+cut, converted from log-odds with `weightToProbability`) — so the comparison
+isolates the merge rule from where the cut lands.
+
+| Split | Pairs | CC best B³ | Unique best B³ | Δ best | CC at cut | Unique at cut | Δ at cut | Unique P / R |
+| ----- | ----: | ---------: | -------------: | -----: | --------: | ------------: | -------: | ------------ |
+| WDC-Products-Multi | 21,622 | 0.6822 | **0.7015** | +0.0192 | 0.6822 | **0.6910** | +0.0088 | 0.859 / 0.578 |
+| WDC-Products-Multi-HalfSeen | 18,749 | 0.7101 | **0.7565** | +0.0463 | 0.7101 | **0.7210** | +0.0108 | 0.892 / 0.605 |
+| WDC-Products-Multi-Unseen | 17,160 | 0.7041 | **0.7569** | +0.0529 | 0.7041 | **0.7127** | +0.0086 | 0.924 / 0.580 |
+| WDC-Products-Multi-50cc | 20,091 | 0.7206 | **0.7409** | +0.0202 | 0.7206 | **0.7238** | +0.0031 | 0.894 / 0.608 |
+| WDC-Products-Multi-50cc-HalfSeen | 18,735 | 0.7375 | **0.7716** | +0.0342 | 0.7375 | **0.7398** | +0.0023 | 0.900 / 0.628 |
+| WDC-Products-Multi-50cc-Unseen | 16,429 | 0.7405 | **0.7851** | +0.0445 | 0.7405 | **0.7549** | +0.0143 | 0.902 / 0.649 |
+| WDC-Products-Multi-20cc | 19,067 | 0.7326 | **0.7784** | +0.0458 | 0.7326 | **0.7463** | +0.0137 | 0.905 / 0.635 |
+| WDC-Products-Multi-20cc-HalfSeen | 17,205 | 0.7545 | **0.8064** | +0.0519 | 0.7545 | **0.7921** | +0.0376 | 0.902 / 0.706 |
+| WDC-Products-Multi-20cc-Unseen | 17,617 | 0.7521 | **0.8113** | +0.0593 | 0.7521 | **0.7765** | +0.0245 | 0.933 / 0.665 |
+
+Mean ΔB³ **+0.0416 at the best point (9/9 cells)** and **+0.0138 at the fixed
+cut (9/9 cells)**.
+
+- **The gain is the merge rule, not a re-thresholding.** At the connected-
+  components best cut, whose probability is fixed before either policy runs,
+  one-to-one matching still improves all nine cells (+0.0023 to +0.0376). The
+  best-point gap is larger because the two policies prefer different cuts, and
+  the fixed-cut column removes that freedom. On 20cc-Unseen the unique policy
+  reads precision 0.933 at recall 0.665: it declines to merge a record twice
+  rather than trading precision away for recall.
+- **Why connected components lose here, and why it stays the default.** The
+  500 reference clusters of size two imply one true pair per entity; a bridge
+  pair (a false positive between two entities) merges two pairs of two into a
+  cluster of four, and B-cubed charges the whole cluster. The same property is
+  why `unique` is opt-in: on a catalogue where one entity legitimately has three
+  or more records (authors, organisations, a product across five retailers),
+  one-to-one matching caps that entity at two and loses the remaining records.
+  `runPipeline` therefore keeps `connected` as the default and exposes
+  `mergePolicy: 'unique'` on `PipelineConfig`, which dispatches through the
+  exported `clusterScoredPairs`; the SQL pushdown path and the in-memory path
+  share the same dispatcher, with regression tests on both.
+- **Competitor mechanisms measured and not adopted yet.** Two closer relatives
+  were tried on 20cc-Unseen in the same exploratory harness before shipping:
+  PyJedAI-style centre clustering peaked at B³ 0.7761 over its threshold sweep
+  (0.5 → 0.7414, 0.3 → 0.7463, 0.1 → 0.7761, 0.03 → 0.7659, 0.01 → 0.7588);
+  the shipped `verifiedMergeClustering` (greedy centre assignment plus a k=3
+  representative cross-cluster veto, after the Walmart verified-merge design)
+  reached 0.7251 at its best threshold because with no external verifier its
+  veto stage re-reads the same pair scores it is meant to check. Max-flow cut
+  clustering degraded to one cluster at its tested probability thresholds. In
+  the same pilot greedy one-to-one scored 0.8083. A verified merge only adds
+  information when the veto carries evidence the scorer does not already have,
+  so the verified-merge path stays unshipped until a provider-agnostic veto can
+  be measured against this baseline. The literature agrees on the mechanism:
+  one-to-one matching is the standard remedy for transitive over-merging
+  (Papadakis et al., VLDB J 2023), and the closure threshold cannot be
+  calibrated from pairwise metrics because the linkage cost depends on the
+  extremal aggregation (Talburt et al., Frontiers Big Data 2026, Case Count
+  Metric), so the policy must be isolated at a fixed cut as above.
+- **A tie-order defect surfaced while re-running the study.** Two consecutive
+  runs agreed on the best-point columns and disagreed on the at-cut column:
+  SQL row order is not guaranteed, and `uniqueMapping` broke equal-score ties
+  by arrival order, so a tied edge decided which of two competing merges
+  happened. `uniqueMapping` and the benchmark mirror now break ties on record
+  id (`leftId`, then `rightId`), tests pin shuffled input to the same clusters,
+  and the report is byte-identical across reruns.
+- **Cost is zero.** The study reuses the label-free pipeline that the other
+  zero-token arms run: 9 cells in about 13 s locally, no provider calls, no API
+  key, CI job `merge-policy` on every push.
+- **Open item: path parity.** On 20cc-Unseen the same configuration through the
+  in-memory (JS) path produced 17,621 pairs with best B³ 0.7548 at -2.826 bits,
+  against 17,617 pairs with best B³ 0.7521 at 3.294 bits on the SQL pushdown
+  path — a candidate-set and score-scale divergence consistent with the EM
+  sampling difference between the paths. The study is pinned to the pushdown
+  path so the two policies are compared on one ranking; reconciling the paths
+  is tracked as the next correctness item.
 
 ---
 

@@ -447,8 +447,13 @@ export type { TfIdfBlockingConfig } from './blocking/tfidf-blocking.js';
 export { tfidfBlocking, bm25Score, computeAvgDocLen } from './blocking/tfidf-blocking.js';
 
 // Clustering
-export type { ClusteringResult, ClusteringMetadata } from './clustering/algorithms.js';
-export { connectedComponents, dbscanClustering, uniqueMapping } from './clustering/algorithms.js';
+export type { ClusteringResult, ClusteringMetadata, MergePolicy } from './clustering/algorithms.js';
+export {
+  connectedComponents,
+  clusterScoredPairs,
+  dbscanClustering,
+  uniqueMapping,
+} from './clustering/algorithms.js';
 
 // Clustering (pyJedAI extensions)
 export type {

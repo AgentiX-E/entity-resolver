@@ -14,6 +14,7 @@ interface PipelineConfig {
   tfFields?: readonly string[];     // term-frequency correction fields
   autoConfigure?: boolean;          // set by autoConfigure(); does not replace the fields above
   boundaryGate?: BoundaryGateConfig; // optional LLM gate at the decision margin
+  mergePolicy?: MergePolicy;        // 'connected' (default) or 'unique' (one-to-one)
 }
 
 interface BlockingPass {
@@ -184,6 +185,42 @@ positive), so it ships as an explicit mode rather than replacing the discrete
 estimator by default. It degrades when stacked on top of the composite semantic
 view (the semantic ladder's level weights carry more information than a linear
 cosine term), so enable it for lexical-only clustering workloads.
+
+### Merge policy
+
+`mergePolicy` decides how accepted pairs become clusters after scoring. The
+default, `'connected'`, takes the transitive closure of the accepted pairs
+(`connectedComponents`): an entity with three or more records stays whole, and a
+single false-positive bridge joins two entities into one cluster.
+`'unique'` runs greedy one-to-one matching (`uniqueMapping`): pairs are read in
+descending score order and a pair is merged only when neither record has been
+merged yet, so each record joins at most one other.
+
+```typescript
+import { runPipeline } from '@agentix-e/entity-resolver';
+
+const result = await runPipeline(records, {
+  ...config,
+  mergePolicy: 'unique', // one-to-one matching; default is 'connected'
+});
+```
+
+`clusterScoredPairs(pairs, totalRecords, threshold, policy)` is the exported
+dispatcher that the in-memory path, the SQL pushdown path and
+`runPipelineFromSqlSource` all call, and an unknown policy throws
+`ClusteringError` from the dispatcher and `ValidationError` from the pipeline
+runners before any engine work.
+
+Measured on the nine WDC Products multi-class cells (1,000 offers, 500
+reference clusters of exactly two offers each), `'unique'` gains **+0.0416 mean
+B³ at the best point (9/9 cells)** and **+0.0138 at the fixed connected-
+components cut (9/9)** with the identical ranking and zero model tokens (see
+`BENCHMARKS.md`). It is opt-in because one-to-one matching caps an entity at two
+records: on catalogues where one entity legitimately owns three or more records
+(authors, organisations, a product sold by many retailers), closure keeps those
+records together while `'unique'` leaves the extra records unmerged. Choose
+`'unique'` when the catalogue is dominated by two-record entities or when
+false-positive bridges are the dominant error; keep `'connected'` otherwise.
 
 ### Local embedding model assets
 

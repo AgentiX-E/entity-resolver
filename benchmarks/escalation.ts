@@ -16,6 +16,7 @@ import {
   runEscalationStudy,
   writeEscalationReport,
 } from './suites/escalation.js';
+import type { EscalationProvider } from './suites/escalation.js';
 
 function argValue(prefix: string): string | undefined {
   const hit = process.argv.find((value) => value.startsWith(prefix));
@@ -30,15 +31,22 @@ const pairs = argValue('--pairs=');
 const budget = argValue('--budget=');
 const maxTokens = argValue('--max-tokens=');
 const model = argValue('--model=');
+const provider = argValue('--provider=');
+
+function parsePairs(value: string): number | number[] {
+  const parts = value.split(',').filter(Boolean).map(Number);
+  return parts.length === 1 ? parts[0]! : parts;
+}
 
 try {
   const { rows } = await runEscalationStudy({
     datasets,
     dryRun,
-    ...(pairs === undefined ? {} : { pairsPerRun: Number(pairs) }),
+    ...(pairs === undefined ? {} : { pairsPerRun: parsePairs(pairs) }),
     ...(budget === undefined ? {} : { tokenBudget: Number(budget) }),
     ...(maxTokens === undefined ? {} : { maxTokensPerPair: Number(maxTokens) }),
     ...(model === undefined ? {} : { model }),
+    ...(provider === undefined ? {} : { provider: provider as EscalationProvider }),
     ...(process.env['DEEPSEEK_API_KEY'] === undefined
       ? {}
       : { apiKey: process.env['DEEPSEEK_API_KEY'] }),

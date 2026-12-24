@@ -29,7 +29,8 @@ pip install pandas polars "splink>=5,<6" "goldenmatch>=3,<4"
 | Boundary gate study | `node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --top 600` | Paid; needs `DEEPSEEK_API_KEY` |
 | Embedding comparator study (WDC Products pair-wise + multi-class grids: title, composite and continuous-tilt arms) | `node --import tsx benchmarks/embedding.ts` | Local ONNX model, zero tokens / no API key |
 | Anti-leakage synthetic board (clean / light / heavy / twin; pair F1 and B³) | `node --import tsx benchmarks/antileak.ts` | Seeded generator, nonce-bound model codes, zero tokens |
-| Bounded LLM escalation on the WDC multi-class band | `node --import tsx benchmarks/escalation.ts --dry-run` | Paid unless `--dry-run`; needs `DEEPSEEK_API_KEY`; at most 200 pairs under a 150K-token budget per cell |
+| Bounded LLM escalation on the WDC multi-class band | `node --import tsx benchmarks/escalation.ts --dry-run` | Paid unless `--dry-run`; needs `DEEPSEEK_API_KEY`; sweeps `--pairs=100,200,400` (each cap under its own `--budget`) and accepts `--provider` |
+| Merge policy on the WDC multi-class grid (connected components vs greedy one-to-one) | `node --import tsx benchmarks/merge-policy.ts` | Deterministic, zero tokens |
 
 The deterministic linkage and extraction-pattern tiers spend **zero** model
 tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
@@ -126,7 +127,17 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
   under an explicit `tokenBudget`, and the cell reports B-cubed at the fixed
   cut before the gate, after the gate and after a same-size drop-by-score
   control, plus tokens and USD per 1,000 pairs against the 2026 published
-  escalation ladder. `--dry-run` selects without calling the provider.
+  escalation ladder. `--pairs` takes one cap or a comma-separated list, each cap
+  runs under its own `tokenBudget`, and the report carries a `Cap` column;
+  `--provider` defaults to `deepseek` and selects the shipped provider adapter.
+  `--dry-run` selects without calling the provider.
+- **Merge policy.** `benchmarks/merge-policy.ts` runs the shipped pipeline once
+  per multi-class split (SQL pushdown path) and scores the same ranking under
+  connected components (`mergePolicy: 'connected'`, the default) and greedy
+  one-to-one matching (`mergePolicy: 'unique'`, product `uniqueMapping`). It
+  reports the best B-cubed point for each policy and B-cubed at the fixed
+  connected-components best cut (converted from log-odds to probability), so the
+  policy is measured apart from the cut position. Zero tokens.
 - **Best-F1 operating point.** For every engine the harness computes the exact
   precision–recall curve over all candidate pairs and reports the cut that
   maximises F1 on the ground truth. Every engine is scored the same way, so the

@@ -206,6 +206,30 @@ describe('runPipeline validation and limits', () => {
     ).rejects.toThrow(/matchThreshold must be a number/);
   });
 
+  it('rejects an unknown merge policy', async () => {
+    await expect(
+      runPipeline(records, {
+        ...defaultConfig,
+        mergePolicy: 'best' as unknown as NonNullable<PipelineConfig['mergePolicy']>,
+      }),
+    ).rejects.toThrow(/config\.mergePolicy must be "connected" or "unique"/);
+  });
+
+  it('unique merge caps every cluster at one pair while connected chains them', async () => {
+    const identical = [
+      { given_name: 'John', surname: 'Smith' },
+      { given_name: 'John', surname: 'Smith' },
+      { given_name: 'John', surname: 'Smith' },
+      { given_name: 'John', surname: 'Smith' },
+    ];
+    const chained = await runPipeline(identical, defaultConfig);
+    expect(chained.statistics.maxClusterSize).toBeGreaterThan(2);
+
+    const matched = await runPipeline(identical, { ...defaultConfig, mergePolicy: 'unique' });
+    expect(matched.statistics.maxClusterSize).toBe(2);
+    expect(matched.statistics.totalClusters).toBe(2);
+  });
+
   it('caps the candidate pairs when maxPairs is set', async () => {
     const wide: RawRecord[] = Array.from({ length: 40 }, (_, i) => ({
       given_name: i % 2 ? 'John' : 'Jon',

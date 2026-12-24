@@ -43,10 +43,14 @@ export const ESCALATION_DATASETS = [
   'WDC-Products-Multi',
 ];
 
+export type EscalationProvider = 'deepseek' | 'openai' | 'anthropic' | 'ollama' | 'custom';
+
 export interface EscalationOptions {
   readonly datasets?: readonly string[];
-  /** Boundary pairs sent per cell. */
-  readonly pairsPerRun?: number;
+  /** Boundary pairs sent per cell, or a list of caps to sweep in one run. */
+  readonly pairsPerRun?: number | readonly number[];
+  /** Provider the shipped boundary gate talks to (default `deepseek`). */
+  readonly provider?: EscalationProvider;
   /** Token ceiling per request. */
   readonly maxTokensPerPair?: number;
   /** Hard ceiling on prompt + completion tokens per cell. */
@@ -147,10 +151,15 @@ export async function runEscalationStudy(
   options: EscalationOptions = {},
 ): Promise<{ rows: EscalationRow[]; dryRun: boolean }> {
   const datasets = options.datasets ?? ESCALATION_DATASETS;
-  const pairsPerRun = options.pairsPerRun ?? 200;
+  const rawCaps = options.pairsPerRun ?? 200;
+  const pairCaps = (Array.isArray(rawCaps) ? [...rawCaps] : [rawCaps]).map(Number);
+  if (pairCaps.length === 0 || pairCaps.some((cap) => !Number.isInteger(cap) || cap <= 0)) {
+    throw new Error('pairsPerRun must be a positive integer or a non-empty list of them');
+  }
   const maxTokensPerPair = options.maxTokensPerPair ?? 200;
   const tokenBudget = options.tokenBudget ?? 150_000;
   const model = options.model ?? 'deepseek-chat';
+  const provider = options.provider ?? 'deepseek';
   const dryRun = options.dryRun === true;
 
   if (!dryRun && (options.apiKey === undefined || options.apiKey === '')) {
@@ -226,109 +235,109 @@ export async function runEscalationStudy(
     const baselineAtCut = bCubedAtCut(baseline.scoredPairs, pool.length, labels, ids, cut);
 
     if (dryRun) {
-      const selected = selectBoundaryPairs(
-        baseline.scoredPairs,
-        cutProbability,
-        pairsPerRun,
-      ).length;
-      console.log(
-        `[dry-run] ${name}: pairs=${baseline.scoredPairs.length} cut=${cut.toFixed(4)} ` +
-          `pCut=${cutProbability.toFixed(4)} baselineB3=${baselinePoint.f1.toFixed(4)} ` +
-          `wouldSend=${selected}/${pairsPerRun} budget=${tokenBudget} ` +
-          `maxTokensPerPair=${maxTokensPerPair}`,
-      );
+      for (const cap of pairCaps) {
+        const selected = selectBoundaryPairs(baseline.scoredPairs, cutProbability, cap).length;
+        console.log(
+          `[dry-run] ${name}: pairs=${baseline.scoredPairs.length} cut=${cut.toFixed(4)} ` +
+            `pCut=${cutProbability.toFixed(4)} baselineB3=${baselinePoint.f1.toFixed(4)} ` +
+            `cap=${cap} wouldSend=${selected}/${cap} budget=${tokenBudget} ` +
+            `maxTokensPerPair=${maxTokensPerPair} provider=${provider}`,
+        );
+      }
       continue;
     }
 
-    const gateConfig = {
-      apiKey: options.apiKey,
-      provider: 'deepseek',
-      model,
-      pairsPerRun,
-      maxTokensPerPair,
-      tokenBudget,
-      mode: 'gate',
-      circuitBreakerThreshold: 3,
-    };
-    const started = performance.now();
-    const backend = new NodeDuckDBBackend(':memory:');
-    let escalated;
-    try {
-      escalated = await runPipeline(
-        pool.map((record) => ({ ...record })),
-        { ...base, matchThreshold: cutProbability, boundaryGate: gateConfig },
-        { sqlBackend: backend },
+    for (const pairsPerRun of pairCaps) {
+      const gateConfig = {
+        apiKey: options.apiKey,
+        provider,
+        model,
+        pairsPerRun,
+        maxTokensPerPair,
+        tokenBudget,
+        mode: 'gate',
+        circuitBreakerThreshold: 3,
+      };
+      const started = performance.now();
+      const backend = new NodeDuckDBBackend(':memory:');
+      let escalated;
+      try {
+        escalated = await runPipeline(
+          pool.map((record) => ({ ...record })),
+          { ...base, matchThreshold: cutProbability, boundaryGate: gateConfig },
+          { sqlBackend: backend },
+        );
+      } finally {
+        await backend.close();
+      }
+      const elapsedMs = performance.now() - started;
+      const gate = escalated.boundaryGate;
+      if (gate === undefined) throw new Error(`the gate did not run for ${name}`);
+
+      const gatedPoint = bestClusterPoint(escalated.scoredPairs, pool.length, labels, ids);
+      if (gatedPoint === null) throw new Error(`no gated cluster point for ${name}`);
+      const gatedAtCut = bCubedAtCut(escalated.scoredPairs, pool.length, labels, ids, cut);
+
+      const controlPairs = dropLowestAtCut(baseline.scoredPairs, cut, gate.rejected);
+      const controlPoint = bestClusterPoint(controlPairs, pool.length, labels, ids);
+      if (controlPoint === null) throw new Error(`no control cluster point for ${name}`);
+      const controlAtCut = bCubedAtCut(controlPairs, pool.length, labels, ids, cut);
+
+      const totalTokens = gate.promptTokens + gate.completionTokens;
+      const costUSD = gate.costUSD;
+      const row: EscalationRow = {
+        dataset: name,
+        pairs: baseline.scoredPairs.length,
+        cut,
+        selected: gate.evaluated,
+        pairsPerRun,
+        baselineBest: toRow(baselinePoint),
+        baselineAtCut,
+        gatedBest: toRow(gatedPoint),
+        gatedAtCut,
+        controlBest: toRow(controlPoint),
+        controlAtCut,
+        deltaBestF1: gatedPoint.f1 - baselinePoint.f1,
+        deltaAtCutF1: gatedAtCut.f1 - baselineAtCut.f1,
+        controlDeltaBestF1: controlPoint.f1 - baselinePoint.f1,
+        verdicts: {
+          accepted: gate.accepted,
+          rejected: gate.rejected,
+          neutral: gate.neutral,
+          unparseable: gate.unparseable,
+          circuitOpen: gate.circuitOpen,
+          requestFailed: gate.requestFailed,
+          declined: gate.declined,
+        },
+        stoppedForBudget: gate.stoppedForBudget,
+        tokens: {
+          prompt: gate.promptTokens,
+          completion: gate.completionTokens,
+          total: totalTokens,
+          perPair: gate.evaluated === 0 ? 0 : totalTokens / gate.evaluated,
+        },
+        cost: {
+          usd: costUSD,
+          cny: costUSD * RMB_PER_USD,
+          usdPer1000Pairs: gate.evaluated === 0 ? 0 : (costUSD / gate.evaluated) * 1000,
+        },
+        elapsedMs: Math.round(elapsedMs),
+      };
+      rows.push(row);
+
+      console.log(
+        `\n=== ${name} — cap ${pairsPerRun}, ${row.pairs} pairs, cut ${cut.toFixed(4)}, sent ${row.selected} ===\n` +
+          `baseline B³ ${baselinePoint.f1.toFixed(4)} (at cut ${baselineAtCut.f1.toFixed(4)})\n` +
+          `gated    B³ ${gatedPoint.f1.toFixed(4)} (at cut ${gatedAtCut.f1.toFixed(4)})  ` +
+          `Δbest ${row.deltaBestF1 >= 0 ? '+' : ''}${row.deltaBestF1.toFixed(4)}  ` +
+          `ΔatCut ${row.deltaAtCutF1 >= 0 ? '+' : ''}${row.deltaAtCutF1.toFixed(4)}\n` +
+          `control  B³ ${controlPoint.f1.toFixed(4)}  Δbest ${row.controlDeltaBestF1 >= 0 ? '+' : ''}${row.controlDeltaBestF1.toFixed(4)}\n` +
+          `verdicts ${gate.accepted} accepted / ${gate.rejected} rejected / ${gate.neutral} neutral  ` +
+          `tokens ${totalTokens} (${row.tokens.perPair.toFixed(0)}/pair)  ` +
+          `$${costUSD.toFixed(4)} (¥${row.cost.cny.toFixed(2)})  ` +
+          `$${row.cost.usdPer1000Pairs.toFixed(2)}/1k pairs`,
       );
-    } finally {
-      await backend.close();
     }
-    const elapsedMs = performance.now() - started;
-    const gate = escalated.boundaryGate;
-    if (gate === undefined) throw new Error(`the gate did not run for ${name}`);
-
-    const gatedPoint = bestClusterPoint(escalated.scoredPairs, pool.length, labels, ids);
-    if (gatedPoint === null) throw new Error(`no gated cluster point for ${name}`);
-    const gatedAtCut = bCubedAtCut(escalated.scoredPairs, pool.length, labels, ids, cut);
-
-    const controlPairs = dropLowestAtCut(baseline.scoredPairs, cut, gate.rejected);
-    const controlPoint = bestClusterPoint(controlPairs, pool.length, labels, ids);
-    if (controlPoint === null) throw new Error(`no control cluster point for ${name}`);
-    const controlAtCut = bCubedAtCut(controlPairs, pool.length, labels, ids, cut);
-
-    const totalTokens = gate.promptTokens + gate.completionTokens;
-    const costUSD = gate.costUSD;
-    const row: EscalationRow = {
-      dataset: name,
-      pairs: baseline.scoredPairs.length,
-      cut,
-      selected: gate.evaluated,
-      pairsPerRun,
-      baselineBest: toRow(baselinePoint),
-      baselineAtCut,
-      gatedBest: toRow(gatedPoint),
-      gatedAtCut,
-      controlBest: toRow(controlPoint),
-      controlAtCut,
-      deltaBestF1: gatedPoint.f1 - baselinePoint.f1,
-      deltaAtCutF1: gatedAtCut.f1 - baselineAtCut.f1,
-      controlDeltaBestF1: controlPoint.f1 - baselinePoint.f1,
-      verdicts: {
-        accepted: gate.accepted,
-        rejected: gate.rejected,
-        neutral: gate.neutral,
-        unparseable: gate.unparseable,
-        circuitOpen: gate.circuitOpen,
-        requestFailed: gate.requestFailed,
-        declined: gate.declined,
-      },
-      stoppedForBudget: gate.stoppedForBudget,
-      tokens: {
-        prompt: gate.promptTokens,
-        completion: gate.completionTokens,
-        total: totalTokens,
-        perPair: gate.evaluated === 0 ? 0 : totalTokens / gate.evaluated,
-      },
-      cost: {
-        usd: costUSD,
-        cny: costUSD * RMB_PER_USD,
-        usdPer1000Pairs: gate.evaluated === 0 ? 0 : (costUSD / gate.evaluated) * 1000,
-      },
-      elapsedMs: Math.round(elapsedMs),
-    };
-    rows.push(row);
-
-    console.log(
-      `\n=== ${name} — ${row.pairs} pairs, cut ${cut.toFixed(4)}, sent ${row.selected} ===\n` +
-        `baseline B³ ${baselinePoint.f1.toFixed(4)} (at cut ${baselineAtCut.f1.toFixed(4)})\n` +
-        `gated    B³ ${gatedPoint.f1.toFixed(4)} (at cut ${gatedAtCut.f1.toFixed(4)})  ` +
-        `Δbest ${row.deltaBestF1 >= 0 ? '+' : ''}${row.deltaBestF1.toFixed(4)}  ` +
-        `ΔatCut ${row.deltaAtCutF1 >= 0 ? '+' : ''}${row.deltaAtCutF1.toFixed(4)}\n` +
-        `control  B³ ${controlPoint.f1.toFixed(4)}  Δbest ${row.controlDeltaBestF1 >= 0 ? '+' : ''}${row.controlDeltaBestF1.toFixed(4)}\n` +
-        `verdicts ${gate.accepted} accepted / ${gate.rejected} rejected / ${gate.neutral} neutral  ` +
-        `tokens ${totalTokens} (${row.tokens.perPair.toFixed(0)}/pair)  ` +
-        `$${costUSD.toFixed(4)} (¥${row.cost.cny.toFixed(2)})  ` +
-        `$${row.cost.usdPer1000Pairs.toFixed(2)}/1k pairs`,
-    );
   }
 
   return { rows, dryRun };
@@ -337,13 +346,14 @@ export async function runEscalationStudy(
 /** Markdown table for the report artifact. */
 export function renderEscalationMarkdown(rows: readonly EscalationRow[]): string {
   const lines: string[] = [
-    '| Dataset | Pairs | Sent | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / neutral | Tokens | USD/1k pairs |',
-    '| ------- | ----: | ---: | ----------: | -------: | -----: | -------: | ---------: | -----------------: | -----: | -----------: |',
+    '| Dataset | Cap | Pairs | Sent | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / neutral | Tokens | USD/1k pairs |',
+    '| ------- | --: | ----: | ---: | ----------: | -------: | -----: | -------: | ---------: | -----------------: | -----: | -----------: |',
   ];
   for (const row of rows) {
     const signed = (value: number): string => `${value >= 0 ? '+' : ''}${value.toFixed(4)}`;
     lines.push(
-      `| ${row.dataset} | ${row.pairs} | ${row.selected} | ${row.baselineBest.f1.toFixed(4)} | ` +
+      `| ${row.dataset} | ${row.pairsPerRun} | ${row.pairs} | ${row.selected} | ` +
+        `${row.baselineBest.f1.toFixed(4)} | ` +
         `${row.gatedBest.f1.toFixed(4)} | ${signed(row.deltaBestF1)} | ${signed(row.deltaAtCutF1)} | ` +
         `${row.controlBest.f1.toFixed(4)} | ${row.verdicts.rejected} / ${row.verdicts.neutral} | ` +
         `${row.tokens.total} | ${row.cost.usdPer1000Pairs.toFixed(2)} |`,
@@ -353,8 +363,9 @@ export function renderEscalationMarkdown(rows: readonly EscalationRow[]): string
     (entry) => `${entry.name} $${entry.usdPer1000Pairs.toFixed(2)} (F1 ${entry.f1.toFixed(3)})`,
   ).join('; ');
   lines.push('');
+  const caps = [...new Set(rows.map((row) => row.pairsPerRun))];
   lines.push(
-    `Gate reads at most ${rows[0]?.pairsPerRun ?? 0} boundary pairs per cell under a token budget; ` +
+    `Gate reads at most ${caps.length > 0 ? caps.join(' / ') : 0} boundary pairs per cell under a token budget; ` +
       `2026 published escalation prices per 1,000 pairs: ${ladder}.`,
   );
   return lines.join('\n');

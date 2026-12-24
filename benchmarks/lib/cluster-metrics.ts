@@ -139,11 +139,23 @@ function validPairs(pairs: readonly MatchPair[], totalRecords: number): MatchPai
  * the score is evaluated after each merging tie group and ties are never
  * split. Returns `null` when no record is labelled.
  */
+export interface BestClusterOptions {
+  /**
+   * How accepted pairs become clusters (default `connected`).
+   *
+   * `unique` is greedy one-to-one matching: pairs are walked in descending rank
+   * and accepted only while both endpoints are still free, so no edge chains.
+   * It is the benchmark mirror of the product's `mergePolicy: 'unique'`.
+   */
+  readonly mergePolicy?: 'connected' | 'unique';
+}
+
 export function bestClusterPoint(
   pairs: readonly MatchPair[],
   totalRecords: number,
   labels: ReadonlyMap<string, string>,
   ids: readonly string[],
+  options: BestClusterOptions = {},
 ): ClusterPoint | null {
   if (totalRecords <= 0) return null;
   const reference = referenceAssignment(labels, ids);
@@ -153,25 +165,35 @@ export function bestClusterPoint(
 
   const ranked = validPairs(pairs, totalRecords)
     .map((pair) => ({ left: pair.leftId, right: pair.rightId, rank: rankScore(pair) }))
-    .sort((a, b) => b.rank - a.rank);
+    // Same canonical tie order as the product's `uniqueMapping`, so the mirror
+    // and the engine agree on ties and on shuffled inputs.
+    .sort((a, b) => b.rank - a.rank || a.left - b.left || a.right - b.right);
 
+  const unique = options.mergePolicy === 'unique';
   const parent = Array.from({ length: totalRecords }, (_, i) => i);
+  const used = new Uint8Array(totalRecords);
   const assignment = new Int32Array(totalRecords);
   let best: ClusterPoint | null = null;
   let i = 0;
   while (i < ranked.length) {
     const rank = ranked[i]!.rank;
-    let merged = false;
+    let changed = false;
     while (i < ranked.length && ranked[i]!.rank === rank) {
-      const a = find(parent, ranked[i]!.left);
-      const b = find(parent, ranked[i]!.right);
+      const edge = ranked[i]!;
+      i++;
+      if (unique && (used[edge.left] === 1 || used[edge.right] === 1)) continue;
+      const a = find(parent, edge.left);
+      const b = find(parent, edge.right);
       if (a !== b) {
         parent[b] = a;
-        merged = true;
+        changed = true;
+        if (unique) {
+          used[edge.left] = 1;
+          used[edge.right] = 1;
+        }
       }
-      i++;
     }
-    if (!merged) continue;
+    if (!changed) continue;
     for (let r = 0; r < totalRecords; r++) assignment[r] = find(parent, r);
     const scores = bCubedScores(assignment, reference, totalRecords);
     if (best === null || scores.f1 > best.f1) best = { ...scores, threshold: rank };

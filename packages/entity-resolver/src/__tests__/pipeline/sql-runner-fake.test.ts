@@ -160,6 +160,48 @@ describe('runPipelineFromSqlSource', () => {
     expect(backend.closed).toBe(true);
   });
 
+  it('applies the configured merge policy to the streamed clustering', async () => {
+    const chain = [
+      { left_id: 0, right_id: 1, name__score: 1, name__level: 'exact_match' },
+      { left_id: 1, right_id: 2, name__score: 1, name__level: 'exact_match' },
+    ];
+    const makeBackend = (): RoutedBackend =>
+      new RoutedBackend(3, [
+        { match: isBlocking, rows: chain.map(({ left_id, right_id }) => ({ left_id, right_id })) },
+        { match: isComparison, rows: chain },
+      ]);
+    const connected = await runPipelineFromSqlSource(corpus([]), {
+      backend: makeBackend(),
+      pipeline: exactConfig,
+      sqlRules: ['l.name = r.name'],
+    });
+    expect(connected.clusters.size).toBe(1);
+    expect(connected.singletons).toStrictEqual([]);
+
+    const unique = await runPipelineFromSqlSource(corpus([]), {
+      backend: makeBackend(),
+      pipeline: { ...exactConfig, mergePolicy: 'unique' },
+      sqlRules: ['l.name = r.name'],
+    });
+    expect(unique.clusters.size).toBe(1);
+    expect(unique.singletons).toStrictEqual([2]);
+  });
+
+  it('rejects an unknown merge policy before streaming', async () => {
+    const backend = new RoutedBackend(0, []);
+    await expect(
+      runPipelineFromSqlSource(corpus([]), {
+        backend,
+        pipeline: {
+          ...exactConfig,
+          mergePolicy: 'best' as unknown as NonNullable<PipelineConfig['mergePolicy']>,
+        },
+        sqlRules: ['l.name = r.name'],
+      }),
+    ).rejects.toThrow(/config\.mergePolicy must be "connected" or "unique"/);
+    expect(backend.closed).toBe(false);
+  });
+
   it('patches UDF scorers from the reloaded corpus', async () => {
     const udfConfig: PipelineConfig = {
       ...exactConfig,

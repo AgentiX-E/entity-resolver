@@ -134,10 +134,10 @@ describe('renderEscalationMarkdown', () => {
     };
     const md = renderEscalationMarkdown([row]);
     expect(md).toContain(
-      '| Dataset | Pairs | Sent | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / neutral | Tokens | USD/1k pairs |',
+      '| Dataset | Cap | Pairs | Sent | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / neutral | Tokens | USD/1k pairs |',
     );
     expect(md).toContain(
-      '| WDC-Products-Multi-20cc-Unseen | 17617 | 200 | 0.7500 | 0.7600 | +0.0100 | +0.0050 | 0.7510 | 12 / 8 | 34000 | 0.03 |',
+      '| WDC-Products-Multi-20cc-Unseen | 200 | 17617 | 200 | 0.7500 | 0.7600 | +0.0100 | +0.0050 | 0.7510 | 12 / 8 | 34000 | 0.03 |',
     );
     expect(md).toContain('Gate reads at most 200 boundary pairs per cell');
     expect(md).toContain('Claude Sonnet 4.6 $3.95');

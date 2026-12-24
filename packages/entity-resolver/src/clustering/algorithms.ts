@@ -2,6 +2,7 @@
 // Transforms scored pairs into entity clusters.
 
 import type { ScoredPair, EntityId, Cluster } from '../types/core.js';
+import { ClusteringError } from '../errors/hierarchy.js';
 
 export interface ClusteringResult {
   readonly clusters: ReadonlyMap<EntityId, Cluster>;
@@ -141,7 +142,12 @@ export function uniqueMapping(
   totalRecords: number,
   threshold: number,
 ): ClusteringResult {
-  const sorted = [...pairs].sort((a, b) => b.score - a.score);
+  // Ties are broken by record id so the greedy result does not depend on the
+  // order the pairs arrived in: SQL row order is not guaranteed, and a tied
+  // edge chooses which of two competing merges happens.
+  const sorted = [...pairs].sort(
+    (a, b) => b.score - a.score || a.leftId - b.leftId || a.rightId - b.rightId,
+  );
   const used = new Set<number>();
   const parent = Array.from({ length: totalRecords }, (_, i) => i);
   const size = new Array<number>(totalRecords).fill(1);
@@ -156,6 +162,47 @@ export function uniqueMapping(
   }
 
   return buildResult(parent, totalRecords, 'unique');
+}
+
+/**
+ * Merge policy: how accepted pairs become clusters.
+ *
+ * - `connected`: union-find connected components (transitive closure). A chain
+ *   of pairs merges every record it touches into one cluster, which is right
+ *   when entities can have three or more records but lets one false positive
+ *   chain two entities together.
+ * - `unique`: greedy one-to-one matching (best match). Pairs are accepted in
+ *   descending score order and only while both endpoints are still free, so a
+ *   record joins at most one cluster and no edge propagates. Measured on the
+ *   nine WDC Products multi-class cells at +0.0416 B-cubed mean over connected
+ *   components (9/9), because those entities have exactly two offers each and
+ *   transitive closure was chaining them.
+ */
+export type MergePolicy = 'connected' | 'unique';
+
+/**
+ * Cluster scored pairs with the configured merge policy.
+ *
+ * Defaults to `connected` so callers that do not opt in keep the historical
+ * transitive-closure behaviour. An unknown policy throws rather than silently
+ * falling back, because the partition changes with the policy.
+ */
+export function clusterScoredPairs(
+  pairs: readonly ScoredPair[],
+  totalRecords: number,
+  threshold: number,
+  policy: MergePolicy = 'connected',
+): ClusteringResult {
+  switch (policy) {
+    case 'connected':
+      return connectedComponents(pairs, totalRecords, threshold);
+    case 'unique':
+      return uniqueMapping(pairs, totalRecords, threshold);
+    default: {
+      const unknown: never = policy;
+      throw new ClusteringError(`Unknown merge policy: ${String(unknown)}`);
+    }
+  }
 }
 
 // ════════════════════════════════════════════════════════════

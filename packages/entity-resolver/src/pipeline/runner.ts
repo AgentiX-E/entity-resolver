@@ -49,7 +49,8 @@ import {
 } from '../matching/corpus-stats.js';
 import { prepareEmbeddingScorer } from '../matching/embedding-cosine.js';
 import type { EmbeddingCosineScorer, EmbeddingRunOptions } from '../matching/embedding-cosine.js';
-import { connectedComponents } from '../clustering/algorithms.js';
+import { clusterScoredPairs } from '../clustering/algorithms.js';
+import type { MergePolicy } from '../clustering/algorithms.js';
 
 /** Pipeline configuration. */
 export interface PipelineConfig {
@@ -59,6 +60,16 @@ export interface PipelineConfig {
   readonly comparisons: readonly ComparisonSpec[];
   /** Match threshold for clustering. */
   readonly matchThreshold: number;
+  /**
+   * How accepted pairs become clusters (default `connected`).
+   *
+   * `unique` is greedy one-to-one matching: each record joins at most one
+   * cluster and no pair chains. On the WDC Products multi-class grid — where
+   * every entity has exactly two offers — it beats connected components by
+   * +0.0416 B-cubed mean (9/9). It is opt-in because a dataset whose entities
+   * have three or more records needs transitive closure.
+   */
+  readonly mergePolicy?: MergePolicy;
   /** Fields to use for term frequency adjustment. */
   readonly tfFields?: readonly string[];
   /** Whether to run auto-configure (simplified in I5). */
@@ -141,6 +152,18 @@ export async function runPipeline(
   _groundTruth?: Map<string, number[]>,
 ): Promise<PipelineResult> {
   const logger = options?.logger ?? NoopLogger;
+  const requestedPolicy = config.mergePolicy as string | undefined;
+  if (
+    requestedPolicy !== undefined &&
+    requestedPolicy !== 'connected' &&
+    requestedPolicy !== 'unique'
+  ) {
+    throw new ValidationError(
+      `config.mergePolicy must be "connected" or "unique", got ${requestedPolicy}`,
+      { operation: 'runPipeline' },
+    );
+  }
+  const mergePolicy: MergePolicy = requestedPolicy ?? 'connected';
 
   // Full SQL pushdown path (DuckDB/PostgreSQL/Spark)
   if (options?.sqlBackend) {
@@ -157,7 +180,12 @@ export async function runPipeline(
 
     // Union-Find connected components — guarantees transitive closure:
     // (1,2) + (2,3) → single cluster {1,2,3}, not two clusters {1→[2]}+{2→[3]}
-    const clustering = connectedComponents(scoredPairs, records.length, config.matchThreshold);
+    const clustering = clusterScoredPairs(
+      scoredPairs,
+      records.length,
+      config.matchThreshold,
+      mergePolicy,
+    );
 
     const matchedCount =
       clustering.metadata.numClusters > 0 ? records.length - clustering.singletons.length : 0;
@@ -359,7 +387,12 @@ export async function runPipeline(
   }
 
   // Stage 4: Clustering
-  const clustering = connectedComponents(scoredPairs, records.length, config.matchThreshold);
+  const clustering = clusterScoredPairs(
+    scoredPairs,
+    records.length,
+    config.matchThreshold,
+    mergePolicy,
+  );
 
   logger.info('Pipeline complete', {
     operation: 'runPipeline',
