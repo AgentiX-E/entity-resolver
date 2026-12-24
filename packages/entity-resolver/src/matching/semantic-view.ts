@@ -72,6 +72,21 @@ export interface SemanticViewHost {
   readonly comparisons: readonly ComparisonSpec[];
 }
 
+/**
+ * Options for {@link withCompositeSemanticView}: the measured defaults
+ * (`title` + `description`) may be renamed or given an explicit ladder.
+ */
+export interface CompositeSemanticViewOptions {
+  /** Base field whose value leads the composed text (default `'title'`). */
+  readonly field?: string;
+  /** Companion fields appended after the base field (default `['description']`). */
+  readonly extraFields?: readonly string[];
+  /** Comparison name; defaults to `${field}_semantic`. */
+  readonly name?: string;
+  /** Explicit level ladder; defaults to the composed calibrated ladder. */
+  readonly levels?: readonly ComparisonLevel[];
+}
+
 /** The calibrated ladder matching a text width (one field vs several). */
 export function semanticViewLevels(
   textFields: readonly string[],
@@ -184,4 +199,34 @@ export function withSemanticView<T extends SemanticViewHost>(
     });
   }
   return { ...config, comparisons: [...comparisons, spec] };
+}
+
+/**
+ * The measured composite semantic view, as the default semantic preset.
+ *
+ * `title` plus `description` is the view that won all nine multi-class and all
+ * nine pair-wise WDC Products cells in the study (see BENCHMARKS.md): a
+ * semantic comparison built on the composed text and the composed ladder. This
+ * wrapper names those defaults once so a caller who wants the shipped semantic
+ * view does not have to retype them. Other fields and ladders stay available
+ * through `withSemanticView`; this helper only supplies the measured defaults.
+ */
+export function withCompositeSemanticView<T extends SemanticViewHost>(
+  config: T,
+  options: CompositeSemanticViewOptions = {},
+): T {
+  const host: unknown = options;
+  if (host === null || host === undefined || typeof host !== 'object' || Array.isArray(host)) {
+    throw new ValidationError('withCompositeSemanticView: options must be an object', {
+      operation: 'withCompositeSemanticView',
+    });
+  }
+  const field = options.field ?? 'title';
+  const extraFields = options.extraFields ?? ['description'];
+  return withSemanticView(config, {
+    field,
+    extraFields,
+    ...(options.name === undefined ? {} : { name: options.name }),
+    ...(options.levels === undefined ? {} : { levels: options.levels }),
+  });
 }

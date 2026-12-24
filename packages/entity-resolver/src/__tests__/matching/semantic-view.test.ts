@@ -16,6 +16,7 @@ import {
   prepareEmbeddingScorer,
   semanticComparisonSpec,
   semanticViewLevels,
+  withCompositeSemanticView,
   withSemanticView,
 } from '../../index.js';
 import type { ComparisonSpec, IEmbeddingProvider } from '../../index.js';
@@ -212,5 +213,61 @@ describe('withSemanticView', () => {
     expect(semantic.level).toBe('not_match');
     // The lexical exact comparison still sees the same title.
     expect(vectors[0]).toMatchObject({ field: 'title', level: 'same' });
+  });
+});
+
+describe('withCompositeSemanticView', () => {
+  const base: { comparisons: readonly ComparisonSpec[]; matchThreshold: number } = {
+    comparisons: [
+      { field: 'title', scorerName: 'idf_cosine', levels: [{ label: 'm', threshold: 0.5 }] },
+    ],
+    matchThreshold: 0.5,
+  };
+
+  it('appends the measured composite view with the shipped defaults', () => {
+    const extended = withCompositeSemanticView(base);
+    expect(extended).not.toBe(base);
+    expect(base.comparisons).toHaveLength(1);
+    expect(extended.comparisons).toHaveLength(2);
+    expect(extended.comparisons.at(-1)).toEqual(
+      semanticComparisonSpec({ field: 'title', extraFields: ['description'] }),
+    );
+    expect(extended.comparisons.at(-1)).toMatchObject({
+      field: 'title',
+      name: 'title_semantic',
+      scorerName: EMBEDDING_COSINE,
+      textFields: ['title', 'description'],
+      levels: COMPOSED_SEMANTIC_LEVELS,
+    });
+  });
+
+  it('accepts explicit field, companion, name and ladder overrides', () => {
+    const extended = withCompositeSemanticView(base, {
+      field: 'name',
+      extraFields: ['brand'],
+      name: 'name_semantic',
+      levels: [{ label: 'strong', threshold: 0.9 }],
+    });
+    expect(extended.comparisons.at(-1)).toMatchObject({
+      field: 'name',
+      name: 'name_semantic',
+      textFields: ['name', 'brand'],
+      levels: [{ label: 'strong', threshold: 0.9 }],
+    });
+  });
+
+  it('rejects malformed options and propagates config validation', () => {
+    for (const bad of [null, [], 'options', 3]) {
+      expect(() => withCompositeSemanticView(base, bad as never)).toThrow(
+        /options must be an object/,
+      );
+    }
+    expect(() => withCompositeSemanticView(null as unknown as typeof base)).toThrow(
+      /must carry a comparisons array/,
+    );
+    const once = withCompositeSemanticView(base);
+    expect(() => withCompositeSemanticView(once)).toThrow(
+      /already has a comparison named "title_semantic"/,
+    );
   });
 });

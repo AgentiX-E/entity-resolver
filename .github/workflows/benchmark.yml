@@ -101,13 +101,13 @@ jobs:
     # opt-in for the case where the whole board is what was asked for.
     if: github.event_name == 'push' || github.event.inputs.full == 'true'
     runs-on: ubuntu-latest
-    # The unified suite now runs DBLP-Scholar (66,879 records, three blocking
-    # passes), WDC Products, three Splink seeds and the 153-row module
-    # ablation; the 2026-12-23 iteration-85 run took 40.4 minutes (17.0
-    # unified suite + 22.5 ablation) against a 45-minute ceiling. Leave room
-    # for runner variance rather than cancelling a run that has already paid
-    # for its extraction jobs.
-    timeout-minutes: 60
+    # The unified suite runs DBLP-Scholar (66,879 records, three blocking
+    # passes), WDC Products, three Splink seeds, the 153-row module ablation
+    # and the supervised control; the 2026-12-24 iteration-91 run took 49.1
+    # minutes against a 60-minute ceiling. A 90-minute ceiling leaves room for
+    # runner variance and the added multi-class supervision rather than
+    # cancelling a run that has already paid for its extraction jobs.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
 

@@ -153,10 +153,12 @@ export {
   semanticViewLevels,
   semanticComparisonSpec,
   withSemanticView,
+  withCompositeSemanticView,
 } from './matching/semantic-view.js';
 export type {
   CalibratedSemanticLevel,
   SemanticViewOptions,
+  CompositeSemanticViewOptions,
   SemanticViewHost,
 } from './matching/semantic-view.js';
 
@@ -259,6 +261,24 @@ export {
   passesEvidenceGate,
   blockingFieldWeights,
 } from './fellegi-sunter/match-weight.js';
+
+export type {
+  ContinuousAggregationOptions,
+  ResolvedContinuousAggregation,
+  ContinuousTiltModel,
+  ContinuousAggregationHost,
+} from './fellegi-sunter/continuous-tilt.js';
+export {
+  DEFAULT_CONTINUOUS_PRIOR,
+  DEFAULT_CONTINUOUS_RIDGE,
+  DEFAULT_CONTINUOUS_ITERATIONS,
+  DEFAULT_CONTINUOUS_SAMPLE_PER_SIDE,
+  resolveContinuousAggregation,
+  withContinuousAggregation,
+  sampleRecordIndices,
+  fitContinuousTilt,
+  continuousTiltWeight,
+} from './fellegi-sunter/continuous-tilt.js';
 
 export type { TermFrequency } from './fellegi-sunter/tf-adjust.js';
 export {

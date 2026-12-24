@@ -1,11 +1,14 @@
 /**
  * Embedding comparator study over the WDC Products grids.
  *
- * Two task shapes, one harness. Every cell runs the same records three times:
+ * Two task shapes, one harness. Every cell runs the same records four times:
  *   - the shipped lexical configuration (baseline);
  *   - baseline plus a semantic view of the title alone;
  *   - baseline plus a semantic view of the composed `title + description` text
- *     (the specification names both fields through `textFields`).
+ *     (the specification names both fields through `textFields`);
+ *   - baseline plus the shipped label-free continuous aggregation
+ *     (`withContinuousAggregation`: an exponential tilt on the raw comparison
+ *     scores), which needs no provider texts.
  * The pair-wise grid scores the labelled universe with the exact PR sweep; the
  * multi-class grid scores the same offers as a clustering task and reports the
  * best B-cubed operating point over the same score ranking (see
@@ -48,6 +51,8 @@ import { getDatasetPipelineConfig } from './accuracy.js';
 import {
   COMPOSED_SEMANTIC_LEVELS,
   TITLE_SEMANTIC_LEVELS,
+  withCompositeSemanticView,
+  withContinuousAggregation,
   withSemanticView,
 } from '../../packages/entity-resolver/dist/index.js';
 
@@ -138,6 +143,13 @@ export interface EmbeddingRow {
   readonly baselineCluster?: ClusterRowMetrics;
   readonly titleCluster?: ClusterRowMetrics;
   readonly compositeCluster?: ClusterRowMetrics;
+  /** Label-free continuous-tilt aggregation beside the lexical baseline. */
+  readonly continuousF1?: number;
+  readonly continuousPrecision?: number;
+  readonly continuousRecall?: number;
+  readonly deltaContinuousF1?: number;
+  readonly continuousCluster?: ClusterRowMetrics;
+  readonly continuousMs?: number;
   readonly embeddedTexts: number;
   readonly compositeTexts: number;
   readonly providerCalls: number;
@@ -193,12 +205,18 @@ class CountingProvider {
  */
 export function embeddingVariantConfig(base: any, variant: 'title' | 'composite' = 'title'): any {
   return variant === 'composite'
-    ? withSemanticView(base, {
-        field: 'title',
-        extraFields: COMPOSITE_TEXT_FIELDS.slice(1),
-        name: 'title_semantic',
-      })
+    ? withCompositeSemanticView(base, { name: 'title_semantic' })
     : withSemanticView(base, { field: 'title', name: 'title_semantic' });
+}
+
+/**
+ * The shipped configuration plus label-free continuous aggregation.
+ *
+ * Built through the product's `withContinuousAggregation`, so the study measures
+ * the option a caller gets rather than a copy of its defaults.
+ */
+export function continuousVariantConfig(base: any): any {
+  return withContinuousAggregation(base);
 }
 
 /** Load one dataset's records, ids, labels and scoring universe. */
@@ -374,6 +392,21 @@ export async function runEmbeddingStudy(
       ? toClusterRow(bestClusterPoint(baselineRun.pairs, left.length, labels!, leftIds))
       : undefined;
 
+    // Continuous tilt on the lexical baseline: no embedding comparison, so no
+    // provider texts are needed and the arm adds only local scoring time.
+    const continuousRun = await runConfig(continuousVariantConfig(base), undefined);
+    const continuousMetrics = measure(
+      continuousRun.pairs,
+      leftIds,
+      scoreRightIds,
+      positives,
+      universe,
+      threshold,
+    );
+    const continuousCluster = multiclass
+      ? toClusterRow(bestClusterPoint(continuousRun.pairs, left.length, labels!, leftIds))
+      : undefined;
+
     const runVariant = async (
       variantConfig: unknown,
     ): Promise<{
@@ -421,6 +454,12 @@ export async function runEmbeddingStudy(
       ...(baselineCluster === undefined ? {} : { baselineCluster }),
       ...(titleRun.cluster === undefined ? {} : { titleCluster: titleRun.cluster }),
       ...(compositeRun.cluster === undefined ? {} : { compositeCluster: compositeRun.cluster }),
+      continuousF1: continuousMetrics.f1,
+      continuousPrecision: continuousMetrics.precision,
+      continuousRecall: continuousMetrics.recall,
+      deltaContinuousF1: continuousMetrics.f1 - baselineMetrics.f1,
+      ...(continuousCluster === undefined ? {} : { continuousCluster }),
+      continuousMs: Math.round(continuousRun.ms),
       embeddedTexts: titleRun.texts,
       compositeTexts: compositeRun.texts,
       providerCalls: titleRun.calls + compositeRun.calls,
@@ -442,8 +481,11 @@ export async function runEmbeddingStudy(
         `composite F1=${compositeRun.metrics.f1.toFixed(4)} (` +
         `${row.deltaCompositeF1 >= 0 ? '+' : ''}${row.deltaCompositeF1.toFixed(4)})` +
         clusterNote +
-        ` texts=${row.embeddedTexts}/${row.compositeTexts} ` +
-        `${row.baselineMs}ms -> ${row.embeddingMs}ms / ${row.compositeMs}ms`,
+        ` continuous F1=${continuousMetrics.f1.toFixed(4)} (` +
+        `${continuousMetrics.f1 - baselineMetrics.f1 >= 0 ? '+' : ''}` +
+        `${(continuousMetrics.f1 - baselineMetrics.f1).toFixed(4)}) ` +
+        `texts=${row.embeddedTexts}/${row.compositeTexts} ` +
+        `${row.baselineMs}ms -> ${row.embeddingMs}ms / ${row.compositeMs}ms / ${row.continuousMs}ms`,
     );
   }
 
@@ -480,7 +522,51 @@ export function renderEmbeddingMarkdown(rows: readonly EmbeddingRow[]): string {
       EMBEDDING_MODEL +
       ' (384-d, quantized, local ONNX); composite text = title + description.',
   );
+  const continuousTable = renderContinuousTable(rows);
+  if (continuousTable.length > 0) {
+    lines.push('', ...continuousTable);
+  }
   return lines.join('\n');
+}
+
+/**
+ * Render the label-free continuous-aggregation arm against the baseline.
+ *
+ * Uses the same pair-wise F1 sweep as the main table, so the delta is the
+ * ranking change of the continuous tilt alone with zero provider texts.
+ */
+function renderContinuousTable(rows: readonly EmbeddingRow[]): string[] {
+  const withArm = rows.filter((row) => row.continuousF1 !== undefined);
+  if (withArm.length === 0) return [];
+  const lines: string[] = [
+    '',
+    '| Dataset | Baseline F1 | Continuous F1 | Δ Continuous | Baseline B³ | Continuous B³ | ms (base / continuous) |',
+    '| ------- | ----------: | ------------: | -----------: | ----------: | ------------: | ---------------------: |',
+  ];
+  const b3 = (value: ClusterRowMetrics | undefined): string =>
+    value === undefined ? '—' : value.f1.toFixed(4);
+  for (const row of withArm) {
+    lines.push(
+      `| ${row.dataset} | ${row.baselineF1.toFixed(4)} | ${row.continuousF1!.toFixed(4)} | ` +
+        `${row.deltaContinuousF1! >= 0 ? '+' : ''}${row.deltaContinuousF1!.toFixed(4)} | ` +
+        `${b3(row.baselineCluster)} | ${b3(row.continuousCluster)} | ` +
+        `${row.baselineMs} / ${row.continuousMs ?? 0} |`,
+    );
+  }
+  const meanDelta =
+    withArm.reduce((sum, row) => sum + (row.deltaContinuousF1 ?? 0), 0) / withArm.length;
+  const wins = withArm.filter((row) => (row.deltaContinuousF1 ?? 0) > 0).length;
+  const b3Deltas = withArm
+    .filter((row) => row.baselineCluster !== undefined && row.continuousCluster !== undefined)
+    .map((row) => row.continuousCluster!.f1 - row.baselineCluster!.f1);
+  const b3Mean = b3Deltas.reduce((sum, value) => sum + value, 0) / Math.max(1, b3Deltas.length);
+  const b3Wins = b3Deltas.filter((value) => value > 0).length;
+  lines.push(
+    `Mean ΔF1 continuous ${meanDelta >= 0 ? '+' : ''}${meanDelta.toFixed(4)} (${wins}/${withArm.length} cells); ` +
+      `Mean ΔB³ continuous ${b3Mean >= 0 ? '+' : ''}${b3Mean.toFixed(4)} (${b3Wins}/${b3Deltas.length} cells); ` +
+      'zero provider texts (label-free exponential tilt on raw similarities).',
+  );
+  return lines;
 }
 
 /**
@@ -522,6 +608,10 @@ export function renderMulticlassMarkdown(rows: readonly EmbeddingRow[]): string 
       `(${compositeB3.filter((value) => value > 0).length}/${compositeB3.length} cells); ` +
       'B³ = best B-cubed F1 over the same score ranking as the pair F1 sweep.',
   );
+  const continuousTable = renderContinuousTable(rows);
+  if (continuousTable.length > 0) {
+    lines.push('', ...continuousTable);
+  }
   return lines.join('\n');
 }
 

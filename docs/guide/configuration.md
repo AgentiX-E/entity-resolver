@@ -140,6 +140,51 @@ The benchmark numbers under `BENCHMARKS.md` were measured on this preset with
 the local ONNX encoder (`Xenova/bge-small-en-v1.5`): +0.0039 mean F1 on 8/9
 pair-wise cells for the title view, +0.0150 on 9/9 for the composite view.
 
+The measured composite view is the shipped default semantic preset:
+`withCompositeSemanticView(config)` appends the `title + description`
+comparison (composed ladder included, name `title_semantic`) without spelling
+the two defaults out. It won all nine pair-wise and all nine multi-class WDC
+Products cells, so a caller who wants the measured semantic view reaches for
+this helper; `field`, `extraFields`, `name` and `levels` remain overridable,
+and `withSemanticView` still offers the title-only view.
+
+### Continuous-score aggregation (label-free exponential tilt)
+
+The default Fellegi-Sunter estimator turns each comparison into a discrete
+level and learns one weight per level, so two pairs in the same level score
+identically even when their raw similarities differ. `continuousAggregation`
+fits a label-free exponential tilt of the chance score distribution instead:
+the match density is modelled as `m(x) = u(x) * exp(theta . x) / Z(theta)` over
+the raw similarity vector `x`, with `u` estimated from random record pairs; the
+pair log-odds is the linear form `logit(prior) - log Z(theta) + theta . x` in
+log2 bits. It uses no labels, no provider calls and no API key, and the same
+model runs on the in-memory path and in SQL pushdown (including `exact`,
+`embedding_cosine` and `idf_cosine` raw scores).
+
+```typescript
+import { withContinuousAggregation } from '@agentix-e/entity-resolver';
+
+// Explicit opt-in; the input config is not mutated.
+const config = withContinuousAggregation(pipelineConfig, {
+  prior: 0.03,        // prior match probability inside the candidate pool
+  ridge: 0.01,        // L2 penalty on the tilt weights
+  iterations: 80,     // outer EM iterations
+  samplePerSide: 400, // records sampled per side for the chance pairs
+});
+```
+
+The defaults above are what `withContinuousAggregation(config)` writes. The
+low-level building blocks (`fitContinuousTilt`, `continuousTiltWeight`,
+`sampleRecordIndices`, `resolveContinuousAggregation`) are exported as well,
+and the configuration option is named `continuousAggregation`. Measured on the
+WDC Products multi-class grid the tilt recovers the supervised raw headroom
+without labels (+0.0182 pair F1 on 8/9 cells and +0.0224 B-cubed on 9/9); on
+the pair-wise labelled universe it trades on seen cells (mean -0.0076 F1, 2/9
+positive), so it ships as an explicit mode rather than replacing the discrete
+estimator by default. It degrades when stacked on top of the composite semantic
+view (the semantic ladder's level weights carry more information than a linear
+cosine term), so enable it for lexical-only clustering workloads.
+
 ### Local embedding model assets
 
 The quantized encoder is not bundled in the npm package. `.github/workflows/model-release.yml`

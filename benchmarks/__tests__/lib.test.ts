@@ -25,6 +25,7 @@ import {
   EMBEDDING_LEVELS,
   EMBEDDING_MODEL,
   MULTICLASS_EMBEDDING_DATASETS,
+  continuousVariantConfig,
   embeddingVariantConfig,
   renderEmbeddingMarkdown,
   renderMulticlassMarkdown,
@@ -98,6 +99,20 @@ describe('EMBEDDING_DATASETS', () => {
     expect(base.comparisons).toHaveLength(base.comparisons.length);
   });
 
+  it('builds the continuous arm from the shipped aggregation option without mutating the base', () => {
+    const base = getDatasetPipelineConfig('WDC-Products');
+    const continuous = continuousVariantConfig(base);
+    expect(continuous).not.toBe(base);
+    expect('continuousAggregation' in base).toBe(false);
+    expect(continuous.continuousAggregation).toEqual({
+      prior: 0.03,
+      ridge: 0.01,
+      iterations: 80,
+      samplePerSide: 400,
+    });
+    expect(continuous.comparisons).toEqual(base.comparisons);
+  });
+
   it('names the model and both variants in the rendered table that goes into the docs', () => {
     const md = renderEmbeddingMarkdown([
       {
@@ -126,6 +141,78 @@ describe('EMBEDDING_DATASETS', () => {
     expect(md).toContain(`| WDC-Products | 0.3433 | 0.3493 | +0.0061 | 0.3623 | +0.0190 |`);
     expect(md).toContain(
       `Mean ΔF1 title +0.0061 (1/1 cells); composite +0.0190 (1/1 cells); settled model ${EMBEDDING_MODEL}`,
+    );
+    // Rows without the continuous arm (the historical fixture shape) render no
+    // extra table at all.
+    expect(md).not.toContain('Continuous F1');
+  });
+
+  it('renders the continuous-aggregation table when the arm is present', () => {
+    const md = renderEmbeddingMarkdown([
+      {
+        dataset: 'WDC-Products',
+        mode: 'pairwise',
+        baselineF1: 0.3433,
+        baselinePrecision: 0.25,
+        baselineRecall: 0.55,
+        embeddingF1: 0.3493,
+        embeddingPrecision: 0.24,
+        embeddingRecall: 0.62,
+        deltaF1: 0.006,
+        compositeF1: 0.3623,
+        compositePrecision: 0.26,
+        compositeRecall: 0.61,
+        deltaCompositeF1: 0.019,
+        continuousF1: 0.3164,
+        continuousPrecision: 0.25,
+        continuousRecall: 0.48,
+        deltaContinuousF1: -0.0269,
+        continuousMs: 1200,
+        embeddedTexts: 1000,
+        compositeTexts: 1000,
+        providerCalls: 32,
+        cacheSize: 1000,
+        baselineMs: 900,
+        embeddingMs: 7000,
+        compositeMs: 8000,
+      },
+      {
+        dataset: 'WDC-Products-20cc-Unseen',
+        mode: 'pairwise',
+        baselineF1: 0.5026,
+        baselinePrecision: 0.4,
+        baselineRecall: 0.67,
+        embeddingF1: 0.51,
+        embeddingPrecision: 0.41,
+        embeddingRecall: 0.68,
+        deltaF1: 0.0074,
+        compositeF1: 0.52,
+        compositePrecision: 0.42,
+        compositeRecall: 0.69,
+        deltaCompositeF1: 0.0174,
+        continuousF1: 0.5218,
+        continuousPrecision: 0.42,
+        continuousRecall: 0.69,
+        deltaContinuousF1: 0.0192,
+        continuousMs: 1100,
+        embeddedTexts: 0,
+        compositeTexts: 0,
+        providerCalls: 0,
+        cacheSize: 1000,
+        baselineMs: 900,
+        embeddingMs: 700,
+        compositeMs: 800,
+      },
+    ]);
+    expect(md).toContain(
+      '| Dataset | Baseline F1 | Continuous F1 | Δ Continuous | Baseline B³ | Continuous B³ | ms (base / continuous) |',
+    );
+    expect(md).toContain('| WDC-Products | 0.3433 | 0.3164 | -0.0269 | — | — | 900 / 1200 |');
+    expect(md).toContain(
+      '| WDC-Products-20cc-Unseen | 0.5026 | 0.5218 | +0.0192 | — | — | 900 / 1100 |',
+    );
+    expect(md).toContain(
+      'Mean ΔF1 continuous -0.0039 (1/2 cells); Mean ΔB³ continuous +0.0000 (0/0 cells); zero provider texts',
     );
   });
 });
@@ -222,6 +309,49 @@ describe('MULTICLASS_EMBEDDING_DATASETS', () => {
     expect(md).toContain('| WDC-Products-Multi-50cc | 0.3700 | 0.3700 | 0.3600 | — | — | — |');
     expect(md).toContain(
       'Mean ΔF1 title +0.0037 (1/2 cells); composite +0.0037 (1/2 cells); Mean ΔB³ title +0.0100 (1/1 cells); composite +0.0300 (1/1 cells)',
+    );
+    expect(md).not.toContain('Continuous F1');
+  });
+
+  it('renders multi-class continuous F1 and B-cubed deltas when measured', () => {
+    const md = renderMulticlassMarkdown([
+      {
+        dataset: 'WDC-Products-Multi',
+        mode: 'multiclass',
+        baselineF1: 0.3026,
+        baselinePrecision: 0.21,
+        baselineRecall: 0.51,
+        embeddingF1: 0.31,
+        embeddingPrecision: 0.22,
+        embeddingRecall: 0.52,
+        deltaF1: 0.0074,
+        compositeF1: 0.32,
+        compositePrecision: 0.23,
+        compositeRecall: 0.53,
+        deltaCompositeF1: 0.0174,
+        baselineCluster: { f1: 0.6822, precision: 0.63, recall: 0.74, threshold: 10 },
+        titleCluster: { f1: 0.6876, precision: 0.64, recall: 0.74, threshold: 10 },
+        compositeCluster: { f1: 0.683, precision: 0.62, recall: 0.76, threshold: 10 },
+        continuousF1: 0.3054,
+        continuousPrecision: 0.22,
+        continuousRecall: 0.52,
+        deltaContinuousF1: 0.0029,
+        continuousCluster: { f1: 0.6904, precision: 0.63, recall: 0.76, threshold: 10 },
+        continuousMs: 1050,
+        embeddedTexts: 0,
+        compositeTexts: 0,
+        providerCalls: 0,
+        cacheSize: 1000,
+        baselineMs: 900,
+        embeddingMs: 800,
+        compositeMs: 850,
+      },
+    ]);
+    expect(md).toContain(
+      '| WDC-Products-Multi | 0.3026 | 0.3054 | +0.0029 | 0.6822 | 0.6904 | 900 / 1050 |',
+    );
+    expect(md).toContain(
+      'Mean ΔF1 continuous +0.0029 (1/1 cells); Mean ΔB³ continuous +0.0082 (1/1 cells); zero provider texts',
     );
   });
 });

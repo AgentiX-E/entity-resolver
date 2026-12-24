@@ -27,7 +27,7 @@ pip install pandas polars "splink>=5,<6" "goldenmatch>=3,<4"
 | Synthetic scaling (500K / 1M) | `node benchmarks/run.mjs 500K` | Synthetic, 20% duplication |
 | Document extraction | `node --import tsx benchmarks/extract.ts` | Needs `DEEPSEEK_API_KEY` |
 | Boundary gate study | `node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --top 600` | Paid; needs `DEEPSEEK_API_KEY` |
-| Embedding comparator study (WDC Products pair-wise + multi-class grids: title and composite views) | `node --import tsx benchmarks/embedding.ts` | Local ONNX model, zero tokens / no API key |
+| Embedding comparator study (WDC Products pair-wise + multi-class grids: title, composite and continuous-tilt arms) | `node --import tsx benchmarks/embedding.ts` | Local ONNX model, zero tokens / no API key |
 | Anti-leakage synthetic board (clean / light / heavy) | `node --import tsx benchmarks/antileak.ts` | Seeded generator, nonce-bound model codes, zero tokens |
 
 The deterministic linkage and extraction-pattern tiers spend **zero** model
@@ -79,20 +79,24 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
   scores the shipped blocking's candidate pairs, reported with the within-pair
   F1 and the best B-cubed clustering point. Zero tokens.
 - **Embedding comparator study.** `benchmarks/embedding.ts` runs the shipped
-  WDC configuration against two semantic variants on both WDC Products grids
-  (the nine pair-wise splits and the nine multi-class splits, each split
-  scored with the same best-F1 operating point and, for multi-class, the best
-  B-cubed clustering point). The variants are a title-only `embedding_cosine`
+  WDC configuration against three variants on both WDC Products grids (the nine
+  pair-wise splits and the nine multi-class splits, each split scored with the
+  same best-F1 operating point and, for multi-class, the best B-cubed
+  clustering point). The semantic variants are a title-only `embedding_cosine`
   comparison and a composite one whose `textFields` compose `title` and
   `description` under a ladder calibrated to the longer text's cosine range
-  (`0.93 / 0.88 / 0.82 / 0.72 / 0.55`). Both are named `title_semantic` so they
+  (`0.93 / 0.88 / 0.82 / 0.72 / 0.55`); both are named `title_semantic` so they
   sit beside the lexical view in the EM parameter map, and both are built with
-  the product's own `withSemanticView` preset, so the study and a shipped
-  configuration read the same ladder constants. The encoder is local
-  (`Xenova/bge-small-en-v1.5`, 384-d, quantized ONNX) through the
-  provider-agnostic contract: zero tokens, no API key, one shared vector cache
-  across all eighteen cells and both variants, and a per-run budget cap
-  (`maxTexts`, default 4096) checked before the first model call.
+  the product's own `withCompositeSemanticView` / `withSemanticView` presets,
+  so the study and a shipped configuration read the same ladder constants. The
+  third arm enables label-free continuous aggregation
+  (`withContinuousAggregation`, an exponential tilt on the raw comparison
+  scores) beside the lexical baseline; it calls no provider and costs zero
+  texts. The encoder is local (`Xenova/bge-small-en-v1.5`, 384-d, quantized
+  ONNX) through the provider-agnostic contract: zero tokens, no API key, one
+  shared vector cache across all eighteen cells and both variants, and a
+  per-run budget cap (`maxTexts`, default 4096) checked before the first model
+  call.
 - **Best B-cubed point.** On a multi-class split the harness sweeps the same
   score ranking over clustering cuts: pairs are merged in descending score
   order by union-find, ties are never split, and B-cubed precision, recall and

@@ -53,6 +53,10 @@ first, because a table without it is a claim, not evidence.
     A cluster of two implies one pair, so pair F1 and B-cubed answer different
     questions over the same ranking: pair F1 reads the whole candidate pool
     including unmerged negatives, B-cubed reads the induced clustering.
+11. **The continuous-aggregation arm is label-free and token-free.** It fits
+    an exponential tilt of the chance score distribution from unlabelled
+    candidate pairs and a deterministic random-pair sample, with no provider
+    call and no API key; its cost column is local scoring time only.
 
 Reproduce locally:
 
@@ -318,6 +322,38 @@ Second, the cost is bounded and local. Title plus composite embedded 1,724 disti
 | Cells improved (F1 / B³) | — | 9/9 / 8/9 | **9/9 / 9/9** | — | | |
 
 Three readings. First, the gain transfers to the clustering task and is larger in pair F1: the composite view improves all nine multi-class cells by +0.0224 mean (range +0.0113..+0.0342), against +0.0150 on the pair-wise grid, and the title view improves 9/9 too (+0.0091, against +0.0039). The corner-case-heavy cells that were hardest on the pair-wise board gain most (+0.0342 50cc-Unseen, +0.0294 50cc, +0.0252 50cc-HalfSeen, +0.0249 20cc-HalfSeen), so the semantic evidence is not a pair-wise-only artifact. Second, B-cubed improves much less in absolute terms and the two variants trade places: the baseline is already high (0.7260 mean) because connected components at the baseline cut leave most singleton records pure, the composite improves all nine cells by +0.0056 mean, and the title view improves 8/9 by +0.0062 (one regression of -0.0016 on Multi-HalfSeen). The composite moves the best-B³ cut from 1.2–7.4 bits to 8.9–12.8 bits and trades recall for precision on the 80cc cells (precision 0.704 → 0.779, recall 0.662 → 0.608): the semantic comparison separates hard negatives that the lexical score left merged, so the clusters get tighter, while the pair F1 gain also recovers true pairs the lexical score veiled. Third, the incremental cost on this grid is zero: the multi-class cells hold the same offers as their pair-wise counterparts, so the shared vector cache turns every multi-class cell into a pure cache hit — 0 new provider texts, 0 provider calls, 30.5 s scoring for all nine cells (7.4 s baseline, 10.1 s title, 13.0 s composite) after 408.2 s for the pair-wise grid (8.1 s baseline, 43.4 s title, 356.7 s composite). The whole 18-cell run took 7 min 37 s on five cores, zero tokens, no API key, well inside the 45-minute job ceiling.
+
+**Label-free continuous-score aggregation (`continuousAggregation`, `withContinuousAggregation`)** (new in this run). The shipped Fellegi-Sunter estimator converts each comparison into a discrete level and learns one weight per level, so two candidate pairs that land in the same level score identically however different their raw similarities are. The label-free tilt adds that ordering without labels: the chance distribution of raw comparison scores over random record pairs is `u(x)`, the match density is modelled as `m(x) = u(x) * exp(theta . x) / Z(theta)`, and the pair log-odds is linear in the raw scores, `logit(prior) - log Z(theta) + theta . x` (log2 bits). `fitContinuousTilt` solves the outer EM over unlabelled candidate pairs with a Newton M-step, an L2 ridge on the weights and a deterministic chance sample (`samplePerSide = 400` by default); the fit is available on the in-memory path and in SQL pushdown (including raw `exact`, lexical and embedding/cosine scores) and uses no labels, no provider texts and no tokens. `benchmarks/embedding.ts` adds it as a fourth arm beside the lexical baseline on all 18 WDC Products cells; the study builds the arm with `withContinuousAggregation(base)`, the same helper the product ships.
+
+| Split (pair-wise) | Baseline F1 | Continuous F1 | Δ |
+| --- | ---: | ---: | ---: |
+| WDC-Products (80cc Seen) | 0.3433 | 0.3173 | -0.0260 |
+| WDC-Products-HalfSeen | 0.4111 | 0.4088 | -0.0022 |
+| WDC-Products-Unseen | 0.3931 | 0.3762 | -0.0170 |
+| WDC-Products-50cc | 0.4124 | 0.3944 | -0.0180 |
+| WDC-Products-50cc-HalfSeen | 0.4675 | 0.4612 | -0.0063 |
+| WDC-Products-50cc-Unseen | 0.4647 | 0.4617 | -0.0030 |
+| WDC-Products-20cc | 0.4824 | 0.4590 | -0.0234 |
+| WDC-Products-20cc-HalfSeen | 0.5281 | 0.5315 | +0.0034 |
+| WDC-Products-20cc-Unseen | 0.5026 | 0.5264 | +0.0238 |
+| Mean ΔF1 | — | — | **-0.0076** (2/9) |
+
+| Split (multi-class) | Baseline F1 | Continuous F1 | Δ F1 | Baseline B³ | Continuous B³ | Δ B³ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| WDC-Products-Multi | 0.3026 | 0.2977 | -0.0049 | 0.6822 | 0.6914 | +0.0092 |
+| WDC-Products-Multi-HalfSeen | 0.3804 | 0.3977 | +0.0172 | 0.7101 | 0.7230 | +0.0129 |
+| WDC-Products-Multi-Unseen | 0.3523 | 0.3593 | +0.0070 | 0.7041 | 0.7285 | +0.0245 |
+| WDC-Products-Multi-50cc | 0.3703 | 0.3721 | +0.0018 | 0.7206 | 0.7306 | +0.0100 |
+| WDC-Products-Multi-50cc-HalfSeen | 0.4199 | 0.4491 | +0.0292 | 0.7375 | 0.7611 | +0.0236 |
+| WDC-Products-Multi-50cc-Unseen | 0.4330 | 0.4496 | +0.0166 | 0.7405 | 0.7606 | +0.0201 |
+| WDC-Products-Multi-20cc | 0.4211 | 0.4424 | +0.0213 | 0.7326 | 0.7597 | +0.0272 |
+| WDC-Products-Multi-20cc-HalfSeen | 0.4823 | 0.5130 | +0.0308 | 0.7545 | 0.7908 | +0.0364 |
+| WDC-Products-Multi-20cc-Unseen | 0.4704 | 0.5154 | +0.0450 | 0.7521 | 0.7897 | +0.0377 |
+| Mean Δ | — | — | **+0.0182** (8/9) | — | — | **+0.0224** (9/9) |
+
+Three findings. First, on the multi-class candidate pool the label-free tilt recovers the supervised raw headroom: +0.0224 mean B³, identical to the supervised raw control's +0.0224 (9/9), and +0.0182 mean pair F1 against that control's +0.0247 (8/9, both miss the same seen 80cc cell), with zero labels and zero development pairs. The largest gains land on the open cells (20cc-Unseen +0.0450 F1 / +0.0377 B³, 20cc-HalfSeen +0.0308 / +0.0364), where an unsupervised engine has no training offers to lean on. Second, the pair-wise labelled universe moves the other way: mean -0.0076 F1, 2/9 cells positive, and only the two lowest-similarity 20cc cells gain. That split mirrors the hypothesis shapes: a 4,500-pair labelled universe is balanced and a level ladder can encode a non-monotone similarity profile (exact high, middle ambiguous), while the 16k-22k-pair blocked pool has a 2.3-3.0% positive prior and a monotone tilt carries the within-level order. Third, it is cheap: no provider texts, 1.5-2.6 s per cell (baseline 0.7-1.0 s), and the full 18-cell study including the arm finished in 8 min 18 s on five cores. It therefore ships as an explicit `continuousAggregation` option, not as the default aggregator; the composite semantic view remains the default semantic preset (`withCompositeSemanticView`).
+
+Two further diagnostics rejected stacking and arbitration. Stacking continuous aggregation on top of the composite semantic view degraded both pair F1 and B³ on the two `20cc` cells measured (exploratory, same harness/cache: Multi-20cc composite 0.4349 F1 / 0.7466 B³ became 0.3905 / 0.7408): the semantic ladder's discrete weights carry more information than a linear raw-cosine term, and the tilt replaces rather than augments them. A calibrated lexical-margin gate that applies the composite ranking only inside a ±m-bit lexical band (m = 0.5..5, exploratory on the same cells) also lost to plain composite (Multi-20cc 0.4175-0.4278 F1 against 0.4349; 0.7123-0.7304 B³ against 0.7466), and gating 0.6-7.5% of pairs still touches 16.8-86.6% of records because each text appears across many candidate pairs; per-text embedding cost cannot be cut by pair-level gates. The shipped default stays the composite semantic preset with its explicit `maxTexts` budget, and continuous aggregation stays a separate opt-in for lexical-only clustering workloads.
 
 **Anti-leakage synthetic board** (new in this run). To certify that no published label or pretraining corpus can carry the answer, `benchmarks/antileak.ts` generates three deterministic boards (clean / light / heavy) in the EMBench anti-leakage style and scores them with the shipped configuration on a 2,500-pair labelled universe (500 positives, 2,000 hard negatives) under the same best-F1 protocol. Every model code carries a 4-character nonce minted from the seed (unit 1c0f), so no offer in any corpus can have been seen; every positive has a hard negative from the same brand, same type and same series word that only the model code separates. Series words are shared between pairs so both sides and their negatives fall into the same candidate block — otherwise a perfect score would merely prove the candidate generator never proposed a negative. The `clean` board is untouched; `light` applies one typographic mutation, a 30% tail token swap and up to ±3% price drift on some offers; `heavy` applies two mutations, always swaps the tail and drops the description on 25% of offers with ±6% price drift. `auditAntiLeak` re-checks the nonce binding, model-code bijection, universe/positivity consistency and manifest digest before any row is accepted; every tier passed.
 

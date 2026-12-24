@@ -50,6 +50,11 @@ import {
 } from '../fellegi-sunter/level-training.js';
 import { buildBlockingKeys, buildTokenVocabulary } from '../blocking/standard.js';
 import {
+  fitContinuousTilt,
+  resolveContinuousAggregation,
+} from '../fellegi-sunter/continuous-tilt.js';
+import type { ResolvedContinuousAggregation } from '../fellegi-sunter/continuous-tilt.js';
+import {
   FULLWIDTH_TO_ASCII_FROM,
   FULLWIDTH_TO_ASCII_TO,
   TRADITIONAL_TO_SIMPLIFIED_FROM,
@@ -145,6 +150,9 @@ export async function runSqlPipeline(
     lineage: 'dedupe',
     ...(config.tfFields === undefined ? {} : { tfFields: config.tfFields }),
     ...(embedding === undefined ? {} : { embedding }),
+    ...(config.continuousAggregation === undefined
+      ? {}
+      : { continuous: resolveContinuousAggregation(config.continuousAggregation) }),
   });
 
   return gateSqlResult(result, config, { left: records });
@@ -202,6 +210,9 @@ export async function runSqlLinkage(
     lineage: 'linkage',
     ...(config.tfFields === undefined ? {} : { tfFields: config.tfFields }),
     ...(embedding === undefined ? {} : { embedding }),
+    ...(config.continuousAggregation === undefined
+      ? {}
+      : { continuous: resolveContinuousAggregation(config.continuousAggregation) }),
   });
 
   return gateSqlResult(result, config, { left: leftRecords, right: rightRecords });
@@ -256,11 +267,18 @@ interface PipelineArgs {
   readonly tfFields?: readonly string[];
   /** Provider and budget for any `embedding_cosine` comparison. */
   readonly embedding?: EmbeddingRunOptions;
+  /** Continuous tilt options; absent, discrete level aggregation is used. */
+  readonly continuous?: ResolvedContinuousAggregation;
 }
 
 async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult> {
   const { backend, passes, comparisons, leftTable, rightTable, lineage } = args;
   for (const comparison of comparisons) validateComparisonTextFields(comparison);
+  if (args.continuous !== undefined && comparisons.length === 0) {
+    throw new Error(
+      'continuousAggregation requires at least one comparison whose fields exist on both sides',
+    );
+  }
   const stamp = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
   const keyTable = `__er_k_${stamp}`;
   const blockedTable = `__er_b_${stamp}`;
@@ -409,6 +427,7 @@ ${buildLevelQuery({
   rightOffset: lineage === 'linkage' ? args.leftRecords.length : 0,
   ...(vectorTable === undefined ? {} : { vectorTable }),
   ...(embeddingTable === undefined ? {} : { embeddingTable }),
+  ...(args.continuous === undefined ? {} : { includeScores: true }),
 })}`,
       );
     }
@@ -496,44 +515,75 @@ ${joins.join('\n')}`,
       tfTerm = tfComparisons.map((c) => ` + COALESCE("${esc(comparisonKey(c))}__tf",0)`).join('');
     }
 
-    // ── Stage 3: parameters from the candidate population ──
+    // ── Stage 3: estimate the evidence model ──
     const t2 = performance.now();
-    const rows =
-      comparisons.length > 0
-        ? await readLevelSample(backend, levelTable, comparisons, blockedRows)
-        : [];
-    const randomRows =
-      comparisons.length > 0
-        ? await readRandomLevels(
-            backend,
-            comparisons,
-            leftTable,
-            rightTable,
-            lineage,
-            lineage === 'linkage' ? args.leftRecords.length : 0,
-            vectorTable,
-            embeddingTable,
-          )
-        : [];
-    // One-to-one linkage bound: at most `min(|L|, |R|)` pairs can match.
-    const matchRateBound =
-      lineage === 'linkage'
-        ? Math.min(args.leftRecords.length, args.rightRecords.length) / Math.max(1, blockedRows)
-        : undefined;
-    const trained = trainFromLevels(rows, comparisons, {
-      randomRows,
-      ...(matchRateBound === undefined ? {} : { initialMatchRate: matchRateBound }),
-    });
-    const parameters = trained?.parameters ?? uniformParameters(comparisons);
+    let scoreExpr: string;
+    if (args.continuous !== undefined) {
+      // Continuous aggregation: fit the exponential tilt on the candidate raw
+      // scores with the chance expectation read from random pairs, then score
+      // every candidate pair linearly in its similarity scores.
+      const candidateScores = await readScoreSample(backend, levelTable, comparisons, blockedRows);
+      const chanceScores = await readRandomScores(
+        backend,
+        comparisons,
+        leftTable,
+        rightTable,
+        lineage,
+        lineage === 'linkage' ? args.leftRecords.length : 0,
+        vectorTable,
+        embeddingTable,
+        args.continuous.samplePerSide,
+      );
+      const tilt = fitContinuousTilt(
+        comparisons.map((c) => comparisonKey(c)),
+        candidateScores,
+        chanceScores,
+        args.continuous,
+      );
+      const linear = tilt.weights
+        .map(
+          (weight, index) =>
+            `${formatWeight(weight)} * COALESCE("${esc(comparisonKey(comparisons[index]!))}_score",0)`,
+        )
+        .join('+');
+      scoreExpr = `${formatWeight(tilt.intercept)} + (${linear})${tfTerm}`;
+    } else {
+      const rows =
+        comparisons.length > 0
+          ? await readLevelSample(backend, levelTable, comparisons, blockedRows)
+          : [];
+      const randomRows =
+        comparisons.length > 0
+          ? await readRandomLevels(
+              backend,
+              comparisons,
+              leftTable,
+              rightTable,
+              lineage,
+              lineage === 'linkage' ? args.leftRecords.length : 0,
+              vectorTable,
+              embeddingTable,
+            )
+          : [];
+      // One-to-one linkage bound: at most `min(|L|, |R|)` pairs can match.
+      const matchRateBound =
+        lineage === 'linkage'
+          ? Math.min(args.leftRecords.length, args.rightRecords.length) / Math.max(1, blockedRows)
+          : undefined;
+      const trained = trainFromLevels(rows, comparisons, {
+        randomRows,
+        ...(matchRateBound === undefined ? {} : { initialMatchRate: matchRateBound }),
+      });
+      const parameters = trained?.parameters ?? uniformParameters(comparisons);
+      // ── Stage 4: score in one pass over the level table ──
+      scoreExpr =
+        comparisons.length === 0
+          ? formatWeight(priorLogOdds(parameters.lambda))
+          : `${formatWeight(priorLogOdds(parameters.lambda))} + (${comparisons
+              .map((c) => `COALESCE(${renderWeightExpr(c, parameters)},0)`)
+              .join('+')})${tfTerm}`;
+    }
     const emMs = performance.now() - t2;
-
-    // ── Stage 4: score in one pass over the level table ──
-    const scoreExpr =
-      comparisons.length === 0
-        ? formatWeight(priorLogOdds(parameters.lambda))
-        : `${formatWeight(priorLogOdds(parameters.lambda))} + (${comparisons
-            .map((c) => `COALESCE(${renderWeightExpr(c, parameters)},0)`)
-            .join('+')})${tfTerm}`;
 
     const scoredRows = await backend.query(
       `SELECT left_id, right_id, ${scoreExpr} AS match_weight FROM ${scoringTable}`,
@@ -627,6 +677,89 @@ async function streamKeyTable(
 }
 
 // ─── Level sampling and rendering ─────────────────────────────────
+
+/** Raw score column name for one comparison in a level table. */
+function scoreColumn(comparison: ComparisonSpec): string {
+  return `${comparisonKey(comparison)}_score`;
+}
+
+/**
+ * Raw similarity expressions over the evidence columns of a query.
+ *
+ * Similarity scorers read the `__sim_i` column the evidence query already
+ * computes; the `exact` scorer has no similarity column, and its raw score is
+ * the trimmed equality test the JavaScript scorer performs (absence scores 0).
+ */
+function rawScoreExpressions(comparisons: readonly ComparisonSpec[]): string[] {
+  return comparisons.map((c, index) =>
+    c.scorerName === 'exact' ? `"__raw_${index}"` : `"__sim_${index}"`,
+  );
+}
+
+/** Read raw comparison scores for a deterministic sample of candidate pairs. */
+async function readScoreSample(
+  backend: ISqlBackend,
+  levelTable: string,
+  comparisons: readonly ComparisonSpec[],
+  blockedRows: number,
+): Promise<number[][]> {
+  const limit = Math.min(MAX_TRAINING_PAIRS, Math.max(2, blockedRows));
+  const rows = await backend.query(
+    `SELECT * FROM ${levelTable}
+ORDER BY hash(left_id * 73856093 + right_id * 19349663)
+LIMIT ${limit}`,
+  );
+  return rows.map((r: SqlRow) => comparisons.map((c) => Number(r[scoreColumn(c)] ?? 0)));
+}
+
+/**
+ * Raw comparison scores for pairs drawn without blocking (the chance sample).
+ *
+ * The same cross-pool draw `readRandomLevels` uses, projected onto the raw
+ * similarity of each comparison instead of its level index. Embedding and
+ * corpus comparisons read the same prepared tables.
+ */
+async function readRandomScores(
+  backend: ISqlBackend,
+  comparisons: readonly ComparisonSpec[],
+  leftTable: string,
+  rightTable: string,
+  lineage: 'dedupe' | 'linkage',
+  rightOffset: number,
+  vectorTable: string | undefined,
+  embeddingTable: string | undefined,
+  perSide: number,
+): Promise<number[][]> {
+  const { inner, joins } = renderEvidence(
+    comparisons,
+    {
+      leftId: 'CAST(l.__row_id AS BIGINT)',
+      rightId: `CAST(r.__row_id AS BIGINT)${rightOffset === 0 ? '' : ` + ${rightOffset}`}`,
+      leftVectorId: 'CAST(l.__row_id AS BIGINT)',
+      rightVectorId: `CAST(r.__row_id AS BIGINT)${rightOffset === 0 ? '' : ` + ${rightOffset}`}`,
+      ...(vectorTable === undefined ? {} : { vectorTable }),
+      ...(embeddingTable === undefined ? {} : { embeddingTable }),
+    },
+    true,
+  );
+  const selfPairGuard =
+    lineage === 'dedupe' ? ' WHERE CAST(l.__row_id AS BIGINT) <> CAST(r.__row_id AS BIGINT)' : '';
+  const selects = rawScoreExpressions(comparisons).map(
+    (expression, index) => `${expression} AS "__score_${index}"`,
+  );
+  const rows = await backend.query(
+    `WITH ls AS (SELECT * FROM ${leftTable} USING SAMPLE ${perSide} ROWS (reservoir, 42)),
+     rs AS (SELECT * FROM ${rightTable} USING SAMPLE ${perSide} ROWS (reservoir, 7))
+SELECT ${selects.join(',\n')}
+FROM (
+  SELECT ${inner.join(',\n  ')}
+  FROM ls l CROSS JOIN rs r
+  ${joins.join('\n  ')}
+  ${selfPairGuard}
+) evidence`,
+  );
+  return rows.map((r: SqlRow) => comparisons.map((_, index) => Number(r[`__score_${index}`] ?? 0)));
+}
 
 /** Read a deterministic sample of level rows for EM. */
 async function readLevelSample(
@@ -796,7 +929,10 @@ function renderLevelExpr(c: ComparisonSpec, index: number): string {
 }
 
 /** Which evidence columns a comparison needs in the inner query. */
-function levelEvidence(c: ComparisonSpec): { exact: boolean; null: boolean; similarity: boolean } {
+function levelEvidence(
+  c: ComparisonSpec,
+  includeRawScores = false,
+): { exact: boolean; null: boolean; similarity: boolean } {
   const lvls = comparisonLevels(c);
   const exactScorer = c.scorerName === 'exact';
   return {
@@ -804,7 +940,11 @@ function levelEvidence(c: ComparisonSpec): { exact: boolean; null: boolean; simi
     // Every comparison distinguishes absence from disagreement, so every
     // comparison needs the null evidence column.
     null: true,
-    similarity: !exactScorer && lvls.some((l) => l.isExact !== true && l.isNull !== true),
+    // Raw scores need the similarity column for every non-exact scorer, even
+    // when every configured level tests equality instead of a threshold.
+    similarity:
+      !exactScorer &&
+      (includeRawScores || lvls.some((l) => l.isExact !== true && l.isNull !== true)),
   };
 }
 
@@ -1077,6 +1217,8 @@ interface LevelQueryArgs {
   readonly vectorTable?: string;
   /** Per-record embedding vectors, when a comparison is embedding-fitted. */
   readonly embeddingTable?: string;
+  /** Keep each comparison's raw similarity score column beside its level. */
+  readonly includeScores?: boolean;
 }
 
 /**
@@ -1240,18 +1382,28 @@ GROUP BY t.f, t.rid, d.n`,
  */
 function buildLevelQuery(args: LevelQueryArgs): string {
   const { comparisons, blockedTable, leftTable, rightTable } = args;
+  const includeScores = args.includeScores === true;
 
-  const { inner, joins, levels } = renderEvidence(comparisons, {
-    leftId: 'b.left_id',
-    rightId: 'b.right_id',
-    leftVectorId: 'b.left_id',
-    rightVectorId: `b.right_id${args.rightOffset === 0 ? '' : ` + ${args.rightOffset}`}`,
-    ...(args.vectorTable === undefined ? {} : { vectorTable: args.vectorTable }),
-    ...(args.embeddingTable === undefined ? {} : { embeddingTable: args.embeddingTable }),
-  });
+  const { inner, joins, levels } = renderEvidence(
+    comparisons,
+    {
+      leftId: 'b.left_id',
+      rightId: 'b.right_id',
+      leftVectorId: 'b.left_id',
+      rightVectorId: `b.right_id${args.rightOffset === 0 ? '' : ` + ${args.rightOffset}`}`,
+      ...(args.vectorTable === undefined ? {} : { vectorTable: args.vectorTable }),
+      ...(args.embeddingTable === undefined ? {} : { embeddingTable: args.embeddingTable }),
+    },
+    includeScores,
+  );
+  const scores = includeScores
+    ? rawScoreExpressions(comparisons).map(
+        (expression, index) => `${expression} AS ${esc(comparisonKey(comparisons[index]!))}_score`,
+      )
+    : [];
 
   return `SELECT
-  ${['left_id', 'right_id', ...levels].join(',\n  ')}
+  ${['left_id', 'right_id', ...levels, ...scores].join(',\n  ')}
 FROM (
   SELECT
     ${['b.left_id AS left_id', 'b.right_id AS right_id', ...inner].join(',\n    ')}
@@ -1299,6 +1451,7 @@ function composedTextSql(side: 'l' | 'r', fields: readonly string[]): string {
 function renderEvidence(
   comparisons: readonly ComparisonSpec[],
   ids: EvidenceIds,
+  includeRawScores = false,
 ): { inner: string[]; joins: string[]; levels: string[] } {
   const inner: string[] = [];
   const joins: string[] = [];
@@ -1306,7 +1459,7 @@ function renderEvidence(
 
   comparisons.forEach((c, index) => {
     const f = esc(c.field);
-    const evidence = levelEvidence(c);
+    const evidence = levelEvidence(c, includeRawScores);
     // Embedding comparisons may read more than one field: absence and
     // equality are decided on the composed text, matching the JavaScript
     // path, so a record with a title and no description is still present.
@@ -1320,6 +1473,17 @@ function renderEvidence(
           ? `l."${f}" = r."${f}" AS "__eq_${index}"`
           : `${leftText} = ${rightText} AS "__eq_${index}"`,
       );
+      if (includeRawScores && c.scorerName === 'exact') {
+        // The exact scorer's raw score is trimmed equality with absence
+        // scoring zero, matching `generateComparisonVectors`. `exact` never
+        // composes text fields, so the column is the record field itself.
+        const left = `CAST(l."${f}" AS VARCHAR)`;
+        const right = `CAST(r."${f}" AS VARCHAR)`;
+        inner.push(
+          `CASE WHEN ${left} IS NULL OR trim(${left}) = '' OR ${right} IS NULL OR trim(${right}) = '' ` +
+            `THEN 0.0 WHEN trim(${left}) = trim(${right}) THEN 1.0 ELSE 0.0 END AS "__raw_${index}"`,
+        );
+      }
     }
     if (evidence.null) {
       inner.push(

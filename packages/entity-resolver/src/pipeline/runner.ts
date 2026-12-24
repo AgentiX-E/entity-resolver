@@ -26,6 +26,16 @@ import { estimateParameters, levelRanksFromSpecs } from '../fellegi-sunter/em.js
 import type { EMOptions, EMResult } from '../fellegi-sunter/em.js';
 import { computeAggregateMatchWeight } from '../fellegi-sunter/match-weight.js';
 import {
+  continuousTiltWeight,
+  fitContinuousTilt,
+  resolveContinuousAggregation,
+  sampleRecordIndices,
+} from '../fellegi-sunter/continuous-tilt.js';
+import type {
+  ContinuousAggregationOptions,
+  ContinuousTiltModel,
+} from '../fellegi-sunter/continuous-tilt.js';
+import {
   buildTermFrequencies,
   computeTermFrequencyCorrection,
   TFAdjustmentLookup,
@@ -60,6 +70,14 @@ export interface PipelineConfig {
    * it retired.
    */
   readonly boundaryGate?: BoundaryGateConfig;
+  /**
+   * Continuous-score aggregation: an exponential tilt of the chance score
+   * distribution, linear in each comparison's raw similarity score. Absent,
+   * the discrete Fellegi-Sunter level weights are used. See
+   * `fellegi-sunter/continuous-tilt.ts` for the model and BENCHMARKS.md for the
+   * measured cells.
+   */
+  readonly continuousAggregation?: ContinuousAggregationOptions;
 }
 
 /** Pipeline execution options. */
@@ -252,36 +270,58 @@ export async function runPipeline(
     config.comparisons,
     options?.embedding,
   );
+  const corpusScorer = buildCorpusScorer(cleaned, config.comparisons);
   const pairVectors = generateComparisonVectorsForPairs(
     cleaned,
     candidates,
     config.comparisons,
-    buildCorpusScorer(cleaned, config.comparisons),
+    corpusScorer,
     preparedEmbedding?.scorer,
   );
 
   // Parallel block scoring: enriches scores without replacing EM vectors
 
-  // Stage 3b: Estimate FS parameters via EM. A run with a SQL backend never
-  // reaches this point — the pushdown path at the top of this function returns
-  // its own result — so the estimator here is always the in-memory one.
-  const emOpts: EMOptions = {
-    maxIterations: options?.maxEmIterations ?? 30,
-    epsilon: options?.emEpsilon ?? 1e-6,
-    ...(options?.maxEmPairs ? { maxPairs: options.maxEmPairs } : {}),
-    levelRanks: levelRanksFromSpecs(config.comparisons),
-  };
-  const emResult: EMResult = estimateParameters(pairVectors, emOpts);
-  const params = emResult.parameters;
-
-  logger.debug('EM parameter estimation complete', {
-    operation: 'runPipeline',
-    stage: 'em',
-    iterations: emResult.iterations,
-    converged: emResult.converged,
-    logLikelihood: emResult.logLikelihood,
-    elapsedMs: Date.now() - startTime,
-  });
+  // Stage 3b: Aggregate evidence. The default is the discrete Fellegi-Sunter
+  // level estimator; continuous aggregation fits the exponential tilt on the
+  // raw scores of the candidates and a deterministic random-pair sample.
+  let evidenceModel: EvidenceModel;
+  if (config.continuousAggregation !== undefined) {
+    const resolved = resolveContinuousAggregation(config.continuousAggregation);
+    const tilt = fitContinuousTiltFromRecords(
+      cleaned,
+      config.comparisons,
+      corpusScorer,
+      preparedEmbedding?.scorer,
+      pairVectors,
+      resolved.samplePerSide,
+      resolved,
+    );
+    evidenceModel = { kind: 'tilt', model: tilt };
+    logger.debug('Continuous tilt fitted', {
+      operation: 'runPipeline',
+      stage: 'tilt',
+      iterations: tilt.iterations,
+      converged: tilt.converged,
+      elapsedMs: Date.now() - startTime,
+    });
+  } else {
+    const emOpts: EMOptions = {
+      maxIterations: options?.maxEmIterations ?? 30,
+      epsilon: options?.emEpsilon ?? 1e-6,
+      ...(options?.maxEmPairs ? { maxPairs: options.maxEmPairs } : {}),
+      levelRanks: levelRanksFromSpecs(config.comparisons),
+    };
+    const emResult = estimateParameters(pairVectors, emOpts);
+    evidenceModel = { kind: 'levels', emResult };
+    logger.debug('EM parameter estimation complete', {
+      operation: 'runPipeline',
+      stage: 'em',
+      iterations: emResult.iterations,
+      converged: emResult.converged,
+      logLikelihood: emResult.logLikelihood,
+      elapsedMs: Date.now() - startTime,
+    });
+  }
 
   // Stage 3c: Compute match weights + TF adjustment
   let tfLookup: TFAdjustmentLookup | undefined;
@@ -294,7 +334,7 @@ export async function runPipeline(
     cleaned,
     candidates,
     config.comparisons,
-    params,
+    evidenceModel,
     tfLookup,
     pairVectors,
   );
@@ -328,8 +368,20 @@ export async function runPipeline(
   });
 
   // Build final result
-  const statistics = buildStatistics(records.length, clustering, emResult, startTime);
-  const diagnostics = buildDiagnostics(params, pairVectors);
+  const statistics = buildStatistics(
+    records.length,
+    clustering,
+    evidenceModel.kind === 'tilt' ? evidenceModel.model : evidenceModel.emResult,
+    startTime,
+  );
+  const diagnostics =
+    evidenceModel.kind === 'tilt'
+      ? {
+          muParameters: new Map<string, FieldMuParams>(),
+          matchWeightDistribution: [],
+          unlinkableCount: 0,
+        }
+      : buildDiagnostics(evidenceModel.emResult.parameters, pairVectors);
 
   const result: PipelineResult = {
     clusters: clustering.clusters,
@@ -410,11 +462,60 @@ function generateComparisonVectorsForPairs(
   });
 }
 
+/** Which evidence model `runPipeline` fitted: discrete levels or a continuous tilt. */
+type EvidenceModel =
+  | { readonly kind: 'levels'; readonly emResult: EMResult }
+  | { readonly kind: 'tilt'; readonly model: ContinuousTiltModel };
+
+/**
+ * Fit the continuous tilt model for one in-memory run.
+ *
+ * The chance expectation comes from a deterministic cross product of sampled
+ * records; the candidate population is every blocked pair's raw scores. A
+ * single-record corpus has no second record to pair, so the sample is empty
+ * and the fit fails loudly instead of inventing a distribution.
+ */
+function fitContinuousTiltFromRecords(
+  records: RawRecord[],
+  comparisons: readonly ComparisonSpec[],
+  corpus: IdfCosineScorer | undefined,
+  embedding: EmbeddingCosineScorer | undefined,
+  pairVectors: readonly ComparisonVector[][],
+  samplePerSide: number,
+  options: {
+    readonly prior: number;
+    readonly ridge: number;
+    readonly iterations: number;
+    readonly samplePerSide: number;
+  },
+): ContinuousTiltModel {
+  const indices = sampleRecordIndices(records.length, samplePerSide);
+  const chancePairs: CandidatePair[] = [];
+  for (const leftId of indices) {
+    for (const rightId of indices) {
+      if (leftId !== rightId) chancePairs.push({ leftId, rightId });
+    }
+  }
+  const chanceVectors = generateComparisonVectorsForPairs(
+    records,
+    chancePairs,
+    comparisons,
+    corpus,
+    embedding,
+  );
+  return fitContinuousTilt(
+    comparisons.map((comparison) => comparisonKey(comparison)),
+    pairVectors.map((vectors) => vectors.map((entry) => entry.score)),
+    chanceVectors.map((vectors) => vectors.map((entry) => entry.score)),
+    options,
+  );
+}
+
 function computeScoredPairs(
   records: RawRecord[],
   candidates: readonly CandidatePair[],
   comparisons: readonly ComparisonSpec[],
-  params: FSParameters,
+  evidenceModel: EvidenceModel,
   tfLookup: TFAdjustmentLookup | undefined,
   pairVectors: readonly ComparisonVector[][],
 ): ScoredPair[] {
@@ -424,8 +525,18 @@ function computeScoredPairs(
     const pair = candidates[i]!;
     const a = records[pair.leftId]!;
     const b = records[pair.rightId]!;
-    const mw = computeAggregateMatchWeight(pairVectors[i]!, params);
     const vector = pairVectors[i]!;
+    // Aggregation: either the fitted continuous tilt or the discrete level
+    // weights. Both return log2 bits, so the TF correction below is additive
+    // on either path and the probability is squashed once at the end. The
+    // model is a discriminated union, so exactly one branch exists per run.
+    const baseWeight =
+      evidenceModel.kind === 'tilt'
+        ? continuousTiltWeight(
+            vector.map((entry) => entry.score),
+            evidenceModel.model,
+          )
+        : computeAggregateMatchWeight(vector, evidenceModel.emResult.parameters).totalWeight;
 
     // Term-frequency correction, in weight space.
     //
@@ -436,7 +547,7 @@ function computeScoredPairs(
     // the weight here and squashed once at the end. It is also skipped for
     // fields that did not agree, because a pair that disagrees on a common
     // value has not earned anything from that value being common.
-    let weight = mw.totalWeight;
+    let weight = baseWeight;
     if (tfLookup !== undefined) {
       for (const c of comparisons) {
         const v = vector.find((entry) => entry.field === comparisonKey(c));
