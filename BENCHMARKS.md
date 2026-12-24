@@ -4192,98 +4192,131 @@ What changed when it moved into the pipeline, all of it forced by the numbers:
 | `maxTokens: 200` | `maxTokensPerPair: 900` | 56% of reasoner replies were truncated at 200 |
 | Default model `deepseek-v4-pro` | `deepseek-chat` | The former is not a model the API accepts |
 
-**Bounded escalation on the multi-class grid** (new in this run). The gate was
-measured on pair-wise datasets with a labelled candidate universe; the
-multi-class grid asks a different question: the shipped label-free engine
-clusters a 17.6k–21.6k-pair candidate pool at its best B-cubed cut, and the
-errors live at that cut's margin. `benchmarks/escalation.ts` runs the shipped
-`boundaryGate` through `runPipeline` (the product path): the best B-cubed cut
-is converted from log-odds bits to its probability threshold, the gate reads
-at most 200 weakest pairs at or above it under a 150,000-token ceiling
-(`deepseek-chat`, `maxTokensPerPair: 200`, `circuitBreakerThreshold: 3`), and
-the study accepts a list of caps (`--pairs=100,200,400`, each under its own
-budget) and reports a `Cap` column; the rows below are the 200-pair cap. Each
-cell reports B-cubed at the fixed cut before the gate, after the gate and
-after a same-size drop-by-score control that removes the same number of pairs
-the gate rejected.
+**Bounded escalation on the multi-class grid.** The gate was measured on
+pair-wise datasets with a labelled candidate universe; the multi-class grid
+asks a different question: the shipped label-free engine clusters a
+16.4k–21.7k-pair candidate pool at its best B-cubed cut, and the errors live at
+that cut's margin. `benchmarks/escalation.ts` runs the shipped `boundaryGate`
+through `runPipeline` (the product path): the best B-cubed cut is converted
+from log-odds bits to its probability threshold, the gate reads at most 200
+weakest pairs at or above it under a token ceiling (`deepseek-chat`,
+`maxTokensPerPair: 200`, `circuitBreakerThreshold: 3`), and the study accepts a
+list of caps (`--pairs=100,200,400`, each under its own budget) and reports a
+`Cap` column; the rows below are the 200-pair cap under the default `connected`
+merge (dispatch `51569398219`). Each cell reports B-cubed at the fixed cut
+before the gate, after the gate and after a same-size drop-by-score control
+that removes the same number of pairs the gate rejected.
 
 | Split | Pairs | Read | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / neutral | Tokens | USD / 1k pairs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| WDC-Products-Multi-20cc-Unseen | 17,617 | 200 | 0.7521 | **0.7840** | **+0.0319** | +0.0306 | 0.7416 | 96 / 0 | 79,244 | $0.063 |
-| WDC-Products-Multi-50cc-HalfSeen | 18,735 | 200 | 0.7375 | **0.7606** | **+0.0231** | +0.0206 | 0.7295 | 99 / 0 | 83,066 | $0.066 |
-| WDC-Products-Multi | 21,622 | 200 | 0.6822 | **0.7016** | **+0.0194** | +0.0194 | 0.6797 | 131 / 0 | 80,640 | $0.065 |
+| WDC-Products-Multi-20cc-Unseen | 17,621 | 200 | 0.7521 | **0.7841** | **+0.0320** | +0.0305 | 0.7419 | 99 / 0 | 79,795 | $0.064 |
+| WDC-Products-Multi-50cc-HalfSeen | 18,758 | 200 | 0.7377 | **0.7598** | **+0.0221** | +0.0191 | 0.7331 | 94 / 0 | 82,955 | $0.067 |
+| WDC-Products-Multi | 21,651 | 200 | 0.6827 | **0.7008** | **+0.0180** | +0.0180 | 0.6799 | 128 / 0 | 82,923 | $0.066 |
 
-- **200 pairs out of 17.6k–21.6k (about 1.1%) buy +0.0194 to +0.0319 B³.** The
-  gate beats the same-size drop-by-score control by +0.0424, +0.0311 and
-  +0.0220 on the three cells: a score-only cut with the same number of drops
-  *loses* B³ (-0.0026 to -0.0104) because the lowest-scoring accepted pairs
-  include true matches, while the model rejects 96–131 of the 200 boundary
-  pairs per cell. Verdicts were 104/96, 101/99 and 69/131 accepted/rejected
-  with **0 neutral, 0 unparseable, 0 failures** and no budget stop.
+- **200 pairs out of 17.6k–21.6k (about 1.1%) buy +0.0180 to +0.0320 B³.** The
+  gate beats the same-size drop-by-score control by +0.0422, +0.0267 and
+  +0.0209 on the three cells (control best 0.7419 / 0.7331 / 0.6799 against
+  baseline 0.7521 / 0.7377 / 0.6827): a score-only cut with the same number of
+  drops *loses* B³, because the lowest-scoring accepted pairs include true
+  matches, while the model rejects 94–128 of the 200 boundary pairs per cell.
+  Verdicts were 101/99, 106/94 and 72/128 accepted/rejected with **0 neutral,
+  0 unparseable, 0 failures** and no budget stop.
 - **The gain is not a re-thresholding artifact.** Both the best point and the
   fixed label-free cut improve (20cc-Unseen 0.7521 → 0.7826 at the old cut,
-  0.7840 at the new best point); precision rises on 20cc-Unseen (0.8166 →
-  0.8663) and 80cc (0.7037 → 0.7809), recall rises on the two HalfSeen/Unseen
-  cells (0.691 → 0.737, 0.697 → 0.716) as removed false positives shrink the
-  clusters they had merged.
-- **It is the cheapest tier measured on this grid.** 396–415 tokens per read
-  pair, $0.063–$0.066 per 1,000 pairs, $0.0389 (≈¥0.28) for the whole
-  three-cell study, well inside the 150K-token per-cell budget. Against the
-  2026 published escalation ladder on a WDC ambiguous subset (Claude Sonnet 4.6
+  0.7841 at the new best point); precision at the cut rises on 20cc-Unseen
+  (0.8166 → 0.9022) and on 50cc-HalfSeen (0.790 → 0.852), recall gives back
+  less than a point (0.697 → 0.691 and 0.692 → 0.681) as removed false
+  positives shrink the clusters they had merged.
+- **It is the cheapest tier measured on this grid.** 399–458 tokens per read
+  pair, $0.064–$0.072 per 1,000 pairs, $0.039 (≈¥0.28) for the three-cell
+  200-cap arm, well inside the 200K-token per-cell budget. Against the 2026
+  published escalation ladder on a WDC ambiguous subset (Claude Sonnet 4.6
   $3.95/1k, F1 0.961; Claude Haiku 4.5 $1.30/1k, F1 0.958; Gemini 2.5
-  Flash-Lite $0.086/1k, F1 0.877 — Zenodo 20089435, 2,518 pairs), the shipped
+  Flash-Lite $0.090/1k, F1 0.877 — Zenodo 20089435, 2,518 pairs), the shipped
   gate costs less than the cheapest model in that study while running on the
   shipped zero-token engine that narrows the pool to 1.1% before any call.
-- **A pushdown reporting defect surfaced on the first dispatch.** `runPipeline`
-  with `sqlBackend` called `runSqlPipeline`, which applied the gate, but the
-  pushdown branch rebuilt `PipelineResult` without carrying `boundaryGate`
-  back — a budgeted gate on that path filtered pairs and reported nothing about
-  what it read or spent. Fixed in the same iteration with a regression test
-  through `runPipeline` + `sqlBackend` (failing test written first). The
-  escalation study is dispatch-only and budgeted; a dry run needs no key.
+- **A pushdown reporting defect surfaced on the first dispatch (iteration 93).**
+  `runPipeline` with `sqlBackend` called `runSqlPipeline`, which applied the
+  gate, but the pushdown branch rebuilt `PipelineResult` without carrying
+  `boundaryGate` back — a budgeted gate on that path filtered pairs and
+  reported nothing about what it read or spent. Fixed in the same iteration
+  with a regression test through `runPipeline` + `sqlBackend` (failing test
+  written first). The escalation study is dispatch-only and budgeted; a dry
+  run needs no key.
 
-**Width sweep: 100 / 200 / 400 pairs under a fixed budget** (new in this run).
-The three cells were re-run in one dispatch (`51546170040`) with
+**Width sweep: 100 / 200 / 400 pairs under a fixed budget, connected merge.**
+The three cells were run in one dispatch (`51569398219`) with
 `--pairs=100,200,400 --budget=200000 --max-tokens=200 --model=deepseek-chat`
 through the product `runPipeline` on the SQL path, each cap under its own
 token ceiling:
 
 | Split | Cap | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / accepted | Tokens | USD / 1k pairs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| WDC-Products-Multi-20cc-Unseen | 100 | 0.7521 | 0.7638 | +0.0117 | +0.0111 | 0.7435 | 43 / 57 | 45,821 | $0.072 |
-| WDC-Products-Multi-20cc-Unseen | 200 | 0.7521 | 0.7840 | +0.0319 | +0.0306 | 0.7416 | 96 / 104 | 79,216 | $0.063 |
-| WDC-Products-Multi-20cc-Unseen | 400 | 0.7521 | **0.8105** | **+0.0585** | **+0.0577** | 0.7363 | 200 / 200 | 161,668 | $0.064 |
-| WDC-Products-Multi-50cc-HalfSeen | 100 | 0.7375 | 0.7473 | +0.0099 | +0.0096 | 0.7332 | 44 / 56 | 44,155 | $0.070 |
-| WDC-Products-Multi-50cc-HalfSeen | 200 | 0.7375 | 0.7606 | +0.0231 | +0.0206 | 0.7295 | 98 / 102 | 83,031 | $0.066 |
-| WDC-Products-Multi-50cc-HalfSeen | 400 | 0.7375 | **0.7960** | **+0.0585** | **+0.0508** | 0.7197 | 224 / 176 | 167,750 | $0.067 |
-| WDC-Products-Multi | 100 | 0.6822 | 0.6895 | +0.0073 | +0.0073 | 0.6802 | 61 / 39 | 43,298 | $0.069 |
-| WDC-Products-Multi | 200 | 0.6822 | 0.7010 | +0.0188 | +0.0188 | 0.6793 | 130 / 70 | 80,552 | $0.065 |
-| WDC-Products-Multi | 400 | 0.6822 | **0.7331** | **+0.0509** | **+0.0509** | 0.6758 | 247 / 153 | 173,646 | $0.069 |
+| WDC-Products-Multi-20cc-Unseen | 100 | 0.7521 | 0.7633 | +0.0113 | +0.0103 | 0.7449 | 43 / 57 | 45,792 | $0.072 |
+| WDC-Products-Multi-20cc-Unseen | 200 | 0.7521 | 0.7841 | +0.0320 | +0.0305 | 0.7419 | 99 / 101 | 79,795 | $0.064 |
+| WDC-Products-Multi-20cc-Unseen | 400 | 0.7521 | **0.8111** | **+0.0591** | **+0.0573** | 0.7384 | 199 / 201 | 161,088 | $0.064 |
+| WDC-Products-Multi-50cc-HalfSeen | 100 | 0.7377 | 0.7480 | +0.0103 | +0.0098 | 0.7358 | 54 / 46 | 44,901 | $0.071 |
+| WDC-Products-Multi-50cc-HalfSeen | 200 | 0.7377 | 0.7598 | +0.0221 | +0.0191 | 0.7331 | 94 / 106 | 82,955 | $0.067 |
+| WDC-Products-Multi-50cc-HalfSeen | 400 | 0.7377 | **0.7940** | **+0.0563** | **+0.0508** | 0.7199 | 222 / 178 | 167,914 | $0.067 |
+| WDC-Products-Multi | 100 | 0.6827 | 0.6902 | +0.0075 | +0.0075 | 0.6808 | 61 / 39 | 43,346 | $0.069 |
+| WDC-Products-Multi | 200 | 0.6827 | 0.7008 | +0.0180 | +0.0180 | 0.6799 | 128 / 72 | 82,923 | $0.066 |
+| WDC-Products-Multi | 400 | 0.6827 | **0.7325** | **+0.0498** | **+0.0498** | 0.6766 | 243 / 157 | 171,642 | $0.068 |
 
-- **The gain grows faster than the cap, and cost per read pair is flat.** Going
-  from 200 to 400 pairs multiplies the at-cut gain by 1.9× (20cc-Unseen), 2.5×
-  (50cc-HalfSeen) and 2.7× (Multi) while each read pair still costs 396–442
-  tokens and $0.063–$0.072 per 1,000 pairs. Tokens per point of B-cubed *fall*
-  with width on all three cells (20cc-Unseen 4.1M at cap 100, 2.6M at 200,
-  2.8M at 400); under the cascade decision rule (equal marginal quality per
-  token at the optimum), the curve has not turned yet at 400, and cap 400 is
-  the largest that fits a 200K-token single-cell budget (about 174K used).
-- **Deeper pairs are harder, not easier.** The rejection rate rises with depth:
-  at 20cc-Unseen 43% → 48% → 50%, at 50cc-HalfSeen 44% → 49% → 56%, at Multi
-  61% → 65% → 62%. The gate is not repeating the same decisions deeper in the
-  band; on Multi precision rises 0.779 → 0.873 while recall moves 0.637 →
-  0.632 from cap 200 to cap 400 (the gate removes false positives, not true
-  pairs, deeper in the band).
-- **The gate and the merge policy are complementary.** At cap 400 the gate
-  reaches 0.8105 on 20cc-Unseen without changing the merge rule — equal to the
-  zero-token `mergePolicy: 'unique'` result (0.8113) on that cell and above it
-  on 50cc-HalfSeen (0.7960 against 0.7716) and Multi (0.7331 against 0.7015),
-  at $0.064/1k pairs. Combining both arms is the next measurement.
-- **Bill and verdicts.** $0.1403 (≈¥1.01) across all nine runs; 0 neutral, 0
-  unparseable, 0 failures, no budget stop; the same-size drop-by-score control
-  loses B³ in every cell (-0.0020 to -0.0178). LLM verdicts are not
-  deterministic: the 200-pair rows re-measured here differ from the iteration-93
-  rows above by at most 0.0006 B³.
+**The same sweep under `--merge-policy=unique`** (dispatch `51569387090`). The
+one-to-one merge raises the label-free baseline before any model call
+(20cc-Unseen 0.7521 → 0.8103, 50cc-HalfSeen 0.7377 → 0.7732, Multi 0.6827 →
+0.7021), so the gate starts from a higher cut; the question is whether it
+still adds anything:
+
+| Split | Cap | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / accepted | Tokens | USD / 1k pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| WDC-Products-Multi-20cc-Unseen | 100 | 0.8103 | 0.8123 | +0.0020 | +0.0020 | 0.8100 | 76 / 24 | 49,262 | $0.077 |
+| WDC-Products-Multi-20cc-Unseen | 200 | 0.8103 | 0.8136 | +0.0033 | +0.0033 | 0.8010 | 147 / 53 | 98,395 | $0.077 |
+| WDC-Products-Multi-20cc-Unseen | 400 | 0.8103 | **0.8261** | +0.0157 | +0.0157 | 0.7999 | 291 / 109 | 170,367 | $0.068 |
+| WDC-Products-Multi-50cc-HalfSeen | 100 | 0.7732 | 0.7753 | +0.0021 | +0.0021 | 0.7714 | 76 / 24 | 59,858 | $0.092 |
+| WDC-Products-Multi-50cc-HalfSeen | 200 | 0.7732 | 0.7782 | +0.0050 | +0.0050 | 0.7713 | 136 / 64 | 112,387 | $0.087 |
+| WDC-Products-Multi-50cc-HalfSeen | 400 (read 375) | 0.7732 | **0.7858** | +0.0126 | +0.0126 | 0.7665 | 272 / 103 | 201,541 | $0.084 |
+| WDC-Products-Multi | 100 | 0.7021 | 0.7040 | +0.0019 | +0.0019 | 0.7001 | 77 / 23 | 46,628 | $0.074 |
+| WDC-Products-Multi | 200 | 0.7021 | 0.7048 | +0.0027 | +0.0027 | 0.6988 | 145 / 55 | 98,288 | $0.077 |
+| WDC-Products-Multi | 400 | 0.7021 | **0.7124** | +0.0103 | +0.0103 | 0.6988 | 297 / 103 | 187,995 | $0.074 |
+
+- **The gain grows faster than the cap, and cost per read pair is flat.** Under
+  `connected`, going from 200 to 400 pairs multiplies the at-cut gain by 1.9×
+  (20cc-Unseen), 2.7× (50cc-HalfSeen) and 2.8× (Multi) while each read pair
+  still costs 399–458 tokens and $0.064–$0.072 per 1,000 pairs. Tokens per
+  point of B-cubed fall with width on all three cells (20cc-Unseen 4.4M at cap
+  100, 2.6M at 200, 2.8M at 400); under the cascade decision rule (equal
+  marginal quality per token at the optimum), the curve has not turned at 400,
+  and cap 400 is the largest that fits a 200K-token single-cell budget.
+- **Deeper pairs are harder, not easier.** The rejection rate rises with
+  depth: at 20cc-Unseen 43% → 50% → 50%, at 50cc-HalfSeen 54% → 47% → 56%, at
+  Multi 61% → 64% → 61%. The gate is not repeating the same decisions deeper
+  in the band; on Multi precision at the cut rises 0.704 → 0.773 → 0.871 while
+  recall moves 0.663 → 0.641 → 0.632 from cap 100 to cap 400 (the gate removes
+  false positives, not true pairs, deeper in the band).
+- **Under `unique`, the gate still adds in every cell (9/9) but less.** With
+  the bridge merges already blocked, 100/200/400 pairs add +0.0019..+0.0021,
+  +0.0027..+0.0050 and +0.0103..+0.0157 at the cut (baseline 0.8103 / 0.7732 /
+  0.7021; gated 0.8261 / 0.7858 / 0.7124 at cap 400). The same-size
+  drop-by-score control loses B³ in all nine cells (-0.0003 to -0.0104). The
+  two levers overlap: most of the connected-merge gate gain was fixing bridge
+  errors that one-to-one removes for free.
+- **The two arms are complementary, and the best point is per cell.** At cap
+  400, `unique` + gate reaches 0.8261 on 20cc-Unseen (above `unique` alone
+  0.8103 and `connected` + gate 0.8111); on 50cc-HalfSeen and Multi the gate
+  under `connected` reaches 0.7940 and 0.7325, above `unique` + gate (0.7858
+  and 0.7124). The gate can delete a bridge pair before closure, which one-to-one
+  can only cap afterwards. A production default should keep `connected` and use
+  the gate at cap 400; `unique` + gate is the better choice only when the
+  workload is known to be two-record entities.
+- **Bill and verdicts.** `connected` $0.1408 (≈¥1.01) and `unique` $0.1610
+  (≈¥1.16) across the two nine-run dispatches, $0.302 (≈¥2.17) total; 0
+  neutral, 0 unparseable, 0 failures in 18 runs. One budget stop: `unique`
+  50cc-HalfSeen cap 400 read 375 of 400 pairs (201,541 tokens against the
+  200,000 ceiling); every other run finished inside its budget. LLM verdicts are
+  not deterministic: the `connected` 200-pair rows differ from the iteration-94
+  dispatch by at most 0.0006 B³, while the `unique` baseline reproduces 0.8103
+  exactly (zero-token).
 
 ---
 
@@ -4377,9 +4410,10 @@ cut (9/9 cells)**.
   - **Parameter estimation.** The in-memory path fitted `u` on the candidate
     set while the SQL path drew a fixed random-pair sample (`USING SAMPLE
     200 ROWS (reservoir, 42/7)`). Both paths now shrink the candidate pairs
-    through `trainFromLevels` with a deterministic chance sample of 200 rows
-    per side chosen by hashing the record ids (`sampleChanceIndices`), so the
-    two paths see the same 400 chance rows regardless of file order. A third
+    through `trainFromLevels` with a deterministic chance sample (first 200
+    rows per side by hashing record ids, then the pair-level sample described
+    below), so the two paths see the same chance rows regardless of file order.
+    A third
     latent defect surfaced while reconciling the score scales: `priorLogOdds`
     clamped the class prior to `[1e-4, 1 - 1e-4]` while `priorWeight` did not,
     so on small corpora the two paths differed by 16.95 bits on the prior term;

@@ -37,7 +37,7 @@ const result = await runPipeline(records, config);
 - **8 pruning methods**: WEP, CEP, CNP, RCNP, WNP, BLAST, RWNP, CP
 - **Streaming**: IDataSource interface with AsyncIterable
 - **Privacy**: PPRL Bloom filter encoding
-- **Boundary gate**: Optional model read of the pairs nearest the decision threshold. Gates only (a rejection removes a pair; a confirmation keeps the calibrated score), with `pairsPerRun` and `tokenBudget` as explicit settings and per-run cost on `result.boundaryGate`. Provider-agnostic: DeepSeek, OpenAI, Anthropic, Ollama, any OpenAI-compatible endpoint.
+- **Boundary gate**: Optional model read of the pairs nearest the decision threshold. Gates only (a rejection removes a pair; a confirmation keeps the calibrated score), with `pairsPerRun` and `tokenBudget` as explicit settings and per-run cost on `result.boundaryGate`. Provider-agnostic: DeepSeek, OpenAI, Anthropic, Ollama, any OpenAI-compatible endpoint. On the WDC Products multi-class grid it adds +0.0180..+0.0320 B-cubed at cap 200 and +0.0498..+0.0591 at cap 400 under the default connected merge, and stays positive (+0.0103..+0.0157 at cap 400) under `mergePolicy: 'unique'`: 18/18 arm-cells positive, the same-size drop-by-score control negative in 18/18, $0.064–$0.092 per 1,000 pairs.
 - **Active learning**: Uncertainty sampling + logistic classifier
 - **Golden record**: Field-level survivorship (most_popular, longest, source_priority)
 - **Pipeline optimization**: maxPairs candidate capping + maxEmPairs training sampling for large datasets
