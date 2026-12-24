@@ -60,8 +60,8 @@ describe('semantic view ladders', () => {
     // collapse the levels; the composed ladder is strictly wider.
     expect(COMPOSED_SEMANTIC_LEVELS.length).toBe(TITLE_SEMANTIC_LEVELS.length);
     for (let i = 0; i < TITLE_SEMANTIC_LEVELS.length; i++) {
-      expect(COMPOSED_SEMANTIC_LEVELS[i]!.threshold!).toBeGreaterThan(
-        TITLE_SEMANTIC_LEVELS[i]!.threshold!,
+      expect(COMPOSED_SEMANTIC_LEVELS[i]!.threshold).toBeGreaterThan(
+        TITLE_SEMANTIC_LEVELS[i]!.threshold,
       );
     }
   });
