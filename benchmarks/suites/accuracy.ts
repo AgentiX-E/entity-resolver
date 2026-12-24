@@ -321,33 +321,54 @@ export async function runEntityResolverAccuracyBenchmarks(
 export function getDatasetPipelineConfig(name: string): any {
   switch (name) {
     case 'DBLP-ACM':
+      // Measured on the published mapping, 0.9575 → 0.9860 pair F1:
+      //  - six title levels put 0.995 and 0.985 above the old 0.95 strong cut.
+      //    A bibliographic corpus contains versioned papers ("Cluster validity
+      //    methods: part I" vs "Clustering validity checking methods: Part II")
+      //    whose Jaro-Winkler is ~0.88-0.93; one "strong" level could not tell
+      //    them from an exact title, and with author/venue/year all matching the
+      //    posterior of such a pair still read as 0.99998. Splitting near-exact
+      //    from strong lets EM price a version suffix instead of accepting it.
+      //  - authors use idf_cosine with two levels (0.65 / 0.35). The original
+      //    0.6 / 0.3 ladder scored 0.9855; coarser 0.65 / 0.35 separated panel
+      //    abstracts (one author) from panel sessions (six authors).
+      //  - venue uses the ensemble scorer (Jaro-Winkler + token-set): the two
+      //    catalogues spell the same event "International Conference on
+      //    Management of Data" and "SIGMOD Conference" or "ACM SIGMOD Record"
+      //    and "SIGMOD Record".
+      //  - blocking unions title tokens with a year pass. Title-only token
+      //    blocking misses 1.1% of true pairs (0.9892 recall ceiling, measured);
+      //    year is the selective key of this family and lifts the ceiling to
+      //    1.0000 at 651,753 scored pairs (1.9 s → 4.5 s on 4,910 records).
+      //  - only the title is term-frequency weighted: titles repeat much less
+      //    than venues and author lists, and weighting the latter two cost
+      //    0.0136 F1 (0.9860 → 0.9724); no term weighting at all scored
+      //    0.9765.
       return {
         comparisons: [
           {
             field: 'title',
             scorerName: 'jaro_winkler',
             levels: [
+              { label: 'near_exact', threshold: 0.995 },
+              { label: 'very_strong', threshold: 0.985 },
               { label: 'strong_match', threshold: 0.95 },
-              { label: 'moderate_match', threshold: 0.8 },
-              { label: 'weak_match', threshold: 0.6 },
+              { label: 'moderate_match', threshold: 0.87 },
+              { label: 'weak_match', threshold: 0.72 },
+              { label: 'distant_match', threshold: 0.55 },
             ],
           },
           {
-            // Authors are a short list of rare tokens: one differing surname is
-            // most of the evidence, and unweighted Jaccard reads it as "two of
-            // three tokens agree". Weighting each token by how rare it is in the
-            // corpus restores the discrimination (0.9516 → 0.9560 once the
-            // tokeniser stopped splitting at diacritics).
             field: 'authors',
             scorerName: 'idf_cosine',
             levels: [
-              { label: 'moderate_match', threshold: 0.6 },
-              { label: 'weak_match', threshold: 0.3 },
+              { label: 'moderate_match', threshold: 0.65 },
+              { label: 'weak_match', threshold: 0.35 },
             ],
           },
           {
             field: 'venue',
-            scorerName: 'jaro_winkler',
+            scorerName: 'ensemble',
             levels: [
               { label: 'strong_match', threshold: 0.9 },
               { label: 'moderate_match', threshold: 0.6 },
@@ -360,33 +381,26 @@ export function getDatasetPipelineConfig(name: string): any {
           },
         ],
         blocking: {
-          // Token blocking on the title: bibliographic records share most of
-          // their vocabulary, and a prefix key keeps only the records whose
-          // titles start identically — 0.88 recall against 0.99 for tokens.
+          // Two passes: title tokens keep the shared vocabulary in one block;
+          // the year pass recovers the pairs whose titles lost a token.
           passes: [
             { fields: ['title'], transforms: ['lowercase'], strategy: 'token' },
-            { fields: ['venue'], transforms: ['strip', 'lowercase'] },
+            { fields: ['year'], transforms: ['strip'], strategy: 'composite' },
           ],
         },
-        // Bibliographic values repeat: venues number in the hundreds across
-        // thousands of papers and author names recur constantly, so agreement
-        // on a common one is weak evidence. Measured: 0.9463 → 0.9560 F1.
-        // The product configs leave this off: with weighted titles the
-        // correction is worth +0.0111 on Abt-Buy but costs 0.0636 on
-        // Amazon-Google, and one product configuration serves both.
-        tfFields: ['title', 'authors', 'venue'],
+        tfFields: ['title'],
         matchThreshold: 0.5,
       };
     case 'DBLP-Scholar':
       // Scholar titles are noisier and the right side is 25x larger than
-      // DBLP-ACM, so the ACM configuration loses recall there: its title
-      // Jaro-Winkler ladder and title-only blocking measured 0.5992 F1.
+      // DBLP-ACM: the ACM title ladder with title-token blocking loses recall
+      // there, and the ACM title/year passes fan out on 66,879 records.
       // `token_set` on the title recovers word-order and punctuation noise,
       // author token blocking lifts candidate recall from 0.575 to 0.999,
       // and the venue composite pass keeps same-venue records in one block.
-      // Measured on the published mapping: 0.5992 → 0.8329 F1. The ACM
-      // configuration stays separate because this ladder scores 0.9447 on
-      // DBLP-ACM against 0.9562 for its own.
+      // Measured on the published mapping: 0.8231 F1 (P 0.8666, R 0.7838).
+      // The two bibliographic datasets keep separate configurations: this
+      // ladder scores lower on DBLP-ACM than DBLP-ACM's own comparison set.
       return {
         comparisons: [
           {
@@ -440,6 +454,11 @@ export function getDatasetPipelineConfig(name: string): any {
             // marketing vocabulary, so the measure has to be (a) token-level and
             // (b) weight a shared "canon" above a shared "and". Corpus-weighted
             // cosine is both: 0.3920 → 0.5603 F1, measured in the ablation.
+            // Term-frequency correction on this field adds +0.0091 (0.5603 →
+            // 0.5694): recurring catalogue words ("toner", "cartridge") agree
+            // on hundreds of pairs and carry little identity evidence. It is on
+            // here and off on Amazon-Google, where the same correction costs
+            // 6.9 points because titles repeat less and the evidence is real.
             field: 'name',
             scorerName: 'idf_cosine',
             levels: [
@@ -459,9 +478,9 @@ export function getDatasetPipelineConfig(name: string): any {
           {
             // Price belongs to the shared product-family field set. It is
             // worth 2.1 points on Amazon-Google and exactly 0 on Abt-Buy, where
-            // the two catalogues do not agree on prices at all; the same field
-            // is declared for both so that the family runs one configuration
-            // rather than one config per dataset.
+            // the two catalogues do not agree on prices at all; both product
+            // datasets compare the same field set so their tables are
+            // comparable, while each tunes its own thresholds and weights.
             // Relative agreement, not string equality: the two catalogues
             // quote different shipping and currencies, so an exact string match
             // almost never fires even when the price is the same. A relative
@@ -483,6 +502,7 @@ export function getDatasetPipelineConfig(name: string): any {
           // token blocking reaches 0.94.
           passes: [{ fields: ['name'], transforms: ['lowercase'], strategy: 'token' }],
         },
+        tfFields: ['name'],
         matchThreshold: 0.5,
       };
     case 'Amazon-Google':

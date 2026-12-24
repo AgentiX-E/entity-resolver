@@ -106,10 +106,10 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
   },
   {
     // DBLP-Scholar is the larger bibliographic pair of the Leipzig family:
-    // 2,616 DBLP records against 64,263 Scholar records. It is scored with the
-    // same bibliographic configuration as DBLP-ACM (one config per family, not
-    // per dataset) and exercises blocking at a scale an order of magnitude
-    // above DBLP-ACM.
+    // 2,616 DBLP records against 64,263 Scholar records. It carries its own
+    // configuration (the DBLP-ACM candidate model does not transfer to the
+    // 25x larger catalogue) and exercises blocking at a scale an order of
+    // magnitude above DBLP-ACM.
     name: 'DBLP-Scholar',
     mode: 'linkage',
     recordCount: 66879,

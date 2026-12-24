@@ -131,8 +131,9 @@ export function buildVariants(base: any): Variant[] {
     },
   });
 
-  // Blocking breadth: the first pass alone. The bibliographic config uses a
-  // second pass (venue); the product configs use a single token pass.
+  // Blocking breadth: the first pass alone. The bibliographic configs use a
+  // second pass (venue or year composite); the product configs use a single
+  // token pass.
   if (base.blocking?.passes?.length > 1) {
     variants.push({
       name: 'blocking:first-pass',

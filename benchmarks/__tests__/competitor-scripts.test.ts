@@ -108,6 +108,19 @@ describe('generateGoldenMatchScript', () => {
   it('returns the raw scored pairs', () => {
     expect(script).toContain('"pairs": scored');
   });
+
+  it('runs the zero-config weighted controller instead of a single-field override', () => {
+    expect(script).toContain('result_obj = gm.dedupe_df(combined)');
+    expect(script).not.toContain('fuzzy=');
+  });
+
+  it('feeds the controller every shared non-id column', () => {
+    expect(script).toContain(
+      'shared = [c for c in left_df.columns if c in right_df.columns and c != "id"]',
+    );
+    expect(script).toContain('left_df.select(shared)');
+    expect(script).toContain('right_df.select(shared)');
+  });
 });
 
 describe('dedupe (multi-class) scripts', () => {
@@ -141,6 +154,7 @@ describe('dedupe (multi-class) scripts', () => {
     expect(script).not.toContain('right_df');
     expect(script).not.toContain('(left_idx < n_left) == (right_idx < n_left)');
     expect(script).toContain('scored.append([ids[a], ids[b], float(pair[2])])');
+    expect(script).toContain('dedupe_df.select([c for c in dedupe_df.columns if c != "id"])');
   });
 
   it('goldenmatch still drops same-side pairs for linkage datasets', () => {

@@ -134,7 +134,8 @@ export function runSplinkBenchmarks(): DatasetResult[] {
 
 /**
  * Run GoldenMatch benchmarks on all standard datasets.
- * Uses the zero-config controller for fair comparison.
+ * Uses the zero-config weighted controller, the path its published accuracy
+ * claim is measured on.
  */
 export function runGoldenMatchBenchmarks(): DatasetResult[] {
   console.log('\n=== GoldenMatch 3.x Benchmarks (zero-config) ===');
@@ -444,17 +445,20 @@ print(json.dumps({
  * Generate a self-contained Python script for GoldenMatch benchmarking.
  *
  * GoldenMatch 3.x exposes `dedupe_df` over Polars frames and returns scored
- * pairs as row-index triples. The `ResolutionSpec`/`resolve` API that an
- * earlier version of this harness imported does not exist in the published
- * package, so every run failed at import and the report recorded a fabricated
- * F1 of 0.
+ * pairs as row-index triples. The published accuracy claim (DBLP-ACM 0.964) is
+ * for the **zero-config weighted controller** path, where GoldenMatch profiles
+ * the frame, builds a weighted matchkey and a blocking key itself; the earlier
+ * bridge that passed `fuzzy={"title": 0.5}` measured a single-field
+ * configuration instead and read 0.9332. Both arms ship every scored pair, so
+ * the caller still owns the operating point.
  *
  * `dedupe_df` clusters one table. For a linkage dataset that table is the two
- * sides concatenated and only cross-side pairs are scored; for a dedupe
- * dataset the table is the single offer list and every pair is scored.
+ * sides concatenated on their shared non-id columns and only cross-side pairs
+ * are scored; for a dedupe dataset the table is the single list with its `id`
+ * column removed, and every pair is scored. The `id` column is withheld from
+ * the controller: an identifier is a unique key, not a match field.
  */
 export function generateGoldenMatchScript(ds: DatasetConfig): string {
-  const { primary } = ds.competitorFields;
   const dedupe = ds.mode === 'dedupe';
   const renamePart = ds.renameColumns
     ? Object.entries(ds.renameColumns)
@@ -469,13 +473,14 @@ ${renamePart}`;
   const idAndFrame = dedupe
     ? `ids = [str(value).strip() for value in dedupe_df["id"].to_list()]
 n_left = None
-combined = dedupe_df.select(["${primary}"]).fill_null("")`
+combined = dedupe_df.select([c for c in dedupe_df.columns if c != "id"]).fill_null("")`
     : `ids = [str(value).strip() for value in left_df["id"].to_list()]
 ids += [str(value).strip() for value in right_df["id"].to_list()]
 n_left = left_df.height
+shared = [c for c in left_df.columns if c in right_df.columns and c != "id"]
 combined = pl.concat([
-    left_df.select(["${primary}"]).fill_null(""),
-    right_df.select(["${primary}"]).fill_null(""),
+    left_df.select(shared).fill_null(""),
+    right_df.select(shared).fill_null(""),
 ])`;
   const collectBlock = dedupe
     ? `scored = []
@@ -514,10 +519,11 @@ with open("${ds.mappingPath}", newline="", encoding="${ds.encoding}") as handle:
 
 ${idAndFrame}
 
-# One call: \`dedupe_df\` returns every scored pair it computed, so the caller
-# owns the operating point instead of inheriting GoldenMatch's default cut.
+# One call: zero-config weighted controller. dedupe_df profiles the frame,
+# builds a weighted matchkey and blocking key, returns every scored pair; the
+# caller owns the operating point instead of inheriting GoldenMatch's cut.
 start = time.time()
-result_obj = gm.dedupe_df(combined, fuzzy={"${primary}": 0.5})
+result_obj = gm.dedupe_df(combined)
 elapsed = time.time() - start
 
 ${collectBlock}

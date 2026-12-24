@@ -168,6 +168,10 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
 - **Splink runs are seeded.** Splink's u-estimation samples random record pairs,
   so the harness runs seeds 42, 43 and 44 and reports mean ± stdDev; the
   u-estimation call receives the seed explicitly.
+- **GoldenMatch runs its zero-config weighted controller.** `gm.dedupe_df` is
+  called on every shared non-id column (the path its published DBLP-ACM claim
+  is measured on), and every scored pair it returns is swept at its own best
+  operating point exactly like the entity-resolver and Splink columns.
 - **Missing competitor = missing, not zero.** A competitor that fails to import
   is reported as missing rather than as a zero score.
 
@@ -176,7 +180,11 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
 The linkage corpora live under `benchmarks/datasets/`:
 
 - **DBLP-ACM**, **Abt-Buy**, **Amazon-Google** — standard Magellan benchmark
-  datasets with their published perfect-mapping files.
+  datasets with their published perfect-mapping files. DBLP-ACM is scored with
+  its own six-level title / IDF-cosine author / venue-ensemble / exact-year
+  configuration and title-token plus year-composite blocking; preprocessing
+  decodes HTML character references before comparison so the ACM side's
+  `Per-&#197;ke` meets DBLP's `Per-Åke`.
 - **DBLP-Scholar** — the larger Leipzig bibliographic pair (2,616 DBLP records
   against 64,263 Scholar records, 5,347 matches). The published CSVs are
   normalised by `benchmarks/datasets/DBLP-Scholar/prepare.py` to strip the
