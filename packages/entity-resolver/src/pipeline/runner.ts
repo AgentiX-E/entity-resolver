@@ -165,6 +165,10 @@ export async function runPipeline(
     return {
       clusters: clustering.clusters,
       scoredPairs,
+      // The pushdown path runs the gate inside `runSqlPipeline`; its report
+      // describes what the gate read, rejected and spent. Dropping it made a
+      // budgeted gate on this path unauditable.
+      ...(sqlResult.boundaryGate === undefined ? {} : { boundaryGate: sqlResult.boundaryGate }),
       singletons: clustering.singletons,
       diagnostics: {
         muParameters: new Map(),

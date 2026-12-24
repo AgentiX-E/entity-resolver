@@ -14,7 +14,7 @@
  *      ranking.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { runSqlLinkage, runSqlPipeline } from '../../index.js';
+import { runPipeline, runSqlLinkage, runSqlPipeline } from '../../index.js';
 import type { PipelineConfig } from '../../index.js';
 import { NodeDuckDBBackend } from '../duckdb-backend.js';
 
@@ -208,5 +208,28 @@ describe('blocking rules that name a column the data lacks', () => {
       create(),
     );
     expect(result.pairs.length).toBeGreaterThan(0);
+  });
+});
+
+describe('runPipeline with sqlBackend — boundary gate', () => {
+  it('reports the gate on the pushdown result instead of dropping it', async () => {
+    // The pushdown path converts the SQL result to ScoredPair for clustering;
+    // the gate report has to travel with it, or a caller who configured a
+    // budget cannot see what the gate read, rejected or spent.
+    const records = [
+      { name: 'ann lee', city: 'paris' },
+      { name: 'ann lee', city: 'paris' },
+      { name: 'bob ray', city: 'paris' },
+    ];
+    const baseline = await runPipeline(records, BASE, { sqlBackend: create() });
+    expect(baseline.scoredPairs.length).toBeGreaterThan(0);
+    expect(baseline.boundaryGate).toBeUndefined();
+
+    stubVerdict(0.01);
+    const result = await runPipeline(records, gated(), { sqlBackend: create() });
+    expect(result.boundaryGate?.rejected).toBe(baseline.scoredPairs.length);
+    expect(result.boundaryGate?.evaluated).toBeGreaterThan(0);
+    expect(result.boundaryGate?.costUSD).toBeGreaterThan(0);
+    expect(result.scoredPairs).toStrictEqual([]);
   });
 });
