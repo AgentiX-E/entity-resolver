@@ -3948,6 +3948,54 @@ What changed when it moved into the pipeline, all of it forced by the numbers:
 | `maxTokens: 200` | `maxTokensPerPair: 900` | 56% of reasoner replies were truncated at 200 |
 | Default model `deepseek-v4-pro` | `deepseek-chat` | The former is not a model the API accepts |
 
+**Bounded escalation on the multi-class grid** (new in this run). The gate was
+measured on pair-wise datasets with a labelled candidate universe; the
+multi-class grid asks a different question: the shipped label-free engine
+clusters a 17.6k–21.6k-pair candidate pool at its best B-cubed cut, and the
+errors live at that cut's margin. `benchmarks/escalation.ts` runs the shipped
+`boundaryGate` through `runPipeline` (the product path): the best B-cubed cut
+is converted from log-odds bits to its probability threshold, the gate reads
+at most 200 weakest pairs at or above it under a 150,000-token ceiling
+(`deepseek-chat`, `maxTokensPerPair: 200`, `circuitBreakerThreshold: 3`), and
+each cell reports B-cubed at the fixed cut before the gate, after the gate and
+after a same-size drop-by-score control that removes the same number of pairs
+the gate rejected.
+
+| Split | Pairs | Read | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / neutral | Tokens | USD / 1k pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| WDC-Products-Multi-20cc-Unseen | 17,617 | 200 | 0.7521 | **0.7840** | **+0.0319** | +0.0306 | 0.7416 | 96 / 0 | 79,244 | $0.063 |
+| WDC-Products-Multi-50cc-HalfSeen | 18,735 | 200 | 0.7375 | **0.7606** | **+0.0231** | +0.0206 | 0.7295 | 99 / 0 | 83,066 | $0.066 |
+| WDC-Products-Multi | 21,622 | 200 | 0.6822 | **0.7016** | **+0.0194** | +0.0194 | 0.6797 | 131 / 0 | 80,640 | $0.065 |
+
+- **200 pairs out of 17.6k–21.6k (about 1.1%) buy +0.0194 to +0.0319 B³.** The
+  gate beats the same-size drop-by-score control by +0.0424, +0.0311 and
+  +0.0220 on the three cells: a score-only cut with the same number of drops
+  *loses* B³ (-0.0026 to -0.0104) because the lowest-scoring accepted pairs
+  include true matches, while the model rejects 96–131 of the 200 boundary
+  pairs per cell. Verdicts were 104/96, 101/99 and 69/131 accepted/rejected
+  with **0 neutral, 0 unparseable, 0 failures** and no budget stop.
+- **The gain is not a re-thresholding artifact.** Both the best point and the
+  fixed label-free cut improve (20cc-Unseen 0.7521 → 0.7826 at the old cut,
+  0.7840 at the new best point); precision rises on 20cc-Unseen (0.8166 →
+  0.8663) and 80cc (0.7037 → 0.7809), recall rises on the two HalfSeen/Unseen
+  cells (0.691 → 0.737, 0.697 → 0.716) as removed false positives shrink the
+  clusters they had merged.
+- **It is the cheapest tier measured on this grid.** 396–415 tokens per read
+  pair, $0.063–$0.066 per 1,000 pairs, $0.0389 (≈¥0.28) for the whole
+  three-cell study, well inside the 150K-token per-cell budget. Against the
+  2026 published escalation ladder on a WDC ambiguous subset (Claude Sonnet 4.6
+  $3.95/1k, F1 0.961; Claude Haiku 4.5 $1.30/1k, F1 0.958; Gemini 2.5
+  Flash-Lite $0.086/1k, F1 0.877 — Zenodo 20089435, 2,518 pairs), the shipped
+  gate costs less than the cheapest model in that study while running on the
+  shipped zero-token engine that narrows the pool to 1.1% before any call.
+- **A pushdown reporting defect surfaced on the first dispatch.** `runPipeline`
+  with `sqlBackend` called `runSqlPipeline`, which applied the gate, but the
+  pushdown branch rebuilt `PipelineResult` without carrying `boundaryGate`
+  back — a budgeted gate on that path filtered pairs and reported nothing about
+  what it read or spent. Fixed in the same iteration with a regression test
+  through `runPipeline` + `sqlBackend` (failing test written first). The
+  escalation study is dispatch-only and budgeted; a dry run needs no key.
+
 ---
 
 ## Scaling
