@@ -107,6 +107,39 @@ variants share one vector. The same option is accepted by `runSqlLinkage` and
 `runSqlPipeline` as their fifth argument, where the vectors are materialised
 once per run and the per-pair cosine is computed in SQL.
 
+### Shipped semantic view preset
+
+The calibrated ladders are exported so a caller does not copy thresholds from a
+document. `withSemanticView` appends one `embedding_cosine` comparison beside
+the lexical view of the same field, without mutating the input, and picks the
+ladder from the text width (`TITLE_SEMANTIC_LEVELS` for one field,
+`COMPOSED_SEMANTIC_LEVELS` for a composed list):
+
+```typescript
+import { withSemanticView } from '@agentix-e/entity-resolver';
+
+// Title-only view: levels 0.9 / 0.75 / 0.6 / 0.45 / 0.3, name `title_semantic`.
+const titleConfig = withSemanticView(config, { field: 'title' });
+
+// Composite view: embeds `title + description`, levels 0.93 / 0.88 / 0.82 / 0.72 / 0.55.
+const compositeConfig = withSemanticView(config, {
+  field: 'title',
+  extraFields: ['description'],
+});
+```
+
+Both default the comparison name to `${field}_semantic`, so the semantic
+evidence keys its own EM parameters and level column instead of overwriting
+the lexical view's. Pass `name` to rename it, `levels` to override the ladder,
+or call `semanticComparisonSpec(options)` directly to get the `ComparisonSpec`
+without a configuration. A duplicate comparison key is rejected rather than
+merged. The benchmark embedding study builds its variants through this same
+preset, so the measured ladder and the shipped ladder are one constant.
+
+The benchmark numbers under `BENCHMARKS.md` were measured on this preset with
+the local ONNX encoder (`Xenova/bge-small-en-v1.5`): +0.0039 mean F1 on 8/9
+pair-wise cells for the title view, +0.0150 on 9/9 for the composite view.
+
 ### Local embedding model assets
 
 The quantized encoder is not bundled in the npm package. `.github/workflows/model-release.yml`

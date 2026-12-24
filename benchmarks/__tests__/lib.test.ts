@@ -18,14 +18,22 @@ import { STANDARD_DATASETS } from '../configs/standard.js';
 import { getDatasetPipelineConfig } from '../suites/accuracy.js';
 import { ABLATION_DATASETS } from '../suites/ablation.js';
 import {
+  ALL_EMBEDDING_DATASETS,
   COMPOSITE_EMBEDDING_LEVELS,
   COMPOSITE_TEXT_FIELDS,
   EMBEDDING_DATASETS,
   EMBEDDING_LEVELS,
   EMBEDDING_MODEL,
+  MULTICLASS_EMBEDDING_DATASETS,
   embeddingVariantConfig,
   renderEmbeddingMarkdown,
+  renderMulticlassMarkdown,
 } from '../suites/embedding.js';
+import {
+  COMPOSED_SEMANTIC_LEVELS,
+  TITLE_SEMANTIC_LEVELS,
+  semanticComparisonSpec,
+} from '../../packages/entity-resolver/dist/index.js';
 import { generateFebrlRecords } from '../configs/standard.js';
 import type { ClassificationMetrics, MatchPair } from '../lib/types.js';
 import * as fs from 'node:fs';
@@ -94,6 +102,7 @@ describe('EMBEDDING_DATASETS', () => {
     const md = renderEmbeddingMarkdown([
       {
         dataset: 'WDC-Products',
+        mode: 'pairwise',
         baselineF1: 0.3433,
         baselinePrecision: 0.2491,
         baselineRecall: 0.552,
@@ -117,6 +126,102 @@ describe('EMBEDDING_DATASETS', () => {
     expect(md).toContain(`| WDC-Products | 0.3433 | 0.3493 | +0.0061 | 0.3623 | +0.0190 |`);
     expect(md).toContain(
       `Mean ΔF1 title +0.0061 (1/1 cells); composite +0.0190 (1/1 cells); settled model ${EMBEDDING_MODEL}`,
+    );
+  });
+});
+
+describe('MULTICLASS_EMBEDDING_DATASETS', () => {
+  it('covers the nine multi-class WDC Products cells once each', () => {
+    expect(MULTICLASS_EMBEDDING_DATASETS).toHaveLength(9);
+    expect(new Set(MULTICLASS_EMBEDDING_DATASETS).size).toBe(9);
+    const registered = new Set(STANDARD_DATASETS.map((ds) => ds.name));
+    expect(MULTICLASS_EMBEDDING_DATASETS.filter((name) => !registered.has(name))).toEqual([]);
+    for (const name of MULTICLASS_EMBEDDING_DATASETS) {
+      const ds = STANDARD_DATASETS.find((d) => d.name === name)!;
+      expect(ds.mode).toBe('dedupe');
+      expect(ds.clusterLabelsPath).toBeDefined();
+      expect(ds.labeledPairsPath).toBeUndefined();
+    }
+  });
+
+  it('runs the pair-wise grid first and adds no duplicate to the combined list', () => {
+    expect(ALL_EMBEDDING_DATASETS).toHaveLength(18);
+    expect(new Set(ALL_EMBEDDING_DATASETS).size).toBe(18);
+    expect(ALL_EMBEDDING_DATASETS.slice(0, 9)).toEqual(EMBEDDING_DATASETS);
+    expect(ALL_EMBEDDING_DATASETS.slice(9)).toEqual(MULTICLASS_EMBEDDING_DATASETS);
+  });
+
+  it('builds the benchmark variants from the shipped product preset', () => {
+    expect(EMBEDDING_LEVELS).toBe(TITLE_SEMANTIC_LEVELS);
+    expect(COMPOSITE_EMBEDDING_LEVELS).toBe(COMPOSED_SEMANTIC_LEVELS);
+    const base = getDatasetPipelineConfig('WDC-Products');
+    const composite = embeddingVariantConfig(base, 'composite').comparisons.at(-1);
+    const shipped = semanticComparisonSpec({
+      field: 'title',
+      extraFields: ['description'],
+      name: 'title_semantic',
+    });
+    expect(composite).toEqual(shipped);
+    const title = embeddingVariantConfig(base, 'title').comparisons.at(-1);
+    expect(title).toEqual(semanticComparisonSpec({ field: 'title', name: 'title_semantic' }));
+  });
+
+  it('renders the multi-class table with both pair F1 and B-cubed columns', () => {
+    const md = renderMulticlassMarkdown([
+      {
+        dataset: 'WDC-Products-Multi',
+        mode: 'multiclass',
+        baselineF1: 0.3026,
+        baselinePrecision: 0.21,
+        baselineRecall: 0.51,
+        embeddingF1: 0.31,
+        embeddingPrecision: 0.22,
+        embeddingRecall: 0.52,
+        deltaF1: 0.0074,
+        compositeF1: 0.32,
+        compositePrecision: 0.23,
+        compositeRecall: 0.53,
+        deltaCompositeF1: 0.0174,
+        baselineCluster: { f1: 0.3, precision: 0.31, recall: 0.29, threshold: 1.5 },
+        titleCluster: { f1: 0.31, precision: 0.32, recall: 0.3, threshold: 1.4 },
+        compositeCluster: { f1: 0.33, precision: 0.34, recall: 0.32, threshold: 1.3 },
+        embeddedTexts: 0,
+        compositeTexts: 0,
+        providerCalls: 0,
+        cacheSize: 1000,
+        baselineMs: 900,
+        embeddingMs: 800,
+        compositeMs: 850,
+      },
+      {
+        dataset: 'WDC-Products-Multi-50cc',
+        mode: 'multiclass',
+        baselineF1: 0.37,
+        baselinePrecision: 0.32,
+        baselineRecall: 0.43,
+        embeddingF1: 0.37,
+        embeddingPrecision: 0.32,
+        embeddingRecall: 0.43,
+        deltaF1: 0,
+        compositeF1: 0.36,
+        compositePrecision: 0.31,
+        compositeRecall: 0.42,
+        deltaCompositeF1: -0.01,
+        embeddedTexts: 0,
+        compositeTexts: 0,
+        providerCalls: 0,
+        cacheSize: 1000,
+        baselineMs: 900,
+        embeddingMs: 800,
+        compositeMs: 850,
+      },
+    ]);
+    expect(md).toContain(
+      '| WDC-Products-Multi | 0.3026 | 0.3100 | 0.3200 | 0.3000 | 0.3100 | 0.3300 |',
+    );
+    expect(md).toContain('| WDC-Products-Multi-50cc | 0.3700 | 0.3700 | 0.3600 | — | — | — |');
+    expect(md).toContain(
+      'Mean ΔF1 title +0.0037 (1/2 cells); composite +0.0037 (1/2 cells); Mean ΔB³ title +0.0100 (1/1 cells); composite +0.0300 (1/1 cells)',
     );
   });
 });

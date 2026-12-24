@@ -189,7 +189,8 @@ export function computeMetrics(
  * cut cannot separate them. Falling back keeps engines that emit only
  * probabilities comparable.
  */
-function rankScore(pair: MatchPair): number {
+/** The ranking score a pair is sorted on: weight, else probability, else score. */
+export function rankScore(pair: MatchPair): number {
   return pair.weight ?? pair.probability ?? pair.score;
 }
 

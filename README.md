@@ -104,7 +104,7 @@ See [docs/guide/storage-backends.md](docs/guide/storage-backends.md).
 **Comparators (23 entries, 22 measures):**
 `exact` · `levenshtein` · `damerau_levenshtein` · `jaro` · `jaro_winkler` · `dice` · `jaccard` · `overlap` · `lcs` · `soundex` · `double_metaphone` · `token_sort` · `token_set` · `cjk_pinyin` · `cjk_org` · `tfidf_cosine` · `qgram_tfidf` · `qgram_jaccard` · `ensemble` · `numeric_diff` · `date_diff` · `boolean_match` · `radial`
 
-Two pipeline-fitted comparators sit outside the registry: `idf_cosine` (corpus-weighted token cosine) and `embedding_cosine` (provider-agnostic embedding cosine over an injected `IEmbeddingProvider`, optionally composing several `textFields` into one text, budget-guarded and cached per text; JS and DuckDB paths agree).
+Two pipeline-fitted comparators sit outside the registry: `idf_cosine` (corpus-weighted token cosine) and `embedding_cosine` (provider-agnostic embedding cosine over an injected `IEmbeddingProvider`, optionally composing several `textFields` into one text, budget-guarded and cached per text; JS and DuckDB paths agree). `withSemanticView` appends a calibrated `embedding_cosine` view (title-only or composed `title + description`) from the shipped `TITLE_SEMANTIC_LEVELS` / `COMPOSED_SEMANTIC_LEVELS` ladders — the same constants the embedding study measures — and returns a copy without mutating the input.
 
 **CJK & cross-script linkage:**
 - Embedded OpenCC Traditional→Simplified, pypinyin and Hepburn/Revised-Romanization tables (no runtime I/O)

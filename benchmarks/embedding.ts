@@ -7,12 +7,12 @@
  * Usage:
  *   node --import tsx benchmarks/embedding.ts [--datasets=A,B]
  */
-import { runAndWriteEmbeddingStudy, EMBEDDING_DATASETS } from './suites/embedding.js';
+import { runAndWriteEmbeddingStudy, ALL_EMBEDDING_DATASETS } from './suites/embedding.js';
 
 const arg = process.argv.find((value) => value.startsWith('--datasets='));
 const datasets =
   arg === undefined
-    ? EMBEDDING_DATASETS
+    ? ALL_EMBEDDING_DATASETS
     : arg.slice('--datasets='.length).split(',').filter(Boolean);
 
 try {

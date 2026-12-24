@@ -147,6 +147,18 @@ export {
   requiresEmbedding,
   validateComparisonTextFields,
 } from './matching/embedding-cosine.js';
+export {
+  TITLE_SEMANTIC_LEVELS,
+  COMPOSED_SEMANTIC_LEVELS,
+  semanticViewLevels,
+  semanticComparisonSpec,
+  withSemanticView,
+} from './matching/semantic-view.js';
+export type {
+  CalibratedSemanticLevel,
+  SemanticViewOptions,
+  SemanticViewHost,
+} from './matching/semantic-view.js';
 
 // Shared tokenisation rule
 export { comparisonTokens } from './matching/tokenize.js';

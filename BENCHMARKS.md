@@ -45,6 +45,14 @@ first, because a table without it is a claim, not evidence.
 9. **Stochastic competitors report a seeded mean.** Splink samples pairs to
    estimate u, so the harness runs seeds 42/43/44 and reports mean ± std dev;
    entity-resolver is deterministic and reports σ = 0.
+10. **Multi-class splits also report the best B-cubed clustering point.** The
+    same score ranking is cut at every merge group (descending score, ties
+    never split, union-find over the scored records) and B-cubed precision,
+    recall and F1 are evaluated on the full record assignment after each merge;
+    the best F1 over those cuts is reported beside the within-cluster pair F1.
+    A cluster of two implies one pair, so pair F1 and B-cubed answer different
+    questions over the same ranking: pair F1 reads the whole candidate pool
+    including unmerged negatives, B-cubed reads the induced clustering.
 
 Reproduce locally:
 
@@ -226,7 +234,54 @@ representation gap (pretrained semantic encoders), not a label-access gap.
 A larger development set does not change the conclusion: refitting on
 `train_large` (19,835 pairs) moves every cell by at most 0.009.
 
-**Semantic view over `title` and composed `title + description` (`embedding_cosine`, `textFields`)** (updated in this run). Every row above is lexical: an exact or token-level measure over the strings the two catalogues happened to write. `embedding_cosine` adds a semantic view through the provider-agnostic embedding contract (local ONNX `bge-small-en-v1.5`, 384-d, quantized; zero tokens, no API key). `benchmarks/embedding.ts` measures it the same way as the board: the shipped WDC configuration against itself plus one named `embedding_cosine` comparison on the same labelled universe, with the best-F1 operating point, in two variants. The `title` variant reads the title alone. The `composite` variant names `textFields: ['title', 'description']`: trimmed non-blank values are joined with single spaces, the encoder sees the longer text, and EM sees it under its own ladder (`0.93 / 0.88 / 0.82 / 0.72 / 0.55`, pooled quantiles of the composite cosine distribution) so every level carries enough pairs to fit. Both comparisons are named `title_semantic`, so each sits beside the lexical title view instead of overwriting its level column.
+**Supervised control on the multi-class candidate pool** (new in this run).
+The same script scores the nine multi-class splits with the same models trained
+on the same development pairs: the shipped blocking proposes the candidate pool
+(16,429–21,622 pairs per split, 500 positives, a 2.3–3.0% positive prior — 30×
+denser in negatives than the pair-wise labelled universe), the model ranks those
+candidates, pair F1 is taken at the best cut and the clustering at the best
+B-cubed cut. Nothing else changes: same features, same shipped blocking, same
+labels.
+
+| Split | Label-free F1 | sup raw F1 | sup levels F1 | Label-free B³ | sup raw B³ | sup levels B³ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| WDC-Products-Multi | **0.3026** | 0.3023 | 0.3021 | 0.6822 | **0.6906** | 0.6882 |
+| WDC-Products-Multi-HalfSeen | 0.3804 | **0.3893** | 0.3803 | 0.7101 | **0.7225** | 0.7149 |
+| WDC-Products-Multi-Unseen | 0.3523 | **0.3720** | 0.3511 | 0.7041 | **0.7220** | 0.7118 |
+| WDC-Products-Multi-50cc | 0.3703 | 0.3727 | **0.3740** | 0.7206 | **0.7306** | 0.7225 |
+| WDC-Products-Multi-50cc-HalfSeen | 0.4199 | **0.4586** | 0.4339 | 0.7375 | **0.7625** | 0.7518 |
+| WDC-Products-Multi-50cc-Unseen | 0.4330 | **0.4519** | 0.4375 | 0.7405 | **0.7580** | 0.7509 |
+| WDC-Products-Multi-20cc | 0.4211 | **0.4491** | 0.4358 | 0.7326 | **0.7634** | 0.7431 |
+| WDC-Products-Multi-20cc-HalfSeen | 0.4823 | **0.5346** | 0.5072 | 0.7545 | **0.7972** | 0.7701 |
+| WDC-Products-Multi-20cc-Unseen | 0.4704 | **0.5239** | 0.4756 | 0.7521 | **0.7893** | 0.7657 |
+| Mean ΔF1 vs label-free | — | **+0.0247** (8/9) | +0.0072 (6/9) | — | **+0.0224** (9/9) | +0.0094 (9/9) |
+
+The pair-wise conclusion does not carry over unchanged, and the contrast is the
+finding. On the pair-wise labelled universe supervision inside the
+Fellegi-Sunter class loses 9/9 (mean -0.0098) and raw ties (+0.0002); on the
+open multi-class candidate pool the same models win: raw +0.0247 F1 (8/9,
+mean) and +0.0224 B³ (9/9), levels +0.0072 F1 (6/9) and +0.0094 B³ (9/9).
+Three checks say this is a ranking effect, not leak: the largest raw gains land
+on the half-seen and unseen cells (20cc-Unseen +0.0535 F1, 20cc-HalfSeen
++0.0524, 50cc-HalfSeen +0.0387), where no test offer appears in either
+development set, and the seen 80cc cell is the one cell where raw does not win
+F1 (-0.0002, B³ still +0.0084); the model has three raw parameters and eleven
+level parameters, so it cannot memorise pairs; and the pair-wise board, which
+shares the same test offers, still loses under supervision. The mechanism
+consistent with the numbers is the candidate prior: the 16,429–21,622-pair
+pool is mostly easy cross-product negatives (positive prior 2.3–3.0%), so the
+label-free level weights fitted over the pooled candidate population rank the
+surviving hard positives lower, while the labelled development pairs put their
+weight on the corner cases; the continuous raw similarities also keep the
+within-level order that a five-bucket ladder discards, which is why raw's
+margin over levels is widest on the open pool. For the roadmap this opens a
+concrete next question rather than a shipping decision: whether the label-free
+engine can recover that continuous order without labels — the supervised raw
+model is three parameters away — by scoring a continuous term beside (or
+instead of) the level one-hot. The supervised run adds 71 s to the accuracy
+job (166,675 candidate pairs, zero tokens).
+
+**Semantic view over `title` and composed `title + description` (`embedding_cosine`, `textFields`, `withSemanticView`)** (updated in this run). Every row above is lexical: an exact or token-level measure over the strings the two catalogues happened to write. `embedding_cosine` adds a semantic view through the provider-agnostic embedding contract (local ONNX `bge-small-en-v1.5`, 384-d, quantized; zero tokens, no API key). `benchmarks/embedding.ts` measures it the same way as the board on both WDC Products grids (nine pair-wise splits and nine multi-class splits): the shipped configuration against itself plus one named `embedding_cosine` comparison on the same labelled universe, with the best-F1 operating point and, for the multi-class grid, the best B-cubed clustering point. Both variants are built through the product's own `withSemanticView` preset, so the comparisons and ladders the study measures are the shipped `TITLE_SEMANTIC_LEVELS` / `COMPOSED_SEMANTIC_LEVELS` constants rather than copies. The `title` variant reads the title alone. The `composite` variant names `textFields: ['title', 'description']`: trimmed non-blank values are joined with single spaces, the encoder sees the longer text, and EM sees it under its own ladder (`0.93 / 0.88 / 0.82 / 0.72 / 0.55`, pooled quantiles of the composite cosine distribution) so every level carries enough pairs to fit. Both comparisons are named `title_semantic`, so each sits beside the lexical title view instead of overwriting its level column.
 
 | Split | Shipped (lexical) | + semantic title | + semantic title + description |
 | --- | ---: | ---: | ---: |
@@ -244,7 +299,25 @@ A larger development set does not change the conclusion: refitting on
 
 Three findings. First, a title is not the whole semantic signal: the composite view improves all nine cells (mean +0.0150, range +0.0008..+0.0319), almost four times the title-only mean (+0.0039, 8/9, one regression of -0.0046 on 50cc HalfSeen). The largest composite gains land on the corner-case-heavy cells where the title ladder is weakest (+0.0184 / +0.0251 / +0.0172 on the 80cc cells, +0.0319 on 50cc Unseen), so the description carries identity evidence that the title alone does not. The earlier fusion experiment (calibrating a two-component GMM on cosine and adding its log-odds, mean +0.0014) and a reused title ladder both under-performed this declarative text composition plus a range-calibrated ladder; the gain comes from the representation, not from a better threshold search.
 
-Second, the cost is bounded and local. Title plus composite embedded 1,724 distinct texts in the first cell (1,000 title, 724 new composite) and 10,337 texts across the nine cells and both variants in 169 batched provider calls; vectors are cached across cells and variants by (provider, field, composed text), and the per-run `maxTexts` ceiling (4,096) is checked before the first model call. On the developer machine, baseline scoring totalled 8.6 s, title scoring 45.4 s (3.5–8.4 s per cell) and composite scoring 337.2 s (20.0–57.0 s per cell); no tokens are billed. Third, cross-platform numerics: quantized ONNX reduces differently across CPU ISAs and, within a machine, batch composition in the shared cache can move F1 at the 0.001–0.002 scale (a cold single-cell 20cc run measured title +0.0021 / composite +0.0038, while the full-grid artifact measures +0.0029 / +0.0008); the full-grid artifact under `benchmarks/output/embedding-report.json` is authoritative and the CI runner reproduces the grid within 0.0011 F1 with the same sign pattern. The capability is opt-in (`textFields` in the comparison spec, JS and DuckDB paths, serialized and validated) so the main zero-token board stays model-free; the model is the separately verified Release asset.
+Second, the cost is bounded and local. Title plus composite embedded 1,724 distinct texts in the first cell (1,000 title, 724 new composite) and 10,337 texts across the nine cells and both variants in 169 batched provider calls; vectors are cached across cells and variants by (provider, field, composed text), and the per-run `maxTexts` ceiling (4,096) is checked before the first model call. On the developer machine, baseline scoring totalled 8.6 s, title scoring 45.4 s (3.5–8.4 s per cell) and composite scoring 337.2 s (20.0–57.0 s per cell); no tokens are billed. Third, cross-platform numerics: quantized ONNX reduces differently across CPU ISAs and, within a machine, batch composition in the shared cache can move F1 at the 0.001–0.002 scale (a cold single-cell 20cc run measured title +0.0021 / composite +0.0038, while the full-grid artifact measures +0.0029 / +0.0008); the full-grid artifact under `benchmarks/output/embedding-report.json` is authoritative and the CI runner reproduces the grid within 0.0011 F1 with the same sign pattern. The capability is opt-in (`textFields` in the comparison spec, JS and DuckDB paths, serialized and validated) so the main zero-token board stays model-free; the model is the separately verified Release asset. The re-run through `withSemanticView` reproduced all nine pair-wise cells to four decimals (mean +0.0039 / +0.0150) with the same 10,337 texts and 169 calls.
+
+**Multi-class board under the same two semantic views** (new in this run). The nine multi-class splits are the same 1,000 offers as their pair-wise counterparts, clustered into 500 products of two and scored with the metric the multi-class board uses: within-cluster pair F1 over the shipped blocking's candidate pairs and the best B-cubed point over the same score ranking (see `benchmarks/lib/cluster-metrics.ts`; pairs are merged in descending score order by union-find, ties are never split, and the score is evaluated after every merging tie group).
+
+| Split | Shipped F1 | + title F1 | + composite F1 | Shipped B³ | + title B³ | + composite B³ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| WDC-Products-Multi | 0.3026 | 0.3079 | **0.3139** | 0.6822 | **0.6876** | 0.6830 |
+| WDC-Products-Multi-HalfSeen | 0.3804 | 0.3833 | **0.4051** | 0.7101 | 0.7085 | **0.7116** |
+| WDC-Products-Multi-Unseen | 0.3523 | 0.3645 | **0.3685** | 0.7041 | **0.7112** | 0.7072 |
+| WDC-Products-Multi-50cc | 0.3703 | 0.3785 | **0.3997** | 0.7206 | 0.7219 | **0.7221** |
+| WDC-Products-Multi-50cc-HalfSeen | 0.4199 | 0.4369 | **0.4451** | 0.7375 | **0.7432** | 0.7397 |
+| WDC-Products-Multi-50cc-Unseen | 0.4330 | 0.4375 | **0.4671** | 0.7405 | **0.7479** | 0.7463 |
+| WDC-Products-Multi-20cc | 0.4211 | 0.4298 | **0.4385** | 0.7326 | **0.7448** | 0.7444 |
+| WDC-Products-Multi-20cc-HalfSeen | 0.4823 | 0.4989 | **0.5072** | 0.7545 | 0.7659 | **0.7709** |
+| WDC-Products-Multi-20cc-Unseen | 0.4704 | 0.4771 | **0.4886** | 0.7521 | 0.7589 | **0.7598** |
+| Mean ΔF1 | — | +0.0091 | **+0.0224** | — | +0.0062 | +0.0056 |
+| Cells improved (F1 / B³) | — | 9/9 / 8/9 | **9/9 / 9/9** | — | | |
+
+Three readings. First, the gain transfers to the clustering task and is larger in pair F1: the composite view improves all nine multi-class cells by +0.0224 mean (range +0.0113..+0.0342), against +0.0150 on the pair-wise grid, and the title view improves 9/9 too (+0.0091, against +0.0039). The corner-case-heavy cells that were hardest on the pair-wise board gain most (+0.0342 50cc-Unseen, +0.0294 50cc, +0.0252 50cc-HalfSeen, +0.0249 20cc-HalfSeen), so the semantic evidence is not a pair-wise-only artifact. Second, B-cubed improves much less in absolute terms and the two variants trade places: the baseline is already high (0.7260 mean) because connected components at the baseline cut leave most singleton records pure, the composite improves all nine cells by +0.0056 mean, and the title view improves 8/9 by +0.0062 (one regression of -0.0016 on Multi-HalfSeen). The composite moves the best-B³ cut from 1.2–7.4 bits to 8.9–12.8 bits and trades recall for precision on the 80cc cells (precision 0.704 → 0.779, recall 0.662 → 0.608): the semantic comparison separates hard negatives that the lexical score left merged, so the clusters get tighter, while the pair F1 gain also recovers true pairs the lexical score veiled. Third, the incremental cost on this grid is zero: the multi-class cells hold the same offers as their pair-wise counterparts, so the shared vector cache turns every multi-class cell into a pure cache hit — 0 new provider texts, 0 provider calls, 30.5 s scoring for all nine cells (7.4 s baseline, 10.1 s title, 13.0 s composite) after 408.2 s for the pair-wise grid (8.1 s baseline, 43.4 s title, 356.7 s composite). The whole 18-cell run took 7 min 37 s on five cores, zero tokens, no API key, well inside the 45-minute job ceiling.
 
 **Anti-leakage synthetic board** (new in this run). To certify that no published label or pretraining corpus can carry the answer, `benchmarks/antileak.ts` generates three deterministic boards (clean / light / heavy) in the EMBench anti-leakage style and scores them with the shipped configuration on a 2,500-pair labelled universe (500 positives, 2,000 hard negatives) under the same best-F1 protocol. Every model code carries a 4-character nonce minted from the seed (unit 1c0f), so no offer in any corpus can have been seen; every positive has a hard negative from the same brand, same type and same series word that only the model code separates. Series words are shared between pairs so both sides and their negatives fall into the same candidate block — otherwise a perfect score would merely prove the candidate generator never proposed a negative. The `clean` board is untouched; `light` applies one typographic mutation, a 30% tail token swap and up to ±3% price drift on some offers; `heavy` applies two mutations, always swaps the tail and drops the description on 25% of offers with ±6% price drift. `auditAntiLeak` re-checks the nonce binding, model-code bijection, universe/positivity consistency and manifest digest before any row is accepted; every tier passed.
 
