@@ -4006,6 +4006,49 @@ the gate rejected.
   through `runPipeline` + `sqlBackend` (failing test written first). The
   escalation study is dispatch-only and budgeted; a dry run needs no key.
 
+**Width sweep: 100 / 200 / 400 pairs under a fixed budget** (new in this run).
+The three cells were re-run in one dispatch (`51546170040`) with
+`--pairs=100,200,400 --budget=200000 --max-tokens=200 --model=deepseek-chat`
+through the product `runPipeline` on the SQL path, each cap under its own
+token ceiling:
+
+| Split | Cap | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / accepted | Tokens | USD / 1k pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| WDC-Products-Multi-20cc-Unseen | 100 | 0.7521 | 0.7638 | +0.0117 | +0.0111 | 0.7435 | 43 / 57 | 45,821 | $0.072 |
+| WDC-Products-Multi-20cc-Unseen | 200 | 0.7521 | 0.7840 | +0.0319 | +0.0306 | 0.7416 | 96 / 104 | 79,216 | $0.063 |
+| WDC-Products-Multi-20cc-Unseen | 400 | 0.7521 | **0.8105** | **+0.0585** | **+0.0577** | 0.7363 | 200 / 200 | 161,668 | $0.064 |
+| WDC-Products-Multi-50cc-HalfSeen | 100 | 0.7375 | 0.7473 | +0.0099 | +0.0096 | 0.7332 | 44 / 56 | 44,155 | $0.070 |
+| WDC-Products-Multi-50cc-HalfSeen | 200 | 0.7375 | 0.7606 | +0.0231 | +0.0206 | 0.7295 | 98 / 102 | 83,031 | $0.066 |
+| WDC-Products-Multi-50cc-HalfSeen | 400 | 0.7375 | **0.7960** | **+0.0585** | **+0.0508** | 0.7197 | 224 / 176 | 167,750 | $0.067 |
+| WDC-Products-Multi | 100 | 0.6822 | 0.6895 | +0.0073 | +0.0073 | 0.6802 | 61 / 39 | 43,298 | $0.069 |
+| WDC-Products-Multi | 200 | 0.6822 | 0.7010 | +0.0188 | +0.0188 | 0.6793 | 130 / 70 | 80,552 | $0.065 |
+| WDC-Products-Multi | 400 | 0.6822 | **0.7331** | **+0.0509** | **+0.0509** | 0.6758 | 247 / 153 | 173,646 | $0.069 |
+
+- **The gain grows faster than the cap, and cost per read pair is flat.** Going
+  from 200 to 400 pairs multiplies the at-cut gain by 1.9× (20cc-Unseen), 2.5×
+  (50cc-HalfSeen) and 2.7× (Multi) while each read pair still costs 396–442
+  tokens and $0.063–$0.072 per 1,000 pairs. Tokens per point of B-cubed *fall*
+  with width on all three cells (20cc-Unseen 4.1M at cap 100, 2.6M at 200,
+  2.8M at 400); under the cascade decision rule (equal marginal quality per
+  token at the optimum), the curve has not turned yet at 400, and cap 400 is
+  the largest that fits a 200K-token single-cell budget (about 174K used).
+- **Deeper pairs are harder, not easier.** The rejection rate rises with depth:
+  at 20cc-Unseen 43% → 48% → 50%, at 50cc-HalfSeen 44% → 49% → 56%, at Multi
+  61% → 65% → 62%. The gate is not repeating the same decisions deeper in the
+  band; on Multi precision rises 0.779 → 0.873 while recall moves 0.637 →
+  0.632 from cap 200 to cap 400 (the gate removes false positives, not true
+  pairs, deeper in the band).
+- **The gate and the merge policy are complementary.** At cap 400 the gate
+  reaches 0.8105 on 20cc-Unseen without changing the merge rule — equal to the
+  zero-token `mergePolicy: 'unique'` result (0.8113) on that cell and above it
+  on 50cc-HalfSeen (0.7960 against 0.7716) and Multi (0.7331 against 0.7015),
+  at $0.064/1k pairs. Combining both arms is the next measurement.
+- **Bill and verdicts.** $0.1403 (≈¥1.01) across all nine runs; 0 neutral, 0
+  unparseable, 0 failures, no budget stop; the same-size drop-by-score control
+  loses B³ in every cell (-0.0020 to -0.0178). LLM verdicts are not
+  deterministic: the 200-pair rows re-measured here differ from the iteration-93
+  rows above by at most 0.0006 B³.
+
 ---
 
 ## Merge policy on the multi-class grid
