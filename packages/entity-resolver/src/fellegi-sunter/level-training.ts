@@ -229,6 +229,101 @@ export function levelRowsFromVectors(
   );
 }
 
+/** z for a two-sided 95% normal interval. */
+export const NORMAL_Z_95 = 1.959963984540054;
+
+/** Sampling uncertainty of one chance-agreement level's weight. */
+export interface ChanceLevelBound {
+  /** Comparison key the level belongs to. */
+  readonly field: string;
+  /** Configured level label, `not_match`, or `missing`. */
+  readonly level: string;
+  /** Raw count in the uniform pair sample. */
+  readonly count: number;
+  /** Smoothed chance frequency `u`, the value the estimator uses. */
+  readonly u: number;
+  /** Plug-in standard error of `u` under the pair sample. */
+  readonly standardError: number;
+  /** Delta-method standard error of the log2 weight `log2(m/u)`, in bits. */
+  readonly weightStandardErrorBits: number;
+  /** Half-width of the 95% normal interval of that weight, in bits. */
+  readonly weightHalfWidth95Bits: number;
+}
+
+/** Finite-sample bound on the chance-agreement sampling error. */
+export interface ChanceVarianceBound {
+  /** Number of independent pairs `n` in the sample. */
+  readonly pairs: number;
+  /** One entry per comparison level. */
+  readonly levels: readonly ChanceLevelBound[];
+  /** Largest weight standard error over all levels, in bits. */
+  readonly maxWeightStandardErrorBits: number;
+  /** Largest 95% half-width over all levels, in bits. */
+  readonly maxWeightHalfWidth95Bits: number;
+}
+
+/**
+ * Finite-sample variance of the chance-agreement estimate.
+ *
+ * Each level count in a uniform sample of `n` independent pairs is
+ * `c ~ Binomial(n, u)`, so `Var(c/n) = u(1-u)/n`; the smoothed estimate
+ * `û = (c+1)/(n+K)` keeps the same `O(n^-1/2)` term. A level's weight is
+ * `W = log2(m/u)` with `m` estimated from the candidate set and `u` from this
+ * sample; with `m` held fixed the delta method gives
+ * `Var(W) = (1-u) / (n u (ln 2)^2)`, i.e. a standard error of
+ * `sqrt((1-u)/(n u)) / ln 2` bits.
+ *
+ * Two consequences follow and both are reported: a level seen at rate `u` needs
+ * `n ≳ 1/u` pairs before its weight is pinned to 0.1 bits, and the smoothed
+ * `u = 1/(n+K)` of an unseen level is the worst case — it is a lower bound on
+ * the weight, not a measured one. Returns `undefined` for fewer than two rows,
+ * the same guard `trainFromLevels` uses.
+ */
+export function chanceAgreementVariance(
+  randomRows: readonly LevelRow[],
+  specs: readonly ComparisonSpec[],
+): ChanceVarianceBound | undefined {
+  if (randomRows.length < 2) return undefined;
+  const n = randomRows.length;
+  const levels: ChanceLevelBound[] = [];
+  let maxWeightStandardErrorBits = 0;
+  for (let i = 0; i < specs.length; i++) {
+    const spec = specs[i]!;
+    const labels = comparisonLabels(spec);
+    const counts = new Float64Array(labels.length);
+    for (const row of randomRows) {
+      const bucket = levelBucket(spec, row[i] ?? NO_LEVEL);
+      counts[bucket] = counts[bucket]! + 1;
+    }
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    const denominator = total + SMOOTHING * labels.length;
+    for (let j = 0; j < labels.length; j++) {
+      const count = counts[j]!;
+      const u = (count + SMOOTHING) / denominator;
+      const standardError = Math.sqrt((u * (1 - u)) / n);
+      const weightStandardErrorBits = standardError / (u * Math.LN2);
+      if (weightStandardErrorBits > maxWeightStandardErrorBits) {
+        maxWeightStandardErrorBits = weightStandardErrorBits;
+      }
+      levels.push({
+        field: comparisonKey(spec),
+        level: labels[j]!,
+        count,
+        u,
+        standardError,
+        weightStandardErrorBits,
+        weightHalfWidth95Bits: NORMAL_Z_95 * weightStandardErrorBits,
+      });
+    }
+  }
+  return {
+    pairs: n,
+    levels,
+    maxWeightStandardErrorBits,
+    maxWeightHalfWidth95Bits: NORMAL_Z_95 * maxWeightStandardErrorBits,
+  };
+}
+
 /**
  * Uniform fallback when there are too few rows to learn from: every agreement
  * is 10:1, the pre-EM behaviour. Shared with the SQL path so both fall back

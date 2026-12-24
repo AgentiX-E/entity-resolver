@@ -19,6 +19,8 @@ import {
   trainFromLevels,
   levelRowsFromVectors,
   uniformParameters,
+  chanceAgreementVariance,
+  NORMAL_Z_95,
 } from '../../fellegi-sunter/level-training.js';
 import type { ComparisonSpec } from '../../matching/comparison.js';
 import type { FSParameters } from '../../fellegi-sunter/parameters.js';
@@ -392,5 +394,119 @@ describe('training diagnostics', () => {
     expect(result.logLikelihoodHistory.at(-1)).toBeCloseTo(result.logLikelihood, 10);
     expect(result.posteriors).toHaveLength(rows.length);
     expect(result.uSource).toBe('candidates');
+  });
+});
+
+describe('chanceAgreementVariance', () => {
+  it('returns undefined when the sample cannot define a distribution', () => {
+    expect(chanceAgreementVariance([], specs)).toBeUndefined();
+    expect(chanceAgreementVariance([[0, 0]], specs)).toBeUndefined();
+  });
+
+  it('reports the smoothed frequency, binomial standard error and delta-method weight error', () => {
+    const rows = [
+      [0, 0],
+      [0, 0],
+      [1, 0],
+      [-1, 0],
+    ];
+    const bound = chanceAgreementVariance(rows, specs)!;
+    expect(bound.pairs).toBe(4);
+    // name has 2 configured levels + not_match + implicit missing (K=4)
+    const strong = bound.levels.find(
+      (entry) => entry.field === 'name' && entry.level === 'strong_match',
+    )!;
+    expect(strong.count).toBe(2);
+    const u = (2 + 1) / (4 + 4);
+    expect(strong.u).toBeCloseTo(u, 12);
+    const se = Math.sqrt((u * (1 - u)) / 4);
+    expect(strong.standardError).toBeCloseTo(se, 12);
+    expect(strong.weightStandardErrorBits).toBeCloseTo(se / (u * Math.LN2), 12);
+    expect(strong.weightHalfWidth95Bits).toBeCloseTo(
+      NORMAL_Z_95 * strong.weightStandardErrorBits,
+      12,
+    );
+    // year has 1 level + not_match + implicit missing (K=3); all rows agree
+    const match = bound.levels.find((entry) => entry.field === 'year' && entry.level === 'match')!;
+    expect(match.count).toBe(4);
+    expect(match.u).toBeCloseTo(5 / 7, 12);
+    expect(bound.levels).toHaveLength(4 + 3);
+    expect(bound.maxWeightStandardErrorBits).toBeGreaterThan(0);
+    expect(bound.maxWeightHalfWidth95Bits).toBeCloseTo(
+      NORMAL_Z_95 * bound.maxWeightStandardErrorBits,
+      12,
+    );
+  });
+
+  it('gives an unseen level a finite lower-bound u instead of an infinite weight', () => {
+    const rows = [
+      [0, 0],
+      [0, 0],
+    ];
+    const bound = chanceAgreementVariance(rows, specs)!;
+    const missing = bound.levels.find(
+      (entry) => entry.field === 'name' && entry.level === 'missing',
+    )!;
+    expect(missing.count).toBe(0);
+    expect(missing.u).toBeCloseTo(1 / (2 + 4), 12);
+    expect(missing.weightStandardErrorBits).toBeGreaterThan(0);
+    expect(Number.isFinite(missing.weightStandardErrorBits)).toBe(true);
+    expect(missing.u).toBeGreaterThan(0);
+  });
+
+  it('collapses implicit missing into not_match when a spec declares isNull', () => {
+    const explicit: ComparisonSpec[] = [
+      {
+        field: 'code',
+        scorerName: 'exact',
+        levels: [
+          { label: 'match', threshold: 1, isExact: true },
+          { label: 'missing', isNull: true },
+        ],
+      },
+    ];
+    const rows = [[1], [0], [-1], [0]];
+    const bound = chanceAgreementVariance(rows, explicit)!;
+    // explicit isNull means labels are [match, missing, not_match] (K=3)
+    expect(bound.levels.map((entry) => entry.level)).toEqual(['match', 'missing', 'not_match']);
+    const notMatch = bound.levels.find((entry) => entry.level === 'not_match')!;
+    const match = bound.levels.find((entry) => entry.level === 'match')!;
+    const missing = bound.levels.find((entry) => entry.level === 'missing')!;
+    expect(match.count).toBe(2);
+    expect(missing.count).toBe(1);
+    expect(notMatch.count).toBe(1);
+    expect(match.u).toBeCloseTo(3 / (4 + 3), 12);
+  });
+
+  it('shrinks the confidence width as the pair sample grows', () => {
+    const small = chanceAgreementVariance(
+      [
+        [0, 0],
+        [1, 0],
+        [-1, 0],
+        [0, 0],
+      ],
+      specs,
+    )!;
+    const largeRows: number[][] = [];
+    const nameSlots = [0, 1, NO_LEVEL, MISSING_LEVEL_INDEX];
+    const yearSlots = [0, NO_LEVEL, MISSING_LEVEL_INDEX];
+    for (let i = 0; i < 40000; i++) largeRows.push([nameSlots[i % 4]!, yearSlots[i % 3]!]);
+    const large = chanceAgreementVariance(largeRows, specs)!;
+    expect(large.pairs).toBe(40000);
+    expect(large.maxWeightStandardErrorBits).toBeLessThan(small.maxWeightStandardErrorBits);
+    expect(large.maxWeightStandardErrorBits).toBeLessThan(0.1);
+  });
+
+  it('reaches the 0.1-bit bound at the default sample for common levels', () => {
+    const rows: number[][] = [];
+    const nameSlots = [0, 1, NO_LEVEL, MISSING_LEVEL_INDEX];
+    const yearSlots = [0, NO_LEVEL, MISSING_LEVEL_INDEX];
+    for (let i = 0; i < 40000; i++) rows.push([nameSlots[i % 4]!, yearSlots[i % 3]!]);
+    const bound = chanceAgreementVariance(rows, specs)!;
+    for (const entry of bound.levels) {
+      expect(entry.weightStandardErrorBits).toBeLessThan(0.1);
+      expect(entry.standardError).toBeLessThan(0.005);
+    }
   });
 });

@@ -188,6 +188,7 @@ export { tryLoadWasmScorers } from './matching/scorers/wasm/loader.js';
 
 // Preprocessing
 export {
+  decodeHtmlEntities,
   repairUnicode,
   normalize,
   normalizeCJK,
@@ -351,8 +352,15 @@ export {
 export type { SqlEMOptions, SqlEMResult } from './fellegi-sunter/sql-em.js';
 export { sqlEstimateParameters } from './fellegi-sunter/sql-em.js';
 
-export type { LevelRow, LevelTrainingResult } from './fellegi-sunter/level-training.js';
+export type {
+  ChanceLevelBound,
+  ChanceVarianceBound,
+  LevelRow,
+  LevelTrainingResult,
+} from './fellegi-sunter/level-training.js';
 export {
+  NORMAL_Z_95,
+  chanceAgreementVariance,
   NO_LEVEL,
   MISSING_LEVEL_INDEX,
   levelLabel,
