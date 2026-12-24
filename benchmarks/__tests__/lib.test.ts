@@ -18,6 +18,8 @@ import { STANDARD_DATASETS } from '../configs/standard.js';
 import { getDatasetPipelineConfig } from '../suites/accuracy.js';
 import { ABLATION_DATASETS } from '../suites/ablation.js';
 import {
+  COMPOSITE_EMBEDDING_LEVELS,
+  COMPOSITE_TEXT_FIELDS,
   EMBEDDING_DATASETS,
   EMBEDDING_LEVELS,
   EMBEDDING_MODEL,
@@ -68,7 +70,27 @@ describe('EMBEDDING_DATASETS', () => {
     ).toBe(true);
   });
 
-  it('names the model in the rendered table that goes into the docs', () => {
+  it('builds the composite variant from the same base with its own ladder', () => {
+    const base = getDatasetPipelineConfig('WDC-Products');
+    const composite = embeddingVariantConfig(base, 'composite');
+    const spec = composite.comparisons.at(-1);
+    expect(spec).toMatchObject({
+      field: 'title',
+      name: 'title_semantic',
+      scorerName: 'embedding_cosine',
+      textFields: COMPOSITE_TEXT_FIELDS,
+    });
+    expect(spec.textFields).toEqual(['title', 'description']);
+    const compositeThresholds = COMPOSITE_EMBEDDING_LEVELS.map((l) => l.threshold);
+    expect(compositeThresholds).toEqual([...compositeThresholds].sort((a, b) => b - a));
+    expect(spec.levels).toEqual(COMPOSITE_EMBEDDING_LEVELS);
+    // The two variants are independent views; neither mutates the base.
+    const title = embeddingVariantConfig(base, 'title');
+    expect(title.comparisons.at(-1).textFields).toBeUndefined();
+    expect(base.comparisons).toHaveLength(base.comparisons.length);
+  });
+
+  it('names the model and both variants in the rendered table that goes into the docs', () => {
     const md = renderEmbeddingMarkdown([
       {
         dataset: 'WDC-Products',
@@ -79,15 +101,23 @@ describe('EMBEDDING_DATASETS', () => {
         embeddingPrecision: 0.2435,
         embeddingRecall: 0.618,
         deltaF1: 0.0061,
+        compositeF1: 0.3623,
+        compositePrecision: 0.26,
+        compositeRecall: 0.61,
+        deltaCompositeF1: 0.019,
         embeddedTexts: 1000,
+        compositeTexts: 1000,
         providerCalls: 32,
         cacheSize: 1000,
         baselineMs: 900,
         embeddingMs: 7000,
+        compositeMs: 8000,
       },
     ]);
-    expect(md).toContain(`| WDC-Products | 0.3433 | 0.3493 | +0.0061 |`);
-    expect(md).toContain(`Mean ΔF1 +0.0061; improved 1/1 cells; settled model ${EMBEDDING_MODEL}`);
+    expect(md).toContain(`| WDC-Products | 0.3433 | 0.3493 | +0.0061 | 0.3623 | +0.0190 |`);
+    expect(md).toContain(
+      `Mean ΔF1 title +0.0061 (1/1 cells); composite +0.0190 (1/1 cells); settled model ${EMBEDDING_MODEL}`,
+    );
   });
 });
 

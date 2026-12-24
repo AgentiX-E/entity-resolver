@@ -1,16 +1,24 @@
 /**
  * Embedding comparator study over the WDC Products pair-wise grid.
  *
- * One question: what does a semantic title comparison add on top of the
- * shipped lexical pipeline? Every cell runs twice on the same records and the
- * same labelled universe — once with the shipped configuration, once with an
- * `embedding_cosine` comparison appended — so the difference is the
- * comparison's contribution, not a different harness or a different universe.
+ * Two questions, one harness. Every cell runs the same records and the same
+ * labelled universe three times:
+ *   - the shipped lexical configuration (baseline);
+ *   - baseline plus a semantic view of the title alone;
+ *   - baseline plus a semantic view of the composed `title + description` text
+ *     (the specification names both fields through `textFields`).
+ * The difference is each comparison's contribution, not a different harness or
+ * a different universe.
  *
- * The provider is the local MiniLM (Xenova/all-MiniLM-L6-v2) through the
- * provider-agnostic contract: zero tokens, deterministic, no API key. The
- * vectors are cached across cells, so the study pays for each distinct title
- * once. Budget guards still apply: the per-run ceiling is explicit.
+ * The long composite text has its own cosine distribution (higher mean, wider
+ * spread), so it gets its own ladder; reusing the title ladder on it leaves
+ * most pairs in one bucket, which is why the early study under-reported it.
+ *
+ * The provider is the local `Xenova/bge-small-en-v1.5` through the
+ * provider-agnostic contract: zero tokens, deterministic, no API key. Vectors
+ * are cached across cells and variants by (provider, field, composed text), so
+ * the study pays for each distinct text once. Budget guards still apply: the
+ * per-run ceiling is explicit.
  *
  * The metric is the leaderboard's own: best F1 over the exact precision-recall
  * curve on the labelled universe, compared against the same baseline.
@@ -62,6 +70,26 @@ export const EMBEDDING_LEVELS = [
   { label: 'distant', threshold: 0.3 },
 ];
 
+/**
+ * Ladder for the composed `title + description` text.
+ *
+ * A title-plus-description pair embeds at a higher and wider cosine than a
+ * title pair: long product boilerplate pulls even unrelated offers above the
+ * title ladder's top cuts. These five cuts sit at the pooled high quantiles of
+ * the composite cosine distribution on the candidate pairs, so every bucket
+ * still carries enough pairs for EM to estimate a weight from.
+ */
+export const COMPOSITE_EMBEDDING_LEVELS = [
+  { label: 'very_strong', threshold: 0.93 },
+  { label: 'strong', threshold: 0.88 },
+  { label: 'moderate', threshold: 0.82 },
+  { label: 'weak', threshold: 0.72 },
+  { label: 'distant', threshold: 0.55 },
+];
+
+/** Fields composed into the semantic text of the composite variant. */
+export const COMPOSITE_TEXT_FIELDS = ['title', 'description'];
+
 /** Per-run ceiling on distinct texts sent to the provider. */
 const MAX_TEXTS_PER_RUN = 4096;
 
@@ -70,15 +98,23 @@ export interface EmbeddingRow {
   readonly baselineF1: number;
   readonly baselinePrecision: number;
   readonly baselineRecall: number;
+  /** Title-only semantic variant (iteration 88). */
   readonly embeddingF1: number;
   readonly embeddingPrecision: number;
   readonly embeddingRecall: number;
   readonly deltaF1: number;
+  /** Composite `title + description` semantic variant. */
+  readonly compositeF1: number;
+  readonly compositePrecision: number;
+  readonly compositeRecall: number;
+  readonly deltaCompositeF1: number;
   readonly embeddedTexts: number;
+  readonly compositeTexts: number;
   readonly providerCalls: number;
   readonly cacheSize: number;
   readonly baselineMs: number;
   readonly embeddingMs: number;
+  readonly compositeMs: number;
 }
 
 /** Counts what actually reached the model, so the cost is measured not assumed. */
@@ -117,24 +153,30 @@ class CountingProvider {
 }
 
 /**
- * The shipped configuration plus one semantic title comparison.
+ * The shipped configuration plus one semantic comparison.
  *
- * The comparison carries an explicit `name` so it sits beside the lexical
- * title view in the EM parameter map instead of overwriting its level column.
+ * The comparison carries an explicit `name` so it sits beside the lexical view
+ * in the EM parameter map instead of overwriting its level column. The
+ * `title` variant reads the title alone; the `composite` variant reads the
+ * title and description composed through `textFields`.
  */
-export function embeddingVariantConfig(base: any): any {
-  return {
-    ...base,
-    comparisons: [
-      ...base.comparisons,
-      {
-        field: 'title',
-        name: 'title_semantic',
-        scorerName: 'embedding_cosine',
-        levels: EMBEDDING_LEVELS,
-      },
-    ],
-  };
+export function embeddingVariantConfig(base: any, variant: 'title' | 'composite' = 'title'): any {
+  const spec =
+    variant === 'composite'
+      ? {
+          field: 'title',
+          name: 'title_semantic',
+          scorerName: 'embedding_cosine',
+          textFields: COMPOSITE_TEXT_FIELDS,
+          levels: COMPOSITE_EMBEDDING_LEVELS,
+        }
+      : {
+          field: 'title',
+          name: 'title_semantic',
+          scorerName: 'embedding_cosine',
+          levels: EMBEDDING_LEVELS,
+        };
+  return { ...base, comparisons: [...base.comparisons, spec] };
 }
 
 /** Load one dataset's records, ids and labelled universe. */
@@ -207,7 +249,8 @@ export async function runEmbeddingStudy(
   for (const name of datasets) {
     const { left, right, leftIds, rightIds, labeled } = loadDataset(name);
     const base = getDatasetPipelineConfig(name);
-    const config = embeddingVariantConfig(base);
+    const config = embeddingVariantConfig(base, 'title');
+    const compositeConfig = embeddingVariantConfig(base, 'composite');
     const threshold = base.matchThreshold ?? 0.3;
 
     console.log(`\n=== ${name} (${left.length}+${right.length} records) ===`);
@@ -219,41 +262,67 @@ export async function runEmbeddingStudy(
     await baselineBackend.close();
     const baselineMetrics = measure(baseline.pairs, leftIds, rightIds, labeled, threshold);
 
-    const embeddingBackend = new NodeDuckDBBackend(':memory:');
-    const before = provider.texts;
-    const beforeCalls = provider.calls;
-    const t1 = performance.now();
-    const embedded = await runSqlLinkage(left, right, config, embeddingBackend, {
-      provider,
-      cache,
-      maxTexts: MAX_TEXTS_PER_RUN,
-    });
-    const embeddingMs = performance.now() - t1;
-    await embeddingBackend.close();
-    const embeddingMetrics = measure(embedded.pairs, leftIds, rightIds, labeled, threshold);
+    const runVariant = async (
+      variantConfig: any,
+    ): Promise<{
+      metrics: ClassificationMetrics;
+      ms: number;
+      texts: number;
+      calls: number;
+    }> => {
+      const backend = new NodeDuckDBBackend(':memory:');
+      const beforeTexts = provider.texts;
+      const beforeCalls = provider.calls;
+      const started = performance.now();
+      const scored = await runSqlLinkage(left, right, variantConfig, backend, {
+        provider,
+        cache,
+        maxTexts: MAX_TEXTS_PER_RUN,
+      });
+      const ms = performance.now() - started;
+      await backend.close();
+      return {
+        metrics: measure(scored.pairs, leftIds, rightIds, labeled, threshold),
+        ms,
+        texts: provider.texts - beforeTexts,
+        calls: provider.calls - beforeCalls,
+      };
+    };
+
+    const titleRun = await runVariant(config);
+    const compositeRun = await runVariant(compositeConfig);
 
     const row: EmbeddingRow = {
       dataset: name,
       baselineF1: baselineMetrics.f1,
       baselinePrecision: baselineMetrics.precision,
       baselineRecall: baselineMetrics.recall,
-      embeddingF1: embeddingMetrics.f1,
-      embeddingPrecision: embeddingMetrics.precision,
-      embeddingRecall: embeddingMetrics.recall,
-      deltaF1: embeddingMetrics.f1 - baselineMetrics.f1,
-      embeddedTexts: provider.texts - before,
-      providerCalls: provider.calls - beforeCalls,
+      embeddingF1: titleRun.metrics.f1,
+      embeddingPrecision: titleRun.metrics.precision,
+      embeddingRecall: titleRun.metrics.recall,
+      deltaF1: titleRun.metrics.f1 - baselineMetrics.f1,
+      compositeF1: compositeRun.metrics.f1,
+      compositePrecision: compositeRun.metrics.precision,
+      compositeRecall: compositeRun.metrics.recall,
+      deltaCompositeF1: compositeRun.metrics.f1 - baselineMetrics.f1,
+      embeddedTexts: titleRun.texts,
+      compositeTexts: compositeRun.texts,
+      providerCalls: titleRun.calls + compositeRun.calls,
       cacheSize: cache.size,
       baselineMs: Math.round(baselineMs),
-      embeddingMs: Math.round(embeddingMs),
+      embeddingMs: Math.round(titleRun.ms),
+      compositeMs: Math.round(compositeRun.ms),
     };
     rows.push(row);
 
     console.log(
-      `  baseline F1=${baselineMetrics.f1.toFixed(4)} → embedding F1=${embeddingMetrics.f1.toFixed(4)} ` +
-        `Δ=${row.deltaF1 >= 0 ? '+' : ''}${row.deltaF1.toFixed(4)} ` +
-        `embedded=${row.embeddedTexts} hits=${cache.size} ` +
-        `${row.baselineMs}ms → ${row.embeddingMs}ms`,
+      `  baseline F1=${baselineMetrics.f1.toFixed(4)} ` +
+        `title F1=${titleRun.metrics.f1.toFixed(4)} (` +
+        `${row.deltaF1 >= 0 ? '+' : ''}${row.deltaF1.toFixed(4)}) ` +
+        `composite F1=${compositeRun.metrics.f1.toFixed(4)} (` +
+        `${row.deltaCompositeF1 >= 0 ? '+' : ''}${row.deltaCompositeF1.toFixed(4)}) ` +
+        `texts=${row.embeddedTexts}/${row.compositeTexts} ` +
+        `${row.baselineMs}ms -> ${row.embeddingMs}ms / ${row.compositeMs}ms`,
     );
   }
 
@@ -263,26 +332,32 @@ export async function runEmbeddingStudy(
 /** Render the study as the markdown table that goes into BENCHMARKS.md. */
 export function renderEmbeddingMarkdown(rows: readonly EmbeddingRow[]): string {
   const lines: string[] = [
-    '| Dataset | Baseline F1 | Embedding F1 | Δ F1 | Baseline P / R | Embedding P / R | Embedding ms | Texts sent |',
-    '| ------- | ----------: | -----------: | ---: | -------------- | --------------- | -----------: | ---------: |',
+    '| Dataset | Baseline F1 | Title F1 | Δ Title | Composite F1 | Δ Composite | Texts (title / composite) | ms (title / composite) |',
+    '| ------- | ----------: | -------: | ------: | -----------: | ----------: | ------------------------: | ---------------------: |',
   ];
   for (const row of rows) {
     lines.push(
       `| ${row.dataset} | ${row.baselineF1.toFixed(4)} | ${row.embeddingF1.toFixed(4)} | ` +
         `${row.deltaF1 >= 0 ? '+' : ''}${row.deltaF1.toFixed(4)} | ` +
-        `${row.baselinePrecision.toFixed(4)} / ${row.baselineRecall.toFixed(4)} | ` +
-        `${row.embeddingPrecision.toFixed(4)} / ${row.embeddingRecall.toFixed(4)} | ` +
-        `${row.embeddingMs} | ${row.embeddedTexts} |`,
+        `${row.compositeF1.toFixed(4)} | ` +
+        `${row.deltaCompositeF1 >= 0 ? '+' : ''}${row.deltaCompositeF1.toFixed(4)} | ` +
+        `${row.embeddedTexts} / ${row.compositeTexts} | ` +
+        `${row.embeddingMs} / ${row.compositeMs} |`,
     );
   }
-  const meanDelta = rows.reduce((sum, r) => sum + r.deltaF1, 0) / Math.max(1, rows.length);
-  const improved = rows.filter((r) => r.deltaF1 > 0).length;
+  const mean = (key: 'deltaF1' | 'deltaCompositeF1'): number =>
+    rows.reduce((sum, row) => sum + row[key], 0) / Math.max(1, rows.length);
+  const titleMean = mean('deltaF1');
+  const compositeMean = mean('deltaCompositeF1');
+  const titleWins = rows.filter((row) => row.deltaF1 > 0).length;
+  const compositeWins = rows.filter((row) => row.deltaCompositeF1 > 0).length;
   lines.push('');
   lines.push(
-    `Mean ΔF1 ${meanDelta >= 0 ? '+' : ''}${meanDelta.toFixed(4)}; improved ${improved}/${rows.length} cells; ` +
+    `Mean ΔF1 title ${titleMean >= 0 ? '+' : ''}${titleMean.toFixed(4)} (${titleWins}/${rows.length} cells); ` +
+      `composite ${compositeMean >= 0 ? '+' : ''}${compositeMean.toFixed(4)} (${compositeWins}/${rows.length} cells); ` +
       'settled model ' +
       EMBEDDING_MODEL +
-      ' (384-d, quantized, local ONNX).',
+      ' (384-d, quantized, local ONNX); composite text = title + description.',
   );
   return lines.join('\n');
 }
@@ -305,6 +380,8 @@ export async function runAndWriteEmbeddingStudy(
         generatedAt: new Date().toISOString(),
         model: EMBEDDING_MODEL,
         levels: EMBEDDING_LEVELS,
+        compositeLevels: COMPOSITE_EMBEDDING_LEVELS,
+        compositeTextFields: COMPOSITE_TEXT_FIELDS,
         rows,
       },
       null,

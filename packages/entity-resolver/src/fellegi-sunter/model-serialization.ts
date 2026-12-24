@@ -41,6 +41,8 @@ interface SerializedComparisonSpec {
   readonly field: string;
   /** Comparison identity when two comparisons share a field. */
   readonly name?: string;
+  /** Composed text source for a text-fitted comparison. */
+  readonly textFields?: readonly string[];
   readonly scorerName: string;
   readonly levels: readonly {
     readonly label: string;
@@ -151,6 +153,17 @@ export function deserializeModel(json: string): DeserializedModel {
       if (comp.name !== undefined && typeof comp.name !== 'string') {
         errors.push(`comparisons[${i}]: "name" must be a string`);
       }
+      if (comp.textFields !== undefined) {
+        if (
+          !Array.isArray(comp.textFields) ||
+          comp.textFields.length === 0 ||
+          !comp.textFields.every(
+            (field: unknown) => typeof field === 'string' && field.trim() !== '',
+          )
+        ) {
+          errors.push(`comparisons[${i}]: "textFields" must be a non-empty array of field names`);
+        }
+      }
       if (typeof comp.scorerName !== 'string')
         errors.push(`comparisons[${i}]: missing "scorerName"`);
       if (!Array.isArray(comp.levels)) errors.push(`comparisons[${i}]: missing "levels" array`);
@@ -232,6 +245,7 @@ function serializeComparisonSpec(spec: ComparisonSpec): SerializedComparisonSpec
   return {
     field: spec.field,
     ...(spec.name === undefined ? {} : { name: spec.name }),
+    ...(spec.textFields === undefined ? {} : { textFields: [...spec.textFields] }),
     scorerName: spec.scorerName,
     levels: spec.levels.map((l) => ({
       label: l.label,

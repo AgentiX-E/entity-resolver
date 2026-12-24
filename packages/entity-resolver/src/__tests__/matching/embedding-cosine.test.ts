@@ -316,6 +316,7 @@ describe('EmbeddingCosineScorer.score', () => {
     expect(Array.from(vector!.values)).toEqual([3, 0, 0]);
     expect(vector!.norm).toBe(3);
     expect(scorer.vectorOf('title', '  ')).toBeUndefined();
+    expect(scorer.vectorOf('title', null)).toBeUndefined();
   });
 
   it('builds cache keys from provider, field and text', () => {

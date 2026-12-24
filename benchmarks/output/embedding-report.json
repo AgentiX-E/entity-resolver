@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T17:06:24.326Z",
+  "generatedAt": "2026-12-24T00:46:17.484Z",
   "model": "Xenova/bge-small-en-v1.5",
   "levels": [
     {
@@ -23,6 +23,32 @@
       "threshold": 0.3
     }
   ],
+  "compositeLevels": [
+    {
+      "label": "very_strong",
+      "threshold": 0.93
+    },
+    {
+      "label": "strong",
+      "threshold": 0.88
+    },
+    {
+      "label": "moderate",
+      "threshold": 0.82
+    },
+    {
+      "label": "weak",
+      "threshold": 0.72
+    },
+    {
+      "label": "distant",
+      "threshold": 0.55
+    }
+  ],
+  "compositeTextFields": [
+    "title",
+    "description"
+  ],
   "rows": [
     {
       "dataset": "WDC-Products",
@@ -33,11 +59,17 @@
       "embeddingPrecision": 0.24349881796690306,
       "embeddingRecall": 0.618,
       "deltaF1": 0.00606633311677901,
+      "compositeF1": 0.36172566371681414,
+      "compositePrecision": 0.25,
+      "compositeRecall": 0.654,
+      "deltaCompositeF1": 0.018442081627261908,
       "embeddedTexts": 1000,
-      "providerCalls": 16,
-      "cacheSize": 1000,
-      "baselineMs": 901,
-      "embeddingMs": 5539
+      "compositeTexts": 724,
+      "providerCalls": 28,
+      "cacheSize": 1724,
+      "baselineMs": 1043,
+      "embeddingMs": 8373,
+      "compositeMs": 54100
     },
     {
       "dataset": "WDC-Products-HalfSeen",
@@ -48,11 +80,17 @@
       "embeddingPrecision": 0.328125,
       "embeddingRecall": 0.588,
       "deltaF1": 0.010142152894668077,
+      "compositeF1": 0.4361917623227549,
+      "compositePrecision": 0.3292558613659531,
+      "compositeRecall": 0.646,
+      "deltaCompositeF1": 0.02513047682200753,
       "embeddedTexts": 893,
-      "providerCalls": 14,
-      "cacheSize": 1893,
-      "baselineMs": 872,
-      "embeddingMs": 4383
+      "compositeTexts": 689,
+      "providerCalls": 25,
+      "cacheSize": 3306,
+      "baselineMs": 923,
+      "embeddingMs": 5678,
+      "compositeMs": 48546
     },
     {
       "dataset": "WDC-Products-Unseen",
@@ -63,11 +101,17 @@
       "embeddingPrecision": 0.2740029542097489,
       "embeddingRecall": 0.742,
       "deltaF1": 0.007092540561258465,
+      "compositeF1": 0.4103720405862457,
+      "compositePrecision": 0.2857142857142857,
+      "compositeRecall": 0.728,
+      "deltaCompositeF1": 0.0172488314171913,
       "embeddedTexts": 701,
-      "providerCalls": 11,
-      "cacheSize": 2594,
-      "baselineMs": 885,
-      "embeddingMs": 4163
+      "compositeTexts": 530,
+      "providerCalls": 20,
+      "cacheSize": 4537,
+      "baselineMs": 971,
+      "embeddingMs": 4735,
+      "compositeMs": 32763
     },
     {
       "dataset": "WDC-Products-50cc",
@@ -78,11 +122,17 @@
       "embeddingPrecision": 0.3157894736842105,
       "embeddingRecall": 0.6,
       "deltaF1": 0.0013958864969791374,
+      "compositeF1": 0.4270422535211267,
+      "compositePrecision": 0.2972549019607843,
+      "compositeRecall": 0.758,
+      "deltaCompositeF1": 0.014645036569829961,
       "embeddedTexts": 740,
-      "providerCalls": 12,
-      "cacheSize": 3334,
-      "baselineMs": 756,
-      "embeddingMs": 4540
+      "compositeTexts": 553,
+      "providerCalls": 21,
+      "cacheSize": 5830,
+      "baselineMs": 789,
+      "embeddingMs": 4669,
+      "compositeMs": 35381
     },
     {
       "dataset": "WDC-Products-50cc-HalfSeen",
@@ -93,11 +143,17 @@
       "embeddingPrecision": 0.37997432605905007,
       "embeddingRecall": 0.592,
       "deltaF1": -0.004636747869647517,
+      "compositeF1": 0.4725536992840096,
+      "compositePrecision": 0.39233817701453105,
+      "compositeRecall": 0.594,
+      "deltaCompositeF1": 0.005055340781054851,
       "embeddedTexts": 590,
-      "providerCalls": 10,
-      "cacheSize": 3924,
-      "baselineMs": 859,
-      "embeddingMs": 3131
+      "compositeTexts": 443,
+      "providerCalls": 17,
+      "cacheSize": 6863,
+      "baselineMs": 918,
+      "embeddingMs": 3505,
+      "compositeMs": 32367
     },
     {
       "dataset": "WDC-Products-50cc-Unseen",
@@ -108,11 +164,17 @@
       "embeddingPrecision": 0.3980309423347398,
       "embeddingRecall": 0.566,
       "deltaF1": 0.002686105337092015,
+      "compositeF1": 0.4966442953020134,
+      "compositePrecision": 0.4277456647398844,
+      "compositeRecall": 0.592,
+      "deltaCompositeF1": 0.03194807198510047,
       "embeddedTexts": 391,
-      "providerCalls": 7,
-      "cacheSize": 4315,
-      "baselineMs": 802,
-      "embeddingMs": 2399
+      "compositeTexts": 309,
+      "providerCalls": 12,
+      "cacheSize": 7563,
+      "baselineMs": 907,
+      "embeddingMs": 3552,
+      "compositeMs": 21125
     },
     {
       "dataset": "WDC-Products-20cc",
@@ -123,11 +185,17 @@
       "embeddingPrecision": 0.39003645200486026,
       "embeddingRecall": 0.642,
       "deltaF1": 0.002856078892945313,
+      "compositeF1": 0.4832116788321168,
+      "compositePrecision": 0.38045977011494253,
+      "compositeRecall": 0.662,
+      "deltaCompositeF1": 0.0008069867500054007,
       "embeddedTexts": 676,
-      "providerCalls": 11,
-      "cacheSize": 4991,
-      "baselineMs": 727,
-      "embeddingMs": 3431
+      "compositeTexts": 511,
+      "providerCalls": 19,
+      "cacheSize": 8750,
+      "baselineMs": 773,
+      "embeddingMs": 5258,
+      "compositeMs": 35805
     },
     {
       "dataset": "WDC-Products-20cc-HalfSeen",
@@ -138,11 +206,17 @@
       "embeddingPrecision": 0.44121532364597094,
       "embeddingRecall": 0.668,
       "deltaF1": 0.0033066660442352402,
+      "compositeF1": 0.5344664778092539,
+      "compositePrecision": 0.5062611806797853,
+      "compositeRecall": 0.566,
+      "deltaCompositeF1": 0.006349118396050901,
       "embeddedTexts": 524,
-      "providerCalls": 9,
-      "cacheSize": 5515,
-      "baselineMs": 740,
-      "embeddingMs": 3182
+      "compositeTexts": 398,
+      "providerCalls": 16,
+      "cacheSize": 9672,
+      "baselineMs": 842,
+      "embeddingMs": 3797,
+      "compositeMs": 57041
     },
     {
       "dataset": "WDC-Products-20cc-Unseen",
@@ -153,11 +227,17 @@
       "embeddingPrecision": 0.4052132701421801,
       "embeddingRecall": 0.684,
       "deltaF1": 0.006292367562139134,
+      "compositeF1": 0.5176282051282052,
+      "compositePrecision": 0.4318181818181818,
+      "compositeRecall": 0.646,
+      "deltaCompositeF1": 0.014992001261772803,
       "embeddedTexts": 382,
-      "providerCalls": 6,
-      "cacheSize": 5897,
-      "baselineMs": 737,
-      "embeddingMs": 2863
+      "compositeTexts": 283,
+      "providerCalls": 11,
+      "cacheSize": 10337,
+      "baselineMs": 1413,
+      "embeddingMs": 5797,
+      "compositeMs": 20026
     }
   ]
 }

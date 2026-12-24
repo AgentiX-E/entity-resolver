@@ -33,7 +33,12 @@ import { weightToProbability } from '../fellegi-sunter/match-weight.js';
 import type { FSParameters } from '../fellegi-sunter/parameters.js';
 import { DEFAULT_LEVEL_THRESHOLD, resolveLevelThreshold } from '../matching/comparison.js';
 import { requiresCorpus } from '../matching/corpus-stats.js';
-import { prepareEmbeddingScorer, requiresEmbedding } from '../matching/embedding-cosine.js';
+import {
+  embeddingTextFields,
+  prepareEmbeddingScorer,
+  requiresEmbedding,
+  validateComparisonTextFields,
+} from '../matching/embedding-cosine.js';
 import type { EmbeddingRunOptions } from '../matching/embedding-cosine.js';
 import { getFieldString } from '../types/core.js';
 import {
@@ -255,6 +260,7 @@ interface PipelineArgs {
 
 async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult> {
   const { backend, passes, comparisons, leftTable, rightTable, lineage } = args;
+  for (const comparison of comparisons) validateComparisonTextFields(comparison);
   const stamp = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
   const keyTable = `__er_k_${stamp}`;
   const blockedTable = `__er_b_${stamp}`;
@@ -1109,7 +1115,9 @@ async function buildEmbeddingTable(args: {
   const collect = (records: readonly Record<string, unknown>[], offset: number): void => {
     for (const field of prepared.scorer.fields) {
       records.forEach((record, index) => {
-        const vector = prepared.scorer.vectorOf(field, record[field]);
+        // The vector is looked up under the composed text the scorer prepared
+        // (the field alone unless the comparison names `textFields`).
+        const vector = prepared.scorer.vectorOf(field, prepared.scorer.textOf(field, record));
         if (vector === undefined) return;
         rows.push({
           f: field,
@@ -1277,6 +1285,17 @@ interface EvidenceIds {
  * chance-agreement distribution: both need the same similarity, and a
  * corpus-fitted field would otherwise have to be skipped in one of them.
  */
+/** Composed embedding text as SQL, mirroring `embeddingSourceText`.
+ *
+ *  Values are trimmed, blanks dropped and the rest joined by a single space.
+ *  The expression is used for presence and exact checks; the vector itself is
+ *  still looked up by the (field, record) key prepared on the JavaScript side.
+ */
+function composedTextSql(side: 'l' | 'r', fields: readonly string[]): string {
+  const parts = fields.map((field) => `NULLIF(trim(CAST(${side}."${esc(field)}" AS VARCHAR)), '')`);
+  return `coalesce(concat_ws(' ', ${parts.join(', ')}), '')`;
+}
+
 function renderEvidence(
   comparisons: readonly ComparisonSpec[],
   ids: EvidenceIds,
@@ -1288,11 +1307,25 @@ function renderEvidence(
   comparisons.forEach((c, index) => {
     const f = esc(c.field);
     const evidence = levelEvidence(c);
+    // Embedding comparisons may read more than one field: absence and
+    // equality are decided on the composed text, matching the JavaScript
+    // path, so a record with a title and no description is still present.
+    const textFields = requiresEmbedding(c.scorerName) ? embeddingTextFields(c) : undefined;
+    const leftText = textFields === undefined ? undefined : composedTextSql('l', textFields);
+    const rightText = textFields === undefined ? undefined : composedTextSql('r', textFields);
 
-    if (evidence.exact) inner.push(`l."${f}" = r."${f}" AS "__eq_${index}"`);
+    if (evidence.exact) {
+      inner.push(
+        leftText === undefined
+          ? `l."${f}" = r."${f}" AS "__eq_${index}"`
+          : `${leftText} = ${rightText} AS "__eq_${index}"`,
+      );
+    }
     if (evidence.null) {
       inner.push(
-        `(l."${f}" IS NULL OR trim(CAST(l."${f}" AS VARCHAR)) = '' OR r."${f}" IS NULL OR trim(CAST(r."${f}" AS VARCHAR)) = '') AS "__null_${index}"`,
+        leftText === undefined
+          ? `(l."${f}" IS NULL OR trim(CAST(l."${f}" AS VARCHAR)) = '' OR r."${f}" IS NULL OR trim(CAST(r."${f}" AS VARCHAR)) = '') AS "__null_${index}"`
+          : `(${leftText} = '' OR ${rightText} = '') AS "__null_${index}"`,
       );
     }
 

@@ -27,7 +27,8 @@ pip install pandas polars "splink>=5,<6" "goldenmatch>=3,<4"
 | Synthetic scaling (500K / 1M) | `node benchmarks/run.mjs 500K` | Synthetic, 20% duplication |
 | Document extraction | `node --import tsx benchmarks/extract.ts` | Needs `DEEPSEEK_API_KEY` |
 | Boundary gate study | `node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --top 600` | Paid; needs `DEEPSEEK_API_KEY` |
-| Embedding comparator study (WDC pair-wise grid) | `node --import tsx benchmarks/embedding.ts` | Local ONNX model, zero tokens / no API key |
+| Embedding comparator study (WDC pair-wise grid: title and composite views) | `node --import tsx benchmarks/embedding.ts` | Local ONNX model, zero tokens / no API key |
+| Anti-leakage synthetic board (clean / light / heavy) | `node --import tsx benchmarks/antileak.ts` | Seeded generator, nonce-bound model codes, zero tokens |
 
 The deterministic linkage and extraction-pattern tiers spend **zero** model
 tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
@@ -76,13 +77,26 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
   engine is exactly the value of supervision for one fixed representation.
   Zero tokens.
 - **Embedding comparator study.** `benchmarks/embedding.ts` runs the shipped
-  WDC configuration against itself plus one `embedding_cosine` comparison on
-  `title` (named `title_semantic` so it sits beside the lexical view in the EM
-  parameter map), on the same labelled universe and with the same best-F1
-  operating point. The encoder is local (`Xenova/bge-small-en-v1.5`, 384-d,
-  quantized ONNX) through the provider-agnostic contract: zero tokens, no API
-  key, one shared vector cache across the nine cells, and a per-run budget cap
-  (`maxTexts`, default 4096) checked before the first model call.
+  WDC configuration against two semantic variants on the same labelled universe
+  and with the same best-F1 operating point: a title-only `embedding_cosine`
+  comparison and a composite one whose `textFields` compose `title` and
+  `description` under a ladder calibrated to the longer text's cosine range
+  (`0.93 / 0.88 / 0.82 / 0.72 / 0.55`). Both are named `title_semantic` so they
+  sit beside the lexical view in the EM parameter map. The encoder is local
+  (`Xenova/bge-small-en-v1.5`, 384-d, quantized ONNX) through the
+  provider-agnostic contract: zero tokens, no API key, one shared vector cache
+  across the nine cells and both variants, and a per-run budget cap (`maxTexts`,
+  default 4096) checked before the first model call.
+- **Anti-leakage board.** `benchmarks/antileak.ts` generates three deterministic
+  boards (`clean`, `light`, `heavy`) with the EMBench scenario idea: every model
+  code carries a nonce minted from the seed, so no pretraining corpus or
+  published label can contain the offers, and each positive has a same-brand,
+  same-series distractor that only the model code separates. `light` applies one
+  typographic mutation, an optional token permutation and a small price drift;
+  `heavy` applies two mutations, always permutes and drops the description on
+  part of the offers. `auditAntiLeak` re-checks the nonce binding, the model-code
+  bijection and the universe/positivity consistency before any score is
+  reported. Zero tokens.
 - **Best-F1 operating point.** For every engine the harness computes the exact
   precision–recall curve over all candidate pairs and reports the cut that
   maximises F1 on the ground truth. Every engine is scored the same way, so the

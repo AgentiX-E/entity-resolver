@@ -27,6 +27,7 @@ interface BlockingPass {
 interface ComparisonSpec {
   field: string;
   name?: string;                    // comparison identity; defaults to field
+  textFields?: readonly string[];   // embedding_cosine only: compose these fields' text
   scorerName: string;               // e.g. 'exact', 'jaro_winkler', 'idf_cosine', 'embedding_cosine'
   levels: readonly ComparisonLevel[]; // ordered: the first satisfied level wins
 }
@@ -43,6 +44,14 @@ Two comparison names may read the same field with different scorers — a lexica
 and a semantic view of one title, for instance. Give each an explicit `name`
 (`title`, `title_semantic`); the name keys the EM probabilities and the SQL
 level columns, while `field` still selects the record value.
+
+For a text-fitted comparison, `textFields` widens that semantic view beyond one
+column: the listed fields are trimmed, blanks skipped and the values joined
+with single spaces in order to form the text that is embedded and compared.
+The measured best variant on the WDC Products pair-wise grid composes `title`
+and `description` on a ladder calibrated to the longer text's cosine range
+(`0.93 / 0.88 / 0.82 / 0.72 / 0.55`); on the same nine cells it improves 9/9
+with a much larger margin than the title-only view (see `BENCHMARKS.md`).
 
 ### Pipeline-fitted comparisons (`idf_cosine`, `embedding_cosine`)
 
@@ -71,11 +80,23 @@ const result = await runPipeline(records, {
     { field: 'title', name: 'title_lexical', scorerName: 'idf_cosine',
       levels: [{ label: 'strong', threshold: 0.9 }, { label: 'weak', threshold: 0.5 }] },
     { field: 'title', name: 'title_semantic', scorerName: 'embedding_cosine',
-      levels: [{ label: 'strong', threshold: 0.85 }, { label: 'weak', threshold: 0.55 }] },
+      textFields: ['title', 'description'],
+      levels: [
+        { label: 'very_strong', threshold: 0.93 },
+        { label: 'strong', threshold: 0.88 },
+        { label: 'moderate', threshold: 0.82 },
+        { label: 'weak', threshold: 0.72 },
+        { label: 'distant', threshold: 0.55 },
+      ] },
   ],
   matchThreshold: 0.5,
 }, { embedding: { provider, maxTexts: 4096, cache: new Map() } });
 ```
+
+`textFields` composes the text of every embedding comparison on that field (all
+comparisons sharing a field must declare the same list); blank-only records
+stay missing instead of being embedded as an empty string. A lexical scorer
+that carries `textFields` is rejected rather than silently ignoring it.
 
 `embedding` options: `provider` (required), `maxTexts` (hard cap on distinct
 texts sent to the model in one run, checked **before** the first call, default

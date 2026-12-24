@@ -7,7 +7,7 @@ import { getScorer } from './scorers/registry.js';
 import type { IdfCosineScorer } from './corpus-stats.js';
 import { requiresCorpus } from './corpus-stats.js';
 import type { EmbeddingCosineScorer } from './embedding-cosine.js';
-import { requiresEmbedding } from './embedding-cosine.js';
+import { requiresEmbedding, validateComparisonTextFields } from './embedding-cosine.js';
 
 /** A single comparison level with a threshold. */
 export interface ComparisonLevel {
@@ -45,6 +45,18 @@ export interface ComparisonSpec {
   readonly name?: string;
   /** Scorer name (from registry). */
   readonly scorerName: string;
+  /**
+   * Source fields for a text-fitted comparison (`embedding_cosine`).
+   *
+   * Their trimmed, non-blank values are joined with single spaces in the given
+   * order and that composed text is what the encoder sees, so a semantic view
+   * can cover a title and its description at once without depending on a
+   * derived `title_desc` column in the caller's data. Defaults to `[field]`.
+   * Only valid on embedding-fitted comparisons: a lexical scorer reads one
+   * field by construction, and accepting the option there would silently
+   * ignore it.
+   */
+  readonly textFields?: readonly string[];
   /** Ordered comparison levels (first match wins). */
   readonly levels: readonly ComparisonLevel[];
 }
@@ -178,23 +190,12 @@ export function generateComparisonVectors(
       cardinality: 0,
       isNumeric: false,
     };
+    validateComparisonTextFields(spec);
 
-    const valueA = recordA[spec.field];
-    const valueB = recordB[spec.field];
-    const missing = isMissingComparisonValue(valueA) || isMissingComparisonValue(valueB);
+    let valueA = recordA[spec.field];
+    let valueB = recordB[spec.field];
     let rawScore: number;
-    if (missing) {
-      rawScore = 0;
-    } else if (requiresCorpus(spec.scorerName)) {
-      if (corpus === undefined) {
-        throw new ValidationError(
-          `Comparison "${comparisonKey(spec)}" uses ${spec.scorerName}, which needs corpus statistics, ` +
-            `but the pipeline did not build any.`,
-          { operation: 'generateComparisonVectors', details: { field: spec.field } },
-        );
-      }
-      rawScore = corpus.score(spec.field, valueA, valueB);
-    } else if (requiresEmbedding(spec.scorerName)) {
+    if (requiresEmbedding(spec.scorerName)) {
       if (embedding === undefined) {
         throw new ValidationError(
           `Comparison "${comparisonKey(spec)}" uses ${spec.scorerName}, which needs embeddings, ` +
@@ -202,9 +203,31 @@ export function generateComparisonVectors(
           { operation: 'generateComparisonVectors', details: { field: spec.field } },
         );
       }
-      rawScore = embedding.score(spec.field, valueA, valueB);
+      // The encoder reads the composed text (a single field unless the spec
+      // names `textFields`), and absence is decided on that same text: a
+      // record with a title and no description still has an observation.
+      valueA = embedding.textOf(spec.field, recordA);
+      valueB = embedding.textOf(spec.field, recordB);
+      rawScore =
+        isMissingComparisonValue(valueA) || isMissingComparisonValue(valueB)
+          ? 0
+          : embedding.score(spec.field, valueA, valueB);
     } else {
-      rawScore = getScorer(spec.scorerName).score(valueA, valueB, meta);
+      const missing = isMissingComparisonValue(valueA) || isMissingComparisonValue(valueB);
+      if (missing) {
+        rawScore = 0;
+      } else if (requiresCorpus(spec.scorerName)) {
+        if (corpus === undefined) {
+          throw new ValidationError(
+            `Comparison "${comparisonKey(spec)}" uses ${spec.scorerName}, which needs corpus statistics, ` +
+              `but the pipeline did not build any.`,
+            { operation: 'generateComparisonVectors', details: { field: spec.field } },
+          );
+        }
+        rawScore = corpus.score(spec.field, valueA, valueB);
+      } else {
+        rawScore = getScorer(spec.scorerName).score(valueA, valueB, meta);
+      }
     }
 
     // Missing is a distinct outcome; isExact levels test raw equality; every

@@ -141,8 +141,11 @@ export {
   DEFAULT_EMBEDDING_BATCH,
   EmbeddingCosineScorer,
   embeddingCacheKey,
+  embeddingSourceText,
+  embeddingTextFields,
   prepareEmbeddingScorer,
   requiresEmbedding,
+  validateComparisonTextFields,
 } from './matching/embedding-cosine.js';
 
 // Shared tokenisation rule

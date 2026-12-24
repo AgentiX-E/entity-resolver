@@ -226,52 +226,36 @@ representation gap (pretrained semantic encoders), not a label-access gap.
 A larger development set does not change the conclusion: refitting on
 `train_large` (19,835 pairs) moves every cell by at most 0.009.
 
-**Semantic title comparison (`embedding_cosine`)** (new in this run). Every row
-above is lexical: an exact or token-level measure over the strings the two
-catalogues happened to write. `embedding_cosine` adds a semantic view through
-the provider-agnostic embedding contract (local ONNX, zero tokens, no API key),
-and `benchmarks/embedding.ts` measures it the same way as the board: the
-shipped WDC configuration against itself plus one `embedding_cosine`
-comparison on `title`, on the same labelled universe, with the best-F1
-operating point. The comparison carries an explicit `name: title_semantic`, so
-it sits beside the lexical title view in the EM parameter map instead of
-overwriting its level column.
+**Semantic view over `title` and composed `title + description` (`embedding_cosine`, `textFields`)** (updated in this run). Every row above is lexical: an exact or token-level measure over the strings the two catalogues happened to write. `embedding_cosine` adds a semantic view through the provider-agnostic embedding contract (local ONNX `bge-small-en-v1.5`, 384-d, quantized; zero tokens, no API key). `benchmarks/embedding.ts` measures it the same way as the board: the shipped WDC configuration against itself plus one named `embedding_cosine` comparison on the same labelled universe, with the best-F1 operating point, in two variants. The `title` variant reads the title alone. The `composite` variant names `textFields: ['title', 'description']`: trimmed non-blank values are joined with single spaces, the encoder sees the longer text, and EM sees it under its own ladder (`0.93 / 0.88 / 0.82 / 0.72 / 0.55`, pooled quantiles of the composite cosine distribution) so every level carries enough pairs to fit. Both comparisons are named `title_semantic`, so each sits beside the lexical title view instead of overwriting its level column.
 
-| Split | Shipped (lexical) | + MiniLM-L6-v2 | + bge-small-en-v1.5 |
+| Split | Shipped (lexical) | + semantic title | + semantic title + description |
 | --- | ---: | ---: | ---: |
-| WDC-Products (80cc Seen) | 0.3433 | 0.3475 | **0.3493** |
-| WDC-Products-HalfSeen | 0.4111 | 0.4203 | **0.4212** |
-| WDC-Products-Unseen | 0.3931 | 0.3951 | **0.4002** |
-| WDC-Products-50cc | 0.4124 | **0.4157** | 0.4138 |
-| WDC-Products-50cc-HalfSeen | **0.4675** | 0.4638 | 0.4629 |
-| WDC-Products-50cc-Unseen | 0.4647 | 0.4618 | **0.4674** |
-| WDC-Products-20cc | 0.4824 | 0.4800 | **0.4853** |
-| WDC-Products-20cc-HalfSeen | 0.5281 | 0.5256 | **0.5314** |
-| WDC-Products-20cc-Unseen | 0.5026 | 0.5000 | **0.5089** |
-| Mean ΔF1 | — | +0.0005 | **+0.0039** |
-| Cells improved | — | 4/9 | **8/9** |
+| WDC-Products (80cc Seen) | 0.3433 | 0.3493 | **0.3617** |
+| WDC-Products-HalfSeen | 0.4111 | 0.4212 | **0.4362** |
+| WDC-Products-Unseen | 0.3931 | 0.4002 | **0.4104** |
+| WDC-Products-50cc | 0.4124 | 0.4138 | **0.4270** |
+| WDC-Products-50cc-HalfSeen | 0.4675 | 0.4629 | **0.4726** |
+| WDC-Products-50cc-Unseen | 0.4647 | 0.4674 | **0.4966** |
+| WDC-Products-20cc | **0.4824** | 0.4853 | 0.4832 |
+| WDC-Products-20cc-HalfSeen | 0.5281 | 0.5314 | **0.5345** |
+| WDC-Products-20cc-Unseen | 0.5026 | 0.5089 | **0.5176** |
+| Mean ΔF1 | — | +0.0039 | **+0.0150** |
+| Cells improved | — | 8/9 | **9/9** |
 
-Three findings. First, the encoder matters: the retrieval-oriented 384-d
-`bge-small-en-v1.5` improves 8 of 9 cells (+0.0039 mean, largest on the
-corner-case-heavy 80cc cells: +0.0061 / +0.0101 / +0.0071), while MiniLM-L6-v2
-is a tie on average (+0.0005) and turns negative on the easier 50cc/20cc cells
-where the lexical title ladder is already strong. Second, the gain is
-precision/recall-balanced on the hard cells (80cc Seen recall 0.5520 → 0.6180
-at precision 0.2491 → 0.2435) and comes with zero tokens: 34 MB quantized
-weights, 1,000 titles embedded once, vectors cached across cells (5,897
-distinct titles over the grid), 3–8 s per cell. Third, description embeddings
-(-0.0066) and brand embeddings (-0.0051) measure negative on 80cc, so the
-title is the field that carries the semantic signal. The comparison is shipped
-as a measured capability and an opt-in study rather than in the default WDC
-configuration, because one cell regresses (50cc HalfSeen -0.0046) and the
-default benchmark job must run without model weights; the next step on this
-axis is a supervised or gated semantic view (see the roadmap below).
+Three findings. First, a title is not the whole semantic signal: the composite view improves all nine cells (mean +0.0150, range +0.0008..+0.0319), almost four times the title-only mean (+0.0039, 8/9, one regression of -0.0046 on 50cc HalfSeen). The largest composite gains land on the corner-case-heavy cells where the title ladder is weakest (+0.0184 / +0.0251 / +0.0172 on the 80cc cells, +0.0319 on 50cc Unseen), so the description carries identity evidence that the title alone does not. The earlier fusion experiment (calibrating a two-component GMM on cosine and adding its log-odds, mean +0.0014) and a reused title ladder both under-performed this declarative text composition plus a range-calibrated ladder; the gain comes from the representation, not from a better threshold search.
 
-Cross-platform note: the quantized ONNX encoder reduces differently across CPU
-ISAs. Two runs on the same machine are bit-identical, and the published grid is
-reproduced within 0.0011 F1 on the CI runner (mean ΔF1 +0.0041, same 8/9 cells,
-same sign on the one regression); the 0.0039 / 8/9 cell rounding is the
-developer-machine run.
+Second, the cost is bounded and local. Title plus composite embedded 1,724 distinct texts in the first cell (1,000 title, 724 new composite) and 10,337 texts across the nine cells and both variants in 169 batched provider calls; vectors are cached across cells and variants by (provider, field, composed text), and the per-run `maxTexts` ceiling (4,096) is checked before the first model call. On the developer machine, baseline scoring totalled 8.6 s, title scoring 45.4 s (3.5–8.4 s per cell) and composite scoring 337.2 s (20.0–57.0 s per cell); no tokens are billed. Third, cross-platform numerics: quantized ONNX reduces differently across CPU ISAs and, within a machine, batch composition in the shared cache can move F1 at the 0.001–0.002 scale (a cold single-cell 20cc run measured title +0.0021 / composite +0.0038, while the full-grid artifact measures +0.0029 / +0.0008); the full-grid artifact under `benchmarks/output/embedding-report.json` is authoritative and the CI runner reproduces the grid within 0.0011 F1 with the same sign pattern. The capability is opt-in (`textFields` in the comparison spec, JS and DuckDB paths, serialized and validated) so the main zero-token board stays model-free; the model is the separately verified Release asset.
+
+**Anti-leakage synthetic board** (new in this run). To certify that no published label or pretraining corpus can carry the answer, `benchmarks/antileak.ts` generates three deterministic boards (clean / light / heavy) in the EMBench anti-leakage style and scores them with the shipped configuration on a 2,500-pair labelled universe (500 positives, 2,000 hard negatives) under the same best-F1 protocol. Every model code carries a 4-character nonce minted from the seed (unit 1c0f), so no offer in any corpus can have been seen; every positive has a hard negative from the same brand, same type and same series word that only the model code separates. Series words are shared between pairs so both sides and their negatives fall into the same candidate block — otherwise a perfect score would merely prove the candidate generator never proposed a negative. The `clean` board is untouched; `light` applies one typographic mutation, a 30% tail token swap and up to ±3% price drift on some offers; `heavy` applies two mutations, always swaps the tail and drops the description on 25% of offers with ±6% price drift. `auditAntiLeak` re-checks the nonce binding, model-code bijection, universe/positivity consistency and manifest digest before any row is accepted; every tier passed.
+
+| Tier | Universe | Precision | Recall | F1 | Scored pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| clean | 2,500 | 1.0000 | 1.0000 | **1.0000** | 1,002 |
+| light | 2,500 | 1.0000 | 1.0000 | **1.0000** | 1,006 |
+| heavy | 2,500 | 1.0000 | 0.6300 | **0.7730** | 1,002 |
+| Mean F1 | | 1.0000 | 0.8767 | **0.9243** | |
+
+The board measures graceful degradation rather than leaderboard rank: with no lexical token left to separate a heavy offer whose description was dropped, recall falls to 0.63 while precision stays 1.00, and the clean/light rows confirm the candidate blocker and EM calibration do not depend on memorisable strings. The generator is versioned (`antileak-v1`), every report carries the nonce and a SHA-256 digest of the generated data, and the CI job uploads `antileak-report.{json,md}` next to the other benchmark artifacts.
 
 **Splink 5 re-measurement.** Splink 5.0.0 (September 2026) changed the input
 registration API (`db_api.register`), renamed the row accessor

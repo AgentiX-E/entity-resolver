@@ -180,15 +180,17 @@ jobs:
           retention-days: 7
 
   # The embedding comparator, measured on the WDC Products pair-wise grid: the
-  # shipped configuration against itself plus one semantic title view, through
-  # the provider-agnostic embedding contract. Local ONNX model (zero tokens,
-  # no API key); the quantised weights are ~34 MB and cached between runs. It
-  # is its own job so a model download can never eat into the accuracy job's
+  # shipped configuration against a title-only semantic view and a composite
+  # `title + description` view, through the provider-agnostic embedding
+  # contract. Local ONNX model (zero tokens, no API key); the quantised weights
+  # are ~34 MB and cached between runs. The composite texts are longer than
+  # titles, so the job needs more headroom than the title-only study did; it is
+  # its own job so a model download can never eat into the accuracy job's
   # 60-minute ceiling.
   embedding:
     if: github.event_name == 'push' || github.event.inputs.full == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -229,6 +231,45 @@ jobs:
           path: |
             benchmarks/output/embedding-report.json
             benchmarks/output/embedding-report.md
+          retention-days: 7
+
+  # The anti-leakage synthetic board: three deterministic tiers over
+  # nonce-bound offers that no pretraining corpus can contain. No model, no
+  # API key, no tokens; the audit inside the generator must pass before a
+  # score is reported.
+  antileak:
+    if: github.event_name == 'push' || github.event.inputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Run anti-leakage board
+        run: node --import tsx benchmarks/antileak.ts
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Upload anti-leakage artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: antileak-report
+          path: |
+            benchmarks/output/antileak-report.json
+            benchmarks/output/antileak-report.md
           retention-days: 7
 
   # Non-templated document extraction: the product's other half. Runs the real

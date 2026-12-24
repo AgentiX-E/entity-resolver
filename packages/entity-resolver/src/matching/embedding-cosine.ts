@@ -124,6 +124,80 @@ function embeddingText(value: unknown): string {
   return String(value).trim();
 }
 
+/** Fields whose values a text-fitted comparison composes into one text. */
+export function embeddingTextFields(spec: {
+  readonly field: string;
+  readonly textFields?: readonly string[];
+}): readonly string[] {
+  return spec.textFields ?? [spec.field];
+}
+
+/**
+ * Compose a record's text for one text-fitted comparison.
+ *
+ * Values are trimmed in field order and blanks are skipped, so a record with a
+ * title and no description is embedded as its title rather than as a title
+ * followed by a stray space. The composed text is the cache key and the text
+ * sent to the provider, which is what keeps a cached vector reusable by index
+ * exactly when the two records would have produced the same request.
+ */
+export function embeddingSourceText(
+  record: Record<string, unknown>,
+  fields: readonly string[],
+): string {
+  const parts: string[] = [];
+  for (const field of fields) {
+    const value = record[field];
+    if (value === null || value === undefined) continue;
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- record values are scalars; text is what gets embedded
+    const text = String(value).trim();
+    if (text !== '') parts.push(text);
+  }
+  return parts.join(' ');
+}
+
+/**
+ * Validate an optional `textFields` declaration on a comparison.
+ *
+ * Only text-fitted comparisons read more than one field; accepting the option
+ * on a lexical scorer would silently ignore it and change nothing about the
+ * score, which is worse than rejecting the configuration.
+ */
+export function validateComparisonTextFields(spec: ComparisonSpec): void {
+  if (spec.textFields === undefined) return;
+  const label = spec.name ?? spec.field;
+  if (!requiresEmbedding(spec.scorerName)) {
+    throw new ValidationError(
+      `Comparison "${label}" declares textFields, but scorer "${spec.scorerName}" does not read text embeddings. ` +
+        `textFields is only valid on ${EMBEDDING_COSINE} comparisons.`,
+      {
+        operation: 'validateComparisonTextFields',
+        details: { comparison: label, scorerName: spec.scorerName },
+      },
+    );
+  }
+  if (spec.textFields.length === 0) {
+    throw new ValidationError(`Comparison "${label}" must declare at least one text field`, {
+      operation: 'validateComparisonTextFields',
+      details: { comparison: label },
+    });
+  }
+  for (const field of spec.textFields) {
+    if (field.trim() === '') {
+      throw new ValidationError(`Comparison "${label}" has an empty text field name`, {
+        operation: 'validateComparisonTextFields',
+        details: { comparison: label },
+      });
+    }
+  }
+  if (new Set(spec.textFields).size !== spec.textFields.length) {
+    throw new ValidationError(`Comparison "${label}" lists a text field twice`, {
+      operation: 'validateComparisonTextFields',
+      details: { comparison: label, textFields: [...spec.textFields] },
+    });
+  }
+}
+
 /** Validate a provider's declared width. */
 function assertWidth(provider: IEmbeddingProvider): void {
   if (!Number.isInteger(provider.dimensions) || provider.dimensions <= 0) {
@@ -162,14 +236,31 @@ function toVector(values: Float32Array, provider: IEmbeddingProvider): Embedding
  */
 export class EmbeddingCosineScorer {
   private readonly fieldSet: ReadonlySet<string>;
+  private readonly sourceFields: ReadonlyMap<string, readonly string[]>;
 
   constructor(
     private readonly providerName: string,
     /** Fields the run prepared vectors for. */
     readonly fields: readonly string[],
     private readonly vectors: ReadonlyMap<string, EmbeddingVector>,
+    /** Per-field source fields; every prepared field has an entry. */
+    sourceFields: ReadonlyMap<string, readonly string[]>,
   ) {
     this.fieldSet = new Set(fields);
+    this.sourceFields = sourceFields;
+  }
+
+  /**
+   * Composed text a comparison reads from a record.
+   *
+   * The same helper feeds preparation, the JavaScript scoring path and the SQL
+   * vector table, so the three cannot disagree about which text a vector
+   * belongs to.
+   */
+  textOf(field: string, record: Record<string, unknown>): string {
+    this.assertPrepared(field);
+    // `fields` is derived from this map in preparation, so the entry exists.
+    return embeddingSourceText(record, this.sourceFields.get(field)!);
   }
 
   /**
@@ -227,9 +318,30 @@ export async function prepareEmbeddingScorer(
   comparisons: readonly ComparisonSpec[],
   options: EmbeddingRunOptions | undefined,
 ): Promise<PreparedEmbedding | undefined> {
-  const fields = [
-    ...new Set(comparisons.filter((c) => requiresEmbedding(c.scorerName)).map((c) => c.field)),
-  ];
+  for (const comparison of comparisons) validateComparisonTextFields(comparison);
+  const sourceByField = new Map<string, readonly string[]>();
+  for (const comparison of comparisons) {
+    if (!requiresEmbedding(comparison.scorerName)) continue;
+    const source = embeddingTextFields(comparison);
+    const previous = sourceByField.get(comparison.field);
+    if (
+      previous !== undefined &&
+      (previous.length !== source.length || previous.some((field, i) => field !== source[i]))
+    ) {
+      // Two comparisons on one field would share the vector table keyed by
+      // that field; different texts would silently overwrite each other.
+      throw new ValidationError(
+        `Comparison field "${comparison.field}" is declared with conflicting textFields. ` +
+          `Keep one text per field or rename one comparison.`,
+        {
+          operation: 'prepareEmbeddingScorer',
+          details: { field: comparison.field, previous: [...previous], next: [...source] },
+        },
+      );
+    }
+    sourceByField.set(comparison.field, source);
+  }
+  const fields = [...sourceByField.keys()];
   if (fields.length === 0) return undefined;
   if (options === undefined) {
     throw new ValidationError(
@@ -256,8 +368,10 @@ export async function prepareEmbeddingScorer(
   const entries: { field: string; text: string; key: string }[] = [];
   const seen = new Set<string>();
   for (const field of fields) {
+    // Every field in `fields` came from `sourceByField`, so the entry exists.
+    const source = sourceByField.get(field)!;
     for (const record of records) {
-      const text = embeddingText(record[field]);
+      const text = embeddingSourceText(record, source);
       if (text === '') continue;
       const key = embeddingCacheKey(provider.name, field, text);
       if (seen.has(key)) continue;
@@ -315,7 +429,7 @@ export async function prepareEmbeddingScorer(
   }
 
   return {
-    scorer: new EmbeddingCosineScorer(provider.name, fields, vectors),
+    scorer: new EmbeddingCosineScorer(provider.name, fields, vectors, sourceByField),
     stats: {
       fields,
       texts: entries.length,
