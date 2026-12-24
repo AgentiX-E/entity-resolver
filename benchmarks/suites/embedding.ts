@@ -561,9 +561,15 @@ function renderContinuousTable(rows: readonly EmbeddingRow[]): string[] {
     .map((row) => row.continuousCluster!.f1 - row.baselineCluster!.f1);
   const b3Mean = b3Deltas.reduce((sum, value) => sum + value, 0) / Math.max(1, b3Deltas.length);
   const b3Wins = b3Deltas.filter((value) => value > 0).length;
+  // A grid without cluster metrics has no B-cubed mean to report; printing
+  // `+0.0000 (0/0 cells)` would read like a measured zero.
+  const b3Clause =
+    b3Deltas.length === 0
+      ? ''
+      : `Mean ΔB³ continuous ${b3Mean >= 0 ? '+' : ''}${b3Mean.toFixed(4)} (${b3Wins}/${b3Deltas.length} cells); `;
   lines.push(
     `Mean ΔF1 continuous ${meanDelta >= 0 ? '+' : ''}${meanDelta.toFixed(4)} (${wins}/${withArm.length} cells); ` +
-      `Mean ΔB³ continuous ${b3Mean >= 0 ? '+' : ''}${b3Mean.toFixed(4)} (${b3Wins}/${b3Deltas.length} cells); ` +
+      b3Clause +
       'zero provider texts (label-free exponential tilt on raw similarities).',
   );
   return lines;

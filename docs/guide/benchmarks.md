@@ -28,7 +28,8 @@ pip install pandas polars "splink>=5,<6" "goldenmatch>=3,<4"
 | Document extraction | `node --import tsx benchmarks/extract.ts` | Needs `DEEPSEEK_API_KEY` |
 | Boundary gate study | `node --import tsx benchmarks/rerank.ts --dataset Abt-Buy --top 600` | Paid; needs `DEEPSEEK_API_KEY` |
 | Embedding comparator study (WDC Products pair-wise + multi-class grids: title, composite and continuous-tilt arms) | `node --import tsx benchmarks/embedding.ts` | Local ONNX model, zero tokens / no API key |
-| Anti-leakage synthetic board (clean / light / heavy) | `node --import tsx benchmarks/antileak.ts` | Seeded generator, nonce-bound model codes, zero tokens |
+| Anti-leakage synthetic board (clean / light / heavy / twin; pair F1 and B³) | `node --import tsx benchmarks/antileak.ts` | Seeded generator, nonce-bound model codes, zero tokens |
+| Bounded LLM escalation on the WDC multi-class band | `node --import tsx benchmarks/escalation.ts --dry-run` | Paid unless `--dry-run`; needs `DEEPSEEK_API_KEY`; at most 200 pairs under a 150K-token budget per cell |
 
 The deterministic linkage and extraction-pattern tiers spend **zero** model
 tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
@@ -104,16 +105,28 @@ tokens. Paid jobs run only on `workflow_dispatch` in CI, never on a push.
   predicted and reference clusterings are also scored with the product's own
   `evaluateClustering` (ARI, pairwise, V-measure), which agrees with the
   incremental assignment in the tests.
-- **Anti-leakage board.** `benchmarks/antileak.ts` generates three deterministic
-  boards (`clean`, `light`, `heavy`) with the EMBench scenario idea: every model
-  code carries a nonce minted from the seed, so no pretraining corpus or
-  published label can contain the offers, and each positive has a same-brand,
+- **Anti-leakage board.** `benchmarks/antileak.ts` generates four deterministic
+  boards (`clean`, `light`, `heavy`, `twin`) with the EMBench scenario idea:
+  every model code carries a nonce minted from the seed, so no pretraining corpus
+  or published label can contain the offers, and each positive has a same-brand,
   same-series distractor that only the model code separates. `light` applies one
   typographic mutation, an optional token permutation and a small price drift;
   `heavy` applies two mutations, always permutes and drops the description on
-  part of the offers. `auditAntiLeak` re-checks the nonce binding, the model-code
-  bijection and the universe/positivity consistency before any score is
-  reported. Zero tokens.
+  part of the offers; `twin` makes entity pairs identical on every field except
+  the last character of the model code, so the code alone must keep their
+  clusters apart. Each tier reports pair F1 over the labelled universe and the
+  best B-cubed point over every scored pair (structural clusters derived from
+  record ids by `antiLeakClusterLabel`). `auditAntiLeak` re-checks the nonce
+  binding, the model-code bijection, the twin invariant and the
+  universe/positivity consistency before any score is reported. Zero tokens.
+- **Bounded escalation.** `benchmarks/escalation.ts` runs the shipped
+  `boundaryGate` through `runPipeline` on a multi-class WDC Products split: the
+  best B-cubed cut of the label-free ranking is converted to a probability
+  threshold, the gate reads at most `pairsPerRun` weakest pairs at or above it
+  under an explicit `tokenBudget`, and the cell reports B-cubed at the fixed
+  cut before the gate, after the gate and after a same-size drop-by-score
+  control, plus tokens and USD per 1,000 pairs against the 2026 published
+  escalation ladder. `--dry-run` selects without calling the provider.
 - **Best-F1 operating point.** For every engine the harness computes the exact
   precision–recall curve over all candidate pairs and reports the cut that
   maximises F1 on the ground truth. Every engine is scored the same way, so the

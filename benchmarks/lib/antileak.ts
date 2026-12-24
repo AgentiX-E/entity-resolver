@@ -30,10 +30,26 @@
 import { createHash } from 'node:crypto';
 
 /** Difficulty tiers of the board, in increasing order of corruption. */
-export type AntiLeakTier = 'clean' | 'light' | 'heavy';
+export type AntiLeakTier = 'clean' | 'light' | 'heavy' | 'twin';
 
 /** Tiers in report order. */
-export const ANTI_LEAK_TIERS: readonly AntiLeakTier[] = ['clean', 'light', 'heavy'];
+export const ANTI_LEAK_TIERS: readonly AntiLeakTier[] = ['clean', 'light', 'heavy', 'twin'];
+
+/**
+ * Cluster label of a board record, derived from its id.
+ *
+ * The board's ground truth is a clustering: the canonical offer (`L…`) and its
+ * matching offer (`R…`) belong to one entity, and a distractor (`C…`) is a
+ * singleton of its own. Deriving the label from the id keeps the generator's
+ * digest stable for the tiers that existed before the cluster metric and gives
+ * the B-cubed sweep one assignment to score.
+ */
+export function antiLeakClusterLabel(id: string): string {
+  if (id.length < 2 || !/^[LRC]/.test(id) || !/^\d+$/.test(id.slice(1))) {
+    throw new Error(`Malformed anti-leak record id: ${id}`);
+  }
+  return `${id[0] === 'C' ? 'C' : 'E'}${String(Number(id.slice(1)))}`;
+}
 
 /** Version string pinned in every manifest and digest. */
 export const ANTI_LEAK_GENERATOR_VERSION = 'antileak-v1';
@@ -335,13 +351,22 @@ export function generateAntiLeakDataset(config: AntiLeakConfig): AntiLeakDataset
   // rare token the blocking pass would hand every candidate a unique model code
   // and the board would measure blocking, not matching.
   for (let i = 0; i < config.entities; i++) {
-    const brand = rng.pick(BRANDS);
-    const type = rng.pick(TYPES);
-    const adjective = rng.pick(ADJECTIVES);
+    // The twin tier makes entity 2k+1 indistinguishable from 2k on every field
+    // but the model code, so only the code can keep their clusters apart.
+    const twin = config.tier === 'twin' && i % 2 === 1 ? entities[i - 1] : undefined;
+    const brand = twin === undefined ? rng.pick(BRANDS) : twin.brand;
+    const type = twin === undefined ? rng.pick(TYPES) : twin.type;
+    const adjective = twin === undefined ? rng.pick(ADJECTIVES) : twin.adjective;
     const series = `${nonce}S${pad(Math.floor(i / 2) + 1, width)}`;
-    const mpn = `${nonce}-${pad(i + 1, width + 1)}`;
-    const features = [rng.pick(FEATURES), rng.pick(FEATURES), rng.pick(FEATURES)];
-    const basePrice = 19.99 + rng.int(0, 48000) / 100;
+    const mpn =
+      config.tier === 'twin'
+        ? `${nonce}-${pad(Math.floor(i / 2) + 1, width)}${i % 2 === 0 ? 'A' : 'B'}`
+        : `${nonce}-${pad(i + 1, width + 1)}`;
+    const features =
+      twin === undefined
+        ? [rng.pick(FEATURES), rng.pick(FEATURES), rng.pick(FEATURES)]
+        : [...twin.features];
+    const basePrice = twin === undefined ? 19.99 + rng.int(0, 48000) / 100 : twin.price;
     const title = `${brand} ${series} ${mpn} ${adjective} ${type}`;
     const description = describe(adjective, type, features);
     entities.push({
@@ -420,6 +445,15 @@ export function generateAntiLeakDataset(config: AntiLeakConfig): AntiLeakDataset
   const universe = new Set<string>(positives);
   for (let i = 0; i < config.entities; i++) {
     universe.add(pairKey(`L${pad(i, width)}`, `C${pad(i, width)}`));
+  }
+  // The twin tier puts every cross-twin pair in the universe: same brand,
+  // title, description and price, a different model code — the pair a matcher
+  // must refuse for the clustering to stay split.
+  if (config.tier === 'twin') {
+    for (let i = 0; i + 1 < config.entities; i += 2) {
+      universe.add(pairKey(`L${pad(i, width)}`, `R${pad(i + 1, width)}`));
+      universe.add(pairKey(`L${pad(i + 1, width)}`, `R${pad(i, width)}`));
+    }
   }
   const negativeTarget = positives.length + negativesTarget;
   let guard = 0;
@@ -523,6 +557,41 @@ export function auditAntiLeak(dataset: AntiLeakDataset): AntiLeakAudit {
     }
     if (String(l.mpn ?? '') !== String(r.mpn ?? '')) {
       issues.push(`positive ${key} does not share a model code`);
+    }
+  }
+
+  // Twin invariant: the pair (2k, 2k+1) agrees on every field except the final
+  // character of the model code, so the code is the only evidence that can
+  // keep the two clusters apart.
+  if (manifest.tier === 'twin') {
+    const width = String(Math.max(1, left.length - 1)).length;
+    for (let i = 0; i + 1 < left.length; i += 2) {
+      const a = left[i];
+      const b = left[i + 1];
+      if (a === undefined || b === undefined) continue;
+      const aMpn = String(a.mpn ?? '');
+      const bMpn = String(b.mpn ?? '');
+      const aWords = String(a.title ?? '')
+        .split(' ')
+        .filter((token) => token !== aMpn);
+      const bWords = String(b.title ?? '')
+        .split(' ')
+        .filter((token) => token !== bMpn);
+      if (
+        String(a.brand ?? '') !== String(b.brand ?? '') ||
+        String(a.description ?? '') !== String(b.description ?? '') ||
+        String(a.price ?? '') !== String(b.price ?? '') ||
+        aWords.join(' ') !== bWords.join(' ')
+      ) {
+        issues.push(
+          `twin pair L${pad(i, width)}/L${pad(i + 1, width)} differs outside the model code`,
+        );
+      }
+      if (aMpn.slice(0, -1) !== bMpn.slice(0, -1) || aMpn.slice(-1) === bMpn.slice(-1)) {
+        issues.push(
+          `twin pair L${pad(i, width)}/L${pad(i + 1, width)} codes ${aMpn}/${bMpn} do not differ only in the last character`,
+        );
+      }
     }
   }
 

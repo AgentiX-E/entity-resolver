@@ -211,9 +211,12 @@ describe('EMBEDDING_DATASETS', () => {
     expect(md).toContain(
       '| WDC-Products-20cc-Unseen | 0.5026 | 0.5218 | +0.0192 | — | — | 900 / 1100 |',
     );
+    // No cell on this grid carries cluster metrics, so the summary omits the
+    // B-cubed clause instead of printing a measured-looking `+0.0000 (0/0)`.
     expect(md).toContain(
-      'Mean ΔF1 continuous -0.0039 (1/2 cells); Mean ΔB³ continuous +0.0000 (0/0 cells); zero provider texts',
+      'Mean ΔF1 continuous -0.0039 (1/2 cells); zero provider texts (label-free exponential tilt on raw similarities).',
     );
+    expect(md).not.toContain('Mean ΔB³ continuous');
   });
 });
 

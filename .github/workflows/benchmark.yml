@@ -33,6 +33,11 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      escalation:
+        description: 'Measure the bounded LLM boundary gate on the WDC multi-class ambiguous band (costs API tokens)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
       zeroshot:
         description: 'Run the zero-shot LLM baseline (one call per document, no pipeline)'
         type: choice
@@ -233,10 +238,11 @@ jobs:
             benchmarks/output/embedding-report.md
           retention-days: 7
 
-  # The anti-leakage synthetic board: three deterministic tiers over
-  # nonce-bound offers that no pretraining corpus can contain. No model, no
-  # API key, no tokens; the audit inside the generator must pass before a
-  # score is reported.
+  # The anti-leakage synthetic board: four deterministic tiers over nonce-bound
+  # offers that no pretraining corpus can contain (clean, light, heavy and the
+  # twin tier whose entities differ only in the last model-code character). No
+  # model, no API key, no tokens; pair F1 and best B-cubed are both reported and
+  # the audit inside the generator must pass before a score is reported.
   antileak:
     if: github.event_name == 'push' || github.event.inputs.full == 'true'
     runs-on: ubuntu-latest
@@ -1029,4 +1035,52 @@ jobs:
         with:
           name: rerank-report
           path: benchmarks/output/rerank-*.json
+          retention-days: 7
+
+  # Bounded LLM escalation on the multi-class WDC Products ambiguous band.
+  # Dispatch-only and budgeted: the shipped boundary gate reads at most 200
+  # pairs per cell under a 150,000-token ceiling, so the whole study is a few
+  # hundred short calls. It reports B-cubed before the gate, after the gate and
+  # after a same-size drop-by-score control, plus tokens and USD per 1,000
+  # pairs against the 2026 published escalation ladder.
+  escalation:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.escalation == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Install dataset loader
+        run: pip install pandas
+
+      - name: Run bounded escalation study
+        run: >-
+          node --import tsx benchmarks/escalation.ts
+          --pairs=200 --budget=150000 --max-tokens=200 --model=deepseek-chat
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+      - name: Upload escalation artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: escalation-report
+          path: |
+            benchmarks/output/escalation-report.json
+            benchmarks/output/escalation-report.md
           retention-days: 7

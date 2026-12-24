@@ -24,7 +24,7 @@ Mean ΔF1 title +0.0039 (8/9 cells); composite +0.0150 (9/9 cells); settled mode
 | WDC-Products-20cc | 0.4824 | 0.4590 | -0.0234 | — | — | 724 / 1557 |
 | WDC-Products-20cc-HalfSeen | 0.5281 | 0.5315 | +0.0034 | — | — | 790 / 1647 |
 | WDC-Products-20cc-Unseen | 0.5026 | 0.5264 | +0.0238 | — | — | 864 / 1804 |
-Mean ΔF1 continuous -0.0077 (2/9 cells); Mean ΔB³ continuous +0.0000 (0/0 cells); zero provider texts (label-free exponential tilt on raw similarities).
+Mean ΔF1 continuous -0.0077 (2/9 cells); zero provider texts (label-free exponential tilt on raw similarities).
 
 | Dataset | Baseline F1 | Title F1 | Composite F1 | Baseline B³ | Title B³ | Composite B³ |
 | ------- | ----------: | -------: | -----------: | ----------: | -------: | -----------: |

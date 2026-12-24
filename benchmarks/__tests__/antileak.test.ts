@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ANTI_LEAK_GENERATOR_VERSION,
   ANTI_LEAK_TIERS,
+  antiLeakClusterLabel,
   auditAntiLeak,
   generateAntiLeakDataset,
 } from '../lib/antileak.js';
@@ -122,6 +123,66 @@ describe('anti-leakage board generator', () => {
       .filter((record) => record.description === '');
     expect(dropped.length).toBeGreaterThan(0);
     expect(dropped.length).toBeLessThan(24);
+  });
+
+  it('builds twin entities that agree on every field but the last code character', () => {
+    const board = dataset({ tier: 'twin' });
+    const left = new Map(board.left.map((record) => [String(record.id), record]));
+    const a = left.get('L00')!;
+    const b = left.get('L01')!;
+    expect(a.brand).toBe(b.brand);
+    expect(a.description).toBe(b.description);
+    expect(a.price).toBe(b.price);
+    const aTitle = String(a.title)
+      .split(' ')
+      .filter((token) => token !== String(a.mpn));
+    const bTitle = String(b.title)
+      .split(' ')
+      .filter((token) => token !== String(b.mpn));
+    expect(aTitle).toEqual(bTitle);
+    expect(String(a.mpn).slice(0, -1)).toBe(String(b.mpn).slice(0, -1));
+    expect(String(a.mpn).slice(-1)).not.toBe(String(b.mpn).slice(-1));
+    // Both cross-twin pairs are labelled negatives in the universe.
+    expect(board.universe.has('L00|R01')).toBe(true);
+    expect(board.universe.has('L01|R00')).toBe(true);
+    expect(board.positives.has('L00|R01')).toBe(false);
+    expect(board.positives.has('L01|R00')).toBe(false);
+    expect(auditAntiLeak(board).issues).toEqual([]);
+  });
+
+  it('reports a broken twin invariant in the audit', () => {
+    const board = dataset({ tier: 'twin' });
+    const drifted = board.left.map((record, index) =>
+      index === 1 ? { ...record, description: 'unrelated description' } : record,
+    );
+    const audit = auditAntiLeak({ ...board, left: drifted });
+    expect(audit.ok).toBe(false);
+    expect(audit.issues.some((issue) => issue.includes('twin pair L00/L01 differs'))).toBe(true);
+
+    const recoded = board.left.map((record, index) =>
+      index === 1 ? { ...record, mpn: `${String(record.mpn)}Z` } : record,
+    );
+    const auditCode = auditAntiLeak({ ...board, left: recoded });
+    expect(auditCode.ok).toBe(false);
+    expect(
+      auditCode.issues.some((issue) => issue.includes('do not differ only in the last character')),
+    ).toBe(true);
+  });
+
+  it('derives cluster labels from record ids for the B-cubed sweep', () => {
+    expect(antiLeakClusterLabel('L00')).toBe('E0');
+    expect(antiLeakClusterLabel('R01')).toBe('E1');
+    expect(antiLeakClusterLabel('C23')).toBe('C23');
+    expect(() => antiLeakClusterLabel('X00')).toThrow(/Malformed anti-leak record id/);
+    expect(() => antiLeakClusterLabel('L')).toThrow(/Malformed anti-leak record id/);
+    expect(() => antiLeakClusterLabel('Labc')).toThrow(/Malformed anti-leak record id/);
+    const board = dataset();
+    // Canonical and matching offers of one entity share a cluster; a distractor
+    // is a singleton.
+    expect(antiLeakClusterLabel(String(board.left[0]!.id))).toBe(
+      antiLeakClusterLabel(`R${String(board.left[0]!.id).slice(1)}`),
+    );
+    expect(antiLeakClusterLabel(String(board.right.at(-1)!.id))).not.toBe('E0');
   });
 
   it('passes its own audit on every tier', () => {

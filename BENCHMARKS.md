@@ -57,6 +57,12 @@ first, because a table without it is a claim, not evidence.
     an exponential tilt of the chance score distribution from unlabelled
     candidate pairs and a deterministic random-pair sample, with no provider
     call and no API key; its cost column is local scoring time only.
+12. **Paid arms are dispatch-only and budgeted.** The boundary-gate studies and
+    the bounded escalation study run only on `workflow_dispatch`, with an
+    explicit pair count, per-request token cap and total token budget; the
+    escalation study reports its bill per 1,000 pairs beside the 2026 published
+    escalation prices, and a run whose neutral share exceeds the threshold fails
+    rather than billing an unparseable reply as a verdict.
 
 Reproduce locally:
 
@@ -355,16 +361,19 @@ Three findings. First, on the multi-class candidate pool the label-free tilt rec
 
 Two further diagnostics rejected stacking and arbitration. Stacking continuous aggregation on top of the composite semantic view degraded both pair F1 and B³ on the two `20cc` cells measured (exploratory, same harness/cache: Multi-20cc composite 0.4349 F1 / 0.7466 B³ became 0.3905 / 0.7408): the semantic ladder's discrete weights carry more information than a linear raw-cosine term, and the tilt replaces rather than augments them. A calibrated lexical-margin gate that applies the composite ranking only inside a ±m-bit lexical band (m = 0.5..5, exploratory on the same cells) also lost to plain composite (Multi-20cc 0.4175-0.4278 F1 against 0.4349; 0.7123-0.7304 B³ against 0.7466), and gating 0.6-7.5% of pairs still touches 16.8-86.6% of records because each text appears across many candidate pairs; per-text embedding cost cannot be cut by pair-level gates. The shipped default stays the composite semantic preset with its explicit `maxTexts` budget, and continuous aggregation stays a separate opt-in for lexical-only clustering workloads.
 
-**Anti-leakage synthetic board** (new in this run). To certify that no published label or pretraining corpus can carry the answer, `benchmarks/antileak.ts` generates three deterministic boards (clean / light / heavy) in the EMBench anti-leakage style and scores them with the shipped configuration on a 2,500-pair labelled universe (500 positives, 2,000 hard negatives) under the same best-F1 protocol. Every model code carries a 4-character nonce minted from the seed (unit 1c0f), so no offer in any corpus can have been seen; every positive has a hard negative from the same brand, same type and same series word that only the model code separates. Series words are shared between pairs so both sides and their negatives fall into the same candidate block — otherwise a perfect score would merely prove the candidate generator never proposed a negative. The `clean` board is untouched; `light` applies one typographic mutation, a 30% tail token swap and up to ±3% price drift on some offers; `heavy` applies two mutations, always swaps the tail and drops the description on 25% of offers with ±6% price drift. `auditAntiLeak` re-checks the nonce binding, model-code bijection, universe/positivity consistency and manifest digest before any row is accepted; every tier passed.
+**Anti-leakage synthetic board** (extended in this run with a cluster metric and a twin tier). To certify that no published label or pretraining corpus can carry the answer, `benchmarks/antileak.ts` generates four deterministic boards (clean / light / heavy / twin) in the EMBench anti-leakage style and scores them with the shipped configuration on a 2,500-pair labelled universe (500 positives, 2,000 hard negatives) under the same best-F1 protocol. Every model code carries a 4-character nonce minted from the seed (unit 1c0f), so no offer in any corpus can have been seen; every positive has a hard negative from the same brand, same type and same series word that only the model code separates. Series words are shared between pairs so both sides and their negatives fall into the same candidate block — otherwise a perfect score would merely prove the candidate generator never proposed a negative. The `clean` board is untouched; `light` applies one typographic mutation, a 30% tail token swap and up to ±3% price drift on some offers; `heavy` applies two mutations, always swaps the tail and drops the description on 25% of offers with ±6% price drift; `twin` makes every pair of entities identical on brand, title, description, price and series, differing only in the final character of the model code (`…01A` against `…01B`), with both cross-twin pairs labelled negatives. `auditAntiLeak` re-checks the nonce binding, model-code bijection, universe/positivity consistency, manifest digest and — for the twin tier — that the pair differs only in the final code character; every tier passed.
 
-| Tier | Universe | Precision | Recall | F1 | Scored pairs |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| clean | 2,500 | 1.0000 | 1.0000 | **1.0000** | 1,002 |
-| light | 2,500 | 1.0000 | 1.0000 | **1.0000** | 1,006 |
-| heavy | 2,500 | 1.0000 | 0.6300 | **0.7730** | 1,002 |
-| Mean F1 | | 1.0000 | 0.8767 | **0.9243** | |
+Each tier is also scored with the best B-cubed clustering point over its own ranking: canonical and matching offers of one entity share a reference cluster, each distractor is a singleton, and the sweep unions every scored pair (not only the labelled universe) the way a user's clustering does.
 
-The board measures graceful degradation rather than leaderboard rank: with no lexical token left to separate a heavy offer whose description was dropped, recall falls to 0.63 while precision stays 1.00, and the clean/light rows confirm the candidate blocker and EM calibration do not depend on memorisable strings. The generator is versioned (`antileak-v1`), every report carries the nonce and a SHA-256 digest of the generated data, and the CI job uploads `antileak-report.{json,md}` next to the other benchmark artifacts.
+| Tier | Universe | Precision | Recall | F1 | B³ | Scored pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| clean | 2,500 | 1.0000 | 1.0000 | **1.0000** | **1.0000** | 1,002 |
+| light | 2,500 | 1.0000 | 1.0000 | **1.0000** | 0.9985 | 1,006 |
+| heavy | 2,500 | 1.0000 | 0.6300 | **0.7730** | 0.9333 | 1,002 |
+| twin | 2,500 | 1.0000 | 1.0000 | **1.0000** | **1.0000** | 1,500 |
+| Mean | | 1.0000 | 0.9075 | **0.9433** | **0.9829** | |
+
+Three readings. First, the pair metric degrades gracefully under corruption: with no lexical token left to separate a heavy offer whose description was dropped, recall falls to 0.63 while precision stays 1.00, and the clean/light rows confirm the candidate blocker and EM calibration do not depend on memorisable strings. Second, the cluster metric is stricter than the pair metric on the same ranking: `light` is pair-perfect (F1 1.0000) yet clusters at B³ 0.9985, because a mutated offer still links weakly to a wrong record somewhere outside the labelled universe, and `heavy` falls to 0.9333 — a pairwise-perfect certificate is not a clustering certificate. Third, the twin tier certifies that the model code separates entities even when everything else is identical: F1 and B³ both 1.0000, so the exact comparison carries the whole identity signal on the one field that differs. The generator is versioned (`antileak-v1`), every report carries the nonce and a SHA-256 digest of the generated data, and the CI job uploads `antileak-report.{json,md}` next to the other benchmark artifacts.
 
 **Splink 5 re-measurement.** Splink 5.0.0 (September 2026) changed the input
 registration API (`db_api.register`), renamed the row accessor
