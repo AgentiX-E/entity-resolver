@@ -50,6 +50,85 @@ const MOJIBAKE_PATTERNS: readonly { pattern: RegExp; replacement: string }[] = [
 const STRIP_CHARS = /[\u0000-\u001F\u007F-\u009F]/g;
 
 /**
+ * HTML character references that appear in scraped and bibliographic data.
+ *
+ * DBLP-ACM stores `Per-&#197;ke` where ACM stores `Per-Åke`: an entity left
+ * undecoded turns one author into two tokens and drops a true match below the
+ * decision threshold. Numeric references (decimal and hex) cover the rest of
+ * the character set; this table covers the named ones that occur in practice.
+ */
+const NAMED_ENTITIES: Readonly<Record<string, string>> = Object.freeze({
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: '\u00A0',
+  mdash: '\u2014',
+  ndash: '\u2013',
+  hellip: '\u2026',
+  lsquo: '\u2018',
+  rsquo: '\u2019',
+  ldquo: '\u201C',
+  rdquo: '\u201D',
+  bull: '\u2022',
+  middot: '\u00B7',
+  deg: '\u00B0',
+  copy: '\u00A9',
+  reg: '\u00AE',
+  trade: '\u2122',
+  times: '\u00D7',
+  divide: '\u00F7',
+  plusmn: '\u00B1',
+  frac12: '\u00BD',
+  eacute: '\u00E9',
+  egrave: '\u00E8',
+  uuml: '\u00FC',
+  ouml: '\u00F6',
+  auml: '\u00E4',
+  szlig: '\u00DF',
+  ccedil: '\u00E7',
+  ntilde: '\u00F1',
+});
+
+/** One pass over `&name;`, `&#decimal;` and `&#xhex;` references. */
+const HTML_ENTITY = /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]{1,31}));/g;
+
+/**
+ * Decode HTML character references in a string.
+ *
+ * A single left-to-right pass, so `&amp;lt;` becomes `&lt;` rather than `<`.
+ * Unknown names and invalid scalar values are kept verbatim: silently deleting
+ * a malformed reference would drop content the caller can still read.
+ */
+export function decodeHtmlEntities(input: string): string {
+  if (!input.includes('&')) return input;
+  return input.replace(HTML_ENTITY, (reference, decimal, hex, name) => {
+    if (name !== undefined) {
+      // Own-property check: `constructor` and `toString` are inherited from
+      // Object.prototype and would otherwise replace the reference with a
+      // function's source text.
+      return Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, name as string)
+        ? NAMED_ENTITIES[name as string]!
+        : reference;
+    }
+    const code =
+      decimal !== undefined
+        ? Number.parseInt(decimal as string, 10)
+        : Number.parseInt(hex as string, 16);
+    if (
+      !Number.isFinite(code) ||
+      code <= 0 ||
+      code > 0x10ffff ||
+      (code >= 0xd800 && code <= 0xdfff)
+    ) {
+      return reference;
+    }
+    return String.fromCodePoint(code);
+  });
+}
+
+/**
  * Repair common Unicode issues in a string (ftfy-equivalent).
  */
 /** Lone surrogates: a high surrogate not followed by a low one, or a low
@@ -58,7 +137,9 @@ const STRIP_CHARS = /[\u0000-\u001F\u007F-\u009F]/g;
 const LONE_SURROGATES = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 export function repairUnicode(input: string): string {
-  let result = input.replaceAll(REPLACEMENT_CHAR, '').replace(LONE_SURROGATES, '');
+  let result = decodeHtmlEntities(input)
+    .replaceAll(REPLACEMENT_CHAR, '')
+    .replace(LONE_SURROGATES, '');
   for (const { pattern, replacement } of MOJIBAKE_PATTERNS) {
     result = result.replace(pattern, replacement);
   }

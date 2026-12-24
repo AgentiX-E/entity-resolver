@@ -2,12 +2,56 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+  decodeHtmlEntities,
   repairUnicode,
   normalize,
   normalizeEmail,
   normalizePhone,
   preprocessRecords,
 } from '../index.js';
+
+describe('decodeHtmlEntities', () => {
+  it('returns entity-free strings unchanged', () => {
+    expect(decodeHtmlEntities('Hello World')).toBe('Hello World');
+    expect(decodeHtmlEntities('')).toBe('');
+  });
+
+  it('decodes decimal and hexadecimal numeric references', () => {
+    expect(decodeHtmlEntities('Per-&#197;ke')).toBe('Per-Åke');
+    expect(decodeHtmlEntities('D&#252;llmann')).toBe('Düllmann');
+    expect(decodeHtmlEntities('&#xE9;')).toBe('é');
+    expect(decodeHtmlEntities('&#XE9;')).toBe('é');
+    expect(decodeHtmlEntities('&#128512;')).toBe('\u{1F600}');
+  });
+
+  it('decodes named references, including typographic and latin entities', () => {
+    expect(decodeHtmlEntities('A &amp; B')).toBe('A & B');
+    expect(decodeHtmlEntities('&lt;tag&gt; &quot;q&quot; &apos;a&apos;')).toBe('<tag> "q" \'a\'');
+    expect(decodeHtmlEntities('a&mdash;b&ndash;c&hellip;')).toBe('a\u2014b\u2013c\u2026');
+    expect(decodeHtmlEntities('&nbsp;')).toBe('\u00A0');
+    expect(decodeHtmlEntities('&eacute;&uuml;&szlig;&ntilde;')).toBe('éüßñ');
+  });
+
+  it('decodes a single pass so double-encoded references stay escaped', () => {
+    expect(decodeHtmlEntities('&amp;lt;')).toBe('&lt;');
+  });
+
+  it('preserves unknown, malformed and out-of-range references', () => {
+    expect(decodeHtmlEntities('&unknownname;')).toBe('&unknownname;');
+    expect(decodeHtmlEntities('&constructor; &toString; &__proto__;')).toBe(
+      '&constructor; &toString; &__proto__;',
+    );
+    expect(decodeHtmlEntities('&; &#; &#x; &amp')).toBe('&; &#; &#x; &amp');
+    expect(decodeHtmlEntities('&#0; &#x0; &#x110000;')).toBe('&#0; &#x0; &#x110000;');
+    expect(decodeHtmlEntities('&#55296; &#57343;')).toBe('&#55296; &#57343;');
+  });
+
+  it('joins hybrid content such as a title with an entity inside', () => {
+    expect(decodeHtmlEntities('XML &amp; &#197;ngstr&#246;m &mdash; notes')).toBe(
+      'XML & Ångström \u2014 notes',
+    );
+  });
+});
 
 describe('repairUnicode', () => {
   it('replaces smart quotes with straight quotes', () => {
@@ -48,6 +92,13 @@ describe('repairUnicode', () => {
   it('handles already-clean strings as identity', () => {
     expect(repairUnicode('Hello World 123')).toBe('Hello World 123');
   });
+
+  it('decodes HTML entities before Unicode fixes', () => {
+    expect(repairUnicode('Per-&#197;ke')).toBe('Per-Åke');
+    expect(repairUnicode('Dirk D&#252;llmann')).toBe('Dirk Düllmann');
+    expect(repairUnicode('a&mdash;b')).toBe('a--b');
+    expect(repairUnicode('a&nbsp;b')).toBe('a b');
+  });
 });
 
 describe('normalize', () => {
@@ -67,6 +118,11 @@ describe('normalize', () => {
   it('converts non-strings to strings', () => {
     expect(normalize(123)).toBe('123');
     expect(normalize(true)).toBe('true');
+  });
+
+  it('normalizes entity-encoded and literal diacritics to the same key', () => {
+    expect(normalize('Bj&#246;rn Þór J&#243;nsson')).toBe(normalize('Björn Þór Jónsson'));
+    expect(normalize('Dirk D&#252;llmann')).toBe('dirk düllmann');
   });
 });
 
@@ -110,6 +166,16 @@ describe('preprocessRecords', () => {
     expect(records[0]!.age).toBe(30); // non-string field unchanged
     expect(records[1]!.name).toBe('jane doe');
     expect(records[1]!.email).toBe('jane@example.com');
+  });
+
+  it('decodes HTML character references before lowercasing', () => {
+    const records = [
+      { authors: 'Per-&#197;ke Larson, Bj&#246;rn J&#243;nsson' },
+      { authors: 'Per-Åke Larson, Björn Jónsson' },
+    ];
+    preprocessRecords(records);
+    expect(records[0]!.authors).toBe(records[1]!.authors);
+    expect(records[0]!.authors).toBe('per-åke larson, björn jónsson');
   });
 });
 

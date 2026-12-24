@@ -112,6 +112,28 @@ describe('in-memory and SQL pushdown parity', () => {
     expect(sql.statistics.maxClusterSize).toBe(memory.statistics.maxClusterSize);
   });
 
+  it('decodes HTML character references before blocking on both paths', async () => {
+    const records = [
+      { id: '0', title: 'Bj&#246;rn networks survey', price: '10' },
+      { id: '1', title: 'Björn networks survey', price: '10' },
+      { id: '2', title: 'unrelated topic', price: '10' },
+    ];
+    const memory = await runPipeline(
+      records.map((r) => ({ ...r })),
+      CONFIG,
+    );
+    const sql = await runPipeline(
+      records.map((r) => ({ ...r })),
+      CONFIG,
+      { sqlBackend: create() },
+    );
+    const memoryPairs = pairMap(memory.scoredPairs);
+    const sqlPairs = pairMap(sql.scoredPairs);
+    expect(memoryPairs.has('0:1')).toBe(true);
+    expect(sqlPairs.has('0:1')).toBe(true);
+    expect(sqlPairs.get('0:1')!.weight).toBeCloseTo(memoryPairs.get('0:1')!.weight ?? 0, 4);
+  });
+
   it('links two pools with the same weights on both paths', async () => {
     const left = [
       { id: 'l0', title: 'STRIKER™ 7sv fishfinder', price: '500' },
