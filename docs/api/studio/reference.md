@@ -2,7 +2,7 @@
 
 ### StudioPairReviewElement
 
-Defined in: [packages/entity-resolver/src/studio/components/pair-review.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/components/pair-review.ts#L15)
+Defined in: [packages/entity-resolver/src/studio/components/pair-review.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/components/pair-review.ts#L15)
 
 #### Extends
 
@@ -34,7 +34,7 @@ Defined in: node\_modules/.pnpm/typescript@5.9.3/node\_modules/typescript/lib/li
 connectedCallback(): void;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/components/pair-review.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/components/pair-review.ts#L20)
+Defined in: [packages/entity-resolver/src/studio/components/pair-review.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/components/pair-review.ts#L20)
 
 ###### Returns
 
@@ -50,7 +50,7 @@ setPair(
 ): void;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/components/pair-review.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/components/pair-review.ts#L24)
+Defined in: [packages/entity-resolver/src/studio/components/pair-review.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/components/pair-review.ts#L24)
 
 ###### Parameters
 
@@ -68,7 +68,7 @@ Defined in: [packages/entity-resolver/src/studio/components/pair-review.ts:24](h
 
 ### StudioPair
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L12)
+Defined in: [packages/entity-resolver/src/studio/session.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L12)
 
 #### Properties
 
@@ -78,7 +78,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:12](https://github.c
 id: string;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L13)
+Defined in: [packages/entity-resolver/src/studio/session.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L13)
 
 ##### left
 
@@ -86,7 +86,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:13](https://github.c
 left: Record<string, unknown>;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L14)
+Defined in: [packages/entity-resolver/src/studio/session.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L14)
 
 ##### right
 
@@ -94,7 +94,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:14](https://github.c
 right: Record<string, unknown>;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L15)
+Defined in: [packages/entity-resolver/src/studio/session.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L15)
 
 ##### machineScore
 
@@ -102,7 +102,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:15](https://github.c
 machineScore: number;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L16)
+Defined in: [packages/entity-resolver/src/studio/session.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L16)
 
 ##### fieldScores
 
@@ -110,7 +110,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:16](https://github.c
 fieldScores: readonly FieldScore[];
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L17)
+Defined in: [packages/entity-resolver/src/studio/session.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L17)
 
 ##### label
 
@@ -118,7 +118,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:17](https://github.c
 label: boolean | null;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L18)
+Defined in: [packages/entity-resolver/src/studio/session.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L18)
 
 ##### labeledAt
 
@@ -126,13 +126,13 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:18](https://github.c
 labeledAt: number | null;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L19)
+Defined in: [packages/entity-resolver/src/studio/session.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L19)
 
 ***
 
 ### FieldScore
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L22)
+Defined in: [packages/entity-resolver/src/studio/session.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L22)
 
 #### Properties
 
@@ -142,7 +142,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:22](https://github.c
 fieldName: string;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L23)
+Defined in: [packages/entity-resolver/src/studio/session.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L23)
 
 ##### leftValue
 
@@ -150,7 +150,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:23](https://github.c
 leftValue: unknown;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L24)
+Defined in: [packages/entity-resolver/src/studio/session.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L24)
 
 ##### rightValue
 
@@ -158,7 +158,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:24](https://github.c
 rightValue: unknown;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L25)
+Defined in: [packages/entity-resolver/src/studio/session.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L25)
 
 ##### score
 
@@ -166,13 +166,13 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:25](https://github.c
 score: number;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L26)
+Defined in: [packages/entity-resolver/src/studio/session.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L26)
 
 ***
 
 ### StudioBatch
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L29)
+Defined in: [packages/entity-resolver/src/studio/session.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L29)
 
 #### Properties
 
@@ -182,7 +182,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:29](https://github.c
 pairs: readonly StudioPair[];
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L30)
+Defined in: [packages/entity-resolver/src/studio/session.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L30)
 
 ##### batchNumber
 
@@ -190,7 +190,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:30](https://github.c
 batchNumber: number;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L31)
+Defined in: [packages/entity-resolver/src/studio/session.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L31)
 
 ##### totalBatches
 
@@ -198,7 +198,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:31](https://github.c
 totalBatches: number;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L32)
+Defined in: [packages/entity-resolver/src/studio/session.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L32)
 
 ##### progress
 
@@ -206,13 +206,13 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:32](https://github.c
 progress: number;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L33)
+Defined in: [packages/entity-resolver/src/studio/session.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L33)
 
 ***
 
 ### StudioSession
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L36)
+Defined in: [packages/entity-resolver/src/studio/session.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L36)
 
 #### Properties
 
@@ -222,7 +222,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:36](https://github.c
 sessionId: string;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L37)
+Defined in: [packages/entity-resolver/src/studio/session.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L37)
 
 ##### pairs
 
@@ -230,7 +230,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:37](https://github.c
 pairs: StudioPair[];
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L38)
+Defined in: [packages/entity-resolver/src/studio/session.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L38)
 
 ##### totalCount
 
@@ -238,7 +238,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:38](https://github.c
 totalCount: number;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L39)
+Defined in: [packages/entity-resolver/src/studio/session.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L39)
 
 ##### batchSize
 
@@ -246,13 +246,13 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:39](https://github.c
 batchSize: number;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L40)
+Defined in: [packages/entity-resolver/src/studio/session.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L40)
 
 ***
 
 ### StudioState
 
-Defined in: [packages/entity-resolver/src/studio/state-machine.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/state-machine.ts#L12)
+Defined in: [packages/entity-resolver/src/studio/state-machine.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/state-machine.ts#L12)
 
 #### Properties
 
@@ -262,7 +262,7 @@ Defined in: [packages/entity-resolver/src/studio/state-machine.ts:12](https://gi
 session: StudioSession | null;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/state-machine.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/state-machine.ts#L13)
+Defined in: [packages/entity-resolver/src/studio/state-machine.ts:13](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/state-machine.ts#L13)
 
 ##### batch
 
@@ -270,7 +270,7 @@ Defined in: [packages/entity-resolver/src/studio/state-machine.ts:13](https://gi
 batch: StudioBatch | null;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/state-machine.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/state-machine.ts#L14)
+Defined in: [packages/entity-resolver/src/studio/state-machine.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/state-machine.ts#L14)
 
 ##### isComplete
 
@@ -278,7 +278,7 @@ Defined in: [packages/entity-resolver/src/studio/state-machine.ts:14](https://gi
 isComplete: boolean;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/state-machine.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/state-machine.ts#L15)
+Defined in: [packages/entity-resolver/src/studio/state-machine.ts:15](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/state-machine.ts#L15)
 
 ##### selectedIndex
 
@@ -286,7 +286,7 @@ Defined in: [packages/entity-resolver/src/studio/state-machine.ts:15](https://gi
 selectedIndex: number;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/state-machine.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/state-machine.ts#L16)
+Defined in: [packages/entity-resolver/src/studio/state-machine.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/state-machine.ts#L16)
 
 ## Type Aliases
 
@@ -326,7 +326,7 @@ type StudioAction =
 };
 ```
 
-Defined in: [packages/entity-resolver/src/studio/state-machine.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/state-machine.ts#L19)
+Defined in: [packages/entity-resolver/src/studio/state-machine.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/state-machine.ts#L19)
 
 ## Variables
 
@@ -336,7 +336,7 @@ Defined in: [packages/entity-resolver/src/studio/state-machine.ts:19](https://gi
 const studioVersion: "1.0.0" = '1.0.0';
 ```
 
-Defined in: [packages/entity-resolver/src/studio/index.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/index.ts#L17)
+Defined in: [packages/entity-resolver/src/studio/index.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/index.ts#L17)
 
 ## Functions
 
@@ -351,7 +351,7 @@ function createStudioSession(
 ): StudioSession;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L43)
+Defined in: [packages/entity-resolver/src/studio/session.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L43)
 
 #### Parameters
 
@@ -374,7 +374,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:43](https://github.c
 function studioNextBatch(session): StudioBatch | null;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:70](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L70)
+Defined in: [packages/entity-resolver/src/studio/session.ts:70](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L70)
 
 #### Parameters
 
@@ -394,7 +394,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:70](https://github.c
 function studioApply(session, labels): void;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L83)
+Defined in: [packages/entity-resolver/src/studio/session.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L83)
 
 #### Parameters
 
@@ -415,7 +415,7 @@ Defined in: [packages/entity-resolver/src/studio/session.ts:83](https://github.c
 function studioReset(session): void;
 ```
 
-Defined in: [packages/entity-resolver/src/studio/session.ts:97](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/session.ts#L97)
+Defined in: [packages/entity-resolver/src/studio/session.ts:97](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/session.ts#L97)
 
 #### Parameters
 
@@ -438,7 +438,7 @@ function createStudioMachine(onChange): {
 };
 ```
 
-Defined in: [packages/entity-resolver/src/studio/state-machine.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/state-machine.ts#L35)
+Defined in: [packages/entity-resolver/src/studio/state-machine.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/state-machine.ts#L35)
 
 #### Parameters
 
@@ -457,5 +457,5 @@ Defined in: [packages/entity-resolver/src/studio/state-machine.ts:35](https://gi
 
 | Name | Type | Defined in |
 | ------ | ------ | ------ |
-| `state` | [`StudioState`](#studiostate) | [packages/entity-resolver/src/studio/state-machine.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/state-machine.ts#L36) |
-| `dispatch()` | (`action`) => `void` | [packages/entity-resolver/src/studio/state-machine.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/d924ba4e17c3f73288b3c9756d74d4e8ae54f0c6/packages/entity-resolver/src/studio/state-machine.ts#L37) |
+| `state` | [`StudioState`](#studiostate) | [packages/entity-resolver/src/studio/state-machine.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/state-machine.ts#L36) |
+| `dispatch()` | (`action`) => `void` | [packages/entity-resolver/src/studio/state-machine.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/6db9f359a1c353c7026b64fcf313c80f1444b341/packages/entity-resolver/src/studio/state-machine.ts#L37) |
