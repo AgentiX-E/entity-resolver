@@ -3,6 +3,7 @@
  * Bridges MatchingSOP → executable PipelineConfig.
  */
 import type { MatchingSOP, BlockingStrategy } from '../pipeline/unified.js';
+import { DEFAULT_GATE_TOKEN_BUDGET, DEFAULT_PAIRS_PER_RUN } from './boundary-gate.js';
 import type { PipelineConfig } from '../pipeline/runner.js';
 import { getFieldString } from '../types/core.js';
 
@@ -104,12 +105,16 @@ export function buildPipelineConfig(
     matchThreshold: 0.5,
   };
   if (options?.useLLM && options?.llmApiKey) {
-    // The gate reads the pairs nearest the threshold; the count is the budget,
-    // and 100 pairs is the measured cost/return knee for this family of data.
+    // The gate reads the pairs nearest the threshold; the count is the budget.
+    // 400 pairs with a 200,000-token ceiling is the configuration the width
+    // sweep measured best under both merge rules (+0.0498..+0.0591 B³ under
+    // connected merge, +0.0103..+0.0157 under one-to-one); the ceiling caps
+    // spend at the sweep's cost (~$0.03 per 17,000-pair cell).
     config.boundaryGate = {
       apiKey: options.llmApiKey,
       provider: 'deepseek',
-      pairsPerRun: 100,
+      pairsPerRun: DEFAULT_PAIRS_PER_RUN,
+      tokenBudget: DEFAULT_GATE_TOKEN_BUDGET,
     };
   }
   return config as unknown as PipelineConfig;

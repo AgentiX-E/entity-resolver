@@ -265,7 +265,7 @@ const result = await runPipeline(records, {
   ...config,
   boundaryGate: {
     apiKey: process.env['DEEPSEEK_API_KEY']!, // your choice where it comes from
-    pairsPerRun: 100,
+    pairsPerRun: 400,
   },
 });
 console.log(result.boundaryGate);

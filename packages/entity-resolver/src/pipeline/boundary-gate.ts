@@ -41,8 +41,28 @@ import type { LLMProviderKind, LLMScorerResult, NeutralCause } from '../llm/scor
 /** A verdict at or above this confirms a pair. */
 export const GATE_THRESHOLD = 0.5;
 
-/** How many boundary pairs one run reads by default. */
-export const DEFAULT_PAIRS_PER_RUN = 100;
+/**
+ * How many boundary pairs one run reads by default.
+ *
+ * 400 is the largest width measured on the WDC Products multi-class grid
+ * (100 / 200 / 400 boundary pairs per cell under a 200,000-token ceiling).
+ * The F1 gain was monotone in width under both merge rules — connected merge
+ * +0.0180..+0.0320 at 200 and +0.0498..+0.0591 at 400, one-to-one merge
+ * +0.0019..+0.0157 — and the cost stayed linear: 399-599 tokens per read pair,
+ * $0.064-$0.072 per 1,000 candidate pairs. 400 reads about 0.07% of a
+ * 17,000-pair cell and buys the top of the measured curve for roughly $0.03.
+ */
+export const DEFAULT_PAIRS_PER_RUN = 400;
+
+/**
+ * Default total-token ceiling for one gated run (prompt + completion).
+ *
+ * Matches the ceiling the width sweep ran under. The measured per-pair cost
+ * (399-599 tokens) puts 400 pairs at 160,000-240,000 tokens, so the ceiling is
+ * a real stop rather than a decoration: on one of the eighteen sweep cells it
+ * stopped at 375 of 400 pairs and the run still finished with a positive gain.
+ */
+export const DEFAULT_GATE_TOKEN_BUDGET = 200_000;
 
 /**
  * Room for a reasoning model to think and still emit its JSON.
@@ -74,11 +94,12 @@ export interface BoundaryGateConfig {
   /** Base URL override for OpenAI-compatible gateways. */
   readonly apiBaseUrl?: string;
   /**
-   * Boundary pairs to read per run (default: 100).
+   * Boundary pairs to read per run (default: 400).
    *
-   * This is the cost dial. Cost is linear in it — 100 Abt-Buy pairs measured
-   * about 145K tokens for 600 read — and the F1 return is concave, so the right
-   * value is found by measuring, not by maximising.
+   * This is the cost dial. Cost is linear in it — 400 pairs measured 160K-240K
+   * tokens across the multi-class grid — and the F1 return was monotone through
+   * 400, so the default sits at the top of the measured range. Pair it with
+   * `tokenBudget` when the provider bill must be bounded.
    */
   readonly pairsPerRun?: number;
   /** Token ceiling per request (default: 900). */

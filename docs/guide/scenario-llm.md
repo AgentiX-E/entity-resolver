@@ -50,7 +50,7 @@ const result = await runPipeline(records, {
   // The gate. The key is injected — it is never read from the environment.
   boundaryGate: {
     apiKey: process.env['DEEPSEEK_API_KEY']!,
-    pairsPerRun: 100, // the cost dial
+    pairsPerRun: 400, // the cost dial (the shipped default)
   },
 });
 
@@ -121,14 +121,17 @@ of survivors alone. `mode: 'replace'` exists for ablation; it is not recommended
 ## Cost control
 
 Cost is linear in `pairsPerRun` and the F1 return is concave, so the right value
-is found by measuring, not by maximising. Three settings bound it:
+is found by measuring, not by maximising. The shipped default is
+`pairsPerRun: 400`, and `buildPipelineConfig` pairs it with a `tokenBudget` of
+200,000 when `useLLM` is on: 400 is the width that measured best on the WDC
+Products multi-class grid and 200,000 tokens bounds it. Three settings bound it:
 
 ```typescript
 boundaryGate: {
   apiKey,
-  pairsPerRun: 50,          // pairs read per run
+  pairsPerRun: 200,         // pairs read per run (default 400)
   maxTokensPerPair: 900,    // reply ceiling — see below
-  tokenBudget: 200_000,     // hard stop for the whole run
+  tokenBudget: 200_000,     // hard stop for the whole run (default in buildPipelineConfig)
 }
 ```
 
