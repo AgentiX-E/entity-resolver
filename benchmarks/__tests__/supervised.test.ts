@@ -173,13 +173,14 @@ describe('supervised development data', () => {
   it('matches the pair-wise WDC configuration the baseline is trained on', () => {
     const ds = STANDARD_DATASETS.find((entry) => entry.name === 'WDC-Products')!;
     const cfg = getDatasetPipelineConfig(ds.name);
-    expect(cfg.comparisons.map((c: { field: string }) => c.field)).toEqual([
-      'title',
-      'description',
-      'price',
-    ]);
-    expect(featureNames(cfg.comparisons as ComparisonSpec[], 'levels')).toContain('title:missing');
+    expect(cfg.comparisons.map((c: { field: string; name?: string }) => c.name ?? c.field)).toEqual(
+      ['title_digits', 'title', 'description', 'price'],
+    );
+    expect(featureNames(cfg.comparisons as ComparisonSpec[], 'levels')).toContain(
+      'title_digits:missing',
+    );
     expect(featureNames(cfg.comparisons as ComparisonSpec[], 'raw')).toEqual([
+      'score:title_digits',
       'score:title',
       'score:description',
       'score:price',

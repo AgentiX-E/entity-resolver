@@ -48,10 +48,17 @@ const DEFAULT_THRESHOLD = 0.3;
  * Run accuracy benchmarks for all standard datasets.
  * Requires packages/entity-resolver to be built.
  */
+export interface AccuracyRunOptions {
+  /** Restrict the run to these dataset names; default is every shipped dataset. */
+  readonly only?: readonly string[];
+}
+
 export async function runEntityResolverAccuracyBenchmarks(
   entityResolverVersion: string,
+  options: AccuracyRunOptions = {},
 ): Promise<DatasetResult[]> {
   const results: DatasetResult[] = [];
+  const only = options.only === undefined ? null : new Set(options.only);
 
   // Dynamic imports — resolve from built dist
   const coreUrl = new URL('../../packages/entity-resolver/dist/index.js', import.meta.url);
@@ -67,6 +74,7 @@ export async function runEntityResolverAccuracyBenchmarks(
 
   // --- Real linkage datasets ---
   for (const ds of STANDARD_DATASETS) {
+    if (only !== null && !only.has(ds.name)) continue;
     console.log(`\n=== ${ds.name} (${ds.mode}) ===`);
     const metricsRuns: ClassificationMetrics[] = [];
     const timingRuns: number[] = [];
@@ -242,6 +250,7 @@ export async function runEntityResolverAccuracyBenchmarks(
 
   // --- FEBRL synthetic datasets ---
   for (const fb of FEBRL_CONFIGS) {
+    if (only !== null && !only.has(fb.name)) continue;
     console.log(`\n=== ${fb.name} (dedupe, synthetic) ===`);
     const { records: febRecords, groundTruth: febTruth } = generateFebrlRecords(fb.scale, fb.seed);
     const metricsRuns: ClassificationMetrics[] = [];
@@ -449,6 +458,24 @@ export function getDatasetPipelineConfig(name: string): any {
     case 'Abt-Buy':
       return {
         comparisons: [
+          {
+            // The model number in a product name is the sharpest identity
+            // evidence on this catalogue: `digit_token_set` lifts F1 from
+            // 0.5694 to 0.6497 (+0.0803) and precision from 0.4986 to 0.7527,
+            // while recall trades from 0.6636 to 0.5716. Tested on the other
+            // product boards the same comparison costs Amazon-Google 5.4 points
+            // and Walmart 1.3, so it is enabled on Abt-Buy and the WDC family
+            // only.
+            field: 'name',
+            name: 'name_digits',
+            scorerName: 'digit_token_set',
+            levels: [
+              { label: 'same_codes', threshold: 0.98 },
+              { label: 'mostly_shared_codes', threshold: 0.75 },
+              { label: 'some_shared_codes', threshold: 0.5 },
+              { label: 'one_shared_code', threshold: 0.25 },
+            ],
+          },
           {
             // Product titles are word-order-free and heavily padded with
             // marketing vocabulary, so the measure has to be (a) token-level and
@@ -827,12 +854,32 @@ export function getDatasetPipelineConfig(name: string): any {
       // relative price ladder measured best; removing brand and priceCurrency
       // (both slightly negative in the ablation: +0.0043 / +0.0019 when
       // dropped) lifts F1 from 0.3383 to 0.3433. All-pairs blocking covers
-      // the whole universe but scores 0.3287, so the remaining gap is scoring
-      // discrimination on hard negatives, not candidate recall. The multi-class
+      // the whole universe but scores 0.3287, so the gap was scoring
+      // discrimination on hard negatives, not candidate recall.
+      //
+      // `title_digits` compares the runs of two or more digits in the title
+      // (`digit_token_set`). Product titles carry the model number beside the
+      // words and a near miss (T111.417.37.441.05 against .06, a 19" against a
+      // 22" filter, a 1TB against a 2TB drive) scores near 1.0 on the lexical
+      // measure while sharing almost none of the identifier. Measured with the
+      // same config on all nine pair-wise grids: mean F1 0.4451 → 0.5105
+      // (+0.0654), +0.0471 to +0.0778 per grid, 9/9 grids improved;
+      // 20cc-HalfSeen 0.5281 → 0.5921 (P 0.5585 / R 0.6300). The multi-class
       // splits carry the same offers and ship this same configuration: only the
       // task shape (clustering vs pairing) changes.
       return {
         comparisons: [
+          {
+            field: 'title',
+            name: 'title_digits',
+            scorerName: 'digit_token_set',
+            levels: [
+              { label: 'same_codes', threshold: 0.98 },
+              { label: 'mostly_shared_codes', threshold: 0.75 },
+              { label: 'some_shared_codes', threshold: 0.5 },
+              { label: 'one_shared_code', threshold: 0.25 },
+            ],
+          },
           {
             field: 'title',
             scorerName: 'idf_cosine',

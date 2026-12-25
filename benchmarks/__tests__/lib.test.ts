@@ -70,7 +70,7 @@ describe('EMBEDDING_DATASETS', () => {
     const titleKeys = variant.comparisons
       .filter((c: { field: string }) => c.field === 'title')
       .map((c: { field: string; name?: string }) => c.name ?? c.field);
-    expect(titleKeys).toEqual(['title', 'title_semantic']);
+    expect(titleKeys).toEqual(['title_digits', 'title', 'title_semantic']);
     expect(variant.comparisons.at(-1).scorerName).toBe('embedding_cosine');
     // The base config is not mutated.
     expect(base.comparisons).toHaveLength(base.comparisons.length);
@@ -452,8 +452,14 @@ describe('STANDARD_DATASETS', () => {
 
   it('gives WDC Products the measured title/description/price field set', () => {
     const cfg = getDatasetPipelineConfig('WDC-Products');
-    expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['title', 'description', 'price']);
-    expect(cfg.comparisons[0].scorerName).toBe('idf_cosine');
+    expect(cfg.comparisons.map((c: any) => c.name ?? c.field)).toEqual([
+      'title_digits',
+      'title',
+      'description',
+      'price',
+    ]);
+    expect(cfg.comparisons[0].scorerName).toBe('digit_token_set');
+    expect(cfg.comparisons[1].scorerName).toBe('idf_cosine');
   });
 
   it('registers the full WDC Products pair-wise grid under the same protocol and config', () => {
@@ -482,7 +488,12 @@ describe('STANDARD_DATASETS', () => {
       const rows = (path: string) => fs.readFileSync(path, 'utf-8').trim().split('\n').length - 1;
       expect(rows(ds!.leftPath) + rows(ds!.rightPath!)).toBe(ds!.recordCount);
       const cfg = getDatasetPipelineConfig(name);
-      expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['title', 'description', 'price']);
+      expect(cfg.comparisons.map((c: any) => c.name ?? c.field)).toEqual([
+        'title_digits',
+        'title',
+        'description',
+        'price',
+      ]);
       expect(cfg.blocking.passes[0].fields).toEqual(['title']);
     }
     const registered = STANDARD_DATASETS.filter(
@@ -632,7 +643,12 @@ describe('STANDARD_DATASETS', () => {
       // Same shipped configuration as the pair-wise splits: only the task
       // shape changes, the engine does not get a second tuned config.
       const cfg = getDatasetPipelineConfig(name);
-      expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['title', 'description', 'price']);
+      expect(cfg.comparisons.map((c: any) => c.name ?? c.field)).toEqual([
+        'title_digits',
+        'title',
+        'description',
+        'price',
+      ]);
       expect(cfg.blocking.passes[0].fields).toEqual(['title']);
     }
     const registered = STANDARD_DATASETS.filter(

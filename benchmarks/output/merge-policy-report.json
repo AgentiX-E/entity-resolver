@@ -1,284 +1,284 @@
 {
-  "generatedAt": "2026-12-24T09:56:58.300Z",
+  "generatedAt": "2026-12-24T14:52:58.182Z",
   "rows": [
     {
       "dataset": "WDC-Products-Multi",
       "pairs": 21651,
       "baselineBest": {
-        "f1": 0.6827461669401844,
-        "precision": 0.703704642579642,
-        "recall": 0.663,
-        "threshold": 1.259744
+        "f1": 0.7161366979896262,
+        "precision": 0.8144531746031745,
+        "recall": 0.639,
+        "threshold": 7.146494
       },
       "uniqueBest": {
-        "f1": 0.7020898876404496,
-        "precision": 0.796,
-        "recall": 0.628,
-        "threshold": -1.043647
+        "f1": 0.7341135135135136,
+        "precision": 0.806,
+        "recall": 0.674,
+        "threshold": -2.417971
       },
-      "deltaBestF1": 0.019343720700265132,
+      "deltaBestF1": 0.017976815523887413,
       "baselineAtCut": {
-        "precision": 0.703704642579642,
-        "recall": 0.663,
-        "f1": 0.6827461669401844
+        "precision": 0.8144531746031745,
+        "recall": 0.639,
+        "f1": 0.7161366979896262
       },
       "uniqueAtCut": {
-        "precision": 0.86,
-        "recall": 0.58,
-        "f1": 0.6927777777777777
+        "precision": 0.905,
+        "recall": 0.583,
+        "f1": 0.7091599462365591
       },
-      "deltaAtCutF1": 0.010031610837593297,
-      "cut": 1.259744,
-      "cutProbability": 0.7054086215938566,
-      "elapsedMs": 938
+      "deltaAtCutF1": -0.006976751753067112,
+      "cut": 7.146494,
+      "cutProbability": 0.992991317390584,
+      "elapsedMs": 2838
     },
     {
       "dataset": "WDC-Products-Multi-HalfSeen",
       "pairs": 18865,
       "baselineBest": {
-        "f1": 0.7040065001789395,
-        "precision": 0.7252186147186152,
-        "recall": 0.684,
-        "threshold": 3.023541
+        "f1": 0.7578872222919542,
+        "precision": 0.7845238095238093,
+        "recall": 0.733,
+        "threshold": 7.337894
       },
       "uniqueBest": {
-        "f1": 0.7502380952380951,
-        "precision": 0.822,
-        "recall": 0.69,
-        "threshold": -0.505865
+        "f1": 0.8043920595533499,
+        "precision": 0.842,
+        "recall": 0.77,
+        "threshold": -3.192829
       },
-      "deltaBestF1": 0.04623159505915564,
+      "deltaBestF1": 0.04650483726139576,
       "baselineAtCut": {
-        "precision": 0.7252186147186152,
-        "recall": 0.684,
-        "f1": 0.7040065001789395
+        "precision": 0.7845238095238093,
+        "recall": 0.733,
+        "f1": 0.7578872222919542
       },
       "uniqueAtCut": {
-        "precision": 0.881,
-        "recall": 0.606,
-        "f1": 0.7180712844653664
+        "precision": 0.908,
+        "recall": 0.658,
+        "f1": 0.7630446998722861
       },
-      "deltaAtCutF1": 0.014064784286426879,
-      "cut": 3.023541,
-      "cutProbability": 0.8904902843340312,
-      "elapsedMs": 946
+      "deltaAtCutF1": 0.005157477580331915,
+      "cut": 7.337894,
+      "cutProbability": 0.9938567583880284,
+      "elapsedMs": 2871
     },
     {
       "dataset": "WDC-Products-Multi-Unseen",
       "pairs": 17185,
       "baselineBest": {
-        "f1": 0.7042084646486388,
-        "precision": 0.8384888888888893,
-        "recall": 0.607,
-        "threshold": 6.700613
+        "f1": 0.7429162260032796,
+        "precision": 0.7953087301587308,
+        "recall": 0.697,
+        "threshold": 7.515943
       },
       "uniqueBest": {
-        "f1": 0.7563462295081967,
-        "precision": 0.831,
-        "recall": 0.694,
-        "threshold": -0.267818
+        "f1": 0.7967167919799498,
+        "precision": 0.83,
+        "recall": 0.766,
+        "threshold": -4.991611
       },
-      "deltaBestF1": 0.0521377648595579,
+      "deltaBestF1": 0.05380056597667027,
       "baselineAtCut": {
-        "precision": 0.8384888888888893,
-        "recall": 0.607,
-        "f1": 0.7042084646486388
+        "precision": 0.7953087301587308,
+        "recall": 0.697,
+        "f1": 0.7429162260032796
       },
       "uniqueAtCut": {
-        "precision": 0.921,
-        "recall": 0.583,
-        "f1": 0.7140199468085106
+        "precision": 0.911,
+        "recall": 0.639,
+        "f1": 0.7511341935483871
       },
-      "deltaAtCutF1": 0.00981148215987171,
-      "cut": 6.700613,
-      "cutProbability": 0.9904773234182919,
-      "elapsedMs": 951
+      "deltaAtCutF1": 0.008217967545107507,
+      "cut": 7.515943,
+      "cutProbability": 0.9945661283525532,
+      "elapsedMs": 2720
     },
     {
       "dataset": "WDC-Products-Multi-50cc",
       "pairs": 20102,
       "baselineBest": {
-        "f1": 0.7206354432928987,
-        "precision": 0.7768600455100454,
-        "recall": 0.672,
-        "threshold": 2.303071
+        "f1": 0.7587309212400608,
+        "precision": 0.8411825396825389,
+        "recall": 0.691,
+        "threshold": 7.232184
       },
       "uniqueBest": {
-        "f1": 0.7376021433355661,
-        "precision": 0.828,
-        "recall": 0.665,
-        "threshold": -0.254925
+        "f1": 0.7776487000634115,
+        "precision": 0.881,
+        "recall": 0.696,
+        "threshold": 0.69477
       },
-      "deltaBestF1": 0.016966700042667315,
+      "deltaBestF1": 0.01891777882335066,
       "baselineAtCut": {
-        "precision": 0.7768600455100454,
-        "recall": 0.672,
-        "f1": 0.7206354432928987
+        "precision": 0.8411825396825389,
+        "recall": 0.691,
+        "f1": 0.7587309212400608
       },
       "uniqueAtCut": {
-        "precision": 0.894,
-        "recall": 0.608,
-        "f1": 0.7237709720372837
+        "precision": 0.927,
+        "recall": 0.65,
+        "f1": 0.7641724793912492
       },
-      "deltaAtCutF1": 0.003135528744384941,
-      "cut": 2.303071,
-      "cutProbability": 0.8315100344803952,
-      "elapsedMs": 812
+      "deltaAtCutF1": 0.005441558151188408,
+      "cut": 7.232184,
+      "cutProbability": 0.9933928115360362,
+      "elapsedMs": 2650
     },
     {
       "dataset": "WDC-Products-Multi-50cc-HalfSeen",
       "pairs": 18758,
       "baselineBest": {
-        "f1": 0.7377175596803338,
-        "precision": 0.7899031746031746,
-        "recall": 0.692,
-        "threshold": 3.571101
+        "f1": 0.7746359858964146,
+        "precision": 0.8238122655122648,
+        "recall": 0.731,
+        "threshold": 7.434198
       },
       "uniqueBest": {
-        "f1": 0.7732172236503855,
-        "precision": 0.839,
-        "recall": 0.717,
-        "threshold": -0.888613
+        "f1": 0.8322327534493101,
+        "precision": 0.866,
+        "recall": 0.801,
+        "threshold": -4.499627
       },
-      "deltaBestF1": 0.035499663970051665,
+      "deltaBestF1": 0.057596767552895556,
       "baselineAtCut": {
-        "precision": 0.7899031746031746,
-        "recall": 0.692,
-        "f1": 0.7377175596803338
+        "precision": 0.8238122655122648,
+        "recall": 0.731,
+        "f1": 0.7746359858964146
       },
       "uniqueAtCut": {
-        "precision": 0.901,
-        "recall": 0.629,
-        "f1": 0.7408222222222223
+        "precision": 0.93,
+        "recall": 0.674,
+        "f1": 0.781571072319202
       },
-      "deltaAtCutF1": 0.003104662541888459,
-      "cut": 3.571101,
-      "cutProbability": 0.9223919147002345,
-      "elapsedMs": 944
+      "deltaAtCutF1": 0.006935086422787395,
+      "cut": 7.434198,
+      "cutProbability": 0.9942511693050453,
+      "elapsedMs": 2633
     },
     {
       "dataset": "WDC-Products-Multi-50cc-Unseen",
       "pairs": 16436,
       "baselineBest": {
-        "f1": 0.7433210577067847,
-        "precision": 0.7593008547008544,
-        "recall": 0.728,
-        "threshold": 2.959528
+        "f1": 0.7776552523361079,
+        "precision": 0.8509293650793653,
+        "recall": 0.716,
+        "threshold": 8.370561
       },
       "uniqueBest": {
-        "f1": 0.7879269061121613,
-        "precision": 0.86,
-        "recall": 0.727,
-        "threshold": -0.003801
+        "f1": 0.8292469879518073,
+        "precision": 0.855,
+        "recall": 0.805,
+        "threshold": -6.904254
       },
-      "deltaBestF1": 0.044605848405376625,
+      "deltaBestF1": 0.05159173561569941,
       "baselineAtCut": {
-        "precision": 0.7593008547008544,
-        "recall": 0.728,
-        "f1": 0.7433210577067847
+        "precision": 0.8509293650793653,
+        "recall": 0.716,
+        "f1": 0.7776552523361079
       },
       "uniqueAtCut": {
-        "precision": 0.895,
-        "recall": 0.661,
-        "f1": 0.7604048843187662
+        "precision": 0.935,
+        "recall": 0.677,
+        "f1": 0.7853535980148884
       },
-      "deltaAtCutF1": 0.01708382661198149,
-      "cut": 2.959528,
-      "cutProbability": 0.8860878426400801,
-      "elapsedMs": 892
+      "deltaAtCutF1": 0.007698345678780472,
+      "cut": 8.370561,
+      "cutProbability": 0.9969876886794734,
+      "elapsedMs": 2598
     },
     {
       "dataset": "WDC-Products-Multi-20cc",
       "pairs": 19078,
       "baselineBest": {
-        "f1": 0.734415139124267,
-        "precision": 0.7699687639158215,
-        "recall": 0.702,
-        "threshold": 2.077821
+        "f1": 0.769746932486056,
+        "precision": 0.7840030663780666,
+        "recall": 0.756,
+        "threshold": 4.681478
       },
       "uniqueBest": {
-        "f1": 0.778396178343949,
-        "precision": 0.857,
-        "recall": 0.713,
-        "threshold": -0.774622
+        "f1": 0.8188679245283018,
+        "precision": 0.868,
+        "recall": 0.775,
+        "threshold": -2.882929
       },
-      "deltaBestF1": 0.043981039219681994,
+      "deltaBestF1": 0.04912099204224585,
       "baselineAtCut": {
-        "precision": 0.7699687639158215,
-        "recall": 0.702,
-        "f1": 0.734415139124267
+        "precision": 0.7840030663780666,
+        "recall": 0.756,
+        "f1": 0.769746932486056
       },
       "uniqueAtCut": {
-        "precision": 0.905,
-        "recall": 0.635,
-        "f1": 0.7463311688311689
+        "precision": 0.919,
+        "recall": 0.698,
+        "f1": 0.7933976499690785
       },
-      "deltaAtCutF1": 0.011916029706901865,
-      "cut": 2.077821,
-      "cutProbability": 0.8084911587867434,
-      "elapsedMs": 815
+      "deltaAtCutF1": 0.0236507174830225,
+      "cut": 4.681478,
+      "cutProbability": 0.9624913417142288,
+      "elapsedMs": 2539
     },
     {
       "dataset": "WDC-Products-Multi-20cc-HalfSeen",
       "pairs": 17210,
       "baselineBest": {
-        "f1": 0.7598933555161448,
-        "precision": 0.85787380952381,
-        "recall": 0.682,
-        "threshold": 4.547133
+        "f1": 0.7994783672560046,
+        "precision": 0.8384122655122651,
+        "recall": 0.764,
+        "threshold": 6.341661
       },
       "uniqueBest": {
-        "f1": 0.8088147239263804,
-        "precision": 0.886,
-        "recall": 0.744,
-        "threshold": 0.169276
+        "f1": 0.8429336492890995,
+        "precision": 0.874,
+        "recall": 0.814,
+        "threshold": -4.730469
       },
-      "deltaBestF1": 0.048921368410235644,
+      "deltaBestF1": 0.0434552820330949,
       "baselineAtCut": {
-        "precision": 0.85787380952381,
-        "recall": 0.682,
-        "f1": 0.7598933555161448
+        "precision": 0.8384122655122651,
+        "recall": 0.764,
+        "f1": 0.7994783672560046
       },
       "uniqueAtCut": {
-        "precision": 0.93,
-        "recall": 0.657,
-        "f1": 0.7700189035916823
+        "precision": 0.933,
+        "recall": 0.706,
+        "f1": 0.8037803538743136
       },
-      "deltaAtCutF1": 0.01012554807553756,
-      "cut": 4.547133,
-      "cutProbability": 0.9589808635099398,
-      "elapsedMs": 810
+      "deltaAtCutF1": 0.0043019866183089395,
+      "cut": 6.341661,
+      "cutProbability": 0.9878199904899847,
+      "elapsedMs": 2426
     },
     {
       "dataset": "WDC-Products-Multi-20cc-Unseen",
       "pairs": 17621,
       "baselineBest": {
-        "f1": 0.752063007675,
-        "precision": 0.8165722222222226,
-        "recall": 0.697,
-        "threshold": 3.589425
+        "f1": 0.8009770157461009,
+        "precision": 0.8208979797979791,
+        "recall": 0.782,
+        "threshold": 6.113502
       },
       "uniqueBest": {
-        "f1": 0.8103333333333333,
-        "precision": 0.884,
-        "recall": 0.748,
-        "threshold": -0.278293
+        "f1": 0.8595772357723577,
+        "precision": 0.896,
+        "recall": 0.826,
+        "threshold": -3.90298
       },
-      "deltaBestF1": 0.058270325658333344,
+      "deltaBestF1": 0.058600220026256755,
       "baselineAtCut": {
-        "precision": 0.8165722222222226,
-        "recall": 0.697,
-        "f1": 0.752063007675
+        "precision": 0.8208979797979791,
+        "recall": 0.782,
+        "f1": 0.8009770157461009
       },
       "uniqueAtCut": {
-        "precision": 0.933,
-        "recall": 0.665,
-        "f1": 0.7765269086357948
+        "precision": 0.945,
+        "recall": 0.73,
+        "f1": 0.8237014925373135
       },
-      "deltaAtCutF1": 0.02446390096079476,
-      "cut": 3.589425,
-      "cutProbability": 0.9232962691422775,
-      "elapsedMs": 832
+      "deltaAtCutF1": 0.02272447679121259,
+      "cut": 6.113502,
+      "cutProbability": 0.9857627884127409,
+      "elapsedMs": 2464
     }
   ]
 }
