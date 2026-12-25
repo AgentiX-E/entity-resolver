@@ -86,6 +86,7 @@ interface Variant {
 
 type Comparison = {
   field: string;
+  name?: string;
   scorerName?: string;
   levels: Array<Record<string, unknown>>;
 };
@@ -105,12 +106,16 @@ export function buildVariants(base: any): Variant[] {
   const comparisons = base.comparisons as Comparison[];
 
   for (const comparison of comparisons) {
+    // Two comparisons can read one field with two scorers (`title` and
+    // `title_digits` on the WDC product family); the name is the comparison's
+    // identity, so removing one leaves the other in place.
+    const key = comparison.name ?? comparison.field;
     variants.push({
-      name: `drop:${comparison.field}`,
-      description: `no ${comparison.field} comparison`,
+      name: `drop:${key}`,
+      description: `no ${key} comparison`,
       config: {
         ...base,
-        comparisons: comparisons.filter((c) => c.field !== comparison.field),
+        comparisons: comparisons.filter((c) => (c.name ?? c.field) !== key),
       },
     });
   }
@@ -152,10 +157,10 @@ export function buildVariants(base: any): Variant[] {
     name: tfOn ? 'tf:off' : 'tf:on',
     description: tfOn
       ? 'term-frequency correction disabled'
-      : `term-frequency correction on ${comparisons.map((c) => c.field).join(', ')}`,
+      : `term-frequency correction on ${[...new Set(comparisons.map((c) => c.field))].join(', ')}`,
     config: tfOn
       ? { ...base, tfFields: [] }
-      : { ...base, tfFields: comparisons.map((c) => c.field) },
+      : { ...base, tfFields: [...new Set(comparisons.map((c) => c.field))] },
   });
 
   // Corpus weighting: the IDF-weighted cosine replaced by the unweighted
@@ -219,7 +224,10 @@ function loadDataset(name: string) {
  * @param repeats how many times each variant runs. Two is the floor: one run
  *   cannot tell a real difference from an unreproducible one.
  */
-export async function runAblationSuite(repeats = 2): Promise<AblationRow[]> {
+export async function runAblationSuite(
+  repeats = 2,
+  only?: readonly string[],
+): Promise<AblationRow[]> {
   const here = new URL('.', import.meta.url).pathname;
   const core = (await import(resolve(here, '../../packages/entity-resolver/dist/index.js'))) as any;
   const nodeMod = (await import(
@@ -231,6 +239,7 @@ export async function runAblationSuite(repeats = 2): Promise<AblationRow[]> {
   const rows: AblationRow[] = [];
 
   for (const name of ABLATION_DATASETS) {
+    if (only !== undefined && !only.includes(name)) continue;
     const { ds, left, right, leftIds, rightIds, labeled, groundTruth } = loadDataset(name);
     const base = getDatasetPipelineConfig(name);
     const variants = buildVariants(base);
@@ -337,19 +346,22 @@ export function renderAblationMarkdown(rows: readonly AblationRow[]): string {
 }
 
 /** Run the suite and write both artifacts. Entry point lives in benchmarks/ablation.ts. */
-export async function runAndWriteAblation(): Promise<AblationRow[]> {
+export async function runAndWriteAblation(
+  options: { readonly only?: readonly string[]; readonly suffix?: string } = {},
+): Promise<AblationRow[]> {
   mkdirSync(OUTPUT_DIR, { recursive: true });
+  const suffix = options.suffix ?? '';
   console.log('═══════════════════════════════════════════════════');
   console.log('  Entity Resolver — Module Ablation');
   console.log('═══════════════════════════════════════════════════');
 
-  const rows = await runAblationSuite();
+  const rows = await runAblationSuite(2, options.only);
   const markdown = renderAblationMarkdown(rows);
   writeFileSync(
-    resolve(OUTPUT_DIR, 'ablation-report.json'),
+    resolve(OUTPUT_DIR, `ablation-report${suffix}.json`),
     JSON.stringify({ generatedAt: new Date().toISOString(), rows }, null, 2),
   );
-  writeFileSync(resolve(OUTPUT_DIR, 'ablation-report.md'), `${markdown}\n`);
+  writeFileSync(resolve(OUTPUT_DIR, `ablation-report${suffix}.md`), `${markdown}\n`);
 
   console.log(`\n${markdown}`);
 

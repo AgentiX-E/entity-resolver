@@ -32,7 +32,10 @@ import type {
   ComparisonSpec,
   ComparisonVector,
 } from '../../packages/entity-resolver/src/matching/comparison.js';
-import { MISSING_LEVEL } from '../../packages/entity-resolver/src/matching/comparison.js';
+import {
+  MISSING_LEVEL,
+  comparisonKey,
+} from '../../packages/entity-resolver/src/matching/comparison.js';
 
 /** One training row: a canonical pair key, its label and its feature vector. */
 export interface SupervisedExample {
@@ -76,13 +79,17 @@ export interface LogisticOptions {
 
 /** Feature names, in the same order the vectors are emitted. */
 export function featureNames(specs: readonly ComparisonSpec[], variant: FeatureVariant): string[] {
+  // The comparison's identity, not its source field: two comparisons can read
+  // one field with different scorers (`title` and `title_digits`), and naming
+  // both by the field collapsed them into one duplicate column.
   if (variant === 'raw') {
-    return specs.map((spec) => `score:${spec.field}`);
+    return specs.map((spec) => `score:${comparisonKey(spec)}`);
   }
   const names: string[] = [];
   for (const spec of specs) {
-    for (const level of spec.levels ?? []) names.push(`${spec.field}:${level.label}`);
-    names.push(`${spec.field}:${MISSING_LEVEL}`);
+    const key = comparisonKey(spec);
+    for (const level of spec.levels ?? []) names.push(`${key}:${level.label}`);
+    names.push(`${key}:${MISSING_LEVEL}`);
   }
   return names;
 }

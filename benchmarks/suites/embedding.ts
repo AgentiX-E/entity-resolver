@@ -624,6 +624,7 @@ export function renderMulticlassMarkdown(rows: readonly EmbeddingRow[]): string 
 /** Run the study and write both artifacts. Entry point lives in benchmarks/embedding.ts. */
 export async function runAndWriteEmbeddingStudy(
   datasets?: readonly string[],
+  suffix = '',
 ): Promise<EmbeddingRow[]> {
   mkdirSync(OUTPUT_DIR, { recursive: true });
   console.log('═══════════════════════════════════════════════════');
@@ -638,7 +639,7 @@ export async function runAndWriteEmbeddingStudy(
   if (multiclass.length > 0) sections.push(renderMulticlassMarkdown(multiclass));
   const markdown = sections.join('\n\n');
   writeFileSync(
-    resolve(OUTPUT_DIR, 'embedding-report.json'),
+    resolve(OUTPUT_DIR, `embedding-report${suffix}.json`),
     JSON.stringify(
       {
         generatedAt: new Date().toISOString(),
@@ -652,7 +653,7 @@ export async function runAndWriteEmbeddingStudy(
       2,
     ),
   );
-  writeFileSync(resolve(OUTPUT_DIR, 'embedding-report.md'), `${markdown}\n`);
+  writeFileSync(resolve(OUTPUT_DIR, `embedding-report${suffix}.md`), `${markdown}\n`);
   console.log(`\n${markdown}`);
   return rows;
 }
