@@ -84,11 +84,14 @@ function runCompetitorSuites(
   tool: string,
   generate: (ds: DatasetConfig, seed?: number) => string,
   seeds?: number[],
+  only?: readonly string[],
 ): Array<{ ds: DatasetConfig; runs: CompetitorRun[] }> {
   const results: Array<{ ds: DatasetConfig; runs: CompetitorRun[] }> = [];
   const skipped: string[] = [];
+  const keep = only === undefined ? null : new Set(only);
 
   for (const ds of STANDARD_DATASETS) {
+    if (keep !== null && !keep.has(ds.name)) continue;
     console.log(`  ${ds.name}...`);
     const runs: CompetitorRun[] = [];
     try {
@@ -124,10 +127,15 @@ function runCompetitorSuites(
 export const SPLINK_SEEDS = [42, 43, 44];
 
 /** Run Splink benchmarks on all standard datasets. */
-export function runSplinkBenchmarks(): DatasetResult[] {
+export function runSplinkBenchmarks(only?: readonly string[]): DatasetResult[] {
   console.log('\n=== Splink 5.x Benchmarks (3 seeds) ===');
   return toDatasetResults(
-    runCompetitorSuites('splink', (ds, seed) => generateSplinkScript(ds, seed ?? 42), SPLINK_SEEDS),
+    runCompetitorSuites(
+      'splink',
+      (ds, seed) => generateSplinkScript(ds, seed ?? 42),
+      SPLINK_SEEDS,
+      only,
+    ),
     getSplinkVersion(),
   );
 }
@@ -137,10 +145,10 @@ export function runSplinkBenchmarks(): DatasetResult[] {
  * Uses the zero-config weighted controller, the path its published accuracy
  * claim is measured on.
  */
-export function runGoldenMatchBenchmarks(): DatasetResult[] {
+export function runGoldenMatchBenchmarks(only?: readonly string[]): DatasetResult[] {
   console.log('\n=== GoldenMatch 3.x Benchmarks (zero-config) ===');
   return toDatasetResults(
-    runCompetitorSuites('goldenmatch', (ds) => generateGoldenMatchScript(ds)),
+    runCompetitorSuites('goldenmatch', (ds) => generateGoldenMatchScript(ds), undefined, only),
     getGoldenMatchVersion(),
   );
 }

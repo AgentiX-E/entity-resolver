@@ -112,12 +112,12 @@ jobs:
     if: github.event_name == 'push' || github.event.inputs.full == 'true'
     runs-on: ubuntu-latest
     # The unified suite runs DBLP-Scholar (66,879 records, three blocking
-    # passes), WDC Products, three Splink seeds, the 153-row module ablation
-    # and the supervised control; the 2026-12-24 iteration-91 run took 49.1
-    # minutes against a 60-minute ceiling. A 90-minute ceiling leaves room for
-    # runner variance and the added multi-class supervision rather than
-    # cancelling a run that has already paid for its extraction jobs.
-    timeout-minutes: 90
+    # passes), WDC Products, three splink seeds and the supervised control;
+    # the 2026-12-25 iteration-97 run spent 30 minutes in the suite plus 2 in
+    # supervision once the module ablation moved to its own shard matrix. A
+    # 60-minute ceiling leaves room for runner variance without cancelling a
+    # run that has already paid for its extraction jobs.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -160,14 +160,6 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=7168
 
-      # What each module is worth, measured the same way the leaderboard is:
-      # every variant is the shipped config with exactly one thing removed, so
-      # the row is the module's contribution rather than a hand-written
-      # baseline's distance from it. The step fails when a variant is not
-      # reproducible, because an ablation with spread is not a measurement.
-      - name: Module ablation
-        run: node --import tsx benchmarks/ablation.ts
-
       # The label-supervised control: the same comparison features and the same
       # labelled universe, with weights fitted on the published development
       # pairs instead of EM-estimated. Zero tokens; it exists so the distance
@@ -184,9 +176,99 @@ jobs:
             benchmarks/output/benchmark-report.json
             benchmarks/output/benchmark-report.html
             benchmarks/output/benchmark-matrix.csv
+            benchmarks/output/supervised-report.json
+          retention-days: 7
+
+  # What each module is worth, measured the same way the leaderboard is: every
+  # variant is the shipped config with exactly one thing removed, so the row is
+  # the module's contribution rather than a hand-written baseline's distance
+  # from it. The 215-row sweep takes ~41 minutes serially; as a four-shard
+  # matrix it finishes in ~12 minutes beside the accuracy job, and the merge
+  # job below refuses missing datasets, duplicate variants and any spread. A
+  # sharded row is the same row: the shard is a pure partition of
+  # ABLATION_DATASETS and the merger restores the declared order.
+  ablation:
+    if: github.event_name == 'push' || github.event.inputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install dataset loader
+        run: pip install pandas
+
+      - name: Module ablation (shard ${{ matrix.shard }} of 4)
+        run: node --import tsx benchmarks/ablation.ts --shard=${{ matrix.shard }}/4 --suffix=-${{ matrix.shard }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=7168
+
+      - name: Upload ablation shard
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ablation-shard-${{ matrix.shard }}
+          path: |
+            benchmarks/output/ablation-report-${{ matrix.shard }}.json
+            benchmarks/output/ablation-report-${{ matrix.shard }}.md
+          retention-days: 7
+
+  ablation-merge:
+    needs: ablation
+    if: github.event_name == 'push' || github.event.inputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Download ablation shards
+        uses: actions/download-artifact@v7
+        with:
+          pattern: ablation-shard-*
+          path: benchmarks/output
+          merge-multiple: true
+
+      - name: Merge ablation shards
+        run: node --import tsx benchmarks/merge-ablation.ts --shards=0,1,2,3
+
+      - name: Upload merged ablation artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ablation-report
+          path: |
             benchmarks/output/ablation-report.json
             benchmarks/output/ablation-report.md
-            benchmarks/output/supervised-report.json
           retention-days: 7
 
   # The embedding comparator, measured on the WDC Products pair-wise grid: the
@@ -211,11 +293,15 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Cache embedding model
+      # The study now goes through the product's verified downloader rather
+      # than Transformers.js' Hub cache: the archive is fetched from the
+      # release asset and every file is checked against the sha256 descriptor.
+      # The cache key is the descriptor digest, so a model refresh misses.
+      - name: Cache verified embedding model
         uses: actions/cache@v4
         with:
-          path: node_modules/.pnpm/@xenova+transformers@*/node_modules/@xenova/transformers/.cache/Xenova/bge-small-en-v1.5
-          key: transformers-bge-small-en-v1.5
+          path: ~/.cache/entity-resolver/embedding
+          key: er-embedding-${{ hashFiles('models/embedding-model-descriptor.json') }}
 
       - name: Install
         run: pnpm install --frozen-lockfile

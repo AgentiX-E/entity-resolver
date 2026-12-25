@@ -7,6 +7,7 @@
  *
  * Usage:
  *   node --import tsx benchmarks/run.ts
+ *   node --import tsx benchmarks/run.ts --only=FEBRL-3,FEBRL-4 --suffix=-febrl
  *
  * All paths are repo-relative (resolve from import.meta.url).
  * Results are written to benchmarks/output/.
@@ -25,6 +26,21 @@ const ENTITY_RESOLVER_VERSION = (
   ) as { version: string }
 ).version;
 
+/**
+ * CLI options.
+ *
+ * `--only=` restricts all three phases (accuracy, Splink, GoldenMatch) to the
+ * named datasets, and `--suffix=` writes `benchmark-report<suffix>.{json,html}`
+ * and `benchmark-matrix<suffix>.csv` instead of the canonical files, so a
+ * partial run can never overwrite the committed board. Both exist for the
+ * same reason the ablation and embedding suites have them: a new dataset is
+ * tuned and reproduced on its own before a full board run.
+ */
+const onlyArg = process.argv.find((arg) => arg.startsWith('--only='));
+const suffixArg = process.argv.find((arg) => arg.startsWith('--suffix='));
+const only = onlyArg === undefined ? undefined : onlyArg.slice('--only='.length).split(',');
+const suffix = suffixArg === undefined ? '' : suffixArg.slice('--suffix='.length);
+
 async function main(): Promise<void> {
   mkdirSync(OUTPUT_DIR, { recursive: true });
 
@@ -39,15 +55,17 @@ async function main(): Promise<void> {
 
   // ── Entity Resolver accuracy benchmarks ──
   console.log('▶ Phase 1/3: Entity Resolver Accuracy');
-  const erResults = await runEntityResolverAccuracyBenchmarks(ENTITY_RESOLVER_VERSION);
+  const erResults = await runEntityResolverAccuracyBenchmarks(ENTITY_RESOLVER_VERSION, {
+    ...(only === undefined ? {} : { only }),
+  });
 
   // ── Splink comparison ──
   console.log('\n▶ Phase 2/3: Splink 5.x Comparison');
-  const splinkResults = runSplinkBenchmarks();
+  const splinkResults = runSplinkBenchmarks(only);
 
   // ── GoldenMatch comparison ──
   console.log('\n▶ Phase 3/3: GoldenMatch 3.x Comparison');
-  const goldenmatchResults = runGoldenMatchBenchmarks();
+  const goldenmatchResults = runGoldenMatchBenchmarks(only);
 
   // ── Build comparison matrix ──
   const allResults = [...erResults, ...splinkResults, ...goldenmatchResults];
@@ -90,9 +108,9 @@ async function main(): Promise<void> {
   };
 
   // ── Write outputs ──
-  const jsonPath = resolve(OUTPUT_DIR, 'benchmark-report.json');
-  const htmlPath = resolve(OUTPUT_DIR, 'benchmark-report.html');
-  const csvPath = resolve(OUTPUT_DIR, 'benchmark-matrix.csv');
+  const jsonPath = resolve(OUTPUT_DIR, `benchmark-report${suffix}.json`);
+  const htmlPath = resolve(OUTPUT_DIR, `benchmark-report${suffix}.html`);
+  const csvPath = resolve(OUTPUT_DIR, `benchmark-matrix${suffix}.csv`);
 
   generateJsonReport(report, jsonPath);
   generateHtmlReport(report, htmlPath);

@@ -62,7 +62,96 @@ export const ABLATION_DATASETS = [
   'Chinese-Field-Ambiguity',
   'Chinese-Hospital-Aliases',
   'Japanese-Korean-Variants',
+  'FEBRL-3',
+  'FEBRL-4',
 ];
+
+/**
+ * Select one shard of the ablation dataset list.
+ *
+ * The CI runs the module ablation as a matrix of parallel shards; the split is
+ * a pure function of the declared dataset order (round-robin), so every shard
+ * covers disjoint datasets and the union is the full list for any shard count.
+ * The declared order interleaves the nine pair-wise and nine multi-class WDC
+ * splits, which keeps the per-shard wall clock close without a cost table that
+ * would drift as datasets are added.
+ */
+export function selectShard(datasets: readonly string[], index: number, count: number): string[] {
+  if (!Number.isInteger(count) || count < 1) {
+    throw new Error(`shard count must be a positive integer, got ${String(count)}`);
+  }
+  if (!Number.isInteger(index) || index < 0 || index >= count) {
+    throw new Error(`shard index must be in [0, ${count}), got ${String(index)}`);
+  }
+  return datasets.filter((_, i) => i % count === index);
+}
+
+/** Parse a `--shard=<index>/<count>` argument; undefined when absent. */
+export function parseShardArg(
+  value: string | undefined,
+): { readonly index: number; readonly count: number } | undefined {
+  if (value === undefined) return undefined;
+  const match = /^(\d+)\/(\d+)$/.exec(value.trim());
+  if (match === null) {
+    throw new Error(`--shard must look like <index>/<count>, got "${value}"`);
+  }
+  const index = Number(match[1]);
+  const count = Number(match[2]);
+  if (count < 1 || index >= count) {
+    throw new Error(`--shard index out of range: ${value}`);
+  }
+  return { index, count };
+}
+
+/**
+ * Merge sharded ablation rows into the canonical dataset order.
+ *
+ * The merge is the gate the CI shards end at: it refuses missing or duplicate
+ * datasets, duplicate variants and any row whose `spread` is non-zero, so a
+ * sharded run cannot report a measurement the serial run would have rejected.
+ * Variant order inside a dataset is preserved as produced.
+ */
+export function mergeAblationShards(shards: readonly (readonly AblationRow[])[]): AblationRow[] {
+  const expected = new Set(ABLATION_DATASETS);
+  const byDataset = new Map<string, AblationRow[]>();
+  const seenVariant = new Set<string>();
+  const assigned = new Set<string>();
+  for (const shard of shards) {
+    const inThisShard = new Set<string>();
+    for (const row of shard) {
+      if (!expected.has(row.dataset)) {
+        throw new Error(`unexpected ablation dataset: ${row.dataset}`);
+      }
+      if (assigned.has(row.dataset) && !inThisShard.has(row.dataset)) {
+        throw new Error(`dataset appears in more than one shard: ${row.dataset}`);
+      }
+      inThisShard.add(row.dataset);
+      const key = `${row.dataset}\u0000${row.variant}`;
+      if (seenVariant.has(key)) {
+        throw new Error(`duplicate ablation row: ${row.dataset}/${row.variant}`);
+      }
+      seenVariant.add(key);
+      if (row.spread > 0) {
+        throw new Error(
+          `ablation is not reproducible: ${row.dataset}/${row.variant} spread=${row.spread}`,
+        );
+      }
+      const list = byDataset.get(row.dataset) ?? [];
+      list.push(row);
+      byDataset.set(row.dataset, list);
+    }
+    for (const dataset of inThisShard) assigned.add(dataset);
+  }
+  const missing = ABLATION_DATASETS.filter((d) => !byDataset.has(d));
+  if (missing.length > 0) {
+    throw new Error(`missing ablation datasets: ${missing.join(', ')}`);
+  }
+  const rows: AblationRow[] = [];
+  for (const dataset of ABLATION_DATASETS) {
+    for (const row of byDataset.get(dataset)!) rows.push(row);
+  }
+  return rows;
+}
 
 export interface AblationRow {
   readonly dataset: string;

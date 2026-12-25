@@ -442,6 +442,82 @@ describe('STANDARD_DATASETS', () => {
     expect(wdc!.trueMatchCount).toBe(500);
   });
 
+  it('registers the published FEBRL-3/4 boards with the measured person-field config', () => {
+    const dedupe = STANDARD_DATASETS.find((ds) => ds.name === 'FEBRL-3');
+    const linkage = STANDARD_DATASETS.find((ds) => ds.name === 'FEBRL-4');
+    expect(dedupe).toBeDefined();
+    expect(linkage).toBeDefined();
+    expect(dedupe!.mode).toBe('dedupe');
+    expect(linkage!.mode).toBe('linkage');
+    expect(dedupe!.clusterLabelsPath).toBeDefined();
+    expect(fs.existsSync(dedupe!.clusterLabelsPath!)).toBe(true);
+    expect(fs.existsSync(dedupe!.mappingPath)).toBe(true);
+    expect(fs.existsSync(linkage!.mappingPath)).toBe(true);
+    // FEBRL-3 holds 5,000 records in 2,000 entities: the cluster closure is
+    // 6,538 within-entity pairs, which is also its mapping file.
+    const rows = (path: string) => fs.readFileSync(path, 'utf-8').trim().split('\n').length - 1;
+    expect(rows(dedupe!.leftPath)).toBe(5000);
+    expect(rows(dedupe!.clusterLabelsPath!)).toBe(5000);
+    expect(rows(dedupe!.mappingPath)).toBe(6538);
+    // FEBRL-4 links 5,000 originals against 5,000 variants one-to-one.
+    expect(rows(linkage!.leftPath)).toBe(5000);
+    expect(rows(linkage!.rightPath!)).toBe(5000);
+    expect(rows(linkage!.mappingPath)).toBe(5000);
+    const clusters = new Set(
+      fs
+        .readFileSync(dedupe!.clusterLabelsPath!, 'utf-8')
+        .trim()
+        .split('\n')
+        .slice(1)
+        .map((line) => line.split(',')[1]),
+    );
+    expect(clusters.size).toBe(2000);
+    for (const name of ['FEBRL-3', 'FEBRL-4']) {
+      const cfg = getDatasetPipelineConfig(name);
+      expect(cfg.comparisons.map((c: any) => c.field)).toEqual([
+        'given_name',
+        'surname',
+        'address_1',
+        'suburb',
+        'postcode',
+        'state',
+        'date_of_birth',
+        'soc_sec_id',
+      ]);
+      expect(cfg.blocking.passes.map((p: any) => p.fields[0])).toEqual([
+        'surname',
+        'given_name',
+        'postcode',
+        'date_of_birth',
+        'soc_sec_id',
+      ]);
+    }
+  });
+
+  it('compares only columns that exist in every dataset a competitor reads', () => {
+    // The generated Splink/GoldenMatch scripts select competitorFields from the
+    // CSVs; a renamed column would fail at run time inside the competitor
+    // process and silently mark the dataset "not measured".
+    const header = (path: string): Set<string> => {
+      const first = fs.readFileSync(path, 'utf-8').split('\n')[0]!;
+      return new Set(
+        first
+          .replace(/^\uFEFF/, '')
+          .split(',')
+          .map((c) => c.trim().replace(/^"|"$/g, '')),
+      );
+    };
+    for (const ds of STANDARD_DATASETS) {
+      const columns = new Set(header(ds.leftPath));
+      if (ds.rightPath !== null) for (const c of header(ds.rightPath)) columns.add(c);
+      expect(columns.has('id'), `${ds.name} has an id column`).toBe(true);
+      expect(columns.has(ds.competitorFields.primary), `${ds.name} primary`).toBe(true);
+      for (const { field } of ds.competitorFields.compare) {
+        expect(columns.has(field), `${ds.name} compare field ${field}`).toBe(true);
+      }
+    }
+  });
+
   it('gives DBLP-Scholar its own token_set title ladder and three blocking passes', () => {
     const cfg = getDatasetPipelineConfig('DBLP-Scholar');
     expect(cfg.comparisons[0].scorerName).toBe('token_set');
@@ -460,6 +536,30 @@ describe('STANDARD_DATASETS', () => {
     ]);
     expect(cfg.comparisons[0].scorerName).toBe('digit_token_set');
     expect(cfg.comparisons[1].scorerName).toBe('idf_cosine');
+  });
+
+  it('splits the WDC Products title ladder by task shape and keeps the shared field set', () => {
+    const pairwise = getDatasetPipelineConfig('WDC-Products');
+    const multiclass = getDatasetPipelineConfig('WDC-Products-Multi');
+    // Same fields and same digit ladder on both shapes.
+    expect(pairwise.comparisons.map((c: any) => c.name ?? c.field)).toEqual(
+      multiclass.comparisons.map((c: any) => c.name ?? c.field),
+    );
+    expect(pairwise.comparisons[0].levels).toEqual(multiclass.comparisons[0].levels);
+    // Five title levels on the labelled pair-wise universe vs three on the
+    // multi-class candidate pool: the extra resolution helps one and hurts the
+    // other, so the ladder is per task shape.
+    expect(pairwise.comparisons[1].levels).toHaveLength(5);
+    expect(multiclass.comparisons[1].levels).toHaveLength(3);
+    expect(pairwise.comparisons[1].levels.map((l: any) => l.threshold)).toEqual([
+      0.97, 0.9, 0.8, 0.65, 0.5,
+    ]);
+    expect(multiclass.comparisons[1].levels.map((l: any) => l.threshold)).toEqual([0.95, 0.7, 0.4]);
+    // Amazon-Google carries the five-level ladder; Abt-Buy and Walmart keep
+    // theirs (the same ladder measured negative on both).
+    expect(getDatasetPipelineConfig('Amazon-Google').comparisons[0].levels).toHaveLength(5);
+    expect(getDatasetPipelineConfig('Abt-Buy').comparisons[1].levels).toHaveLength(3);
+    expect(getDatasetPipelineConfig('Walmart-Amazon').comparisons[0].levels).toHaveLength(6);
   });
 
   it('registers the full WDC Products pair-wise grid under the same protocol and config', () => {

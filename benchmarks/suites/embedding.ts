@@ -314,23 +314,29 @@ export async function runEmbeddingStudy(
   const embMod = (await import(
     resolve(here, '../../packages/entity-resolver/dist/node/index.js')
   )) as {
-    TransformersEmbeddingProvider: new (config?: {
-      modelId?: string;
-      batchSize?: number;
-    }) => CountingProvider['inner'];
+    createLocalEmbeddingProvider: (options?: { batchSize?: number }) => Promise<{
+      provider: CountingProvider['inner'];
+      asset: { cached: boolean; modelDir: string };
+    }>;
   };
   const { runSqlLinkage, runPipeline } = core;
   const { NodeDuckDBBackend } = nodeMod;
 
   // One provider and one cache for the whole study: the model loads once and
   // a text already embedded for one cell (in either task shape) is a hit in
-  // the next.
+  // the next. The provider is the product's own offline path
+  // (`createLocalEmbeddingProvider`): it downloads the released archive,
+  // verifies every file against its sha256 descriptor, and runs Transformers.js
+  // with remote resolution disabled. Constructing `TransformersEmbeddingProvider`
+  // directly let the harness read whatever Transformers.js happened to cache
+  // from the Hub, which is a different artefact from the one the product ships
+  // and made the study drift from the product path.
   const cache = new Map<string, Float32Array>();
-  const inner = new embMod.TransformersEmbeddingProvider({
-    modelId: EMBEDDING_MODEL,
-    batchSize: 32,
-  });
-  const provider = new CountingProvider(inner);
+  const local = await embMod.createLocalEmbeddingProvider({ batchSize: 32 });
+  console.log(
+    `Embedding model ${EMBEDDING_MODEL}: ${local.asset.cached ? 'verified cache hit' : 'downloaded and verified'} (${local.asset.modelDir})`,
+  );
+  const provider = new CountingProvider(local.provider);
 
   const rows: EmbeddingRow[] = [];
 

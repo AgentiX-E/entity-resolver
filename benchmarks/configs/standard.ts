@@ -401,6 +401,62 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
       ],
     },
   },
+  {
+    // FEBRL dataset 3 (Christen and Churches 2004; the copy distributed in
+    // splink_datasets, MIT): 5,000 Australian person records carrying 2,000
+    // entities, so 1,165 of the records are duplicate variants of another
+    // record (clusters up to six). Unlike the deterministic LCG fixture this
+    // is the published generator's own output, with its typo, missing and
+    // transposition rates. Single table: dedupe, evaluated as pair F1 over the
+    // cluster closure and as best B-cubed over the same score ranking.
+    name: 'FEBRL-3',
+    mode: 'dedupe',
+    recordCount: 5000,
+    trueMatchCount: 6538,
+    source: 'FEBRL dataset 3 (Christen and Churches 2004; via splink_datasets, MIT)',
+    leftPath: repoPath('benchmarks/datasets/febrl-3/records.csv'),
+    rightPath: null,
+    mappingPath: repoPath('benchmarks/datasets/febrl-3/mapping.csv'),
+    clusterLabelsPath: repoPath('benchmarks/datasets/febrl-3/cluster_labels.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'name',
+      compare: [
+        { field: 'given_name', kind: 'jaroWinkler' },
+        { field: 'surname', kind: 'jaroWinkler' },
+        { field: 'address_1', kind: 'jaroWinkler' },
+        { field: 'postcode', kind: 'exact' },
+        { field: 'date_of_birth', kind: 'exact' },
+        { field: 'soc_sec_id', kind: 'exact' },
+      ],
+    },
+  },
+  {
+    // FEBRL dataset 4 (same source): two 5,000-record files of 5,000
+    // identities each, one original and one variant per identity, so every
+    // left record has exactly one true right partner (5,000 links). Linkage,
+    // evaluated on the published perfect mapping.
+    name: 'FEBRL-4',
+    mode: 'linkage',
+    recordCount: 10000,
+    trueMatchCount: 5000,
+    source: 'FEBRL dataset 4 (Christen and Churches 2004; via splink_datasets, MIT)',
+    leftPath: repoPath('benchmarks/datasets/febrl-4/a.csv'),
+    rightPath: repoPath('benchmarks/datasets/febrl-4/b.csv'),
+    mappingPath: repoPath('benchmarks/datasets/febrl-4/mapping.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'name',
+      compare: [
+        { field: 'given_name', kind: 'jaroWinkler' },
+        { field: 'surname', kind: 'jaroWinkler' },
+        { field: 'address_1', kind: 'jaroWinkler' },
+        { field: 'postcode', kind: 'exact' },
+        { field: 'date_of_birth', kind: 'exact' },
+        { field: 'soc_sec_id', kind: 'exact' },
+      ],
+    },
+  },
 ];
 /**
  * FEBRL synthetic datasets are generated deterministically

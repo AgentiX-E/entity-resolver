@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T14:50:04.738Z",
+  "generatedAt": "2026-12-25T10:55:50.893Z",
   "protocol": "logistic regression trained on the published WDC Products train_small split",
   "results": [
     {
@@ -20,13 +20,13 @@
       "variant": "levels",
       "trainPairs": 2500,
       "trainPositives": 500,
-      "featureCount": 16,
-      "f1": 0.4683239775461106,
-      "precision": 0.3908969210174029,
-      "recall": 0.584,
-      "threshold": 0.2991057433351641,
-      "iterations": 192,
-      "finalLoss": 0.36298813312648637
+      "featureCount": 18,
+      "f1": 0.4581881533101046,
+      "precision": 0.4058641975308642,
+      "recall": 0.526,
+      "threshold": 0.4079930054014073,
+      "iterations": 213,
+      "finalLoss": 0.36771118766963584
     },
     {
       "dataset": "WDC-Products-50cc",
@@ -46,13 +46,13 @@
       "variant": "levels",
       "trainPairs": 2500,
       "trainPositives": 500,
-      "featureCount": 16,
-      "f1": 0.5196850393700787,
-      "precision": 0.4618973561430793,
-      "recall": 0.594,
-      "threshold": 0.29768495853156346,
-      "iterations": 207,
-      "finalLoss": 0.3435708059909762
+      "featureCount": 18,
+      "f1": 0.5254545454545454,
+      "precision": 0.4816666666666667,
+      "recall": 0.578,
+      "threshold": 0.34354123131629505,
+      "iterations": 209,
+      "finalLoss": 0.34550065615876296
     },
     {
       "dataset": "WDC-Products-20cc",
@@ -72,13 +72,13 @@
       "variant": "levels",
       "trainPairs": 2500,
       "trainPositives": 500,
-      "featureCount": 16,
-      "f1": 0.5497716894977169,
-      "precision": 0.5058823529411764,
-      "recall": 0.602,
-      "threshold": 0.3950630983300696,
-      "iterations": 223,
-      "finalLoss": 0.32908208636603264
+      "featureCount": 18,
+      "f1": 0.545615589016829,
+      "precision": 0.48966613672496023,
+      "recall": 0.616,
+      "threshold": 0.35777981905964185,
+      "iterations": 227,
+      "finalLoss": 0.3301871920293021
     },
     {
       "dataset": "WDC-Products-HalfSeen",
@@ -98,13 +98,13 @@
       "variant": "levels",
       "trainPairs": 2500,
       "trainPositives": 500,
-      "featureCount": 16,
-      "f1": 0.5035074045206546,
-      "precision": 0.4125159642401022,
-      "recall": 0.646,
-      "threshold": 0.3148294391595665,
-      "iterations": 197,
-      "finalLoss": 0.3617162058381697
+      "featureCount": 18,
+      "f1": 0.5122749590834698,
+      "precision": 0.43351800554016623,
+      "recall": 0.626,
+      "threshold": 0.38303015596573686,
+      "iterations": 217,
+      "finalLoss": 0.3669378223708891
     },
     {
       "dataset": "WDC-Products-Unseen",
@@ -124,13 +124,13 @@
       "variant": "levels",
       "trainPairs": 2500,
       "trainPositives": 500,
-      "featureCount": 16,
-      "f1": 0.4817518248175182,
-      "precision": 0.4051841746248295,
-      "recall": 0.594,
-      "threshold": 0.29285271521073625,
-      "iterations": 201,
-      "finalLoss": 0.36013246865929116
+      "featureCount": 18,
+      "f1": 0.48116438356164387,
+      "precision": 0.42065868263473055,
+      "recall": 0.562,
+      "threshold": 0.35533741776825734,
+      "iterations": 193,
+      "finalLoss": 0.3643960906416786
     },
     {
       "dataset": "WDC-Products-50cc-HalfSeen",
@@ -150,13 +150,13 @@
       "variant": "levels",
       "trainPairs": 2500,
       "trainPositives": 500,
-      "featureCount": 16,
-      "f1": 0.5347985347985348,
-      "precision": 0.49324324324324326,
-      "recall": 0.584,
-      "threshold": 0.36608787044848423,
-      "iterations": 211,
-      "finalLoss": 0.3388878977490073
+      "featureCount": 18,
+      "f1": 0.5323868677905945,
+      "precision": 0.4784688995215311,
+      "recall": 0.6,
+      "threshold": 0.32914344079401386,
+      "iterations": 209,
+      "finalLoss": 0.34313987436985327
     },
     {
       "dataset": "WDC-Products-50cc-Unseen",
@@ -176,13 +176,13 @@
       "variant": "levels",
       "trainPairs": 2500,
       "trainPositives": 500,
-      "featureCount": 16,
-      "f1": 0.5201026518391788,
-      "precision": 0.45440956651718983,
-      "recall": 0.608,
-      "threshold": 0.269105387821417,
-      "iterations": 211,
-      "finalLoss": 0.3390633104653036
+      "featureCount": 18,
+      "f1": 0.5220588235294118,
+      "precision": 0.48299319727891155,
+      "recall": 0.568,
+      "threshold": 0.34802446648168467,
+      "iterations": 208,
+      "finalLoss": 0.34321277604479605
     },
     {
       "dataset": "WDC-Products-20cc-HalfSeen",
@@ -202,13 +202,13 @@
       "variant": "levels",
       "trainPairs": 2500,
       "trainPositives": 500,
-      "featureCount": 16,
-      "f1": 0.5647773279352227,
-      "precision": 0.5717213114754098,
-      "recall": 0.558,
-      "threshold": 0.41069126460378796,
-      "iterations": 227,
-      "finalLoss": 0.3257935080678224
+      "featureCount": 18,
+      "f1": 0.5613026819923372,
+      "precision": 0.5386029411764706,
+      "recall": 0.586,
+      "threshold": 0.364058753011855,
+      "iterations": 223,
+      "finalLoss": 0.3289550588099114
     },
     {
       "dataset": "WDC-Products-20cc-Unseen",
@@ -228,13 +228,13 @@
       "variant": "levels",
       "trainPairs": 2500,
       "trainPositives": 500,
-      "featureCount": 16,
-      "f1": 0.6016559337626496,
-      "precision": 0.5570698466780238,
-      "recall": 0.654,
-      "threshold": 0.28393231096741584,
-      "iterations": 237,
-      "finalLoss": 0.3212627378232854
+      "featureCount": 18,
+      "f1": 0.6075949367088608,
+      "precision": 0.5920303605313093,
+      "recall": 0.624,
+      "threshold": 0.35376089989349163,
+      "iterations": 228,
+      "finalLoss": 0.327299871942838
     }
   ],
   "multiclass": [

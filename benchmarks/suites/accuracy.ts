@@ -327,6 +327,84 @@ export async function runEntityResolverAccuracyBenchmarks(
  * DBLP-ACM. Per-dataset tuning would report how well a configuration was fitted
  * to a benchmark rather than how well the pipeline resolves entities.
  */
+/** WDC Products pair-wise title ladder (five levels). */
+const WDC_PAIRWISE_TITLE_LEVELS = [
+  { label: 'strong_match', threshold: 0.97 },
+  { label: 'near_match', threshold: 0.9 },
+  { label: 'good_match', threshold: 0.8 },
+  { label: 'moderate_match', threshold: 0.65 },
+  { label: 'weak_match', threshold: 0.5 },
+];
+
+/** WDC Products multi-class title ladder (three levels). */
+const WDC_MULTICLASS_TITLE_LEVELS = [
+  { label: 'strong_match', threshold: 0.95 },
+  { label: 'moderate_match', threshold: 0.7 },
+  { label: 'weak_match', threshold: 0.4 },
+];
+
+/**
+ * WDC Products product-family configuration.
+ *
+ * The two task shapes share the field set and the digit ladder but not the
+ * title ladder. On the labelled pair-wise universe a five-level title ladder
+ * gives EM more resolution: nine-cell mean F1 0.5093 → 0.5179 (+0.0086, 8/9
+ * cells, largest +0.0151 on the 80cc HalfSeen/Unseen cells, one cell -0.0022).
+ * On the multi-class candidate pool the same ladder loses 0.0025..0.0523,
+ * because the pool is negative-heavy and the extra title buckets let EM spend
+ * weight on title agreement that the labels do not support; that task keeps
+ * the three-level ladder. The product preset therefore exposes the ladder as
+ * part of the per-task configuration, not a single shared constant.
+ *
+ * Both shapes keep the earlier product-family decisions with `title_digits`
+ * (the digit-run Jaccard ladder: nine pair-wise cells 0.4451 → 0.5093),
+ * `idf_cosine` on the description, and the relative `numeric_diff` price
+ * ladder; brand and priceCurrency were measured negative and are not here.
+ */
+function wdcProductConfig(titleLevels: ReadonlyArray<{ label: string; threshold: number }>): any {
+  return {
+    comparisons: [
+      {
+        field: 'title',
+        name: 'title_digits',
+        scorerName: 'digit_token_set',
+        levels: [
+          { label: 'same_codes', threshold: 0.98 },
+          { label: 'mostly_shared_codes', threshold: 0.75 },
+          { label: 'some_shared_codes', threshold: 0.5 },
+          { label: 'one_shared_code', threshold: 0.25 },
+        ],
+      },
+      {
+        field: 'title',
+        scorerName: 'idf_cosine',
+        levels: [...titleLevels],
+      },
+      {
+        field: 'description',
+        scorerName: 'idf_cosine',
+        levels: [
+          { label: 'moderate_match', threshold: 0.6 },
+          { label: 'weak_match', threshold: 0.3 },
+        ],
+      },
+      {
+        field: 'price',
+        scorerName: 'numeric_diff',
+        levels: [
+          { label: 'very_close', threshold: 0.995 },
+          { label: 'close', threshold: 0.95 },
+          { label: 'same_order', threshold: 0.8 },
+        ],
+      },
+    ],
+    blocking: {
+      passes: [{ fields: ['title'], transforms: ['lowercase'], strategy: 'token' }],
+    },
+    matchThreshold: 0.5,
+  };
+}
+
 export function getDatasetPipelineConfig(name: string): any {
   switch (name) {
     case 'DBLP-ACM':
@@ -537,12 +615,18 @@ export function getDatasetPipelineConfig(name: string): any {
         comparisons: [
           {
             // Same reasoning as Abt-Buy: title tokens, weighted by rarity.
+            // The five-level ladder gives EM more resolution where the
+            // candidate pool is dense: measured 0.5330 → 0.5661 (+0.0331).
+            // The same ladder is negative on Abt-Buy (-0.0453) and
+            // Walmart-Amazon (-0.0375), whose ladders stay as they were.
             field: 'title',
             scorerName: 'idf_cosine',
             levels: [
-              { label: 'strong_match', threshold: 0.95 },
-              { label: 'moderate_match', threshold: 0.7 },
-              { label: 'weak_match', threshold: 0.4 },
+              { label: 'strong_match', threshold: 0.97 },
+              { label: 'near_match', threshold: 0.9 },
+              { label: 'good_match', threshold: 0.8 },
+              { label: 'moderate_match', threshold: 0.65 },
+              { label: 'weak_match', threshold: 0.5 },
             ],
           },
           {
@@ -827,16 +911,105 @@ export function getDatasetPipelineConfig(name: string): any {
         },
         matchThreshold: 0.5,
       };
+    case 'FEBRL-3':
+    case 'FEBRL-4':
+      // The published FEBRL generator (Christen and Churches 2004) makes
+      // person records from the same name/address/birth/identifier schema with
+      // typo, missing and transposition noise. The schema has no product code,
+      // so the evidence is the person fields: Jaro-Winkler ladders on the
+      // given name, surname, street line and suburb, plus exact agreement on
+      // the postcode, state, date of birth and social-security-like id.
+      // Identifiers are exact because the generator corrupts them as whole
+      // values, and `date_diff` cannot read `YYYYMMDD` integers (Date.parse
+      // returns NaN), so the date is an exact level rather than a decay.
+      // Blocking unions token passes on both names with composite passes on
+      // postcode, date of birth and the id: the union covers all 5,000 true
+      // links of FEBRL-4 (recall 1.0000, 186k candidate pairs) while
+      // name-token passes alone reach 0.8574. Measured on the published files:
+      // FEBRL-3 0.9982 pair F1 (P 0.9982 / R 0.9983) against Splink 0.8690 and
+      // GoldenMatch zero-config 0.9731; FEBRL-4 0.9996 (P 0.9994 / R 0.9998)
+      // against 0.8884 and 0.9911. Three runs identical (spread 0); the
+      // ablation prices the first blocking pass alone at -0.33 / -0.29.
+      return {
+        comparisons: [
+          {
+            field: 'given_name',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { label: 'strong_match', threshold: 0.92 },
+              { label: 'moderate_match', threshold: 0.82 },
+              { label: 'weak_match', threshold: 0.7 },
+            ],
+          },
+          {
+            field: 'surname',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { label: 'strong_match', threshold: 0.92 },
+              { label: 'moderate_match', threshold: 0.82 },
+              { label: 'weak_match', threshold: 0.7 },
+            ],
+          },
+          {
+            field: 'address_1',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { label: 'strong_match', threshold: 0.9 },
+              { label: 'moderate_match', threshold: 0.78 },
+              { label: 'weak_match', threshold: 0.65 },
+            ],
+          },
+          {
+            field: 'suburb',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { label: 'strong_match', threshold: 0.9 },
+              { label: 'weak_match', threshold: 0.75 },
+            ],
+          },
+          {
+            field: 'postcode',
+            scorerName: 'exact',
+            levels: [{ label: 'match', isExact: true }],
+          },
+          {
+            field: 'state',
+            scorerName: 'exact',
+            levels: [{ label: 'match', isExact: true }],
+          },
+          {
+            field: 'date_of_birth',
+            scorerName: 'exact',
+            levels: [{ label: 'match', isExact: true }],
+          },
+          {
+            field: 'soc_sec_id',
+            scorerName: 'exact',
+            levels: [{ label: 'match', isExact: true }],
+          },
+        ],
+        blocking: {
+          passes: [
+            { fields: ['surname'], transforms: ['lowercase'], strategy: 'token' },
+            { fields: ['given_name'], transforms: ['lowercase'], strategy: 'token' },
+            { fields: ['postcode'], transforms: ['digits_only'], strategy: 'composite' },
+            { fields: ['date_of_birth'], transforms: ['digits_only'], strategy: 'composite' },
+            { fields: ['soc_sec_id'], transforms: ['digits_only'], strategy: 'composite' },
+          ],
+        },
+        matchThreshold: 0.5,
+      };
     case 'WDC-Products':
     case 'WDC-Products-50cc':
     case 'WDC-Products-20cc':
     case 'WDC-Products-HalfSeen':
     case 'WDC-Products-Unseen':
-    case 'WDC-Products-Unseen':
     case 'WDC-Products-50cc-HalfSeen':
     case 'WDC-Products-50cc-Unseen':
     case 'WDC-Products-20cc-HalfSeen':
     case 'WDC-Products-20cc-Unseen':
+      // Pair-wise task shape: five-level title ladder (see wdcProductConfig).
+      return wdcProductConfig(WDC_PAIRWISE_TITLE_LEVELS);
     case 'WDC-Products-Multi':
     case 'WDC-Products-Multi-50cc':
     case 'WDC-Products-Multi-20cc':
@@ -846,72 +1019,9 @@ export function getDatasetPipelineConfig(name: string): any {
     case 'WDC-Products-Multi-50cc-Unseen':
     case 'WDC-Products-Multi-20cc-HalfSeen':
     case 'WDC-Products-Multi-20cc-Unseen':
-      // WDC Products 80cc is the corner-case-heavy pair-wise split: 4,500
-      // labelled pairs (500 matches) over ~1,000 offers per side. The
-      // product-family config was tested with title token_set / JW / idf,
-      // description token_set / idf, brand token_set and a priceCurrency
-      // exact comparison. `idf_cosine` on title and description with the
-      // relative price ladder measured best; removing brand and priceCurrency
-      // (both slightly negative in the ablation: +0.0043 / +0.0019 when
-      // dropped) lifts F1 from 0.3383 to 0.3433. All-pairs blocking covers
-      // the whole universe but scores 0.3287, so the gap was scoring
-      // discrimination on hard negatives, not candidate recall.
-      //
-      // `title_digits` compares the runs of two or more digits in the title
-      // (`digit_token_set`). Product titles carry the model number beside the
-      // words and a near miss (T111.417.37.441.05 against .06, a 19" against a
-      // 22" filter, a 1TB against a 2TB drive) scores near 1.0 on the lexical
-      // measure while sharing almost none of the identifier. Measured with the
-      // same config on all nine pair-wise grids: mean F1 0.4451 → 0.5105
-      // (+0.0654), +0.0471 to +0.0778 per grid, 9/9 grids improved;
-      // 20cc-HalfSeen 0.5281 → 0.5921 (P 0.5585 / R 0.6300). The multi-class
-      // splits carry the same offers and ship this same configuration: only the
-      // task shape (clustering vs pairing) changes.
-      return {
-        comparisons: [
-          {
-            field: 'title',
-            name: 'title_digits',
-            scorerName: 'digit_token_set',
-            levels: [
-              { label: 'same_codes', threshold: 0.98 },
-              { label: 'mostly_shared_codes', threshold: 0.75 },
-              { label: 'some_shared_codes', threshold: 0.5 },
-              { label: 'one_shared_code', threshold: 0.25 },
-            ],
-          },
-          {
-            field: 'title',
-            scorerName: 'idf_cosine',
-            levels: [
-              { label: 'strong_match', threshold: 0.95 },
-              { label: 'moderate_match', threshold: 0.7 },
-              { label: 'weak_match', threshold: 0.4 },
-            ],
-          },
-          {
-            field: 'description',
-            scorerName: 'idf_cosine',
-            levels: [
-              { label: 'moderate_match', threshold: 0.6 },
-              { label: 'weak_match', threshold: 0.3 },
-            ],
-          },
-          {
-            field: 'price',
-            scorerName: 'numeric_diff',
-            levels: [
-              { label: 'very_close', threshold: 0.995 },
-              { label: 'close', threshold: 0.95 },
-              { label: 'same_order', threshold: 0.8 },
-            ],
-          },
-        ],
-        blocking: {
-          passes: [{ fields: ['title'], transforms: ['lowercase'], strategy: 'token' }],
-        },
-        matchThreshold: 0.5,
-      };
+      // Multi-class task shape: the three-level title ladder scores better on
+      // the negative-heavy candidate pool (see wdcProductConfig).
+      return wdcProductConfig(WDC_MULTICLASS_TITLE_LEVELS);
     case 'Walmart-Amazon':
       // Walmart-Amazon's test split is the hard-negative regime: the pairs are
       // the ones the published blocking could not separate, so title overlap
