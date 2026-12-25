@@ -77,6 +77,7 @@ export {
   soundexScorer,
   doubleMetaphoneScorer,
   tokenSortScorer,
+  digitTokenSetScorer,
   cjkPinyinScorer,
   tfidfCosineScorer,
   qgramJaccardScorer,

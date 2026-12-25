@@ -4,7 +4,7 @@
 
 import type { IScorer } from '../../../interfaces/IScorer.js';
 import type { FieldMetadata } from '../../../types/core.js';
-import { comparisonTokens } from '../../tokenize.js';
+import { comparisonTokens, foldComparisonText } from '../../tokenize.js';
 import { cjkOrganizationSimilarity, cjkPinyinSimilarity } from '../../../preprocessing/pinyin.js';
 import {
   levenshteinSimilarity,
@@ -293,6 +293,40 @@ export const tokenSetScorer: IScorer = {
 };
 
 /**
+ * Digit token set ratio: Jaccard index over the runs of two or more digits.
+ *
+ * Product titles and catalogue codes carry model numbers beside the words
+ * ("Tissot T111.417.37.441.05", "BB-MT800-PA"). A lexical scorer reads the
+ * whole title as one token among many, so a one-character model difference
+ * such as `.05` against `.06` still scores near 1.0 on character similarity and
+ * the hard negative survives. Comparing only the numeric runs isolates the
+ * identifier: the near miss drops to 3/7 while an exact model match is 1.0.
+ *
+ * Runs of one digit ("Size 5", "3M") are excluded because they are shared by
+ * unrelated records and would add evidence for a match rather than against it.
+ * The measure has no SQL expression; the SQL path patches it from the registry
+ * through `requiresUdf`, the same way it patches the string scorers.
+ */
+export function digitTokens(value: unknown): string[] {
+  const text = foldComparisonText(toString(value));
+  return [...new Set(text.match(/\d{2,}/g) ?? [])];
+}
+
+export const digitTokenSetScorer: IScorer = {
+  name: 'digit_token_set',
+  kernelized: false,
+  score(a: unknown, b: unknown, _field: FieldMetadata): number {
+    const setA = new Set(digitTokens(a));
+    const setB = new Set(digitTokens(b));
+    if (setA.size === 0 || setB.size === 0) return 0;
+    let shared = 0;
+    for (const token of setA) if (setB.has(token)) shared++;
+    if (shared === setA.size && shared === setB.size) return 1;
+    return shared / (setA.size + setB.size - shared);
+  },
+};
+
+/**
  * TF-IDF Cosine similarity using character bigrams as tokens.
  * Best for: product names, short text where bigram patterns matter.
  */
@@ -494,7 +528,7 @@ export const radialScorer: IScorer = {
 /**
  * All built-in scorers in a name-indexed map.
  *
- * 23 entries, 22 distinct measures: `qgram_tfidf` is the legacy name for
+ * 24 entries, 23 distinct measures: `qgram_tfidf` is the legacy name for
  * `qgram_jaccard`. Use {@link IMPLEMENTED_SCORER_COUNT} rather than restating
  * the number.
  */
@@ -512,6 +546,7 @@ export const ALL_SCORERS: Readonly<Record<string, IScorer>> = Object.freeze({
   double_metaphone: doubleMetaphoneScorer,
   token_sort: tokenSortScorer,
   token_set: tokenSetScorer,
+  digit_token_set: digitTokenSetScorer,
   cjk_pinyin: cjkPinyinScorer,
   cjk_org: cjkOrganizationScorer,
   tfidf_cosine: tfidfCosineScorer,

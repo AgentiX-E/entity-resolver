@@ -175,6 +175,56 @@ describe('in-memory and SQL pushdown parity', () => {
   });
 });
 
+describe('digit_token_set parity', () => {
+  it('scores the digit comparison with the same weight on both paths', async () => {
+    const left = [
+      { id: 'l0', title: 'Tissot T111.417.37.441.05 T-Race watch', price: '100' },
+      { id: 'l1', title: 'Garmin Striker 5cv GT-20TM fishfinder', price: '50' },
+    ];
+    const right = [
+      { id: 'r0', title: 'Tissot T111.417.37.441.06 T-Race watch', price: '100' },
+      { id: 'r1', title: 'Garmin Striker 5cv GT-20TM fishfinder', price: '50' },
+    ];
+    const config: PipelineConfig = {
+      comparisons: [
+        {
+          field: 'title',
+          name: 'title_digits',
+          scorerName: 'digit_token_set',
+          levels: [
+            { label: 'same_code', threshold: 0.99 },
+            { label: 'partial_code', threshold: 0.5 },
+          ],
+        },
+      ],
+      blocking: { passes: [{ fields: ['title'], transforms: ['lowercase'], strategy: 'token' }] },
+      matchThreshold: 0.5,
+    };
+
+    const memory = await linkRecords(
+      left.map((r) => ({ ...r })),
+      right.map((r) => ({ ...r })),
+      config,
+    );
+    const sql = await runSqlLinkage(
+      left.map((r) => ({ ...r })),
+      right.map((r) => ({ ...r })),
+      config,
+      create(),
+    );
+    const memoryPairs = new Map(
+      memory.scoredPairs.map((pair) => [`${pair.leftId}:${pair.rightId - left.length}`, pair]),
+    );
+    const sqlPairs = pairMap(
+      (sql.pairs as PairLike[]).filter((pair) => pair.score >= config.matchThreshold),
+    );
+    expect([...sqlPairs.keys()].sort()).toStrictEqual([...memoryPairs.keys()].sort());
+    for (const [key, pair] of memoryPairs) {
+      expect(sqlPairs.get(key)!.score).toBeCloseTo(pair.score, 4);
+    }
+  });
+});
+
 describe('streamed SQL source parity', () => {
   it('scores the same candidate pairs to the same weights as the in-memory path', async () => {
     const records = [

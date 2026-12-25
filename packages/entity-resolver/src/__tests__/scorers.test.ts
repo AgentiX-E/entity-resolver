@@ -15,6 +15,7 @@ import {
   soundexScorer,
   doubleMetaphoneScorer,
   tokenSortScorer,
+  digitTokenSetScorer,
   tfidfCosineScorer,
   qgramJaccardScorer,
   ensembleScorer,
@@ -438,6 +439,7 @@ describe('Property: identical strings return 1 for most scorers', () => {
     'ensemble', // composite scorers may not return exactly 1
     'date_diff', // date scorer breaks on non-date strings
     'exact', // returns 0 for empty strings
+    'digit_token_set', // a string without a two-digit run carries no identifier
   ]);
 
   for (const [name, scorer] of Object.entries(ALL_SCORERS)) {
@@ -512,5 +514,62 @@ describe('Semantic accuracy (precise expected values)', () => {
     const scorer = jaroWinklerScorer;
     const result = scorer.score('Martha', 'Marhta', TEST_FIELD);
     expect(result).toBeGreaterThan(0.95);
+  });
+});
+
+// ─── digit_token_set ─────────────────────────────────────────────────
+
+describe('digit_token_set scorer', () => {
+  const scorer = digitTokenSetScorer;
+
+  it('registers under the name the pipeline resolves', () => {
+    expect(scorer.name).toBe('digit_token_set');
+    expect(ALL_SCORERS.digit_token_set).toBe(scorer);
+  });
+
+  it('returns 1 for identical strings carrying a digit run', () => {
+    expect(scorer.score('Tissot T111.417.37.441.05', 'Tissot T111.417.37.441.05', TEST_FIELD)).toBe(
+      1,
+    );
+  });
+
+  it('computes the Jaccard index over the digit runs', () => {
+    // {500, 2009} vs {500}: shared 1, union 2.
+    expect(scorer.score('Canon SD500 2009', 'Canon SD500', TEST_FIELD)).toBeCloseTo(0.5, 6);
+    // {12, 34} vs {12, 34, 56}: shared 2, union 3.
+    expect(scorer.score('part 12-34', 'part 12-34-56', TEST_FIELD)).toBeCloseTo(2 / 3, 6);
+  });
+
+  it('treats a one-digit number as too common to be an identifier', () => {
+    expect(scorer.score('Size 5', 'Size 5', TEST_FIELD)).toBe(0);
+    expect(scorer.score('Size 5', 'Size 6', TEST_FIELD)).toBe(0);
+  });
+
+  it('returns 0 when either side has no identifier', () => {
+    expect(scorer.score('Ice Watch', 'Ice Watch 001256', TEST_FIELD)).toBe(0);
+    expect(scorer.score('', '12', TEST_FIELD)).toBe(0);
+    expect(scorer.score(null, '12', TEST_FIELD)).toBe(0);
+  });
+
+  it('is order-insensitive and folds full-width digits', () => {
+    expect(scorer.score('model 12 34', 'model 34 12', TEST_FIELD)).toBe(1);
+    expect(scorer.score('１２３ model', '123 model', TEST_FIELD)).toBe(1);
+  });
+
+  it('separates a one-character model difference from an exact model match', () => {
+    const nearMiss = scorer.score('T111.417.37.441.05', 'T111.417.37.441.06', TEST_FIELD);
+    const exact = scorer.score('T111.417.37.441.05', 'T111.417.37.441.05', TEST_FIELD);
+    expect(nearMiss).toBeLessThan(exact);
+    // {111, 417, 37, 441, 05} vs {111, 417, 37, 441, 06}: 4 / 6.
+    expect(nearMiss).toBeCloseTo(4 / 6, 6);
+  });
+
+  it('differs from token_set on the same titles', () => {
+    // token_set counts every word as evidence; the digit measure isolates the
+    // code, which is why a model number carry more weight here.
+    const titleA = 'Canon SD500 PowerShot';
+    const titleB = 'Canon SD700 PowerShot';
+    expect(ALL_SCORERS.token_set!.score(titleA, titleB, TEST_FIELD)).toBeCloseTo(2 / 4, 6);
+    expect(scorer.score(titleA, titleB, TEST_FIELD)).toBe(0);
   });
 });

@@ -383,7 +383,10 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
     await backend.createFunction(scorerName, (a, b) => score(a, b));
   }
   const needsTokenizer = comparisons.some(
-    (c) => c.scorerName === 'token_set' || c.scorerName === 'idf_cosine',
+    (c) =>
+      c.scorerName === 'token_set' ||
+      c.scorerName === 'idf_cosine' ||
+      c.scorerName === 'digit_token_set',
   );
   if (needsTokenizer) {
     for (const statement of tokenizerMacroSql()) await backend.exec(statement);
@@ -1096,6 +1099,25 @@ function tokenJaccard(left: string, right: string): string {
 }
 
 /**
+ * Digit-token Jaccard similarity as a SQL expression, in [0, 1].
+ *
+ * Mirrors `digitTokenSetScorer`: `er_fold` matches the JavaScript fold, the
+ * regex extracts the runs of two or more digits, and the two distinct lists are
+ * compared with the same intersection-over-union as `tokenJaccard`. A pair with
+ * no digit run on either side evaluates to NULL like `tokenJaccard`, which the
+ * level builder already treats as no evidence.
+ */
+function digitTokenJaccard(left: string, right: string): string {
+  return `list_transform(
+    [list_distinct(COALESCE(regexp_extract_all(er_fold(${left}), '\\d{2,}', 0), []))],
+    a -> list_transform(
+      [list_distinct(COALESCE(regexp_extract_all(er_fold(${right}), '\\d{2,}', 0), []))],
+      b -> len(list_intersect(a, b))::DOUBLE / NULLIF(len(list_distinct(list_concat(a, b))), 0)
+    )[1]
+  )[1]`;
+}
+
+/**
  * IDF-weighted cosine of two pre-materialised token vectors, in [0, 1].
  *
  * Each record's tokens arrive as a `MAP(token → IDF weight)` plus the vector's
@@ -1153,6 +1175,8 @@ function renderSimilarity(scorerName: string, left: string, right: string): stri
   switch (scorerName) {
     case 'token_set':
       return tokenJaccard(left, right);
+    case 'digit_token_set':
+      return digitTokenJaccard(left, right);
     case 'token_sort':
       // Registered by the backend alongside `ensemble_similarity`.
       return `token_sort_similarity(${a},${b})`;
@@ -1660,6 +1684,7 @@ const DUCKDB_SCORER_MAP: Readonly<Record<string, string>> = {
   ensemble: 'ensemble_similarity',
   token_sort: 'token_sort_similarity',
   token_set: '__token_jaccard__',
+  digit_token_set: '__digit_token_jaccard__',
   // Rendered as a trigram-set expression in `renderSimilarity`, not called.
   qgram_jaccard: '__qgram_jaccard__',
   qgram_tfidf: '__qgram_jaccard__',
