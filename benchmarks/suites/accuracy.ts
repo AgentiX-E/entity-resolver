@@ -410,7 +410,7 @@ function wdcProductConfig(
         // word-token pass drops those runs once they exceed the document
         // frequency ceiling, so a digit-run pass restores them as keys of
         // their own. On the labelled pair-wise splits this lifts candidate
-        // recall from 0.906-0.966 to 0.940-0.976 and the nine-cell mean F1 by
+        // recall from 0.906-0.966 to 0.940-0.974 and the nine-cell mean F1 by
         // +0.0033 (0.5179 -> 0.5211, 7/9 cells); on the negative-heavy
         // multi-class candidate pool the extra pairs cost -0.0028 (2/9), so
         // the pass is enabled for the pair-wise task only.

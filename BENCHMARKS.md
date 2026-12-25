@@ -199,11 +199,11 @@ word-token pass prunes once it exceeds the document-frequency ceiling
 tokenizer splits differently (`FE20mm F1.8` against `FE 20mm f/1.8`). A new
 blocking transform `digit_runs` emits each digit run as its own token
 (`FE20mm F1.8` -> `20 1 8`), and the pair-wise product configuration now runs
-a second token pass on it. Candidate recall rises to 0.940-0.976 and the
+a second token pass on it. Candidate recall rises to 0.940-0.974 and the
 nine-cell mean F1 moves 0.5179 -> **0.5211** (+0.0033, 7/9 cells positive:
 50cc +0.0107, 50cc-Unseen +0.0068, 20cc-Unseen +0.0048, 20cc +0.0047,
 80cc +0.0022, 50cc-HalfSeen +0.0022, HalfSeen +0.0004; 80cc-Unseen -0.0015,
-20cc-HalfSeen -0.0009) for 1.8k-3.3k extra candidates per split (8-12%) and
+20cc-HalfSeen -0.0009) for 1.8k-3.3k extra candidates per split (9-17%) and
 3.5-5.1 s per run. The same pass loses on the negative-heavy multi-class
 candidate pool (-0.0028 mean, 2/9 cells), so it is enabled through the
 task-shape option and only the pair-wise task carries it. This is a
@@ -677,7 +677,7 @@ digit-run pass above). **WDC Products pair-wise moves 0.4325 -> 0.4347 (80cc),
 0.4623 -> 0.4608 (Unseen), 0.5298 -> 0.5320 (50cc-HalfSeen), 0.5270 -> 0.5338
 (50cc-Unseen), 0.5919 -> 0.5910 (20cc-HalfSeen) and 0.5913 -> 0.5961
 (20cc-Unseen)** --- nine-cell mean 0.5179 -> **0.5211** (+0.0033, 7/9 cells), at
-the cost of 1.8k-3.3k extra candidates per split (8-12%). The multi-class grid
+the cost of 1.8k-3.3k extra candidates per split (9-17%). The multi-class grid
 is unchanged at every cell (the pass is off there: it measures -0.0028 mean on
 the negative-heavy pool), and every other board reproduces to four decimals.
 The module ablation is re-run and merged to 248 rows (the 9 WDC pair-wise

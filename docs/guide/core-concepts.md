@@ -142,7 +142,7 @@ blocking: {
 ```
 
 On the WDC Products pair-wise grid the second pass raises labelled-positive
-candidate recall from 0.906–0.966 to 0.940–0.976 and the nine-cell mean F1 from
+candidate recall from 0.906–0.966 to 0.940–0.974 and the nine-cell mean F1 from
 0.5179 to 0.5211 (+0.0033, 7/9 cells) for 1.8k–3.3k extra candidates per split.
 On a negative-heavy candidate pool (the multi-class grid) the same pass costs
 0.0028 mean, so enable it where a missed positive is the expensive error — the
