@@ -26,6 +26,7 @@ import { runBoundaryGate } from './boundary-gate.js';
 import { pairKey } from '../matching/sql-comparison.js';
 import type { BoundaryGateReport, GatePools } from './boundary-gate.js';
 import type { BlockingConfig, BlockingPass, TokenVocabulary } from '../blocking/types.js';
+import { DEFAULT_TOP_K } from '../blocking/types.js';
 import { MISSING_LEVEL, comparisonKey } from '../matching/comparison.js';
 import type { ComparisonLevel, ComparisonSpec } from '../matching/comparison.js';
 import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
@@ -428,17 +429,14 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
     // keeps the backend-agnostic contract intact without assuming the engine
     // inferred numeric types.
     await backend.exec(
-      `CREATE TABLE ${blockedTable} AS
-WITH k AS (
-  SELECT CAST(__row_id AS BIGINT) AS k_row,
-         CAST(__pass AS INTEGER) AS k_pass,
-         __key AS k_key,
-         CAST(__side AS INTEGER) AS k_side
-  FROM ${keyTable}
-)
-SELECT DISTINCT l.k_row AS left_id, r.k_row AS right_id
-FROM k l JOIN k r ON l.k_pass = r.k_pass AND l.k_key = r.k_key
-WHERE ${sidePredicate}`,
+      renderBlockedPairsSql({
+        keyTable,
+        blockedTable,
+        passes,
+        lineage,
+        totalRecords: args.inputRows,
+        sidePredicate,
+      }),
     );
     const blockedRows = await backend.rowCount(blockedTable);
     const blockingMs = performance.now() - t0;
@@ -745,6 +743,104 @@ ${joins.join('\n')}`,
 }
 
 // ─── Blocking-key materialisation ─────────────────────────────────
+
+interface BlockedPairsArgs {
+  readonly keyTable: string;
+  readonly blockedTable: string;
+  readonly passes: readonly BlockingPass[];
+  readonly lineage: 'dedupe' | 'linkage';
+  readonly totalRecords: number;
+  readonly sidePredicate: string;
+}
+
+/**
+ * Candidate-pair SQL for every pass, as one `CREATE TABLE ... AS`.
+ *
+ * Plain passes join on the shared key; a `topk` pass instead scores the pairs
+ * that share a token with the idf-weighted cosine and keeps the best
+ * `topK` neighbours of every left record. In a dedupe pool both directions are
+ * scored and folded to `(min, max)` exactly as `topKDedupePairs` does, so the
+ * two backends produce one candidate set from one definition.
+ */
+function renderBlockedPairsSql(args: BlockedPairsArgs): string {
+  const ctes: string[] = [
+    `k AS (
+  SELECT CAST(__row_id AS BIGINT) AS k_row,
+         CAST(__pass AS INTEGER) AS k_pass,
+         __key AS k_key,
+         CAST(__side AS INTEGER) AS k_side
+  FROM ${args.keyTable}
+)`,
+  ];
+  const branches: string[] = [];
+  const plain: number[] = [];
+  args.passes.forEach((pass, index) => {
+    if (pass.strategy !== 'topk') {
+      plain.push(index);
+      return;
+    }
+    const limit = Math.floor(pass.topK ?? DEFAULT_TOP_K);
+    if (!(limit > 0)) return;
+    ctes.push(
+      `idf_${index} AS (
+  SELECT k_key, count(*) AS d FROM k WHERE k_pass = ${index} GROUP BY k_key
+)`,
+      `recw_${index} AS (
+  SELECT k_side AS side, k_row AS row_id,
+         sum(ln(${args.totalRecords} * 1.0 / i.d)) AS sw
+  FROM k JOIN idf_${index} i ON i.k_key = k.k_key
+  WHERE k.k_pass = ${index}
+  GROUP BY 1, 2
+)`,
+    );
+    branches.push(renderTopKPassSql(index, limit, args));
+  });
+  if (plain.length > 0) {
+    branches.push(
+      `SELECT l.k_row AS left_id, r.k_row AS right_id
+FROM k l JOIN k r ON l.k_pass = r.k_pass AND l.k_key = r.k_key
+WHERE ${args.sidePredicate} AND l.k_pass IN (${plain.join(', ')})`,
+    );
+  }
+  const body =
+    branches.length === 0
+      ? 'SELECT CAST(NULL AS BIGINT) AS left_id, CAST(NULL AS BIGINT) AS right_id WHERE FALSE'
+      : branches
+          .map((branch) => `SELECT left_id, right_id FROM (${branch}) b`)
+          .join('\n  UNION ALL\n  ');
+  return `CREATE TABLE ${args.blockedTable} AS
+WITH ${ctes.join(',\n')}
+SELECT DISTINCT left_id, right_id FROM (
+  ${body}
+) cand`;
+}
+
+/** One `topk` pass branch: idf-weighted cosine, top-`limit` per left record. */
+function renderTopKPassSql(index: number, limit: number, args: BlockedPairsArgs): string {
+  const linkage = args.lineage === 'linkage';
+  const rightSide = linkage ? SIDE_RIGHT : SIDE_LEFT;
+  const selfGuard = linkage ? '' : ' AND b.k_row <> a.k_row';
+  const inner = `SELECT a.k_row AS left_id, b.k_row AS right_id,
+       sum(ln(${args.totalRecords} * 1.0 / i.d)) AS shared
+FROM k a
+JOIN idf_${index} i ON i.k_key = a.k_key
+JOIN k b ON b.k_key = a.k_key AND b.k_pass = ${index} AND b.k_side = ${rightSide}
+WHERE a.k_pass = ${index} AND a.k_side = ${SIDE_LEFT}${selfGuard}
+GROUP BY 1, 2`;
+  const scored = `SELECT p.left_id AS left_id, p.right_id AS right_id,
+       CASE WHEN la.sw > 0 AND lb.sw > 0 THEN p.shared / sqrt(la.sw * lb.sw) ELSE 0 END AS score
+FROM (${inner}) p
+JOIN recw_${index} la ON la.side = ${SIDE_LEFT} AND la.row_id = p.left_id
+JOIN recw_${index} lb ON lb.side = ${rightSide} AND lb.row_id = p.right_id`;
+  const ranked = `SELECT left_id, right_id FROM (
+  SELECT left_id, right_id,
+         row_number() OVER (PARTITION BY left_id ORDER BY score DESC, right_id) AS rn
+  FROM (${scored}) s
+) r WHERE rn <= ${limit}`;
+  if (linkage) return ranked;
+  return `SELECT DISTINCT least(left_id, right_id) AS left_id, greatest(left_id, right_id) AS right_id
+FROM (${ranked}) u`;
+}
 
 /**
  * Compute the token vocabulary for each pass over both pools.

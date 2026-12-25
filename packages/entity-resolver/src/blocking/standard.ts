@@ -6,9 +6,12 @@ import {
   applyBlockingTransforms,
   computeReductionRatio,
   defaultMaxTokenFrequency,
+  DEFAULT_TOP_K,
+  DIGIT_TOKEN_PREFIX,
   parseCandidatePairs,
   splitBlockingTokens,
 } from './types.js';
+import { topKDedupePairs } from './topk.js';
 import { getFieldString } from '../types/core.js';
 import { BlockingError } from '../errors/hierarchy.js';
 
@@ -45,8 +48,27 @@ export function standardBlocking(
   ];
 
   let totalBlockCount = 0;
+  const pairCap = config.maxCandidatePairs ?? MAX_CANDIDATE_PAIRS;
 
   for (const pass of passes) {
+    if (pass.strategy === 'topk') {
+      // A topk pass bounds its own candidate count by construction, so it does
+      // not enumerate pairs inside blocks; the keys are still built by the
+      // shared key builder so the SQL backend sees the same tokens.
+      const keysByRecord = records.map((record) => buildBlockingKeys(record, pass));
+      const pairs = topKDedupePairs(keysByRecord, pass.topK ?? DEFAULT_TOP_K);
+      if (pairSet.size + pairs.length > pairCap) {
+        throw new BlockingError(
+          `Blocking pass on [${pass.fields.join(', ')}] with transforms ` +
+            `[${pass.transforms.join(', ')}] would exceed ${pairCap} candidate ` +
+            `pairs (topK: ${pass.topK ?? DEFAULT_TOP_K} over ${totalRecords} records).`,
+        );
+      }
+      for (const pair of pairs) pairSet.add(`${pair.leftId}:${pair.rightId}`);
+      totalBlockCount += new Set(keysByRecord.flat()).size;
+      continue;
+    }
+
     // Group records by blocking key. A token pass emits several keys per
     // record, so the inner loop is over keys rather than a single key.
     const blocks = new Map<string, number[]>();
@@ -66,10 +88,10 @@ export function standardBlocking(
     for (const [, indices] of blocks) {
       if (indices.length < 2) continue;
       const added = (indices.length * (indices.length - 1)) / 2;
-      if (pairSet.size + added > MAX_CANDIDATE_PAIRS) {
+      if (pairSet.size + added > pairCap) {
         throw new BlockingError(
           `Blocking pass on [${pass.fields.join(', ')}] with transforms ` +
-            `[${pass.transforms.join(', ')}] would exceed ${MAX_CANDIDATE_PAIRS} candidate ` +
+            `[${pass.transforms.join(', ')}] would exceed ${pairCap} candidate ` +
             `pairs (largest block: ${indices.length} of ${totalRecords} records). ` +
             `The key is too coarse — add a more selective field or a substring transform.`,
         );
@@ -103,9 +125,9 @@ export function standardBlocking(
  * working blocking while quietly discarding every other token.
  */
 export function buildBlockingKey(record: Record<string, unknown>, pass: BlockingPass): string {
-  if (pass.strategy === 'token') {
+  if (pass.strategy === 'token' || pass.strategy === 'topk') {
     throw new BlockingError(
-      `Pass on [${pass.fields.join(', ')}] uses token blocking, which has no single key. ` +
+      `Pass on [${pass.fields.join(', ')}] uses ${pass.strategy} blocking, which has no single key. ` +
         `Use buildBlockingKeys() to obtain every key it emits.`,
     );
   }
@@ -132,18 +154,53 @@ export function buildBlockingKeys(
   pass: BlockingPass,
   vocabulary?: TokenVocabulary,
 ): string[] {
+  if (pass.strategy === 'topk')
+    return tokenKeys(record, pass, undefined, pass.digitTokens === true);
   if (pass.strategy !== 'token') {
     const key = buildBlockingKey(record, pass);
     return key === '' ? [] : [key];
   }
+  return tokenKeys(record, pass, vocabulary, false);
+}
+
+/**
+ * Token keys a record contributes to a `token` or `topk` pass.
+ *
+ * Each key is namespaced by field so that a token shared by a title and a
+ * manufacturer does not form a cross-field block; `topk` scoring works over
+ * the same namespaced keys, which keeps `#16` from a title distinct from a
+ * manufacturer code. Digit runs are extracted after the transforms run so
+ * `digit_runs` and `lowercase` shape the text first, and a run is only kept
+ * once per record because cosine over sets counts a repeated code once.
+ */
+function tokenKeys(
+  record: Record<string, unknown>,
+  pass: BlockingPass,
+  vocabulary: TokenVocabulary | undefined,
+  digitTokens: boolean,
+): string[] {
   const keys: string[] = [];
   const minLength = pass.minTokenLength ?? undefined;
   for (const field of pass.fields) {
     const raw = getFieldString(record, field).trim();
     if (raw === '') continue;
-    for (const token of splitBlockingTokens(raw, pass.transforms, minLength)) {
+    const words = splitBlockingTokens(raw, pass.transforms, minLength);
+    for (const token of words) {
       if (vocabulary !== undefined && !vocabulary.has(token)) continue;
       keys.push(`${field}:${token}`);
+    }
+    if (digitTokens) {
+      const floor = minLength ?? 2;
+      // A bare number is already a word token; namespacing a second copy of it
+      // would weight the same evidence twice. Only a run embedded in a word
+      // ("20mm" -> "20", "250gb" -> "250") adds a key the tokenizer did not.
+      const wordSet = new Set(words);
+      const seen = new Set<string>();
+      for (const run of applyBlockingTransforms(raw, pass.transforms).match(/\d+/g) ?? []) {
+        if (run.length < floor || wordSet.has(run) || seen.has(run)) continue;
+        seen.add(run);
+        keys.push(`${field}:${DIGIT_TOKEN_PREFIX}${run}`);
+      }
     }
   }
   return keys;

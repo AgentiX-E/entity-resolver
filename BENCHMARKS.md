@@ -236,6 +236,29 @@ shipped comparison set scores **0.5160 F1** (P 0.3728, R 0.8380) on the 4,500
 labelled test pairs in 4.1 s, with 1,739 of the 4,500 pairs in the candidate
 set. The board is wired into the Benchmark workflow and its artifact upload.
 
+**Ranked-retrieval blocking (`strategy: topk`, new in this run).** The blocking
+board named the frequency ceiling as the recall ceiling, so the same data was
+used to test a ranked-retrieval pass: every pair that shares a token is scored
+by the idf-weighted cosine over the pass's token set (`idf = ln(N / df)`,
+`cosine = sum(idf of shared) / sqrt(norm_l * norm_r)`) and each left record
+keeps its best `topK` right neighbours. Tokens are never dropped for being
+common — the per-record cap bounds the candidate count instead — and
+`digitTokens: true` adds a `#`-namespaced token for every digit run embedded in
+a word ("200gb" -> `#200`) that is not already a word token. On WDC Block small
+the k=50 pass keeps **491/500 positives (0.9820) in 244,783 candidates**
+(98.98% reduction, 0.50 s blocking) — 19% fewer candidates than the shipped
+passes for +3.8 points of recall, and above the published BM25 operating point
+(0.9686 at 250k) at a comparable budget. Without the digit tokens it keeps
+488/500 (0.9760) at 243,403 candidates; k=80 keeps 495/500 (0.9900) at
+384,938. End-to-end on the same 4,500-pair universe the k=50 pass scores
+0.5159 F1 (P 0.3685, R 0.8600) and k=80 scores 0.5161 against the shipped
+0.5160: the recall gain is real but the ranker's precision drops in step, so
+the shipped product passes keep the accuracy board. On the WDC Products
+pair-wise nine-cell grid the k=50 pass lowers the mean F1 from 0.5211 to
+0.5184 because the larger candidate pool shifts EM's prior; it stays an
+opt-in strategy, measured on the blocking board and covered by parity tests
+(in-memory and SQL produce the same candidate set on both lineages).
+
 **Scoring rows were multiplied when two comparisons shared a field** (fixed in
 this run). The term-frequency pass built its vocabulary once per comparison on
 a field, not once per field: Abt-Buy compares `name` twice (digit tokens and

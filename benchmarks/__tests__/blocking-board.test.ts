@@ -37,6 +37,18 @@ describe('blocking board variants', () => {
     blockingVariants();
     expect(first.every((p) => p.maxTokenFrequency === undefined)).toBe(true);
   });
+
+  it('adds cosine top-k retrieval variants with k and digit flags', () => {
+    const topk = blockingVariants().filter((v) => v.name.startsWith('cosine top-k'));
+    expect(topk.map((v) => v.name)).toStrictEqual([
+      'cosine top-k k=50 (title words, no digit runs)',
+      'cosine top-k k=50 (title words + digit runs)',
+      'cosine top-k k=80 (title words + digit runs)',
+    ]);
+    expect(topk.map((v) => v.passes[0]!.strategy)).toStrictEqual(['topk', 'topk', 'topk']);
+    expect(topk.map((v) => v.passes[0]!.topK)).toStrictEqual([50, 50, 80]);
+    expect(topk.map((v) => v.passes[0]!.digitTokens)).toStrictEqual([false, true, true]);
+  });
 });
 
 describe('blocking board candidate metrics', () => {
@@ -72,6 +84,17 @@ describe('blocking board markdown', () => {
       threshold: -2.6837,
       totalMs: 4118,
     },
+    retrievalEndToEnd: [
+      {
+        name: 'cosine top-k k=50 (title words + digit runs)',
+        labelledInCandidates: 1845,
+        precision: 0.3685,
+        recall: 0.86,
+        f1: 0.5159,
+        threshold: -2.1465,
+        totalMs: 3825,
+      },
+    ],
     variants: [
       {
         name: 'shipped (title, title digit runs)',
@@ -94,6 +117,9 @@ describe('blocking board markdown', () => {
     );
     expect(md).toContain('| F1 | 0.5160 |');
     expect(md).toContain('| BM25 | 50 | 96.86% | 250,000 |');
+    expect(md).toContain(
+      '| cosine top-k k=50 (title words + digit runs) | 1,845 | 0.3685 | 0.8600 | 0.5159 |',
+    );
     expect(md).toContain('Protocol differs');
   });
 });

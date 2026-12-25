@@ -1,0 +1,175 @@
+/**
+ * The top-k blocking statement the SQL pipeline emits.
+ *
+ * Assertions are about the generated SQL: a topk pass must not take the
+ * plain token join (that would enumerate every pair inside a token block),
+ * must carry its own idf and cosine window, and must fold a dedupe pool the
+ * way `topKDedupePairs` does. Whether DuckDB evaluates it to the same
+ * candidate set as the in-memory path is checked against a real engine in
+ * `src/node/__tests__/sql-topk-blocking.test.ts`.
+ */
+import { describe, it, expect } from 'vitest';
+import type { ISqlBackend, SqlRow } from '../../interfaces/ISqlBackend.js';
+import { runSqlLinkage, runSqlPipeline } from '../../pipeline/sql-pipeline.js';
+import type { PipelineConfig } from '../../pipeline/runner.js';
+
+class RecordingBackend implements ISqlBackend {
+  readonly execs: string[] = [];
+
+  query(): Promise<SqlRow[]> {
+    return Promise.resolve([]);
+  }
+
+  createTempTable(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  async streamToTable(source: AsyncIterable<Record<string, unknown>>): Promise<void> {
+    for await (const row of source) {
+      if (row === null) return;
+    }
+  }
+
+  rowCount(): Promise<number> {
+    return Promise.resolve(2);
+  }
+
+  dropTempTable(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  exec(sql: string): Promise<void> {
+    this.execs.push(sql);
+    return Promise.resolve();
+  }
+
+  close(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  /** The statement that builds the candidate table. */
+  blockedSql(): string {
+    return this.execs.find((sql) => /CREATE TABLE __er_b_/i.test(sql)) ?? '';
+  }
+}
+
+const BASE: PipelineConfig = {
+  comparisons: [],
+  blocking: { passes: [] },
+  matchThreshold: 0.5,
+};
+
+const tokenPass = {
+  fields: ['title'],
+  transforms: ['lowercase'] as const,
+  strategy: 'token' as const,
+};
+
+describe('topk SQL generation', () => {
+  it('ranks neighbours with a cosine window instead of joining token blocks', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(
+      [{ title: 'alpha beta' }],
+      [{ title: 'alpha beta' }],
+      {
+        ...BASE,
+        blocking: {
+          passes: [
+            {
+              fields: ['title'],
+              transforms: ['lowercase'],
+              strategy: 'topk',
+              topK: 7,
+              digitTokens: true,
+            },
+          ],
+        },
+      },
+      backend,
+    );
+    const sql = backend.blockedSql();
+    expect(sql).toContain('row_number() OVER (PARTITION BY left_id ORDER BY score DESC, right_id)');
+    expect(sql).toContain('idf_0');
+    expect(sql).toContain('recw_0');
+    expect(sql).toContain('rn <= 7');
+    expect(sql).not.toContain('IN (');
+    expect(sql).not.toContain('b.k_row <> a.k_row');
+  });
+
+  it('keeps the plain join for token passes and unions it with the topk branch', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(
+      [{ title: 'alpha beta' }, { title: 'alpha beta' }],
+      {
+        ...BASE,
+        blocking: {
+          passes: [tokenPass, { fields: ['title'], transforms: ['lowercase'], strategy: 'topk' }],
+        },
+      },
+      backend,
+    );
+    const sql = backend.blockedSql();
+    expect(sql).toContain('UNION ALL');
+    expect(sql).toContain('l.k_pass IN (0)');
+    expect(sql).toContain('idf_1');
+    expect(sql).toContain('rn <= 50');
+  });
+
+  it('folds a dedupe pool with least/greatest and excludes self pairs', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(
+      [{ title: 'alpha beta' }, { title: 'alpha beta' }],
+      {
+        ...BASE,
+        blocking: {
+          passes: [{ fields: ['title'], transforms: ['lowercase'], strategy: 'topk', topK: 3 }],
+        },
+      },
+      backend,
+    );
+    const sql = backend.blockedSql();
+    expect(sql).toContain('DISTINCT least(left_id, right_id)');
+    expect(sql).toContain('greatest(left_id, right_id)');
+    expect(sql).toContain('b.k_row <> a.k_row');
+    expect(sql).toContain('rn <= 3');
+  });
+
+  it('emits an empty candidate table when every topk pass has a non-positive k', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(
+      [{ title: 'alpha beta' }],
+      {
+        ...BASE,
+        blocking: {
+          passes: [{ fields: ['title'], transforms: ['lowercase'], strategy: 'topk', topK: 0 }],
+        },
+      },
+      backend,
+    );
+    const sql = backend.blockedSql();
+    expect(sql).toContain('WHERE FALSE');
+    expect(sql).not.toContain('row_number()');
+    expect(sql).not.toContain('idf_0');
+  });
+
+  it('drops the topk branch when k is non-positive but keeps the token branch', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(
+      [{ title: 'alpha beta' }],
+      {
+        ...BASE,
+        blocking: {
+          passes: [
+            tokenPass,
+            { fields: ['title'], transforms: ['lowercase'], strategy: 'topk', topK: -1 },
+          ],
+        },
+      },
+      backend,
+    );
+    const sql = backend.blockedSql();
+    expect(sql).toContain('l.k_pass IN (0)');
+    expect(sql).not.toContain('idf_');
+    expect(sql).not.toContain('UNION ALL');
+  });
+});

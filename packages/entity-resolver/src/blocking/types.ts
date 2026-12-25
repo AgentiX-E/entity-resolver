@@ -27,6 +27,13 @@ export interface BlockingConfig {
   readonly maxBlockSize?: number;
   /** Transforms to apply to blocking keys. */
   readonly transforms?: readonly BlockingTransform[];
+  /**
+   * Hard ceiling on materialised candidate pairs, overriding
+   * `MAX_CANDIDATE_PAIRS` (12,000,000). A caller that runs under a tighter
+   * memory budget can lower it, and a test can lower it to exercise the guard
+   * without allocating millions of pairs.
+   */
+  readonly maxCandidatePairs?: number;
 }
 
 /**
@@ -40,7 +47,7 @@ export interface BlockingConfig {
  *   leading brand diverges ("Canon PowerShot SD500" vs "SD500 Digital Camera")
  *   yet they still share `sd500`, and a composite key cannot express that.
  */
-export type BlockingStrategy = 'composite' | 'token';
+export type BlockingStrategy = 'composite' | 'token' | 'topk';
 
 /** A single blocking pass in a multi-pass strategy. */
 export interface BlockingPass {
@@ -60,6 +67,27 @@ export interface BlockingPass {
    * ubiquitous words ("for", "and") expand to quadratic blocks.
    */
   readonly maxTokenFrequency?: number;
+  /**
+   * Neighbours kept per record in `topk` mode. Default: `DEFAULT_TOP_K`.
+   *
+   * A `topk` pass scores every pair of records that share at least one token
+   * (idf-weighted cosine over the pass's token set) and keeps the best `topK`
+   * neighbours of each record. The candidate count is therefore bounded by
+   * `topK` times the pool size regardless of how common the tokens are, which
+   * is what lets a product title keep a ubiquitous word such as "apple" or a
+   * shared capacity ("16") that a document-frequency ceiling would drop.
+   */
+  readonly topK?: number;
+  /**
+   * In `topk` mode, add every run of digits (`#16`, `#500`) to the pass's token
+   * set alongside the word tokens.
+   *
+   * Product titles share model numbers and capacities more reliably than words
+   * ("WD 250GB ..." vs "Western Digital ... 250 GB"), and on WDC Block small
+   * the digit runs lift top-50 recall from 0.9520 (words only) to 0.9740 at the
+   * same candidate budget. Off by default so non-numeric corpora are unaffected.
+   */
+  readonly digitTokens?: boolean;
 }
 
 /**
@@ -74,6 +102,18 @@ export type TokenVocabulary = ReadonlySet<string>;
 
 /** Default token length floor and document-frequency policy for `token` passes. */
 export const DEFAULT_MIN_TOKEN_LENGTH = 2;
+
+/** Default neighbour count for a `topk` pass. */
+export const DEFAULT_TOP_K = 50;
+
+/**
+ * Namespace for digit-run tokens inside a `topk` pass (`#16`).
+ *
+ * Word tokens are alphanumeric, so no word token can collide with a
+ * digit-run token — including a word that itself starts with `#` is impossible
+ * after the tokenizer folds non-alphanumerics away.
+ */
+export const DIGIT_TOKEN_PREFIX = '#';
 
 /**
  * Adaptive document-frequency ceiling for token blocking.

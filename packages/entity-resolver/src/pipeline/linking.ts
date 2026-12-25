@@ -16,7 +16,9 @@ import {
   uniformParameters,
 } from '../fellegi-sunter/level-training.js';
 import { chanceLevelRows } from './chance-sample.js';
-import { standardBlocking } from '../blocking/standard.js';
+import { standardBlocking, buildBlockingKeys } from '../blocking/standard.js';
+import { topKLinkagePairs } from '../blocking/topk.js';
+import { DEFAULT_TOP_K } from '../blocking/types.js';
 import { connectedComponents } from '../clustering/algorithms.js';
 
 // ─── Gazetteer Matching ──────────────────────────────────────────
@@ -188,12 +190,40 @@ export async function linkRecords(
   // Generate candidate pairs via blocking or all cross-set
   let candidates: CandidatePair[];
   if (config.blocking?.passes && config.blocking.passes.length > 0) {
-    const blockingResult = standardBlocking(allRecords, config.blocking);
-    // Keep cross-set pairs only. `standardBlocking` emits each pair once with
-    // `leftId < rightId`, and the two sets are contiguous halves of the corpus,
-    // so this reduces to "the left member is a left-set record". The exclusive
-    // test states that without enumerating an orientation that cannot occur.
-    candidates = blockingResult.pairs.filter((p) => p.leftId < leftCount !== p.rightId < leftCount);
+    const passes = config.blocking.passes;
+    const topkPasses = passes.filter((pass) => pass.strategy === 'topk');
+    const blockPasses = passes.filter((pass) => pass.strategy !== 'topk');
+    const crossPairs = new Map<string, CandidatePair>();
+    if (blockPasses.length > 0) {
+      const blockingResult = standardBlocking(allRecords, {
+        ...config.blocking,
+        passes: blockPasses,
+      });
+      // Keep cross-set pairs only. `standardBlocking` emits each pair once with
+      // `leftId < rightId`, and the two sets are contiguous halves of the
+      // corpus, so this reduces to "the left member is a left-set record". The
+      // exclusive test states that without enumerating an orientation that
+      // cannot occur.
+      for (const p of blockingResult.pairs) {
+        if (p.leftId < leftCount !== p.rightId < leftCount) {
+          crossPairs.set(`${p.leftId}:${p.rightId}`, p);
+        }
+      }
+    }
+    // A topk pass is cross-pool by definition: each left record picks its best
+    // right neighbours. Running it over the concatenated pool would let
+    // same-side records consume the budget and then be filtered away.
+    for (const pass of topkPasses) {
+      const leftKeys = left.map((record) => buildBlockingKeys(record, pass));
+      const rightKeys = right.map((record) => buildBlockingKeys(record, pass));
+      for (const p of topKLinkagePairs(leftKeys, rightKeys, pass.topK ?? DEFAULT_TOP_K)) {
+        const pair = { leftId: p.leftId, rightId: leftCount + p.rightId };
+        crossPairs.set(`${pair.leftId}:${pair.rightId}`, pair);
+      }
+    }
+    candidates = [...crossPairs.values()].sort(
+      (a, b) => a.leftId - b.leftId || a.rightId - b.rightId,
+    );
   } else {
     // All cross-set pairs (O(m × n))
     candidates = [];

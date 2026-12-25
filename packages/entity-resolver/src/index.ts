@@ -401,6 +401,8 @@ export {
   computeReductionRatio,
   applyBlockingTransforms,
   defaultMaxTokenFrequency,
+  DEFAULT_TOP_K,
+  DIGIT_TOKEN_PREFIX,
   splitBlockingTokens,
 } from './blocking/types.js';
 export {
@@ -411,6 +413,7 @@ export {
   buildBlockingKeys,
   buildTokenVocabulary,
 } from './blocking/standard.js';
+export { topKLinkagePairs, topKDedupePairs } from './blocking/topk.js';
 export {
   tokenBlocking,
   sortedNeighborhood,

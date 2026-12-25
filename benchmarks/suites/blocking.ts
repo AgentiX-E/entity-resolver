@@ -44,6 +44,8 @@ export interface BlockingVariantRow {
     readonly transforms: readonly string[];
     readonly strategy: string;
     readonly maxTokenFrequency?: number;
+    readonly topK?: number;
+    readonly digitTokens?: boolean;
   }[];
   readonly candidates: number;
   readonly positivePairs: number;
@@ -56,6 +58,17 @@ export interface BlockingVariantRow {
 /** End-to-end scoring of the labelled test universe with the shipped config. */
 export interface BlockingEndToEnd {
   readonly labelledUniverse: number;
+  readonly labelledInCandidates: number;
+  readonly precision: number;
+  readonly recall: number;
+  readonly f1: number;
+  readonly threshold: number;
+  readonly totalMs: number;
+}
+
+/** End-to-end scoring of one ranked-retrieval variant on the labelled universe. */
+export interface BlockingRetrievalEndToEnd {
+  readonly name: string;
   readonly labelledInCandidates: number;
   readonly precision: number;
   readonly recall: number;
@@ -83,6 +96,7 @@ export interface BlockingBoardReport {
     readonly positivePairs: number;
   };
   readonly shippedEndToEnd: BlockingEndToEnd;
+  readonly retrievalEndToEnd: readonly BlockingRetrievalEndToEnd[];
   readonly variants: readonly BlockingVariantRow[];
   readonly published: readonly PublishedBlocker[];
 }
@@ -123,6 +137,42 @@ export function blockingVariants(): readonly { name: string; passes: readonly an
       ],
     },
     { name: 'frequency ceiling 500', passes: capped },
+    {
+      name: 'cosine top-k k=50 (title words, no digit runs)',
+      passes: [
+        {
+          fields: ['title'],
+          transforms: ['lowercase'],
+          strategy: 'topk',
+          topK: 50,
+          digitTokens: false,
+        },
+      ],
+    },
+    {
+      name: 'cosine top-k k=50 (title words + digit runs)',
+      passes: [
+        {
+          fields: ['title'],
+          transforms: ['lowercase'],
+          strategy: 'topk',
+          topK: 50,
+          digitTokens: true,
+        },
+      ],
+    },
+    {
+      name: 'cosine top-k k=80 (title words + digit runs)',
+      passes: [
+        {
+          fields: ['title'],
+          transforms: ['lowercase'],
+          strategy: 'topk',
+          topK: 80,
+          digitTokens: true,
+        },
+      ],
+    },
   ];
 }
 
@@ -173,6 +223,16 @@ export function renderBlockingMarkdown(report: BlockingBoardReport): string {
     `| Total ms | ${Math.round(report.shippedEndToEnd.totalMs).toLocaleString('en-US')} |`,
   );
   lines.push('');
+  lines.push('## Ranked-retrieval variants end-to-end on the same universe');
+  lines.push('');
+  lines.push('| Variant | In universe | Precision | Recall | F1 | Cut (bits) | Total ms |');
+  lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: |');
+  for (const r of report.retrievalEndToEnd) {
+    lines.push(
+      `| ${r.name} | ${r.labelledInCandidates.toLocaleString('en-US')} | ${r.precision.toFixed(4)} | ${r.recall.toFixed(4)} | ${r.f1.toFixed(4)} | ${r.threshold.toFixed(4)} | ${Math.round(r.totalMs).toLocaleString('en-US')} |`,
+    );
+  }
+  lines.push('');
   lines.push('## Published baseline (WDC Block small, Table 4 of the SC-Block paper)');
   lines.push('');
   lines.push('| Blocker | k | Recall | Candidate set |');
@@ -184,7 +244,7 @@ export function renderBlockingMarkdown(report: BlockingBoardReport): string {
   }
   lines.push('');
   lines.push(
-    'Published rows are nearest-neighbour blockers with k tuned for 99.5% recall on the validation split; the shipped rows are token blocking with a document-frequency ceiling. Protocol differs, so the comparison is the operating point (recall at a candidate-set size), not a like-for-like leaderboard row.',
+    "Published rows are nearest-neighbour blockers with k tuned for 99.5% recall on the validation split; the shipped rows are token blocking with a document-frequency ceiling, and the `cosine top-k` rows are entity-resolver's own ranked-retrieval pass (`strategy: topk`, idf-weighted cosine over title words plus embedded digit runs, no fitted k). Protocol differs, so the comparison is the operating point (recall at a candidate-set size), not a like-for-like leaderboard row.",
   );
   lines.push('');
   return lines.join('\n');
@@ -212,17 +272,32 @@ export async function runAndWriteBlockingSuite(): Promise<BlockingBoardReport> {
   const config = getDatasetPipelineConfig('WDC-Products') as any;
 
   const variants: BlockingVariantRow[] = [];
+  const retrievalEndToEnd: BlockingRetrievalEndToEnd[] = [];
   let shippedResult: any;
   let shippedTotalMs = 0;
+  const zero: ClassificationMetrics = {
+    precision: 0,
+    recall: 0,
+    f1: 0,
+    truePositives: 0,
+    falsePositives: 0,
+    falseNegatives: 0,
+    predictedPairs: 0,
+    truePairs: positiveKeys.length,
+  };
+  const truth = new Set(positiveKeys);
   for (const variant of blockingVariants()) {
     const backend = new NodeDuckDBBackend(':memory:');
     const t0 = performance.now();
-    // Variants other than the shipped one only need the candidate set, so the
-    // comparison list is emptied; the shipped run scores end-to-end.
+    const scoredEndToEnd =
+      variant.name.startsWith('shipped') || variant.name.startsWith('cosine top-k');
+    // Variants that only answer the candidate-set question run without
+    // comparisons; the shipped row and the ranked-retrieval rows are scored
+    // end-to-end on the labelled universe.
     const result = await runSqlLinkage(
       left,
       right,
-      variant.name.startsWith('shipped')
+      scoredEndToEnd
         ? { ...config, blocking: { ...config.blocking, passes: variant.passes } }
         : { ...config, comparisons: [], blocking: { ...config.blocking, passes: variant.passes } },
       backend,
@@ -233,6 +308,28 @@ export async function runAndWriteBlockingSuite(): Promise<BlockingBoardReport> {
       shippedResult = result;
       shippedTotalMs = totalMs;
     }
+    if (variant.name.startsWith('cosine top-k')) {
+      const inUniverse = result.pairs.filter((p: any) => universe.has(`${p.leftId}|${p.rightId}`));
+      const point = bestKeyedPoint(
+        inUniverse.map((p: any) => ({
+          key: `${p.leftId}|${p.rightId}`,
+          score: p.weight ?? p.score,
+        })),
+        truth,
+        zero,
+        config.matchThreshold ?? 0.5,
+        true,
+      );
+      retrievalEndToEnd.push({
+        name: variant.name,
+        labelledInCandidates: inUniverse.length,
+        precision: point.metrics.precision,
+        recall: point.metrics.recall,
+        f1: point.metrics.f1,
+        threshold: point.threshold,
+        totalMs,
+      });
+    }
     const candidates = new Set<string>(result.pairs.map((p: any) => `${p.leftId}|${p.rightId}`));
     const { hits, recall } = candidateMetrics(candidates, positiveKeys);
     variants.push({
@@ -242,6 +339,8 @@ export async function runAndWriteBlockingSuite(): Promise<BlockingBoardReport> {
         transforms: p.transforms,
         strategy: p.strategy ?? 'composite',
         ...(p.maxTokenFrequency === undefined ? {} : { maxTokenFrequency: p.maxTokenFrequency }),
+        ...(p.topK === undefined ? {} : { topK: p.topK }),
+        ...(p.digitTokens === undefined ? {} : { digitTokens: p.digitTokens }),
       })),
       candidates: candidates.size,
       positivePairs: positiveKeys.length,
@@ -255,17 +354,6 @@ export async function runAndWriteBlockingSuite(): Promise<BlockingBoardReport> {
   const inUniverse = shippedResult.pairs.filter((p: any) =>
     universe.has(`${p.leftId}|${p.rightId}`),
   );
-  const truth = new Set(positiveKeys);
-  const zero: ClassificationMetrics = {
-    precision: 0,
-    recall: 0,
-    f1: 0,
-    truePositives: 0,
-    falsePositives: 0,
-    falseNegatives: 0,
-    predictedPairs: 0,
-    truePairs: positiveKeys.length,
-  };
   const point = bestKeyedPoint(
     inUniverse.map((p: any) => ({ key: `${p.leftId}|${p.rightId}`, score: p.weight ?? p.score })),
     truth,
@@ -293,6 +381,7 @@ export async function runAndWriteBlockingSuite(): Promise<BlockingBoardReport> {
       threshold: point.threshold,
       totalMs: shippedTotalMs,
     },
+    retrievalEndToEnd,
     variants,
     published: PUBLISHED_BLOCKERS,
   };
