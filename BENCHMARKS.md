@@ -4628,8 +4628,8 @@ its boundary band holds):
   Total 862,422 tokens (741,047 prompt + 121,375 completion), $0.1378 (≈¥0.99)
   for all nine runs, $0.062–$0.072 per 1,000 read pairs. This is a replication of
   the iteration-97 connected sweep on the current tree: gated B³ is identical on
-  three arms and within 0.0009 B³ on the other six, and the total is 862,422
-  against 861,374 tokens (replies are not deterministic; the model is the same
+  four arms and within 0.0009 B³ on the other five, and the total is 862,422
+  against 862,370 tokens (replies are not deterministic; the model is the same
   `deepseek-chat` and the label-free baselines are identical).
 - **The measured default is the product default.** `buildPipelineConfig({ useLLM:
   true, llmApiKey })` attaches exactly this gate (`pairsPerRun` 400,
