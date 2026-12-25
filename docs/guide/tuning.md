@@ -156,6 +156,7 @@ Choose the right scorer for each field type. The scorer determines how similarit
 | Date of Birth | `date_diff` | Handles format variations, computes day difference |
 | Price / Amount | `numeric_diff` | Normalized numeric difference percentage |
 | Product Title | `idf_cosine` | Corpus-weighted token cosine: word-order free, and a shared rare token outweighs a shared common one |
+| Product Title model codes | `digit_token_set` | Jaccard over the runs of two or more digits inside a value: `T111.417.37.441.05` vs `.06` scores 4/6, an exact code 1.0. A second comparison on the same field with `name: 'title_digits'`; worth +0.0803 F1 on Abt-Buy and +0.0654 mean over the nine WDC Products grids, and negative on Amazon-Google, so measure per family |
 | Author / Actor List | `idf_cosine` | A short list of rare tokens; one differing surname has to outweigh two that agree |
 | Free Text Description | `token_set` | Token overlap, order-independent |
 | Boolean Flags | `boolean_match` | Simple equality |

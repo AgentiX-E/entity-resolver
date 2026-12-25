@@ -277,18 +277,19 @@ const probability = weightToProbability(weight.aggregateWeight);
 | 11  | `double_metaphone`    | String    | Improved phonetic encoding                 |
 | 12  | `token_sort`          | String    | Token sort ratio                           |
 | 13  | `token_set`           | Text      | Token-set Jaccard (CJK-aware tokenizer)    |
-| 14  | `cjk_pinyin`          | Text      | Hanzi/pinyin and kana/Hangul romanisation  |
-| 15  | `cjk_org`             | Text      | Cross-script organisation brand-core match |
-| 16  | `tfidf_cosine`        | Text      | TF-IDF cosine similarity                   |
-| 17  | `qgram_tfidf`         | Text      | Q-gram TF-IDF (legacy alias)               |
-| 18  | `qgram_jaccard`       | Text      | Q-gram Jaccard                             |
-| 19  | `ensemble`            | Composite | Weighted ensemble of multiple scorers      |
-| 20  | `numeric_diff`        | Numeric   | Normalized numeric difference              |
-| 21  | `date_diff`           | Date      | Date difference in days                    |
-| 22  | `boolean_match`       | Boolean   | Boolean equality                           |
-| 23  | `radial`              | Numeric   | Radial distance for geospatial coordinates |
+| 14  | `digit_token_set`     | Identifier| Jaccard over runs of 2+ digits (model codes)|
+| 15  | `cjk_pinyin`          | Text      | Hanzi/pinyin and kana/Hangul romanisation  |
+| 16  | `cjk_org`             | Text      | Cross-script organisation brand-core match |
+| 17  | `tfidf_cosine`        | Text      | TF-IDF cosine similarity                   |
+| 18  | `qgram_tfidf`         | Text      | Q-gram TF-IDF (legacy alias)               |
+| 19  | `qgram_jaccard`       | Text      | Q-gram Jaccard                             |
+| 20  | `ensemble`            | Composite | Weighted ensemble of multiple scorers      |
+| 21  | `numeric_diff`        | Numeric   | Normalized numeric difference              |
+| 22  | `date_diff`           | Date      | Date difference in days                    |
+| 23  | `boolean_match`       | Boolean   | Boolean equality                           |
+| 24  | `radial`              | Numeric   | Radial distance for geospatial coordinates |
 
-23 entries, 22 distinct measures (`qgram_tfidf` is a legacy alias for
+24 entries, 23 distinct measures (`qgram_tfidf` is a legacy alias for
 `qgram_jaccard`).
 
 Two further comparisons are pipeline-fitted and therefore not in the registry:
