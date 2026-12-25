@@ -96,6 +96,16 @@ export type BlockingTransform =
   | 'uppercase'
   | 'strip'
   | 'digits_only'
+  /**
+   * Digit runs separated by spaces (`FE20mm F1.8` -> `20 1 8`).
+   *
+   * `digits_only` concatenates every digit in the value, so `SD500 12MP`
+   * becomes one token `50012` that only matches a record with the same digit
+   * sequence. A token pass on this transform keeps each run a key of its own,
+   * which is how model numbers and capacities are shared across two product
+   * titles that spell the surrounding words differently.
+   */
+  | 'digit_runs'
   | 'alpha_only'
   | 'soundex'
   /**
@@ -173,6 +183,9 @@ export function applyBlockingTransforms(
       case 'digits_only':
         result = result.replace(/\D/g, '');
         break;
+      case 'digit_runs':
+        result = (result.match(/\d+/g) ?? []).join(' ');
+        break;
       case 'alpha_only':
         result = result.replace(/[^a-zA-Z]/g, '');
         break;
@@ -203,7 +216,7 @@ export function applyBlockingTransforms(
           // saying so — the failure surfaces much later as missing matches.
           throw new BlockingError(
             `Unsupported blocking transform "${transform}". ` +
-              `Supported: lowercase, uppercase, strip, digits_only, alpha_only, ` +
+              `Supported: lowercase, uppercase, strip, digits_only, digit_runs, alpha_only, ` +
               `soundex, metaphone, cjk_fold, cjk_romanize, substring:<start>:<length>.`,
           );
         }

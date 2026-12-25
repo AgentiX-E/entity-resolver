@@ -15,7 +15,11 @@ import {
   standardBlocking,
 } from '../../blocking/standard.js';
 import { analyzeBlockingRule } from '../../blocking/analyzer.js';
-import { defaultMaxTokenFrequency, splitBlockingTokens } from '../../blocking/types.js';
+import {
+  applyBlockingTransforms,
+  defaultMaxTokenFrequency,
+  splitBlockingTokens,
+} from '../../blocking/types.js';
 import { BlockingError } from '../../errors/hierarchy.js';
 
 const tokenPass = {
@@ -40,6 +44,29 @@ describe('splitBlockingTokens', () => {
 
   it('returns nothing when a transform empties the value', () => {
     expect(splitBlockingTokens('abc', ['digits_only'])).toEqual([]);
+  });
+
+  it('keeps each digit run a token of its own under digit_runs', () => {
+    // digits_only would concatenate these into one token ("2018") that no
+    // other title shares; digit_runs emits "20 1 8", and the token pass's
+    // length floor keeps the runs of two or more digits.
+    expect(applyBlockingTransforms('Sony FE 20mm f/1.8 G', ['digit_runs'])).toBe('20 1 8');
+    expect(splitBlockingTokens('Sony FE 20mm f/1.8 G', ['digit_runs'])).toEqual(['20']);
+    // The model code splits into 250 / 2 / 0; single-digit runs are below the
+    // token length floor, and the remaining run is deduplicated per record.
+    expect(splitBlockingTokens('WD 250GB Blue WDS250G2B0B', ['digit_runs'])).toEqual(['250']);
+    expect(splitBlockingTokens('no digits here', ['digit_runs'])).toEqual([]);
+  });
+
+  it('blocks two product titles that share a digit run the word pass would prune', () => {
+    const left = new Set(splitBlockingTokens('Sony FE 20mm f/1.8 G', ['digit_runs']));
+    const right = new Set(
+      splitBlockingTokens('Full Frame E-Mount FE20mm F1.8 Wide Angle G Lens', ['digit_runs']),
+    );
+    expect([...left].filter((token) => right.has(token))).toEqual(['20']);
+    // A word-token pass splits the alphanumeric runs and then drops "20" once
+    // it exceeds the document-frequency ceiling; the digit pass keeps it.
+    expect([...left].filter((token) => right.has(token))).not.toEqual([]);
   });
 
   it('shares tokens between Traditional and Simplified Chinese spellings', () => {

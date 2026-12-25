@@ -562,6 +562,26 @@ describe('STANDARD_DATASETS', () => {
     expect(getDatasetPipelineConfig('Walmart-Amazon').comparisons[0].levels).toHaveLength(6);
   });
 
+  it('adds the digit-run blocking pass to the pair-wise product task only', () => {
+    // Product titles share model numbers far better than words; the
+    // word-token pass prunes frequent digit runs. The pass lifts candidate
+    // recall on the pair-wise splits (0.906-0.966 -> 0.940-0.976) and the
+    // nine-cell mean F1 by +0.0033, while the negative-heavy multi-class
+    // pool pays -0.0028 for the extra candidates.
+    const pairwise = getDatasetPipelineConfig('WDC-Products');
+    const multiclass = getDatasetPipelineConfig('WDC-Products-Multi');
+    expect(pairwise.blocking.passes).toEqual([
+      { fields: ['title'], transforms: ['lowercase'], strategy: 'token' },
+      { fields: ['title'], transforms: ['digit_runs'], strategy: 'token' },
+    ]);
+    expect(multiclass.blocking.passes).toEqual([
+      { fields: ['title'], transforms: ['lowercase'], strategy: 'token' },
+    ]);
+    for (const name of ['WDC-Products-50cc', 'WDC-Products-20cc', 'WDC-Products-Unseen']) {
+      expect(getDatasetPipelineConfig(name).blocking.passes).toHaveLength(2);
+    }
+  });
+
   it('registers the full WDC Products pair-wise grid under the same protocol and config', () => {
     const grid = [
       'WDC-Products',

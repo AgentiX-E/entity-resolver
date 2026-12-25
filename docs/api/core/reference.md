@@ -12107,6 +12107,7 @@ type BlockingTransform =
   | "uppercase"
   | "strip"
   | "digits_only"
+  | "digit_runs"
   | "alpha_only"
   | "soundex"
   | `substring:${number}:${number}`

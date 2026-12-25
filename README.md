@@ -117,7 +117,7 @@ Two pipeline-fitted comparators sit outside the registry: `idf_cosine` (corpus-w
 
 **Person-record and product linkage:**
 - FEBRL-3 / FEBRL-4 (the published FEBRL generator, Christen and Churches 2004): 0.9982 / 0.9996 F1 vs Splink 0.8690 / 0.8884 and GoldenMatch 0.9731 / 0.9911; zero labels, zero tokens
-- WDC Products nine pair-wise cells: 0.5179 mean F1 with the five-level title ladder (Splink 0.2595, GoldenMatch 0.3242); nine multi-class cells 0.4707 mean pair F1 (Splink 0.2131, GoldenMatch 0.1036)
+- WDC Products nine pair-wise cells: 0.5211 mean F1 with the five-level title ladder and the digit-run blocking pass (Splink 0.2595, GoldenMatch 0.3242); nine multi-class cells 0.4707 mean pair F1 (Splink 0.2131, GoldenMatch 0.1036)
 
 **Non-templated document extraction (`@agentix-e/entity-resolver/extract`):**
 - Pattern-first extraction of `full_name`, `organization`, `job_title`, `email`, `phone`, `address` from free-form documents; the model is asked only for fields the pattern layer cannot resolve, and every value is verified against the text

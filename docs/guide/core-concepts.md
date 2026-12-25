@@ -121,6 +121,33 @@ Raising `maxTokenFrequency` widens the candidate set and therefore the recall
 ceiling; the ceiling is what you are trading against runtime, so measure recall
 on a sample before assuming the default is too tight.
 
+#### Model codes in blocking
+
+A single word-token pass loses product codes two ways: a frequent number
+(`250` in `WD 250GB`) is pruned by `maxTokenFrequency`, and an alphanumeric
+code (`FE20mm`) is split differently from its spaced spelling (`FE 20mm`). The
+`digit_runs` transform emits every digit run as a token of its own
+(`Sony FE 20mm f/1.8` → `20 1 8`), so the two spellings share `20` even when the
+word tokens do not. It is a schema-agnostic version of the model-word blocking
+scheme that Vandic et al. (2020) found strongest on web product data:
+
+```typescript
+blocking: {
+  passes: [
+    { fields: ['title'], transforms: ['lowercase'], strategy: 'token' },
+    // Second pass on digit runs: recovers model codes the word pass prunes.
+    { fields: ['title'], transforms: ['digit_runs'], strategy: 'token' },
+  ],
+}
+```
+
+On the WDC Products pair-wise grid the second pass raises labelled-positive
+candidate recall from 0.906–0.966 to 0.940–0.976 and the nine-cell mean F1 from
+0.5179 to 0.5211 (+0.0033, 7/9 cells) for 1.8k–3.3k extra candidates per split.
+On a negative-heavy candidate pool (the multi-class grid) the same pass costs
+0.0028 mean, so enable it where a missed positive is the expensive error — the
+configuration in `benchmarks/suites/accuracy.ts` does exactly that.
+
 #### Chinese, Japanese and Korean text
 
 `token_set`, `idf_cosine` and blocking token passes share one tokenizer on both

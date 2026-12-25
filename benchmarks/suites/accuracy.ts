@@ -349,7 +349,8 @@ const WDC_MULTICLASS_TITLE_LEVELS = [
  * The two task shapes share the field set and the digit ladder but not the
  * title ladder. On the labelled pair-wise universe a five-level title ladder
  * gives EM more resolution: nine-cell mean F1 0.5093 → 0.5179 (+0.0086, 8/9
- * cells, largest +0.0151 on the 80cc HalfSeen/Unseen cells, one cell -0.0022).
+ * cells, largest +0.0151 on the 80cc HalfSeen/Unseen cells, one cell -0.0022),
+ * and the pair-wise digit-run blocking pass then takes it to 0.5211 (7/9).
  * On the multi-class candidate pool the same ladder loses 0.0025..0.0523,
  * because the pool is negative-heavy and the extra title buckets let EM spend
  * weight on title agreement that the labels do not support; that task keeps
@@ -361,7 +362,10 @@ const WDC_MULTICLASS_TITLE_LEVELS = [
  * `idf_cosine` on the description, and the relative `numeric_diff` price
  * ladder; brand and priceCurrency were measured negative and are not here.
  */
-function wdcProductConfig(titleLevels: ReadonlyArray<{ label: string; threshold: number }>): any {
+function wdcProductConfig(
+  titleLevels: ReadonlyArray<{ label: string; threshold: number }>,
+  options: { readonly digitBlocking?: boolean } = {},
+): any {
   return {
     comparisons: [
       {
@@ -399,7 +403,21 @@ function wdcProductConfig(titleLevels: ReadonlyArray<{ label: string; threshold:
       },
     ],
     blocking: {
-      passes: [{ fields: ['title'], transforms: ['lowercase'], strategy: 'token' }],
+      passes: [
+        { fields: ['title'], transforms: ['lowercase'], strategy: 'token' },
+        // Product titles share model numbers and capacities far more reliably
+        // than words ("WD 250GB ..." vs "Western Digital ... 250 GB"). The
+        // word-token pass drops those runs once they exceed the document
+        // frequency ceiling, so a digit-run pass restores them as keys of
+        // their own. On the labelled pair-wise splits this lifts candidate
+        // recall from 0.906-0.966 to 0.940-0.976 and the nine-cell mean F1 by
+        // +0.0033 (0.5179 -> 0.5211, 7/9 cells); on the negative-heavy
+        // multi-class candidate pool the extra pairs cost -0.0028 (2/9), so
+        // the pass is enabled for the pair-wise task only.
+        ...(options.digitBlocking === true
+          ? [{ fields: ['title'], transforms: ['digit_runs'], strategy: 'token' }]
+          : []),
+      ],
     },
     matchThreshold: 0.5,
   };
@@ -1008,8 +1026,9 @@ export function getDatasetPipelineConfig(name: string): any {
     case 'WDC-Products-50cc-Unseen':
     case 'WDC-Products-20cc-HalfSeen':
     case 'WDC-Products-20cc-Unseen':
-      // Pair-wise task shape: five-level title ladder (see wdcProductConfig).
-      return wdcProductConfig(WDC_PAIRWISE_TITLE_LEVELS);
+      // Pair-wise task shape: five-level title ladder and the digit-run
+      // blocking pass (see wdcProductConfig).
+      return wdcProductConfig(WDC_PAIRWISE_TITLE_LEVELS, { digitBlocking: true });
     case 'WDC-Products-Multi':
     case 'WDC-Products-Multi-50cc':
     case 'WDC-Products-Multi-20cc':

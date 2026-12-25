@@ -1,30 +1,30 @@
 | Dataset | Baseline F1 | Title F1 | Δ Title | Composite F1 | Δ Composite | Texts (title / composite) | ms (title / composite) |
 | ------- | ----------: | -------: | ------: | -----------: | ----------: | ------------------------: | ---------------------: |
-| WDC-Products | 0.4325 | 0.4297 | -0.0028 | 0.4415 | +0.0090 | 1000 / 724 | 13074 / 64639 |
-| WDC-Products-HalfSeen | 0.4968 | 0.4797 | -0.0171 | 0.4830 | -0.0139 | 893 / 689 | 9821 / 72679 |
-| WDC-Products-Unseen | 0.4623 | 0.4639 | +0.0015 | 0.4658 | +0.0035 | 701 / 530 | 7978 / 57413 |
-| WDC-Products-50cc | 0.4893 | 0.4835 | -0.0058 | 0.5007 | +0.0114 | 740 / 553 | 6484 / 52876 |
-| WDC-Products-50cc-HalfSeen | 0.5298 | 0.5265 | -0.0033 | 0.5311 | +0.0013 | 590 / 443 | 6263 / 36165 |
-| WDC-Products-50cc-Unseen | 0.5270 | 0.5179 | -0.0091 | 0.5375 | +0.0105 | 391 / 309 | 4590 / 22513 |
-| WDC-Products-20cc | 0.5400 | 0.5316 | -0.0084 | 0.5481 | +0.0081 | 676 / 511 | 5692 / 41322 |
-| WDC-Products-20cc-HalfSeen | 0.5919 | 0.5803 | -0.0116 | 0.5996 | +0.0077 | 524 / 398 | 6897 / 45217 |
-| WDC-Products-20cc-Unseen | 0.5913 | 0.5839 | -0.0073 | 0.5864 | -0.0049 | 382 / 283 | 4568 / 31443 |
+| WDC-Products | 0.4347 | 0.4356 | +0.0009 | 0.4475 | +0.0128 | 1000 / 724 | 21673 / 85531 |
+| WDC-Products-50cc | 0.5000 | 0.4914 | -0.0086 | 0.5129 | +0.0129 | 785 / 586 | 11049 / 54181 |
+| WDC-Products-20cc | 0.5447 | 0.5399 | -0.0048 | 0.5561 | +0.0115 | 742 / 552 | 7435 / 51786 |
+| WDC-Products-HalfSeen | 0.4972 | 0.4794 | -0.0177 | 0.4858 | -0.0113 | 822 / 639 | 7261 / 64877 |
+| WDC-Products-Unseen | 0.4608 | 0.4644 | +0.0036 | 0.4670 | +0.0062 | 701 / 530 | 9217 / 52346 |
+| WDC-Products-50cc-HalfSeen | 0.5320 | 0.5287 | -0.0033 | 0.5344 | +0.0024 | 550 / 419 | 7168 / 31772 |
+| WDC-Products-50cc-Unseen | 0.5338 | 0.5253 | -0.0086 | 0.5448 | +0.0109 | 391 / 309 | 6293 / 28312 |
+| WDC-Products-20cc-HalfSeen | 0.5910 | 0.5830 | -0.0079 | 0.6031 | +0.0121 | 524 / 398 | 5290 / 38091 |
+| WDC-Products-20cc-Unseen | 0.5961 | 0.5894 | -0.0067 | 0.5940 | -0.0021 | 382 / 283 | 5453 / 27083 |
 
-Mean ΔF1 title -0.0071 (1/9 cells); composite +0.0037 (7/9 cells); settled model Xenova/bge-small-en-v1.5 (384-d, quantized, local ONNX); composite text = title + description.
+Mean ΔF1 title -0.0059 (2/9 cells); composite +0.0062 (7/9 cells); settled model Xenova/bge-small-en-v1.5 (384-d, quantized, local ONNX); composite text = title + description.
 
 
 | Dataset | Baseline F1 | Continuous F1 | Δ Continuous | Baseline B³ | Continuous B³ | ms (base / continuous) |
 | ------- | ----------: | ------------: | -----------: | ----------: | ------------: | ---------------------: |
-| WDC-Products | 0.4325 | 0.3109 | -0.1216 | — | — | 3198 / 7485 |
-| WDC-Products-HalfSeen | 0.4968 | 0.3642 | -0.1326 | — | — | 2917 / 6761 |
-| WDC-Products-Unseen | 0.4623 | 0.3627 | -0.0997 | — | — | 2890 / 7006 |
-| WDC-Products-50cc | 0.4893 | 0.3685 | -0.1208 | — | — | 2732 / 6509 |
-| WDC-Products-50cc-HalfSeen | 0.5298 | 0.3871 | -0.1426 | — | — | 2986 / 6821 |
-| WDC-Products-50cc-Unseen | 0.5270 | 0.4062 | -0.1208 | — | — | 2796 / 6692 |
-| WDC-Products-20cc | 0.5400 | 0.4016 | -0.1384 | — | — | 2739 / 6669 |
-| WDC-Products-20cc-HalfSeen | 0.5919 | 0.4919 | -0.1000 | — | — | 2803 / 6827 |
-| WDC-Products-20cc-Unseen | 0.5913 | 0.4866 | -0.1046 | — | — | 2666 / 6744 |
-Mean ΔF1 continuous -0.1201 (0/9 cells); zero provider texts (label-free exponential tilt on raw similarities).
+| WDC-Products | 0.4347 | 0.3132 | -0.1215 | — | — | 3858 / 7904 |
+| WDC-Products-50cc | 0.5000 | 0.3708 | -0.1292 | — | — | 3262 / 7115 |
+| WDC-Products-20cc | 0.5447 | 0.4032 | -0.1415 | — | — | 2888 / 6746 |
+| WDC-Products-HalfSeen | 0.4972 | 0.3647 | -0.1325 | — | — | 3049 / 6825 |
+| WDC-Products-Unseen | 0.4608 | 0.3634 | -0.0974 | — | — | 2982 / 7700 |
+| WDC-Products-50cc-HalfSeen | 0.5320 | 0.3884 | -0.1436 | — | — | 3167 / 6718 |
+| WDC-Products-50cc-Unseen | 0.5338 | 0.4069 | -0.1270 | — | — | 2967 / 6794 |
+| WDC-Products-20cc-HalfSeen | 0.5910 | 0.4922 | -0.0988 | — | — | 2831 / 6603 |
+| WDC-Products-20cc-Unseen | 0.5961 | 0.4878 | -0.1083 | — | — | 2675 / 6199 |
+Mean ΔF1 continuous -0.1222 (0/9 cells); zero provider texts (label-free exponential tilt on raw similarities).
 
 | Dataset | Baseline F1 | Title F1 | Composite F1 | Baseline B³ | Title B³ | Composite B³ |
 | ------- | ----------: | -------: | -----------: | ----------: | -------: | -----------: |
