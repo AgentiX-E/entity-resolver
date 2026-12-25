@@ -254,10 +254,43 @@ passes for +3.8 points of recall, and above the published BM25 operating point
 0.5159 F1 (P 0.3685, R 0.8600) and k=80 scores 0.5161 against the shipped
 0.5160: the recall gain is real but the ranker's precision drops in step, so
 the shipped product passes keep the accuracy board. On the WDC Products
-pair-wise nine-cell grid the k=50 pass lowers the mean F1 from 0.5211 to
-0.5184 because the larger candidate pool shifts EM's prior; it stays an
-opt-in strategy, measured on the blocking board and covered by parity tests
-(in-memory and SQL produce the same candidate set on both lineages).
+pair-wise nine-cell grid the k=50 pass reads **0.5204 against 0.5211**
+(re-measured with the committed code on all nine cells; the 0.5184 reading
+carried earlier was a prototype number and is corrected here). The gap is
+0.0007, not the 0.0027 attributed to a candidate-prior shift: re-scoring the
+topk candidates with the shipped configuration's own EM parameters reads
+0.5199 (per-cell shifts 0.0000 to -0.0024, none positive), so the shipped fit
+does not recover the gap and the remaining difference is candidate-set
+composition (35-41x the shipped pool: 539-1,092 -> 38,876-44,332 candidates per
+split). It stays an opt-in strategy, measured on the blocking board and
+covered by parity tests (in-memory and SQL produce the same candidate set on
+both lineages).
+
+**WDC Block medium** (new in this run). The medium task is 5,000 x 200,000
+offers (1,000,000,000 pairs; 500 positive and 4,000 negative test pairs;
+1,174,280 unique tokens). The archive
+(`wdcproducts80cc20rnd050un_block_m_train_m.zip`, 39,629,184 bytes, sha256
+`1adc564ceab055c854dadc28af564638ff35e0cee72b7761e62d8faa79730c7b`) was
+fetched in 16 HTTP 206 range requests whose `Content-Range` and byte counts
+were checked before acceptance and passes `unzip -t`. The shipped passes keep
+**498/500 positives (0.9960)** in **11,436,262 candidates (98.86% reduction)**
+in 8.5 s (753 MB RSS). The label-free ranked-retrieval pass reads: k=20
+0.8260 (413/500) at 100,000 candidates, k=50 0.9320 (466/500) at 250,000, k=100
+**0.9660 (483/500) at 499,890**. Adding `description` to the same pass loses 3.2 points
+at the same budget (0.9340, 467/500, at 500,000 candidates) and takes 224 s against 13 s,
+so the title-only key set stands. Published WDC Block medium operating points
+(SC-Block paper Table 4, every k tuned to 99.5% validation recall): BM25 k=100
+0.9776 at 500k; BM25-3 k=100 0.9395 at 500k; SC-Block large dev k=20 0.9193 at
+100k; SC-Block medium dev k=100 0.8655 at 500k; SC-Block small dev k=100 0.5202
+at 500k; JedAI 0.8060 at 561k; Auto 0.80 at 500k; CTT 0.78 at 500k; SBERT
+0.6339 at 500k. At the 500k budget the topk pass is 1.2 points behind BM25,
+2.6 points above BM25-3 and 10.0 points above SC-Block medium dev; SC-Block
+large dev is published at 0.9193 on 100k, a different budget (the same budget
+reads 0.8260). The shipped token passes buy their 1.8-point lead over BM25
+with a 23x larger candidate set. The archive is not checked in (tableB.csv is
+109 MB); `benchmarks/datasets/wdc-block-m/README.md` records source URL, digest
+and statistics, and the measurement reproduces with the procedure documented
+there.
 
 **Scoring rows were multiplied when two comparisons shared a field** (fixed in
 this run). The term-frequency pass built its vocabulary once per comparison on
@@ -4549,7 +4582,7 @@ still adds anything:
   errors that one-to-one removes for free.
 - **The two arms are complementary, and the best point is per cell.** At cap
   400, `unique` + gate reaches 0.8261 on 20cc-Unseen (above `unique` alone
-  0.8103 and `connected` + gate 0.8111); on 50cc-HalfSeen and Multi the gate
+  0.8103 and   `connected` + gate 0.8111); on 50cc-HalfSeen and Multi the gate
   under `connected` reaches 0.7940 and 0.7325, above `unique` + gate (0.7858
   and 0.7124). The gate can delete a bridge pair before closure, which one-to-one
   can only cap afterwards. A production default should keep `connected` and use
@@ -4563,6 +4596,46 @@ still adds anything:
   not deterministic: the `connected` 200-pair rows differ from the iteration-94
   dispatch by at most 0.0006 B³, while the `unique` baseline reproduces 0.8103
   exactly (zero-token).
+
+**Connected width sweep on the current tree (replication of iteration 97)**
+(dispatch `51819423945`, `escalation=true, escalation_policy=connected,
+full=false`, artifact `17861664607`). On the current configuration the
+label-free baselines are 0.8010 (20cc-Unseen), 0.7746 (50cc-HalfSeen) and
+0.7161 (Multi); the iteration-94 baseline table above started from 0.7521 /
+0.7377 / 0.6827, before the title ladder and digit-run blocking. All three caps
+were read again from this starting point (Multi's 400 cap reads the 332 pairs
+its boundary band holds):
+
+| Split | Cap | Pairs | Baseline B³ | Gated B³ | Δ best | Δ at cut | Control B³ | Rejected / accepted | Tokens | USD / 1k pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| WDC-Products-Multi-20cc-Unseen | 100 | 17,621 | 0.8010 | 0.8125 | +0.0115 | +0.0115 | 0.7979 | 54 / 46 | 42,262 | $0.068 |
+| WDC-Products-Multi-20cc-Unseen | 200 | 17,621 | 0.8010 | 0.8241 | +0.0231 | +0.0231 | 0.7960 | 102 / 98 | 82,540 | $0.066 |
+| WDC-Products-Multi-20cc-Unseen | 400 | 17,621 | 0.8010 | **0.8509** | **+0.0499** | +0.0499 | 0.7899 | 174 / 226 | 165,985 | $0.066 |
+| WDC-Products-Multi-50cc-HalfSeen | 100 | 18,758 | 0.7746 | 0.7831 | +0.0084 | +0.0084 | 0.7666 | 44 / 56 | 45,118 | $0.072 |
+| WDC-Products-Multi-50cc-HalfSeen | 200 | 18,758 | 0.7746 | 0.7941 | +0.0195 | +0.0195 | 0.7648 | 89 / 111 | 89,732 | $0.071 |
+| WDC-Products-Multi-50cc-HalfSeen | 400 | 18,758 | 0.7746 | **0.8147** | **+0.0401** | +0.0401 | 0.7600 | 154 / 246 | 168,012 | $0.067 |
+| WDC-Products-Multi | 100 | 21,651 | 0.7161 | 0.7225 | +0.0064 | +0.0064 | 0.7099 | 49 / 51 | 38,475 | $0.062 |
+| WDC-Products-Multi | 200 | 21,651 | 0.7161 | 0.7289 | +0.0127 | +0.0124 | 0.7106 | 87 / 113 | 85,761 | $0.068 |
+| WDC-Products-Multi | 400 (read 332) | 21,651 | 0.7161 | **0.7486** | **+0.0325** | +0.0325 | 0.7098 | 150 / 182 | 144,537 | $0.069 |
+
+- **All nine caps add B³ and every same-size control loses it.** Gated gains
+  run +0.0064..+0.0499 and grow monotonically with the cap on all three cells;
+  the drop-by-score controls run -0.0030..-0.0147. The 400-pair default is the
+  best arm on every cell (0.8509 / 0.8147 / 0.7486 against baselines 0.8010 /
+  0.7746 / 0.7161).
+- **Verdicts and bill.** 1,129 accepted / 903 rejected; 0 neutral, 0
+  unparseable, 0 circuit-breaker opens, 0 request failures, no budget stop.
+  Total 862,422 tokens (741,047 prompt + 121,375 completion), $0.1378 (≈¥0.99)
+  for all nine runs, $0.062–$0.072 per 1,000 read pairs. This is a replication of
+  the iteration-97 connected sweep on the current tree: gated B³ is identical on
+  three arms and within 0.0009 B³ on the other six, and the total is 862,422
+  against 861,374 tokens (replies are not deterministic; the model is the same
+  `deepseek-chat` and the label-free baselines are identical).
+- **The measured default is the product default.** `buildPipelineConfig({ useLLM:
+  true, llmApiKey })` attaches exactly this gate (`pairsPerRun` 400,
+  `tokenBudget` 200,000, provider `deepseek`); without `useLLM` no gate and no
+  key are configured, so the zero-token engine is unchanged and the model is
+  strictly opt-in.
 
 ---
 
