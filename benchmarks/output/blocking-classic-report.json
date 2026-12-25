@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T18:19:30.417Z",
+  "generatedAt": "2026-12-25T18:37:52.262Z",
   "datasets": [
     {
       "name": "Abt-Buy",
@@ -16,7 +16,7 @@
           "positiveHits": 976,
           "recall": 0.8896991795806746,
           "reductionRatio": 0.9871549203186576,
-          "blockingMs": 76.05491900000015
+          "blockingMs": 75.9991799999998
         },
         {
           "name": "topk cosine k=5 (title words + digit runs)",
@@ -28,7 +28,7 @@
           "positiveHits": 1050,
           "recall": 0.9571558796718322,
           "reductionRatio": 0.9954237868206416,
-          "blockingMs": 76.43966599999999
+          "blockingMs": 72.98078899999996
         },
         {
           "name": "topk cosine k=8 (title words + digit runs)",
@@ -40,7 +40,7 @@
           "positiveHits": 1072,
           "recall": 0.9772105742935278,
           "reductionRatio": 0.9926985595348222,
-          "blockingMs": 65.10633299999995
+          "blockingMs": 69.8925670000001
         },
         {
           "name": "topk cosine k=10 (title words + digit runs)",
@@ -52,7 +52,7 @@
           "positiveHits": 1081,
           "recall": 0.9854147675478578,
           "reductionRatio": 0.9908865417653576,
-          "blockingMs": 64.0294120000001
+          "blockingMs": 68.91352800000004
         },
         {
           "name": "topk cosine k=20 (title words + digit runs)",
@@ -64,7 +64,7 @@
           "positiveHits": 1090,
           "recall": 0.9936189608021878,
           "reductionRatio": 0.9818840579710145,
-          "blockingMs": 66.36342999999988
+          "blockingMs": 69.0055460000001
         },
         {
           "name": "topk cosine k=50 (title words + digit runs)",
@@ -76,7 +76,7 @@
           "positiveHits": 1093,
           "recall": 0.9963536918869644,
           "reductionRatio": 0.9564582041455307,
-          "blockingMs": 71.65028099999972
+          "blockingMs": 73.86145100000022
         },
         {
           "name": "topk cosine k=100 (title words + digit runs)",
@@ -88,7 +88,7 @@
           "positiveHits": 1095,
           "recall": 0.9981768459434822,
           "reductionRatio": 0.9199272820919444,
-          "blockingMs": 69.24613299999965
+          "blockingMs": 72.00890899999968
         },
         {
           "name": "topk bm25 k=5 (title words + digit runs)",
@@ -100,7 +100,7 @@
           "positiveHits": 1054,
           "recall": 0.9608021877848678,
           "reductionRatio": 0.9954237868206416,
-          "blockingMs": 70.13236499999994
+          "blockingMs": 76.18367899999976
         },
         {
           "name": "topk bm25 k=8 (title words + digit runs)",
@@ -112,7 +112,7 @@
           "positiveHits": 1077,
           "recall": 0.9817684594348223,
           "reductionRatio": 0.9926985595348222,
-          "blockingMs": 71.33979399999998
+          "blockingMs": 77.43177700000024
         },
         {
           "name": "topk bm25 k=10 (title words + digit runs)",
@@ -124,7 +124,7 @@
           "positiveHits": 1079,
           "recall": 0.98359161349134,
           "reductionRatio": 0.9908865417653576,
-          "blockingMs": 78.58971599999995
+          "blockingMs": 76.39315699999997
         },
         {
           "name": "topk bm25 k=20 (title words + digit runs)",
@@ -136,7 +136,7 @@
           "positiveHits": 1090,
           "recall": 0.9936189608021878,
           "reductionRatio": 0.9818840579710145,
-          "blockingMs": 73.15365599999996
+          "blockingMs": 75.6341339999999
         },
         {
           "name": "topk bm25 k=50 (title words + digit runs)",
@@ -148,7 +148,7 @@
           "positiveHits": 1094,
           "recall": 0.9972652689152234,
           "reductionRatio": 0.9564582041455307,
-          "blockingMs": 77.07664099999965
+          "blockingMs": 75.8588420000001
         },
         {
           "name": "topk bm25 k=100 (title words + digit runs)",
@@ -160,7 +160,7 @@
           "positiveHits": 1096,
           "recall": 0.9990884229717412,
           "reductionRatio": 0.9199272820919444,
-          "blockingMs": 79.20142100000021
+          "blockingMs": 78.61469599999964
         }
       ],
       "published": [
@@ -244,7 +244,7 @@
           "positiveHits": 1222,
           "recall": 0.94,
           "reductionRatio": 0.9929955119787457,
-          "blockingMs": 119.1731579999996
+          "blockingMs": 120.47825600000033
         },
         {
           "name": "topk cosine k=5 (title words + digit runs)",
@@ -256,7 +256,7 @@
           "positiveHits": 1185,
           "recall": 0.9115384615384615,
           "reductionRatio": 0.9984928490497467,
-          "blockingMs": 122.54271700000027
+          "blockingMs": 131.32800399999996
         },
         {
           "name": "topk cosine k=8 (title words + digit runs)",
@@ -268,7 +268,7 @@
           "positiveHits": 1236,
           "recall": 0.9507692307692308,
           "reductionRatio": 0.9976168047672092,
-          "blockingMs": 120.43692600000031
+          "blockingMs": 131.90504899999996
         },
         {
           "name": "topk cosine k=10 (title words + digit runs)",
@@ -280,7 +280,7 @@
           "positiveHits": 1257,
           "recall": 0.9669230769230769,
           "reductionRatio": 0.9970391431686513,
-          "blockingMs": 117.51733400000012
+          "blockingMs": 130.20089499999995
         },
         {
           "name": "topk cosine k=20 (title words + digit runs)",
@@ -292,7 +292,7 @@
           "positiveHits": 1278,
           "recall": 0.9830769230769231,
           "reductionRatio": 0.9942354375832094,
-          "blockingMs": 140.14665199999945
+          "blockingMs": 130.31132400000024
         },
         {
           "name": "topk cosine k=50 (title words + digit runs)",
@@ -304,7 +304,7 @@
           "positiveHits": 1282,
           "recall": 0.9861538461538462,
           "reductionRatio": 0.9864806717613084,
-          "blockingMs": 124.22813099999985
+          "blockingMs": 137.35602800000015
         },
         {
           "name": "topk cosine k=100 (title words + digit runs)",
@@ -316,7 +316,7 @@
           "positiveHits": 1288,
           "recall": 0.9907692307692307,
           "reductionRatio": 0.9748701284819462,
-          "blockingMs": 122.4172980000003
+          "blockingMs": 135.21894900000007
         },
         {
           "name": "topk bm25 k=5 (title words + digit runs)",
@@ -325,10 +325,10 @@
           "topK": 5,
           "candidates": 6627,
           "positivePairs": 1300,
-          "positiveHits": 1195,
-          "recall": 0.9192307692307692,
+          "positiveHits": 1196,
+          "recall": 0.92,
           "reductionRatio": 0.9984928490497467,
-          "blockingMs": 131.87597900000037
+          "blockingMs": 139.58518800000002
         },
         {
           "name": "topk bm25 k=8 (title words + digit runs)",
@@ -337,10 +337,10 @@
           "topK": 8,
           "candidates": 10479,
           "positivePairs": 1300,
-          "positiveHits": 1249,
-          "recall": 0.9607692307692308,
+          "positiveHits": 1250,
+          "recall": 0.9615384615384616,
           "reductionRatio": 0.9976168047672092,
-          "blockingMs": 132.23243599999932
+          "blockingMs": 143.23514299999988
         },
         {
           "name": "topk bm25 k=10 (title words + digit runs)",
@@ -352,7 +352,7 @@
           "positiveHits": 1267,
           "recall": 0.9746153846153847,
           "reductionRatio": 0.9970391431686513,
-          "blockingMs": 131.49627299999975
+          "blockingMs": 142.09119399999963
         },
         {
           "name": "topk bm25 k=20 (title words + digit runs)",
@@ -364,7 +364,7 @@
           "positiveHits": 1279,
           "recall": 0.9838461538461538,
           "reductionRatio": 0.9942354375832094,
-          "blockingMs": 130.76389999999992
+          "blockingMs": 144.37537300000076
         },
         {
           "name": "topk bm25 k=50 (title words + digit runs)",
@@ -376,7 +376,7 @@
           "positiveHits": 1283,
           "recall": 0.9869230769230769,
           "reductionRatio": 0.9864806717613084,
-          "blockingMs": 133.36583599999994
+          "blockingMs": 145.0802960000001
         },
         {
           "name": "topk bm25 k=100 (title words + digit runs)",
@@ -388,7 +388,7 @@
           "positiveHits": 1291,
           "recall": 0.9930769230769231,
           "reductionRatio": 0.9748701284819462,
-          "blockingMs": 138.3215280000004
+          "blockingMs": 145.24478400000044
         }
       ],
       "published": [

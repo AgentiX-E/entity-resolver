@@ -282,7 +282,10 @@ the published BM25 0.9776 at 500k, one pair of 500 — and k=20 from 0.8260 to
 variant rises from 0.9820 (491) to **0.9840 (492) at 244,783**. Cosine stays
 the default (`scoring` is opt-in) and the shipped token passes are untouched;
 SQL parity is pinned by real-engine tests on both lineages with a pool where
-BM25 and cosine pick different neighbours.
+BM25 and cosine pick different neighbours; scores are rounded to six decimals
+before the tie-break so two exactly tied candidates resolve to the same right
+id in memory and in SQL (four boundary pairs on Amazon-Google differed in the
+last floating-point bit before this guard).
 
 **WDC Block medium** (new in this run). The medium task is 5,000 x 200,000
 offers (1,000,000,000 pairs; 500 positive and 4,000 negative test pairs;

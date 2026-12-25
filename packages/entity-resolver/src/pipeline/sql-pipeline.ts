@@ -883,7 +883,7 @@ JOIN recw_${index} lb ON lb.side = ${rightSide} AND lb.row_id = p.right_id`;
   }
   const ranked = `SELECT left_id, right_id FROM (
   SELECT left_id, right_id,
-         row_number() OVER (PARTITION BY left_id ORDER BY score DESC, right_id) AS rn
+         row_number() OVER (PARTITION BY left_id ORDER BY round(score, 6) DESC, right_id) AS rn
   FROM (${scored}) s
 ) r WHERE rn <= ${limit}`;
   if (linkage) return ranked;

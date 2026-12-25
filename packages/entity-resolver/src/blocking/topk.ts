@@ -100,8 +100,22 @@ function averageLength(rows: readonly string[][]): number {
   return docs > 0 ? keys / docs : 1;
 }
 
+/**
+ * Score precision used for ordering, matching `round(score, 6)` in SQL.
+ *
+ * Both backends add the same idf weights in a different order, so two records
+ * that tie exactly can differ in the last bit. Rounding the score before the
+ * comparison collapses that arithmetic noise and lets the `right_id` tie-break
+ * decide identically in memory and in SQL.
+ */
+const SCORE_PRECISION = 1e6;
+
+function roundScore(value: number): number {
+  return Math.round(value * SCORE_PRECISION) / SCORE_PRECISION;
+}
+
 function byScoreThenId(a: number, b: number, scores: Float64Array): number {
-  return scores[b]! - scores[a]! || a - b;
+  return roundScore(scores[b]!) - roundScore(scores[a]!) || a - b;
 }
 
 /**

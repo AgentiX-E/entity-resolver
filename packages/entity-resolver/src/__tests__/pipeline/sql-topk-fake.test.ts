@@ -88,7 +88,9 @@ describe('topk SQL generation', () => {
       backend,
     );
     const sql = backend.blockedSql();
-    expect(sql).toContain('row_number() OVER (PARTITION BY left_id ORDER BY score DESC, right_id)');
+    expect(sql).toContain(
+      'row_number() OVER (PARTITION BY left_id ORDER BY round(score, 6) DESC, right_id)',
+    );
     expect(sql).toContain('idf_0');
     expect(sql).toContain('recw_0');
     expect(sql).toContain('rn <= 7');
@@ -202,7 +204,9 @@ describe('bm25 topk SQL generation', () => {
     expect(sql).toContain('(1.2 + 1)');
     expect(sql).toContain('1.2 * (1 - 0.75 + 0.75 * lb.dl / adl.adl) + 1');
     expect(sql).toContain('ln(1.0 + (2 - i.d + 0.5) / (i.d + 0.5))');
-    expect(sql).toContain('row_number() OVER (PARTITION BY left_id ORDER BY score DESC, right_id)');
+    expect(sql).toContain(
+      'row_number() OVER (PARTITION BY left_id ORDER BY round(score, 6) DESC, right_id)',
+    );
     expect(sql).toContain('rn <= 4');
     expect(sql).not.toContain('sqrt(');
   });

@@ -305,6 +305,30 @@ describe('bm25 topk blocking in-memory and SQL parity', () => {
     expect(cosineKeys).toStrictEqual(['0:1', '1:1']);
   });
 
+  it('breaks an exact tie toward the lower right id on both paths', async () => {
+    const left = [{ id: 'l0', title: 'aa bb' }];
+    const right = [
+      { id: 'r0', title: 'aa bb' },
+      { id: 'r1', title: 'aa bb' },
+      { id: 'r2', title: 'aa bb' },
+    ];
+    const memory = await linkRecords(
+      left.map((r) => ({ ...r })),
+      right.map((r) => ({ ...r })),
+      bm25Config('bm25'),
+    );
+    const sql = await runSqlLinkage(
+      left.map((r) => ({ ...r })),
+      right.map((r) => ({ ...r })),
+      bm25Config('bm25'),
+      create(),
+    );
+    expect(memory.scoredPairs.map((p) => `${p.leftId}:${p.rightId - left.length}`)).toStrictEqual([
+      '0:0',
+    ]);
+    expect(pairKeys(sql.pairs)).toStrictEqual(['0:0']);
+  });
+
   it('dedupes a pool to the same candidate set and picks differently from cosine', async () => {
     const records = [
       { id: '0', title: 'gg bb hh' },
