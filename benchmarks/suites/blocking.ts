@@ -46,6 +46,9 @@ export interface BlockingVariantRow {
     readonly maxTokenFrequency?: number;
     readonly topK?: number;
     readonly digitTokens?: boolean;
+    readonly scoring?: string;
+    readonly k1?: number;
+    readonly b?: number;
   }[];
   readonly candidates: number;
   readonly positivePairs: number;
@@ -170,6 +173,19 @@ export function blockingVariants(): readonly { name: string; passes: readonly an
           strategy: 'topk',
           topK: 80,
           digitTokens: true,
+        },
+      ],
+    },
+    {
+      name: 'bm25 top-k k=50 (title words + digit runs)',
+      passes: [
+        {
+          fields: ['title'],
+          transforms: ['lowercase'],
+          strategy: 'topk',
+          topK: 50,
+          digitTokens: true,
+          scoring: 'bm25',
         },
       ],
     },
@@ -341,6 +357,9 @@ export async function runAndWriteBlockingSuite(): Promise<BlockingBoardReport> {
         ...(p.maxTokenFrequency === undefined ? {} : { maxTokenFrequency: p.maxTokenFrequency }),
         ...(p.topK === undefined ? {} : { topK: p.topK }),
         ...(p.digitTokens === undefined ? {} : { digitTokens: p.digitTokens }),
+        ...(p.scoring === undefined ? {} : { scoring: p.scoring }),
+        ...(p.k1 === undefined ? {} : { k1: p.k1 }),
+        ...(p.b === undefined ? {} : { b: p.b }),
       })),
       candidates: candidates.size,
       positivePairs: positiveKeys.length,

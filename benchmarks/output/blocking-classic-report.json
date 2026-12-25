@@ -1,0 +1,461 @@
+{
+  "generatedAt": "2026-12-25T18:19:30.417Z",
+  "datasets": [
+    {
+      "name": "Abt-Buy",
+      "leftRecords": 1081,
+      "rightRecords": 1092,
+      "cartesianProduct": 1180452,
+      "positivePairs": 1097,
+      "rows": [
+        {
+          "name": "shipped token blocking",
+          "strategy": "token",
+          "candidates": 15163,
+          "positivePairs": 1097,
+          "positiveHits": 976,
+          "recall": 0.8896991795806746,
+          "reductionRatio": 0.9871549203186576,
+          "blockingMs": 76.05491900000015
+        },
+        {
+          "name": "topk cosine k=5 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 5,
+          "candidates": 5402,
+          "positivePairs": 1097,
+          "positiveHits": 1050,
+          "recall": 0.9571558796718322,
+          "reductionRatio": 0.9954237868206416,
+          "blockingMs": 76.43966599999999
+        },
+        {
+          "name": "topk cosine k=8 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 8,
+          "candidates": 8619,
+          "positivePairs": 1097,
+          "positiveHits": 1072,
+          "recall": 0.9772105742935278,
+          "reductionRatio": 0.9926985595348222,
+          "blockingMs": 65.10633299999995
+        },
+        {
+          "name": "topk cosine k=10 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 10,
+          "candidates": 10758,
+          "positivePairs": 1097,
+          "positiveHits": 1081,
+          "recall": 0.9854147675478578,
+          "reductionRatio": 0.9908865417653576,
+          "blockingMs": 64.0294120000001
+        },
+        {
+          "name": "topk cosine k=20 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 20,
+          "candidates": 21385,
+          "positivePairs": 1097,
+          "positiveHits": 1090,
+          "recall": 0.9936189608021878,
+          "reductionRatio": 0.9818840579710145,
+          "blockingMs": 66.36342999999988
+        },
+        {
+          "name": "topk cosine k=50 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 50,
+          "candidates": 51399,
+          "positivePairs": 1097,
+          "positiveHits": 1093,
+          "recall": 0.9963536918869644,
+          "reductionRatio": 0.9564582041455307,
+          "blockingMs": 71.65028099999972
+        },
+        {
+          "name": "topk cosine k=100 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 100,
+          "candidates": 94522,
+          "positivePairs": 1097,
+          "positiveHits": 1095,
+          "recall": 0.9981768459434822,
+          "reductionRatio": 0.9199272820919444,
+          "blockingMs": 69.24613299999965
+        },
+        {
+          "name": "topk bm25 k=5 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 5,
+          "candidates": 5402,
+          "positivePairs": 1097,
+          "positiveHits": 1054,
+          "recall": 0.9608021877848678,
+          "reductionRatio": 0.9954237868206416,
+          "blockingMs": 70.13236499999994
+        },
+        {
+          "name": "topk bm25 k=8 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 8,
+          "candidates": 8619,
+          "positivePairs": 1097,
+          "positiveHits": 1077,
+          "recall": 0.9817684594348223,
+          "reductionRatio": 0.9926985595348222,
+          "blockingMs": 71.33979399999998
+        },
+        {
+          "name": "topk bm25 k=10 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 10,
+          "candidates": 10758,
+          "positivePairs": 1097,
+          "positiveHits": 1079,
+          "recall": 0.98359161349134,
+          "reductionRatio": 0.9908865417653576,
+          "blockingMs": 78.58971599999995
+        },
+        {
+          "name": "topk bm25 k=20 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 20,
+          "candidates": 21385,
+          "positivePairs": 1097,
+          "positiveHits": 1090,
+          "recall": 0.9936189608021878,
+          "reductionRatio": 0.9818840579710145,
+          "blockingMs": 73.15365599999996
+        },
+        {
+          "name": "topk bm25 k=50 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 50,
+          "candidates": 51399,
+          "positivePairs": 1097,
+          "positiveHits": 1094,
+          "recall": 0.9972652689152234,
+          "reductionRatio": 0.9564582041455307,
+          "blockingMs": 77.07664099999965
+        },
+        {
+          "name": "topk bm25 k=100 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 100,
+          "candidates": 94522,
+          "positivePairs": 1097,
+          "positiveHits": 1096,
+          "recall": 0.9990884229717412,
+          "reductionRatio": 0.9199272820919444,
+          "blockingMs": 79.20142100000021
+        }
+      ],
+      "published": [
+        {
+          "system": "SC-Block",
+          "k": 5,
+          "pairCompleteness": 0.9951,
+          "candidates": 5405,
+          "labels": "supervised"
+        },
+        {
+          "system": "BM25-3",
+          "k": 13,
+          "pairCompleteness": 1,
+          "candidates": 14053,
+          "labels": "none"
+        },
+        {
+          "system": "BM25",
+          "k": 7,
+          "pairCompleteness": 0.9466,
+          "candidates": 7567,
+          "labels": "none"
+        },
+        {
+          "system": "JedAI",
+          "k": null,
+          "pairCompleteness": 0.9709,
+          "candidates": 12511,
+          "labels": "none"
+        },
+        {
+          "system": "Auto",
+          "k": 50,
+          "pairCompleteness": 0.9709,
+          "candidates": 54050,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "CTT",
+          "k": 50,
+          "pairCompleteness": 0.966,
+          "candidates": 54050,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "Barlow Twins",
+          "k": 20,
+          "pairCompleteness": 0.9854,
+          "candidates": 21620,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "SimCLR",
+          "k": 29,
+          "pairCompleteness": 0.9563,
+          "candidates": 31349,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "SBERT",
+          "k": 26,
+          "pairCompleteness": 0.8592,
+          "candidates": 28106,
+          "labels": "supervised"
+        }
+      ]
+    },
+    {
+      "name": "Amazon-Google",
+      "leftRecords": 1363,
+      "rightRecords": 3226,
+      "cartesianProduct": 4397038,
+      "positivePairs": 1300,
+      "rows": [
+        {
+          "name": "shipped token blocking",
+          "strategy": "token",
+          "candidates": 30799,
+          "positivePairs": 1300,
+          "positiveHits": 1222,
+          "recall": 0.94,
+          "reductionRatio": 0.9929955119787457,
+          "blockingMs": 119.1731579999996
+        },
+        {
+          "name": "topk cosine k=5 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 5,
+          "candidates": 6627,
+          "positivePairs": 1300,
+          "positiveHits": 1185,
+          "recall": 0.9115384615384615,
+          "reductionRatio": 0.9984928490497467,
+          "blockingMs": 122.54271700000027
+        },
+        {
+          "name": "topk cosine k=8 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 8,
+          "candidates": 10479,
+          "positivePairs": 1300,
+          "positiveHits": 1236,
+          "recall": 0.9507692307692308,
+          "reductionRatio": 0.9976168047672092,
+          "blockingMs": 120.43692600000031
+        },
+        {
+          "name": "topk cosine k=10 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 10,
+          "candidates": 13019,
+          "positivePairs": 1300,
+          "positiveHits": 1257,
+          "recall": 0.9669230769230769,
+          "reductionRatio": 0.9970391431686513,
+          "blockingMs": 117.51733400000012
+        },
+        {
+          "name": "topk cosine k=20 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 20,
+          "candidates": 25347,
+          "positivePairs": 1300,
+          "positiveHits": 1278,
+          "recall": 0.9830769230769231,
+          "reductionRatio": 0.9942354375832094,
+          "blockingMs": 140.14665199999945
+        },
+        {
+          "name": "topk cosine k=50 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 50,
+          "candidates": 59445,
+          "positivePairs": 1300,
+          "positiveHits": 1282,
+          "recall": 0.9861538461538462,
+          "reductionRatio": 0.9864806717613084,
+          "blockingMs": 124.22813099999985
+        },
+        {
+          "name": "topk cosine k=100 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 100,
+          "candidates": 110497,
+          "positivePairs": 1300,
+          "positiveHits": 1288,
+          "recall": 0.9907692307692307,
+          "reductionRatio": 0.9748701284819462,
+          "blockingMs": 122.4172980000003
+        },
+        {
+          "name": "topk bm25 k=5 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 5,
+          "candidates": 6627,
+          "positivePairs": 1300,
+          "positiveHits": 1195,
+          "recall": 0.9192307692307692,
+          "reductionRatio": 0.9984928490497467,
+          "blockingMs": 131.87597900000037
+        },
+        {
+          "name": "topk bm25 k=8 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 8,
+          "candidates": 10479,
+          "positivePairs": 1300,
+          "positiveHits": 1249,
+          "recall": 0.9607692307692308,
+          "reductionRatio": 0.9976168047672092,
+          "blockingMs": 132.23243599999932
+        },
+        {
+          "name": "topk bm25 k=10 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 10,
+          "candidates": 13019,
+          "positivePairs": 1300,
+          "positiveHits": 1267,
+          "recall": 0.9746153846153847,
+          "reductionRatio": 0.9970391431686513,
+          "blockingMs": 131.49627299999975
+        },
+        {
+          "name": "topk bm25 k=20 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 20,
+          "candidates": 25347,
+          "positivePairs": 1300,
+          "positiveHits": 1279,
+          "recall": 0.9838461538461538,
+          "reductionRatio": 0.9942354375832094,
+          "blockingMs": 130.76389999999992
+        },
+        {
+          "name": "topk bm25 k=50 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 50,
+          "candidates": 59445,
+          "positivePairs": 1300,
+          "positiveHits": 1283,
+          "recall": 0.9869230769230769,
+          "reductionRatio": 0.9864806717613084,
+          "blockingMs": 133.36583599999994
+        },
+        {
+          "name": "topk bm25 k=100 (title words + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 100,
+          "candidates": 110497,
+          "positivePairs": 1300,
+          "positiveHits": 1291,
+          "recall": 0.9930769230769231,
+          "reductionRatio": 0.9748701284819462,
+          "blockingMs": 138.3215280000004
+        }
+      ],
+      "published": [
+        {
+          "system": "SC-Block",
+          "k": 8,
+          "pairCompleteness": 0.9957,
+          "candidates": 10904,
+          "labels": "supervised"
+        },
+        {
+          "system": "BM25-3",
+          "k": 27,
+          "pairCompleteness": 1,
+          "candidates": 36801,
+          "labels": "none"
+        },
+        {
+          "system": "BM25",
+          "k": 29,
+          "pairCompleteness": 0.9872,
+          "candidates": 39527,
+          "labels": "none"
+        },
+        {
+          "system": "JedAI",
+          "k": null,
+          "pairCompleteness": 0.9786,
+          "candidates": 20360,
+          "labels": "none"
+        },
+        {
+          "system": "Auto",
+          "k": 50,
+          "pairCompleteness": 0.9487,
+          "candidates": 68150,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "CTT",
+          "k": 50,
+          "pairCompleteness": 0.9487,
+          "candidates": 68150,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "Barlow Twins",
+          "k": 30,
+          "pairCompleteness": 0.9786,
+          "candidates": 40890,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "SimCLR",
+          "k": 30,
+          "pairCompleteness": 0.9786,
+          "candidates": 40890,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "SBERT",
+          "k": 30,
+          "pairCompleteness": 0.5085,
+          "candidates": 40890,
+          "labels": "supervised"
+        }
+      ]
+    }
+  ]
+}

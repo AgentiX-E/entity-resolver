@@ -26,7 +26,7 @@ import { runBoundaryGate } from './boundary-gate.js';
 import { pairKey } from '../matching/sql-comparison.js';
 import type { BoundaryGateReport, GatePools } from './boundary-gate.js';
 import type { BlockingConfig, BlockingPass, TokenVocabulary } from '../blocking/types.js';
-import { DEFAULT_TOP_K } from '../blocking/types.js';
+import { DEFAULT_BM25_B, DEFAULT_BM25_K1, DEFAULT_TOP_K } from '../blocking/types.js';
 import { MISSING_LEVEL, comparisonKey } from '../matching/comparison.js';
 import type { ComparisonLevel, ComparisonSpec } from '../matching/comparison.js';
 import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
@@ -781,19 +781,31 @@ function renderBlockedPairsSql(args: BlockedPairsArgs): string {
     }
     const limit = Math.floor(pass.topK ?? DEFAULT_TOP_K);
     if (!(limit > 0)) return;
+    const bm25 = pass.scoring === 'bm25';
+    const weight = bm25
+      ? bm25IdfSql(args.totalRecords, 'i.d')
+      : `ln(${args.totalRecords} * 1.0 / i.d)`;
     ctes.push(
       `idf_${index} AS (
   SELECT k_key, count(*) AS d FROM k WHERE k_pass = ${index} GROUP BY k_key
 )`,
       `recw_${index} AS (
   SELECT k_side AS side, k_row AS row_id,
-         sum(ln(${args.totalRecords} * 1.0 / i.d)) AS sw
+         sum(${weight}) AS sw${bm25 ? ',\n         count(*) AS dl' : ''}
   FROM k JOIN idf_${index} i ON i.k_key = k.k_key
   WHERE k.k_pass = ${index}
   GROUP BY 1, 2
 )`,
     );
-    branches.push(renderTopKPassSql(index, limit, args));
+    if (bm25) {
+      const rightSide = args.lineage === 'linkage' ? SIDE_RIGHT : SIDE_LEFT;
+      ctes.push(
+        `avgdl_${index} AS (
+  SELECT avg(dl) AS adl FROM recw_${index} WHERE side = ${rightSide}
+)`,
+      );
+    }
+    branches.push(renderTopKPassSql(index, limit, args, pass));
   });
   if (plain.length > 0) {
     branches.push(
@@ -815,23 +827,60 @@ SELECT DISTINCT left_id, right_id FROM (
 ) cand`;
 }
 
-/** One `topk` pass branch: idf-weighted cosine, top-`limit` per left record. */
-function renderTopKPassSql(index: number, limit: number, args: BlockedPairsArgs): string {
+/**
+ * Smoothed Robertson-Spärck Jones idf over `d` of `total` records.
+ *
+ * Both ranking functions are expressed as a sum of this weight over the keys
+ * a pair shares, so the inner join of a `topk` branch stays one statement and
+ * only the idf expression and the normalisation differ.
+ */
+function bm25IdfSql(total: number, d: string): string {
+  return `ln(1.0 + (${total} - ${d} + 0.5) / (${d} + 0.5))`;
+}
+
+/**
+ * One `topk` pass branch: idf-weighted cosine or BM25, top-`limit` per left
+ * record. BM25 normalises by the candidate's key count against the indexed
+ * side's mean, which the `avgdl_<index>` CTE carries.
+ */
+function renderTopKPassSql(
+  index: number,
+  limit: number,
+  args: BlockedPairsArgs,
+  pass: BlockingPass,
+): string {
+  const bm25 = pass.scoring === 'bm25';
   const linkage = args.lineage === 'linkage';
   const rightSide = linkage ? SIDE_RIGHT : SIDE_LEFT;
   const selfGuard = linkage ? '' : ' AND b.k_row <> a.k_row';
+  const weight = bm25
+    ? bm25IdfSql(args.totalRecords, 'i.d')
+    : `ln(${args.totalRecords} * 1.0 / i.d)`;
   const inner = `SELECT a.k_row AS left_id, b.k_row AS right_id,
-       sum(ln(${args.totalRecords} * 1.0 / i.d)) AS shared
+       sum(${weight}) AS shared
 FROM k a
 JOIN idf_${index} i ON i.k_key = a.k_key
 JOIN k b ON b.k_key = a.k_key AND b.k_pass = ${index} AND b.k_side = ${rightSide}
 WHERE a.k_pass = ${index} AND a.k_side = ${SIDE_LEFT}${selfGuard}
 GROUP BY 1, 2`;
-  const scored = `SELECT p.left_id AS left_id, p.right_id AS right_id,
+  let scored: string;
+  if (bm25) {
+    const k1 = pass.k1 ?? DEFAULT_BM25_K1;
+    const b = pass.b ?? DEFAULT_BM25_B;
+    scored = `SELECT p.left_id AS left_id, p.right_id AS right_id,
+       CASE WHEN adl.adl > 0
+            THEN p.shared * (${k1} + 1) / (${k1} * (1 - ${b} + ${b} * lb.dl / adl.adl) + 1)
+            ELSE 0 END AS score
+FROM (${inner}) p
+JOIN recw_${index} lb ON lb.side = ${rightSide} AND lb.row_id = p.right_id
+JOIN avgdl_${index} adl ON TRUE`;
+  } else {
+    scored = `SELECT p.left_id AS left_id, p.right_id AS right_id,
        CASE WHEN la.sw > 0 AND lb.sw > 0 THEN p.shared / sqrt(la.sw * lb.sw) ELSE 0 END AS score
 FROM (${inner}) p
 JOIN recw_${index} la ON la.side = ${SIDE_LEFT} AND la.row_id = p.left_id
 JOIN recw_${index} lb ON lb.side = ${rightSide} AND lb.row_id = p.right_id`;
+  }
   const ranked = `SELECT left_id, right_id FROM (
   SELECT left_id, right_id,
          row_number() OVER (PARTITION BY left_id ORDER BY score DESC, right_id) AS rn

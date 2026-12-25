@@ -216,7 +216,11 @@ export async function linkRecords(
     for (const pass of topkPasses) {
       const leftKeys = left.map((record) => buildBlockingKeys(record, pass));
       const rightKeys = right.map((record) => buildBlockingKeys(record, pass));
-      for (const p of topKLinkagePairs(leftKeys, rightKeys, pass.topK ?? DEFAULT_TOP_K)) {
+      for (const p of topKLinkagePairs(leftKeys, rightKeys, pass.topK ?? DEFAULT_TOP_K, {
+        scoring: pass.scoring,
+        k1: pass.k1,
+        b: pass.b,
+      })) {
         const pair = { leftId: p.leftId, rightId: leftCount + p.rightId };
         crossPairs.set(`${pair.leftId}:${pair.rightId}`, pair);
       }

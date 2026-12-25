@@ -396,12 +396,15 @@ export type {
   BlockingTransform,
   BlockingResult,
   TokenVocabulary,
+  TopKScoring,
 } from './blocking/types.js';
 export {
   computeReductionRatio,
   applyBlockingTransforms,
   defaultMaxTokenFrequency,
   DEFAULT_TOP_K,
+  DEFAULT_BM25_K1,
+  DEFAULT_BM25_B,
   DIGIT_TOKEN_PREFIX,
   splitBlockingTokens,
 } from './blocking/types.js';
@@ -413,6 +416,7 @@ export {
   buildBlockingKeys,
   buildTokenVocabulary,
 } from './blocking/standard.js';
+export type { TopKRankingOptions } from './blocking/topk.js';
 export { topKLinkagePairs, topKDedupePairs } from './blocking/topk.js';
 export {
   tokenBlocking,

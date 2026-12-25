@@ -266,6 +266,24 @@ split). It stays an opt-in strategy, measured on the blocking board and
 covered by parity tests (in-memory and SQL produce the same candidate set on
 both lineages).
 
+**BM25 ranking for the `topk` pass (`scoring: 'bm25'`, new in this run).** The
+cosine normalisation divides the shared idf mass by `sqrt(norm_l * norm_r)` —
+a symmetric L2 over each record's idf sum — whereas the published BM25 blocker
+uses Elasticsearch 7 defaults (`k1 = 1.2`, `b = 0.75`, smoothed Robertson-
+Spärck Jones idf `ln(1 + (N - df + 0.5) / (df + 0.5))`). Because a token key is
+a set member, the term frequency is one and the candidate side of the formula
+reduces to a length factor `k1 * (1 - b + b * dl / avgdl) + 1` over the
+candidate's key count, with `avgdl` measured over the non-empty records of the
+indexed pool. Adding `scoring: 'bm25'` (with `k1` / `b` overrides, validated
+on both backends, and an `avgdl` CTE in SQL) lifts the k=100 WDC Block medium
+pass from 0.9660 to **0.9760 (488/500) at 499,890 candidates** — 0.0016 from
+the published BM25 0.9776 at 500k, one pair of 500 — and k=20 from 0.8260 to
+0.8440 at 100,000; k=50 stays 0.9320 at 250,000. On WDC Block small the k=50
+variant rises from 0.9820 (491) to **0.9840 (492) at 244,783**. Cosine stays
+the default (`scoring` is opt-in) and the shipped token passes are untouched;
+SQL parity is pinned by real-engine tests on both lineages with a pool where
+BM25 and cosine pick different neighbours.
+
 **WDC Block medium** (new in this run). The medium task is 5,000 x 200,000
 offers (1,000,000,000 pairs; 500 positive and 4,000 negative test pairs;
 1,174,280 unique tokens). The archive
@@ -276,21 +294,55 @@ were checked before acceptance and passes `unzip -t`. The shipped passes keep
 **498/500 positives (0.9960)** in **11,436,262 candidates (98.86% reduction)**
 in 8.5 s (753 MB RSS). The label-free ranked-retrieval pass reads: k=20
 0.8260 (413/500) at 100,000 candidates, k=50 0.9320 (466/500) at 250,000, k=100
-**0.9660 (483/500) at 499,890**. Adding `description` to the same pass loses 3.2 points
+**0.9660 (483/500) at 499,890** with cosine ranking and **0.9760 (488/500) at
+499,890** with BM25 ranking (`scoring: 'bm25'`: k=20 0.8440 at 100,000, k=50
+0.9320 at 250,000). Adding `description` to the same pass loses 3.2 points
 at the same budget (0.9340, 467/500, at 500,000 candidates) and takes 224 s against 13 s,
 so the title-only key set stands. Published WDC Block medium operating points
 (SC-Block paper Table 4, every k tuned to 99.5% validation recall): BM25 k=100
 0.9776 at 500k; BM25-3 k=100 0.9395 at 500k; SC-Block large dev k=20 0.9193 at
 100k; SC-Block medium dev k=100 0.8655 at 500k; SC-Block small dev k=100 0.5202
 at 500k; JedAI 0.8060 at 561k; Auto 0.80 at 500k; CTT 0.78 at 500k; SBERT
-0.6339 at 500k. At the 500k budget the topk pass is 1.2 points behind BM25,
-2.6 points above BM25-3 and 10.0 points above SC-Block medium dev; SC-Block
+0.6339 at 500k. At the 500k budget the cosine topk pass trails BM25 by 1.2
+points and the BM25 topk pass trails it by 0.0016 (one pair), while reading 2.6
+points above BM25-3 and 10.0 points above SC-Block medium dev; SC-Block
 large dev is published at 0.9193 on 100k, a different budget (the same budget
-reads 0.8260). The shipped token passes buy their 1.8-point lead over BM25
-with a 23x larger candidate set. The archive is not checked in (tableB.csv is
-109 MB); `benchmarks/datasets/wdc-block-m/README.md` records source URL, digest
-and statistics, and the measurement reproduces with the procedure documented
-there.
+reads 0.8440 with BM25 ranking). The shipped token passes buy their 1.8-point
+lead over BM25 with a 23x larger candidate set. The archive is not checked in
+(tableB.csv is 109 MB); `benchmarks/datasets/wdc-block-m/README.md` records
+source URL, digest, statistics and the BM25 measurement, and the procedure
+reproduces there.
+
+**Classic blocking board — Abt-Buy and Amazon-Google** (new in this run).
+`benchmarks/blocking-classic.ts` measures the shipped token pass and the
+`topk` pass (cosine and BM25, k = 5, 8, 10, 20, 50, 100) on the two Leipzig
+product benchmarks whose complete ground-truth mappings are public, against
+the published SC-Block paper Table 4 rows (nine blockers, k tuned to 99.5%
+validation pair completeness, measured on the test split). Every row runs
+through the SQL linkage path. Abt-Buy (1,081 x 1,092 = 1,180,452 pairs, 1,097
+matches): shipped token blocking keeps 976/1,097 (0.8897) in 15,163
+candidates; the BM25 topk pass reads 0.9608 at 5,402 (k=5), 0.9818 at 8,619
+(k=8), 0.9836 at 10,758 (k=10), 0.9936 at 21,385 (k=20), 0.9973 at 51,399
+(k=50) and 0.9991 at 94,522 (k=100). Amazon-Google (1,363 x 3,226 = 4,397,038
+pairs, 1,300 matches): shipped keeps 1,222/1,300 (0.9400) in 30,799
+candidates; the BM25 topk pass reads 0.9200 at 6,627, 0.9615 at 10,479,
+0.9746 at 13,019, 0.9838 at 25,347, 0.9869 at 59,445 and 0.9931 at 110,497.
+BM25 ranking helps most where cosine's L2 normalisation is weakest: Amazon-
+Google gains 0.07-1.07 points at every k (k=8: 0.9508 -> 0.9615, +14 hits) and
+Abt-Buy gains 0.36-0.46 points at k=5/8; at high k the two rankers converge
+(Abt-Buy k=20 ties at 0.9936, k=10 is 0.18 points lower under BM25 at 0.9836
+against 0.9854, and k=50/100 each add one hit). Against Table 4: on Abt-Buy the supervised SC-Block (0.9951 at
+5,405) and the label-free BM25-3 with trigram tokenization (1.0000 at 14,053)
+lead; the label-free BM25 topk sits third (0.9936 at 21,385 beats Barlow
+Twins 0.9854 at 21,620, JedAI 0.9709 at 12,511, Auto/CTT 0.9709/0.9660 at
+54,050, SimCLR 0.9563 at 31,349, SBERT 0.8592 at 28,106 and BM25 0.9466 at
+7,567). On Amazon-Google SC-Block (0.9957 at 10,904), BM25-3 (1.0000 at
+36,801) and BM25 (0.9872 at 39,527) stay ahead; the BM25 topk reads 0.9838 at
+25,347 — above JedAI (0.9786 at 20,360), Auto/CTT (0.9487 at 68,150), Barlow
+Twins/SimCLR (0.9786 at 40,890) and SBERT (0.5085) at 59-62% of the learned
+baselines' candidate sets — and 0.9869 at 59,445 edges BM25's recall within
+0.0003 at 1.5x its candidates. The reports are committed at
+`benchmarks/output/blocking-classic-report.{json,md}`.
 
 **Scoring rows were multiplied when two comparisons shared a field** (fixed in
 this run). The term-frequency pass built its vocabulary once per comparison on

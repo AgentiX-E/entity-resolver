@@ -49,6 +49,16 @@ export interface BlockingConfig {
  */
 export type BlockingStrategy = 'composite' | 'token' | 'topk';
 
+/**
+ * Ranking function of a `topk` pass.
+ *
+ * - `cosine` (default): idf-weighted cosine over the record's distinct keys.
+ * - `bm25`: Okapi BM25 over the same binary keys. A key is a set member, so
+ *   the term frequency is one and the candidate side of the formula reduces
+ *   to a length normalisation over the indexed record's key count.
+ */
+export type TopKScoring = 'cosine' | 'bm25';
+
 /** A single blocking pass in a multi-pass strategy. */
 export interface BlockingPass {
   readonly fields: readonly string[];
@@ -88,6 +98,22 @@ export interface BlockingPass {
    * same candidate budget. Off by default so non-numeric corpora are unaffected.
    */
   readonly digitTokens?: boolean;
+  /**
+   * Ranking function for a `topk` pass. Default: `cosine`.
+   *
+   * `bm25` scores a shared-token neighbour as the shared smoothed idf mass
+   * divided by the Okapi document-length normalisation
+   * (`k1 * (1 - b + b * dl / avgdl) + 1`), where `dl` is the candidate's key
+   * count and `avgdl` the mean key count of the indexed pool. On WDC Block
+   * medium the k=100 pass lifts recall from 0.9660 (cosine) to 0.9760 at the
+   * same 499,890 candidates, within one pair of the published BM25 baseline
+   * (0.9776 at 500k). Ignored by non-`topk` passes.
+   */
+  readonly scoring?: TopKScoring;
+  /** Okapi BM25 term-frequency saturation. Default: `DEFAULT_BM25_K1`. */
+  readonly k1?: number;
+  /** Okapi BM25 document-length normalisation in [0, 1]. Default: `DEFAULT_BM25_B`. */
+  readonly b?: number;
 }
 
 /**
@@ -105,6 +131,12 @@ export const DEFAULT_MIN_TOKEN_LENGTH = 2;
 
 /** Default neighbour count for a `topk` pass. */
 export const DEFAULT_TOP_K = 50;
+
+/** Default Okapi BM25 term-frequency saturation (`k1`). */
+export const DEFAULT_BM25_K1 = 1.2;
+
+/** Default Okapi BM25 document-length normalisation (`b`). */
+export const DEFAULT_BM25_B = 0.75;
 
 /**
  * Namespace for digit-run tokens inside a `topk` pass (`#16`).

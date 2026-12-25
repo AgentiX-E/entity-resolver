@@ -173,3 +173,92 @@ describe('topk SQL generation', () => {
     expect(sql).not.toContain('UNION ALL');
   });
 });
+
+describe('bm25 topk SQL generation', () => {
+  it('ranks with document lengths and the default k1 and b instead of cosine', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(
+      [{ title: 'alpha beta' }],
+      [{ title: 'alpha beta gamma' }],
+      {
+        ...BASE,
+        blocking: {
+          passes: [
+            {
+              fields: ['title'],
+              transforms: ['lowercase'],
+              strategy: 'topk',
+              topK: 4,
+              scoring: 'bm25',
+            },
+          ],
+        },
+      },
+      backend,
+    );
+    const sql = backend.blockedSql();
+    expect(sql).toContain('avgdl_0');
+    expect(sql).toContain('count(*) AS dl');
+    expect(sql).toContain('(1.2 + 1)');
+    expect(sql).toContain('1.2 * (1 - 0.75 + 0.75 * lb.dl / adl.adl) + 1');
+    expect(sql).toContain('ln(1.0 + (2 - i.d + 0.5) / (i.d + 0.5))');
+    expect(sql).toContain('row_number() OVER (PARTITION BY left_id ORDER BY score DESC, right_id)');
+    expect(sql).toContain('rn <= 4');
+    expect(sql).not.toContain('sqrt(');
+  });
+
+  it('threads explicit k1 and b into the scored expression', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(
+      [{ title: 'alpha beta' }],
+      [{ title: 'alpha beta gamma' }],
+      {
+        ...BASE,
+        blocking: {
+          passes: [
+            {
+              fields: ['title'],
+              transforms: ['lowercase'],
+              strategy: 'topk',
+              topK: 2,
+              scoring: 'bm25',
+              k1: 2,
+              b: 0.5,
+            },
+          ],
+        },
+      },
+      backend,
+    );
+    const sql = backend.blockedSql();
+    expect(sql).toContain('(2 + 1)');
+    expect(sql).toContain('2 * (1 - 0.5 + 0.5 * lb.dl / adl.adl) + 1');
+  });
+
+  it('averages the document length over the whole dedupe pool', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(
+      [{ title: 'alpha beta' }, { title: 'alpha beta gamma delta' }],
+      {
+        ...BASE,
+        blocking: {
+          passes: [
+            {
+              fields: ['title'],
+              transforms: ['lowercase'],
+              strategy: 'topk',
+              topK: 3,
+              scoring: 'bm25',
+            },
+          ],
+        },
+      },
+      backend,
+    );
+    const sql = backend.blockedSql();
+    expect(sql).toContain('avgdl_0 AS (\n  SELECT avg(dl) AS adl FROM recw_0 WHERE side = 0\n)');
+    expect(sql).toContain('b.k_row <> a.k_row');
+    expect(sql).toContain('DISTINCT least(left_id, right_id)');
+    expect(sql).toContain('rn <= 3');
+  });
+});

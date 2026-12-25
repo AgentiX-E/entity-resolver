@@ -56,7 +56,11 @@ export function standardBlocking(
       // not enumerate pairs inside blocks; the keys are still built by the
       // shared key builder so the SQL backend sees the same tokens.
       const keysByRecord = records.map((record) => buildBlockingKeys(record, pass));
-      const pairs = topKDedupePairs(keysByRecord, pass.topK ?? DEFAULT_TOP_K);
+      const pairs = topKDedupePairs(keysByRecord, pass.topK ?? DEFAULT_TOP_K, {
+        scoring: pass.scoring,
+        k1: pass.k1,
+        b: pass.b,
+      });
       if (pairSet.size + pairs.length > pairCap) {
         throw new BlockingError(
           `Blocking pass on [${pass.fields.join(', ')}] with transforms ` +

@@ -49,6 +49,15 @@ describe('blocking board variants', () => {
     expect(topk.map((v) => v.passes[0]!.topK)).toStrictEqual([50, 50, 80]);
     expect(topk.map((v) => v.passes[0]!.digitTokens)).toStrictEqual([false, true, true]);
   });
+
+  it('adds a bm25 top-k variant over the same title and digit keys', () => {
+    const bm25 = blockingVariants().filter((v) => v.name.startsWith('bm25 top-k'));
+    expect(bm25).toHaveLength(1);
+    expect(bm25[0]!.passes[0]!.strategy).toBe('topk');
+    expect(bm25[0]!.passes[0]!.topK).toBe(50);
+    expect(bm25[0]!.passes[0]!.scoring).toBe('bm25');
+    expect(bm25[0]!.passes[0]!.digitTokens).toBe(true);
+  });
 });
 
 describe('blocking board candidate metrics', () => {

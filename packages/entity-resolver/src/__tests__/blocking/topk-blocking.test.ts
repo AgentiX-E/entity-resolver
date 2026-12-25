@@ -243,3 +243,88 @@ describe('buildTokenVocabulary', () => {
     expect([...vocabulary].sort()).toStrictEqual(['dup', 'keeper']);
   });
 });
+
+describe('topk BM25 ranking', () => {
+  it('prefers the shorter document under the default length normalisation', () => {
+    const left = [['q', 't']];
+    // The longer document holds the lower id, so only the length penalty
+    // separates the two; at b = 0 they tie and the tie-break takes it.
+    const right = [
+      ['q', 't', 'p1', 'p2', 'p3', 'p4'],
+      ['q', 't'],
+    ];
+    expect(topKLinkagePairs(left, right, 1, { scoring: 'bm25' })).toStrictEqual([
+      { leftId: 0, rightId: 1 },
+    ]);
+    expect(topKLinkagePairs(left, right, 1, { scoring: 'bm25', b: 0 })).toStrictEqual([
+      { leftId: 0, rightId: 0 },
+    ]);
+  });
+
+  it('defaults k1 to 1.2 and b to 0.75 and honours explicit values', () => {
+    const left = [['a', 'b', 'c', 'd']];
+    const right = [
+      ['a', 'b'],
+      ['a', 'b', 'x', 'y', 'z'],
+      ['a', 'c'],
+    ];
+    expect(topKLinkagePairs(left, right, 2, { scoring: 'bm25' })).toStrictEqual(
+      topKLinkagePairs(left, right, 2, { scoring: 'bm25', k1: 1.2, b: 0.75 }),
+    );
+    const steep = topKLinkagePairs(left, right, 2, { scoring: 'bm25', k1: 2, b: 0.5 });
+    expect(steep).toHaveLength(2);
+    expect(steep.every((p) => p.leftId === 0)).toBe(true);
+  });
+
+  it('rejects a negative or non-finite k1 and a b outside [0, 1]', () => {
+    const one = [['a']];
+    expect(() => topKLinkagePairs(one, one, 1, { scoring: 'bm25', k1: -1 })).toThrow(BlockingError);
+    expect(() => topKLinkagePairs(one, one, 1, { scoring: 'bm25', k1: Number.NaN })).toThrow(
+      BlockingError,
+    );
+    expect(() => topKLinkagePairs(one, one, 1, { scoring: 'bm25', b: 1.5 })).toThrow(BlockingError);
+    expect(() => topKLinkagePairs(one, one, 1, { scoring: 'bm25', b: -0.1 })).toThrow(
+      BlockingError,
+    );
+    expect(() => topKDedupePairs([['a'], ['a']], 1, { scoring: 'bm25', b: 2 })).toThrow(
+      BlockingError,
+    );
+  });
+
+  it('returns nothing when every indexed record carries no keys', () => {
+    expect(topKLinkagePairs([['a']], [[], []], 1, { scoring: 'bm25' })).toStrictEqual([]);
+  });
+
+  it('ranks an asymmetric pool the same way a single query would', () => {
+    const rows = [['q', 't', 'p1', 'p2', 'p3', 'p4'], ['q', 't'], ['z']];
+    expect(
+      topKDedupePairs(rows, 1, { scoring: 'bm25' }).map((p) => `${p.leftId}:${p.rightId}`),
+    ).toStrictEqual(['0:1']);
+    expect(topKDedupePairs([[], []], 1, { scoring: 'bm25' })).toStrictEqual([]);
+  });
+});
+
+describe('standardBlocking bm25 forwarding', () => {
+  it('forwards scoring, k1 and b from the pass to the dedupe ranker', () => {
+    const records = [
+      { title: 'alpha beta' },
+      { title: 'alpha beta gamma delta epsilon zeta' },
+      { title: 'alpha beta' },
+    ];
+    const pass: BlockingPass = {
+      fields: ['title'],
+      transforms: ['lowercase'],
+      strategy: 'topk',
+      topK: 1,
+      scoring: 'bm25',
+      k1: 2,
+      b: 0.5,
+    };
+    const expected = topKDedupePairs(
+      records.map((r) => buildBlockingKeys(r, pass)),
+      1,
+      { scoring: 'bm25', k1: 2, b: 0.5 },
+    );
+    expect(standardBlocking(records, { passes: [pass] }).pairs).toStrictEqual(expected);
+  });
+});

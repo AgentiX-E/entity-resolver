@@ -255,3 +255,80 @@ describe('topk blocking in-memory and SQL parity', () => {
     expect(memoryWith.pairs.map((p) => `${p.leftId}:${p.rightId}`)).toStrictEqual(['0:1']);
   });
 });
+
+describe('bm25 topk blocking in-memory and SQL parity', () => {
+  const bm25Config = (scoring: 'cosine' | 'bm25'): PipelineConfig => ({
+    comparisons: COMPARISONS,
+    blocking: {
+      passes: [
+        { fields: ['title'], transforms: ['lowercase'], strategy: 'topk', topK: 1, scoring },
+      ],
+    },
+    matchThreshold: 0.5,
+  });
+
+  it('links two pools to the same candidate set and picks differently from cosine', async () => {
+    const left = [
+      { id: 'l0', title: 'aa' },
+      { id: 'l1', title: 'ee bb ff' },
+    ];
+    const right = [
+      { id: 'r0', title: 'cc ff' },
+      { id: 'r1', title: 'ee bb cc aa ff' },
+      { id: 'r2', title: 'ff hh aa dd' },
+    ];
+    const memory = await linkRecords(
+      left.map((r) => ({ ...r })),
+      right.map((r) => ({ ...r })),
+      bm25Config('bm25'),
+    );
+    const sql = await runSqlLinkage(
+      left.map((r) => ({ ...r })),
+      right.map((r) => ({ ...r })),
+      bm25Config('bm25'),
+      create(),
+    );
+    const memoryKeys = memory.scoredPairs
+      .map((p) => `${p.leftId}:${p.rightId - left.length}`)
+      .sort();
+    expect(memoryKeys).toStrictEqual(['0:2', '1:1']);
+    expect(pairKeys(sql.pairs)).toStrictEqual(memoryKeys);
+
+    const cosine = await linkRecords(
+      left.map((r) => ({ ...r })),
+      right.map((r) => ({ ...r })),
+      bm25Config('cosine'),
+    );
+    const cosineKeys = cosine.scoredPairs
+      .map((p) => `${p.leftId}:${p.rightId - left.length}`)
+      .sort();
+    expect(cosineKeys).toStrictEqual(['0:1', '1:1']);
+  });
+
+  it('dedupes a pool to the same candidate set and picks differently from cosine', async () => {
+    const records = [
+      { id: '0', title: 'gg bb hh' },
+      { id: '1', title: 'ff' },
+      { id: '2', title: 'bb dd ff cc' },
+      { id: '3', title: 'ff hh' },
+    ];
+    const config = bm25Config('bm25');
+    const memory = await runPipeline(
+      records.map((r) => ({ ...r })),
+      config,
+    );
+    const sql = await runPipeline(
+      records.map((r) => ({ ...r })),
+      config,
+      { sqlBackend: create() },
+    );
+    expect(pairKeys(memory.scoredPairs)).toStrictEqual(['0:2', '0:3', '1:3']);
+    expect(pairKeys(sql.scoredPairs)).toStrictEqual(['0:2', '0:3', '1:3']);
+
+    const cosine = await runPipeline(
+      records.map((r) => ({ ...r })),
+      bm25Config('cosine'),
+    );
+    expect(pairKeys(cosine.scoredPairs)).toStrictEqual(['0:3', '1:2', '1:3']);
+  });
+});

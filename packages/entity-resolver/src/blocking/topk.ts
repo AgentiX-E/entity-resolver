@@ -1,22 +1,59 @@
 // Top-k retrieval blocking.
 //
 // A `topk` pass scores every pair of records that share at least one token
-// with the idf-weighted cosine over the pass's token set and keeps the best
-// `topK` neighbours of each record. Unlike a `token` pass, tokens are never
-// dropped for being common: the per-record cap bounds the candidate count, so
-// a ubiquitous word ("apple") or a shared capacity ("16") can still support a
-// candidate that a document-frequency ceiling would have deleted.
+// and keeps the best `topK` neighbours of each record. Unlike a `token` pass,
+// tokens are never dropped for being common: the per-record cap bounds the
+// candidate count, so a ubiquitous word ("apple") or a shared capacity ("16")
+// can still support a candidate that a document-frequency ceiling would have
+// deleted.
+//
+// Two ranking functions are supported over the same token keys the `token`
+// pass emits, so both blocking backends — in-memory and SQL — see one token
+// definition:
+//
+// - `cosine` (default): idf-weighted cosine over each record's distinct keys.
+// - `bm25`: Okapi BM25. A key is a set member, so the term frequency is one
+//   and the document side reduces to a length normalisation over the key
+//   count (`k1 * (1 - b + b * dl / avgdl) + 1`) with the smoothed Robertson-
+//   Spärck Jones idf `ln(1 + (N - df + 0.5) / (df + 0.5))`.
 //
 // Reference: the ranked-retrieval blocking family (BM25 blocking, Brinkmann,
-// Shraga and Bizer 2024), expressed over the same token keys the `token` pass
-// emits so that both blocking backends — in-memory and SQL — see one token
-// definition.
+// Shraga and Bizer 2024).
 
-import type { CandidatePair } from './types.js';
-import { DEFAULT_TOP_K } from './types.js';
+import { BlockingError } from '../errors/hierarchy.js';
+import type { CandidatePair, TopKScoring } from './types.js';
+import { DEFAULT_BM25_B, DEFAULT_BM25_K1, DEFAULT_TOP_K } from './types.js';
 
 /** A record's distinct token keys, in a stable order. */
 type KeyRows = readonly (readonly string[])[];
+
+/** Ranking options of a `topk` pass, shared by both candidate rules. */
+export interface TopKRankingOptions {
+  readonly scoring?: TopKScoring | undefined;
+  readonly k1?: number | undefined;
+  readonly b?: number | undefined;
+}
+
+interface Ranking {
+  readonly bm25: boolean;
+  readonly k1: number;
+  readonly b: number;
+}
+
+function resolveRanking(options: TopKRankingOptions): Ranking {
+  if (options.scoring !== 'bm25') {
+    return { bm25: false, k1: DEFAULT_BM25_K1, b: DEFAULT_BM25_B };
+  }
+  const k1 = options.k1 ?? DEFAULT_BM25_K1;
+  const b = options.b ?? DEFAULT_BM25_B;
+  if (!(Number.isFinite(k1) && k1 >= 0)) {
+    throw new BlockingError(`BM25 k1 must be a finite number >= 0 (got ${String(options.k1)}).`);
+  }
+  if (!(b >= 0 && b <= 1)) {
+    throw new BlockingError(`BM25 b must be within [0, 1] (got ${String(options.b)}).`);
+  }
+  return { bm25: true, k1, b };
+}
 
 function distinctKeys(rows: KeyRows): string[][] {
   return rows.map((keys) => [...new Set(keys)]);
@@ -31,14 +68,36 @@ function documentFrequency(rows: readonly string[][]): Map<string, number> {
 }
 
 /**
- * Idf weight of a token that occurs in `df` of `total` records.
+ * Weight of a token that occurs in `df` of `total` records.
  *
- * A token carried by every record carries no evidence and scores 0; `log`
- * of one is zero, so no special case is needed here — the cosine expression
- * guards the zero-norm case instead.
+ * Cosine uses `ln(total / df)`: a token carried by every record carries no
+ * evidence and scores 0, and the cosine expression guards the zero-norm case.
+ * BM25 uses the smoothed Robertson-Spärck Jones idf, which stays positive for
+ * every token and keeps a shared ubiquitous token a weak but nonzero signal.
  */
-function idf(total: number, df: number): number {
-  return Math.log(total / df);
+function tokenWeight(total: number, df: number, ranking: Ranking): number {
+  return ranking.bm25 ? Math.log(1 + (total - df + 0.5) / (df + 0.5)) : Math.log(total / df);
+}
+
+/**
+ * Mean key count of the non-empty records of a pool.
+ *
+ * Records with no keys are absent from the postings and can never be a
+ * neighbour; including them in the average would shrink `avgdl` and make the
+ * length penalty depend on how many empty records the corpus happens to hold.
+ * An all-empty pool never reaches the scorer, so the `1` fallback only keeps
+ * the arithmetic well defined.
+ */
+function averageLength(rows: readonly string[][]): number {
+  let keys = 0;
+  let docs = 0;
+  for (const row of rows) {
+    if (row.length > 0) {
+      keys += row.length;
+      docs++;
+    }
+  }
+  return docs > 0 ? keys / docs : 1;
 }
 
 function byScoreThenId(a: number, b: number, scores: Float64Array): number {
@@ -51,21 +110,25 @@ function byScoreThenId(a: number, b: number, scores: Float64Array): number {
  * Idf is computed over the combined corpus so a token that is common on one
  * side only is still down-weighted, and the cosine normalises by each
  * record's own idf norm so a long title does not outrank a short exact match.
+ * BM25 replaces the symmetric cosine normalisation with its document-length
+ * penalty over the indexed side's mean key count.
  */
 export function topKLinkagePairs(
   leftKeys: KeyRows,
   rightKeys: KeyRows,
   k: number = DEFAULT_TOP_K,
+  rankingOptions: TopKRankingOptions = {},
 ): CandidatePair[] {
   const limit = Math.floor(k);
   if (limit <= 0) return [];
+  const ranking = resolveRanking(rankingOptions);
   const left = distinctKeys(leftKeys);
   const right = distinctKeys(rightKeys);
   if (left.length === 0 || right.length === 0) return [];
   const total = left.length + right.length;
   const weight = new Map<string, number>();
   for (const [key, count] of documentFrequency([...left, ...right])) {
-    weight.set(key, idf(total, count));
+    weight.set(key, tokenWeight(total, count, ranking));
   }
 
   const postings = new Map<string, number[]>();
@@ -81,6 +144,7 @@ export function topKLinkagePairs(
     }
     rightNorm[j] = norm;
   });
+  const avgdl = averageLength(right);
 
   const scores = new Float64Array(right.length);
   const seen = new Uint8Array(right.length);
@@ -105,9 +169,14 @@ export function topKLinkagePairs(
       }
     }
     for (const j of touched) {
-      const denominator =
-        leftNorm > 0 && rightNorm[j]! > 0 ? Math.sqrt(leftNorm * rightNorm[j]!) : 0;
-      scores[j] = denominator > 0 ? scores[j]! / denominator : 0;
+      if (ranking.bm25) {
+        const norm = ranking.k1 * (1 - ranking.b + (ranking.b * right[j]!.length) / avgdl) + 1;
+        scores[j] = (scores[j]! * (ranking.k1 + 1)) / norm;
+      } else {
+        const denominator =
+          leftNorm > 0 && rightNorm[j]! > 0 ? Math.sqrt(leftNorm * rightNorm[j]!) : 0;
+        scores[j] = denominator > 0 ? scores[j]! / denominator : 0;
+      }
     }
     touched.sort((a, b) => byScoreThenId(a, b, scores));
     const kept = Math.min(limit, touched.length);
@@ -128,14 +197,21 @@ export function topKLinkagePairs(
  * symmetric closure of the neighbour lists. The SQL backend runs the identical
  * directed top-k and folds the orientation the same way.
  */
-export function topKDedupePairs(keysRows: KeyRows, k: number = DEFAULT_TOP_K): CandidatePair[] {
+export function topKDedupePairs(
+  keysRows: KeyRows,
+  k: number = DEFAULT_TOP_K,
+  rankingOptions: TopKRankingOptions = {},
+): CandidatePair[] {
   const limit = Math.floor(k);
   if (limit <= 0) return [];
+  const ranking = resolveRanking(rankingOptions);
   const rows = distinctKeys(keysRows);
   const total = rows.length;
   if (total < 2) return [];
   const weight = new Map<string, number>();
-  for (const [key, count] of documentFrequency(rows)) weight.set(key, idf(total, count));
+  for (const [key, count] of documentFrequency(rows)) {
+    weight.set(key, tokenWeight(total, count, ranking));
+  }
 
   const postings = new Map<string, number[]>();
   const norm = new Float64Array(total);
@@ -150,6 +226,7 @@ export function topKDedupePairs(keysRows: KeyRows, k: number = DEFAULT_TOP_K): C
     }
     norm[i] = sum;
   });
+  const avgdl = averageLength(rows);
 
   const scores = new Float64Array(total);
   const seen = new Uint8Array(total);
@@ -174,8 +251,14 @@ export function topKDedupePairs(keysRows: KeyRows, k: number = DEFAULT_TOP_K): C
       }
     }
     for (const j of touched) {
-      const denominator = norm[i]! > 0 && norm[j]! > 0 ? Math.sqrt(norm[i]! * norm[j]!) : 0;
-      scores[j] = denominator > 0 ? scores[j]! / denominator : 0;
+      if (ranking.bm25) {
+        const dl = rows[j]!.length;
+        const factor = ranking.k1 * (1 - ranking.b + (ranking.b * dl) / avgdl) + 1;
+        scores[j] = (scores[j]! * (ranking.k1 + 1)) / factor;
+      } else {
+        const denominator = norm[i]! > 0 && norm[j]! > 0 ? Math.sqrt(norm[i]! * norm[j]!) : 0;
+        scores[j] = denominator > 0 ? scores[j]! / denominator : 0;
+      }
     }
     touched.sort((a, b) => byScoreThenId(a, b, scores));
     const kept = Math.min(limit, touched.length);
