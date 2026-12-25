@@ -110,7 +110,7 @@ Two pipeline-fitted comparators sit outside the registry: `idf_cosine` (corpus-w
 - Embedded OpenCC Traditional→Simplified, pypinyin and Hepburn/Revised-Romanization tables (no runtime I/O)
 - Shared CJK-aware tokenizer (overlapping bigrams, voiced kana preserved) across the JS and DuckDB SQL paths
 - `cjk_pinyin` scorer linking Hanzi, pinyin, kana, Hangul and romaji spellings in either name order; `cjk_org` scorer comparing legal-form-stripped brand cores across scripts and abbreviations; `cjk_fold` and `cjk_romanize` blocking transforms
-- Chinese-variants benchmark: 1.0000 F1 vs Splink 0.4918 and GoldenMatch 0.2000
+- Chinese-variants benchmark: 1.0000 F1 vs Splink 0.4918 and GoldenMatch 0.2000-0.3019 (the zero-config controller is environment-dependent there; 0.3019 in CI)
 - Japanese/Korean-variants benchmark: 1.0000 F1 vs Splink 0.1550 and GoldenMatch 0.1053
 - Chinese-hospital-aliases benchmark: 0.9300 F1 vs Splink 0.6736 and GoldenMatch 0.0000 (0 pairs predicted)
 - Chinese-field-ambiguity benchmark: 1.0000 F1; every dropped comparison costs 0.2857 F1 (Splink 1.0000, GoldenMatch 0.5556)

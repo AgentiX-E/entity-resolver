@@ -634,11 +634,13 @@ five-level pair-wise title ladder moves the WDC Products nine pair-wise cells
 0.5093 → **0.5179** (+0.0086, 8/9 cells) and the five-level title ladder moves
 **Amazon-Google 0.5330 → 0.5661** (+0.0331); the WDC Products multi-class grid
 keeps its three-level ladder because the same change loses there. Every other
-board reproduces to four decimals, and the one competitor cell that moved
-(GoldenMatch on Chinese-Variants, 0.3019 -> 0.2000 — 10 predicted pairs,
-identical on three repeats) is the full-run refresh of a row carried forward
-from an earlier run; entity-resolver stays at 1.0000 there. All 30 comparable
-boards are won or tied: **29 wins / 1 tie / 0 losses**, mean margin +0.2078.
+board reproduces to four decimals, and the one competitor cell that differs
+is GoldenMatch on Chinese-Variants: 0.3019 -> 0.2000 in the local run (10
+predicted pairs, identical on three repeats) and 0.3019 again in the CI readback
+with the same 3.28.0, so its zero-config controller is environment-dependent on
+this board; entity-resolver stays at 1.0000 either way. All 30 comparable
+boards are won or tied: **29 wins / 1 tie / 0 losses**, mean margin +0.2078
+(+0.2075 counting the CI GoldenMatch value).
 
 ### HTML character references
 
