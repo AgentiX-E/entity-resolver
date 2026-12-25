@@ -252,6 +252,12 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # The merge renders the markdown through the suite's own renderer, which
+      # imports the built package for the dataset metadata; without a build the
+      # job fails at import time (ERR_MODULE_NOT_FOUND on dist/index.js).
+      - name: Build
+        run: pnpm build
+
       - name: Download ablation shards
         uses: actions/download-artifact@v7
         with:

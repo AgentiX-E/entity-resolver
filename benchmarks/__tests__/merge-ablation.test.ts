@@ -209,4 +209,18 @@ describe('merge-ablation CLI', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('builds the package in the merge job before the merge step', () => {
+    // The merge renders through the suite's markdown renderer, which imports
+    // the built package; a missing Build step fails the job at import time
+    // (ERR_MODULE_NOT_FOUND on packages/entity-resolver/dist/index.js).
+    const yml = readFileSync(resolve('.github/workflows/benchmark.yml'), 'utf8');
+    const start = yml.indexOf('  ablation-merge:');
+    expect(start).toBeGreaterThan(-1);
+    const job = yml.slice(start);
+    const build = job.indexOf('name: Build');
+    const merge = job.indexOf('merge-ablation.ts');
+    expect(build).toBeGreaterThan(-1);
+    expect(merge).toBeGreaterThan(build);
+  });
 });
