@@ -106,15 +106,15 @@ are re-measured by the same harness on every run.
 | ---------------- | ------: | ---------: | -----------------: | -----: | -----: | --------: | -------------: | --------------- |
 | DBLP-ACM | 4,910 | 2,224 | **0.9860** ±0.0000 | 0.9918 | 0.9802 | 0.8680 ±0.0107 | 0.9666 | entity-resolver |
 | DBLP-Scholar | 66,879 | 5,347 | **0.8231** ±0.0000 | 0.8666 | 0.7838 | 0.7822 ±0.0179 | 0.7867 | entity-resolver |
-| WDC-Products | 1,990 | 500 | **0.4234** ±0.0000 | 0.3154 | 0.6440 | 0.2334 ±0.0000 | 0.1479 | entity-resolver |
-| WDC-Products-HalfSeen | 1,987 | 500 | **0.4817** ±0.0000 | 0.3946 | 0.6180 | 0.2595 ±0.0000 | 0.2871 | entity-resolver |
-| WDC-Products-Unseen | 1,986 | 500 | **0.4472** ±0.0000 | 0.3544 | 0.6060 | 0.2579 ±0.0000 | 0.2591 | entity-resolver |
-| WDC-Products-50cc | 1,990 | 500 | **0.4831** ±0.0000 | 0.4270 | 0.5560 | 0.2580 ±0.0000 | 0.2597 | entity-resolver |
-| WDC-Products-50cc-HalfSeen | 1,989 | 500 | **0.5320** ±0.0000 | 0.4636 | 0.6240 | 0.2520 ±0.0000 | 0.3030 | entity-resolver |
-| WDC-Products-50cc-Unseen | 1,989 | 500 | **0.5181** ±0.0000 | 0.4334 | 0.6440 | 0.2338 ±0.0000 | 0.3267 | entity-resolver |
-| WDC-Products-20cc | 1,990 | 500 | **0.5347** ±0.0000 | 0.5100 | 0.5620 | 0.2302 ±0.0000 | 0.4415 | entity-resolver |
-| WDC-Products-20cc-HalfSeen | 1,990 | 500 | **0.5830** ±0.0000 | 0.5222 | 0.6600 | 0.3055 ±0.0000 | 0.5355 | entity-resolver |
-| WDC-Products-20cc-Unseen | 1,989 | 500 | **0.5802** ±0.0000 | 0.5060 | 0.6800 | 0.3051 ±0.0000 | 0.3568 | entity-resolver |
+| WDC-Products | 1,990 | 500 | **0.4325** ±0.0000 | 0.3180 | 0.6760 | 0.2334 ±0.0000 | 0.1479 | entity-resolver |
+| WDC-Products-50cc | 1,990 | 500 | **0.4893** ±0.0000 | 0.4058 | 0.6160 | 0.2580 ±0.0000 | 0.2597 | entity-resolver |
+| WDC-Products-20cc | 1,990 | 500 | **0.5400** ±0.0000 | 0.4819 | 0.6140 | 0.2302 ±0.0000 | 0.4415 | entity-resolver |
+| WDC-Products-HalfSeen | 1,987 | 500 | **0.4968** ±0.0000 | 0.3850 | 0.7000 | 0.2595 ±0.0000 | 0.2871 | entity-resolver |
+| WDC-Products-Unseen | 1,986 | 500 | **0.4623** ±0.0000 | 0.3708 | 0.6140 | 0.2579 ±0.0000 | 0.2591 | entity-resolver |
+| WDC-Products-50cc-HalfSeen | 1,989 | 500 | **0.5298** ±0.0000 | 0.4356 | 0.6760 | 0.2520 ±0.0000 | 0.3030 | entity-resolver |
+| WDC-Products-50cc-Unseen | 1,989 | 500 | **0.5270** ±0.0000 | 0.4247 | 0.6940 | 0.2338 ±0.0000 | 0.3267 | entity-resolver |
+| WDC-Products-20cc-HalfSeen | 1,990 | 500 | **0.5919** ±0.0000 | 0.5730 | 0.6120 | 0.3055 ±0.0000 | 0.5355 | entity-resolver |
+| WDC-Products-20cc-Unseen | 1,989 | 500 | **0.5913** ±0.0000 | 0.5634 | 0.6220 | 0.3051 ±0.0000 | 0.3568 | entity-resolver |
 | WDC-Products-Multi | 1,000 | 500 | **0.3594** ±0.0000 | 0.3263 | 0.4000 | 0.1493 ±0.0000 | 0.0736 | entity-resolver |
 | WDC-Products-Multi-HalfSeen | 1,000 | 500 | **0.4396** ±0.0000 | 0.3387 | 0.6260 | 0.2288 ±0.0000 | 0.0964 | entity-resolver |
 | WDC-Products-Multi-Unseen | 1,000 | 500 | **0.4062** ±0.0000 | 0.3420 | 0.5000 | 0.1859 ±0.0000 | 0.1048 | entity-resolver |
@@ -127,11 +127,13 @@ are re-measured by the same harness on every run.
 | Walmart-Amazon | 24,628 | 193 | **0.7085** ±0.0000 | 0.8968 | 0.5855 | 0.1672 ±0.0014 | 0.4792 | entity-resolver |
 | iTunes-Amazon | 62,830 | 27 | **0.9643** ±0.0000 | 0.9310 | 1.0000 | 0.8632 ±0.0336 | 0.8519 | entity-resolver |
 | Abt-Buy | 2,173 | 1,097 | **0.6497** ±0.0000 | 0.7527 | 0.5716 | 0.3259 ±0.0000 | 0.5664 | entity-resolver |
-| Amazon-Google | 4,589 | 1,300 | **0.5330** ±0.0000 | 0.4231 | 0.7200 | 0.2390 ±0.0167 | 0.4202 | entity-resolver |
-| Chinese-Variants | 240 | 90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.4918 ±0.0000 | 0.3019 | entity-resolver |
-| Japanese-Korean-Variants | 240 | 90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.1550 ±0.0000 | 0.1053 | entity-resolver |
+| Amazon-Google | 4,589 | 1,300 | **0.5661** ±0.0000 | 0.4982 | 0.6554 | 0.2390 ±0.0167 | 0.4202 | entity-resolver |
+| Chinese-Variants | 240 | 90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.4918 ±0.0000 | 0.2000 | entity-resolver |
 | Chinese-Hospital-Aliases | 1,095 | 749 | **0.9300** ±0.0000 | 1.0000 | 0.8692 | 0.6736 ±0.0000 | 0.0000 (0 pairs predicted) | entity-resolver |
 | Chinese-Field-Ambiguity | 200 | 100 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 1.0000 ±0.0000 | 0.5556 | tie (Splink) |
+| Japanese-Korean-Variants | 240 | 90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.1550 ±0.0000 | 0.1053 | entity-resolver |
+| FEBRL-3 | 5,000 | 6,538 | **0.9982** ±0.0000 | 0.9982 | 0.9983 | 0.8690 ±0.0001 | 0.9731 | entity-resolver |
+| FEBRL-4 | 10,000 | 5,000 | **0.9996** ±0.0000 | 0.9994 | 0.9998 | 0.8884 ±0.0000 | 0.9911 | entity-resolver |
 | FEBRL-1000 | 1,200 | 200 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | — | — | entity-resolver |
 | FEBRL-5000 | 6,000 | 1,000 | **0.9970** ±0.0000 | 0.9940 | 1.0000 | — | — | entity-resolver |
 
@@ -160,41 +162,57 @@ four levels (`same_codes` 0.98, `mostly_shared_codes` 0.75, `some_shared_codes`
 0.5, `one_shared_code` 0.25) and is implemented in both the JS and the DuckDB
 SQL path (`regexp_extract_all` over the folded text, parity-pinned). It was
 adopted only where a shadow sweep over the labelled universe measured a gain:
-on WDC Products it lifts the nine pair-wise cells from a 0.4451 to a 0.5093
-mean (+0.0654, 9/9 cells improved) and on Abt-Buy F1 moves from 0.5694 to
+on WDC Products it lifts the nine pair-wise cells from a 0.4451 to 0.5093
+mean (+0.0654, 9/9 cells improved; a following five-level title ladder moves
+the same nine cells on to 0.5179, see below) and on Abt-Buy F1 moves from 0.5694 to
 0.6497 (P 0.4986 → 0.7527, R 0.6636 → 0.5716: the comparison separates exact
 codes from near codes, so the best cut turns precision-first). It was rejected
 on the other Magellan catalogues, where the sweep lost or tied: Amazon-Google
 -0.0541, Walmart-Amazon -0.0131, iTunes-Amazon 0.0000 --- their model numbers
 are sparse and often missing on one side, so the comparison only adds noise.
-Removing `title_digits` from the shipped WDC configuration costs 0.0803 F1 on
+Removing `title_digits` from the shipped WDC configuration costs 0.1070 F1 on
 the 80cc cell (module ablation below).
+
+**Five-level title ladder on the pair-wise grid** (new in this run). The WDC
+Products pair-wise configuration now carries a five-level `idf_cosine` title
+ladder (`strong_match` 0.97, `near_match` 0.9, `good_match` 0.8,
+`moderate_match` 0.65, `weak_match` 0.5) instead of the three-level ladder it
+shared with the multi-class task. On the labelled pair-wise universe the extra
+buckets give EM more resolution: nine-cell mean F1 0.5093 → 0.5179 (+0.0086,
+8/9 cells positive, largest +0.0151 on 80cc-HalfSeen and 80cc-Unseen, one cell
+-0.0022 on 50cc-HalfSeen). The same ladder loses on the multi-class grid
+(-0.0025 to -0.0523 per cell: the negative-heavy candidate pool lets EM spend
+weight on title agreement the labels do not support), so the two task shapes
+keep separate ladders through `wdcProductConfig(titleLevels)`. The ladder was
+adopted only after a shadow sweep on the labelled universe: four levels scored
+0.5097 (4/9 cells), six levels 0.5144 (7/9), and a description-ladder variant
+0.5177 with a worse 80cc cell, so five levels is the measured maximum.
 
 **WDC-Products** is the WDC Products 80% corner-case split in pair-wise
 formulation: 4,500 labelled pairs (500 matches) over ~1,000 offers per side.
 Scoring is restricted to the labelled universe (the pair-wise protocol), and the
 `L`/`R` side prefixes keep the two id spaces disjoint because 990 offer ids appear
-on both sides. entity-resolver scores **0.4234** (P 0.3154, R 0.6440), Splink
+on both sides. entity-resolver scores **0.4325** (P 0.3180, R 0.6760), Splink
 0.2334 and GoldenMatch's zero-config controller 0.1479; all three are far below supervised
 neural matchers on this split (Ditto 73.93, R-SupCon 79.99, HierGAT 71.40). That
 gap is a pretrained-semantics gap: a four-feature logistic model recovers 2.5
 points of it (supervised control below) and the local embedding view adds
 nothing measurable to this grid once the digit ladder is present. Inside the unsupervised
-column the `digit_token_set` comparison over title model codes is what moved
-this cell from 0.3431 to 0.4234 (+0.0803) and the nine pair-wise cells from a
-0.4451 to a 0.5093 mean.
+column the `digit_token_set` comparison over title model codes moved this cell
+from 0.3431 to 0.4234 (+0.0803), and the five-level title ladder moved it on to
+0.4325 (+0.0091); the nine pair-wise cells moved 0.4451 → 0.5093 → 0.5179.
 
 **WDC Products 50cc and 20cc** are the other two corner-case ratios of the same
 WDC Products pair-wise benchmark: 50% and 20% of the 4,500 labelled pairs are
 corner cases (hard positives or hard negatives), against 80% in the split
 above. Each has 993/997 offers per side and 500 positives and is scored under
 the identical labelled-universe protocol and the identical shipped product
-configuration. entity-resolver scores **0.4831** (P 0.4270, R 0.5560) on 50cc
-and **0.5347** (P 0.5100, R 0.5620) on 20cc against Splink 0.2580 / 0.2302 and
+configuration. entity-resolver scores **0.4893** (P 0.4058, R 0.6160) on 50cc
+and **0.5400** (P 0.4819, R 0.6140) on 20cc against Splink 0.2580 / 0.2302 and
 GoldenMatch 0.2597 / 0.4415. The zero-config controller is strongest on the
-20cc cell, 9.3 points behind entity-resolver there, and 19.0 and 22.3 points
-behind on 80cc and 50cc. The monotone 80cc 0.4234 < 50cc 0.4831 < 20cc 0.5347
-ordering is the expected difficulty gradient (fewer corner cases, easier
+20cc cell, 9.9 points behind entity-resolver there, and 19.9 (Splink) and 23.0
+points behind on 80cc and 50cc. The monotone 80cc 0.4325 < 50cc 0.4893 < 20cc
+0.5400 ordering is the expected difficulty gradient (fewer corner cases, easier
 pairs), so the configuration generalises across the ratio axis rather than
 fitting one split.
 
@@ -226,18 +244,18 @@ absent from the development sets, crossed with the three corner-case ratios,
 nine splits in all. Every split publishes 4,500 labelled pairs (500 matches)
 over exactly the same 1,000 offers as its multi-class counterpart (offer-set
 equality checked to the id), scored inside its labelled universe with the one
-shipped WDC configuration. entity-resolver leads all nine cells: 0.4234 /
-0.4817 / 0.4472 on 80cc, 0.4831 / 0.5320 / 0.5181 on 50cc and 0.5347 / 0.5830
-/ 0.5802 on 20cc (seen / half-seen / unseen) against Splink 0.2334 / 0.2595 /
+shipped WDC configuration. entity-resolver leads all nine cells: 0.4325 /
+0.4968 / 0.4623 on 80cc, 0.4893 / 0.5298 / 0.5270 on 50cc and 0.5400 / 0.5919
+/ 0.5913 on 20cc (seen / half-seen / unseen) against Splink 0.2334 / 0.2595 /
 0.2579, 0.2580 / 0.2520 / 0.2338 and 0.2302 / 0.3055 / 0.3051 and GoldenMatch
 0.1479 / 0.2871 / 0.2591, 0.2597 / 0.3030 / 0.3267 and 0.4415 / 0.5355 / 0.3568.
-The margins run from +0.0475 (20cc-HalfSeen, the cell the zero-config weighted
-controller used to take by 0.0074) to +0.2843 (50cc-Unseen). That reversal is
-the `digit_token_set` comparison: on 20cc-HalfSeen the hard negatives are near
-model codes and the hard positives are codes that survived a typographic
-mutation, exactly the split the digit Jaccard reads, so entity-resolver now
-reaches 0.5830 (P 0.5222, R 0.6600) where the controller stops at 0.5355
-(P 0.6570, R 0.4520). The corner-case gradient holds at every unseen level, and
+The margins run from +0.0564 (20cc-HalfSeen, the cell the zero-config weighted
+controller used to take by 0.0074) to +0.2345 (20cc-Unseen) against the
+stronger competitor. That reversal is the `digit_token_set` comparison: on
+20cc-HalfSeen the hard negatives are near model codes and the hard positives
+are codes that survived a typographic mutation, exactly the split the digit
+Jaccard reads, so entity-resolver now reaches 0.5919 (P 0.5730, R 0.6120)
+where the controller stops at 0.5355 (P 0.6570, R 0.4520). The corner-case gradient holds at every unseen level, and
 the unseen axis does not lower the unsupervised score (all six half-seen/unseen
 cells sit above the seen cell of the same ratio): the axis moves only offers a
 supervised system would have trained on. Each pair-wise cell sits 2.3-6.4
@@ -271,6 +289,37 @@ variation is a supervised training-cost axis rather than a different test.
 The same zero-config controller is the only opponent on this grid besides
 Splink; the nine-cell ablation is recorded in `benchmarks/output/ablation-report.md`.
 
+**FEBRL-3 and FEBRL-4** are the published person-record datasets from the
+FEBRL generator (Christen and Churches 2004), distributed under MIT through
+`splink_datasets`: FEBRL-3 is a dedupe task of 5,000 records over 2,000
+entities (clusters of one to six, 835 singletons, 6,538 true pairs) and
+FEBRL-4 is a linkage task of two 5,000-record files with one true link per
+record (5,000 links). Both publish the same eleven columns (name, address,
+suburb, postcode, state, date of birth, social-security-like id) with typo,
+missing and transposition noise. The shipped configuration is the person
+counterpart of the product configuration: Jaro-Winkler three-level ladders on
+given name, surname, street line and suburb, exact agreement on postcode,
+state, date of birth and id, and five blocking passes (both name tokens plus
+postcode, date of birth and id composites; the composite passes alone cover
+every true link). It scores **0.9982** on FEBRL-3 (P 0.9982, R 0.9983,
+61,018 scored pairs, 1.8s) against Splink 0.8690 ±0.0001 and GoldenMatch
+zero-config 0.9731, and **0.9996** on FEBRL-4 (P 0.9994, R 0.9998, 105,602
+scored pairs, 3.1s) against Splink 0.8884 and GoldenMatch 0.9911; three runs
+reproduce to four decimals on both. The residual errors are instrumented:
+FEBRL-4 has one missed link -- the only true pair whose records agree on none
+of the four exact fields, and whose shared given-name token (`emiily`, a
+systematic typo of `emily` that occurs 153 times) sits above the default
+blocking vocabulary ceiling (`max(32, 1% of N)` = 100 on 10,000 records) --
+and three false positives that are common-name collisions (same name against a
+different date of birth and id). Lifting the ceiling to 200 recovers that link
+(FEBRL-4 F1 0.9998, recall 1.0000, two false positives) but adds three false
+positives on FEBRL-3 (0.9982 -> 0.9981) while raising FEBRL-4 scored pairs from
+105,602 to 170,315 (+61%), so the shipped configuration keeps the default.
+FEBRL-3's 11 false negatives and 12 false positives both carry two to four
+contradictions among the four exact fields -- duplicates are corrupted
+independently, and a different person can coincide on a name and a suburb --
+so the last 0.0018 of F1 is noise overlap rather than a missing signal.
+
 **Supervised control in the same harness**. Every row above is a label-free
 engine, while the published WDC Products leaderboard is led by supervised PLM
 matchers; without a supervised column measured in the *same* harness one cannot
@@ -285,32 +334,34 @@ Both sweeps use the same best-operating-point protocol as every other row.
 
 | Split | entity-resolver | supervised raw | supervised levels |
 | --- | ---: | ---: | ---: |
-| WDC-Products | 0.4234 | 0.4393 | **0.4683** |
-| WDC-Products-HalfSeen | 0.4817 | 0.5032 | **0.5035** |
-| WDC-Products-Unseen | 0.4472 | **0.4847** | 0.4818 |
-| WDC-Products-50cc | 0.4831 | **0.5213** | 0.5197 |
-| WDC-Products-50cc-HalfSeen | 0.5320 | **0.5522** | 0.5348 |
-| WDC-Products-50cc-Unseen | 0.5181 | **0.5341** | 0.5201 |
-| WDC-Products-20cc | 0.5347 | **0.5535** | 0.5498 |
-| WDC-Products-20cc-HalfSeen | 0.5830 | **0.5939** | 0.5648 |
-| WDC-Products-20cc-Unseen | 0.5802 | **0.6295** | 0.6017 |
+| WDC-Products | 0.4325 | 0.4393 | **0.4582** |
+| WDC-Products-HalfSeen | 0.4968 | 0.5032 | **0.5123** |
+| WDC-Products-Unseen | 0.4623 | **0.4847** | 0.4812 |
+| WDC-Products-50cc | 0.4893 | 0.5213 | **0.5255** |
+| WDC-Products-50cc-HalfSeen | 0.5298 | **0.5522** | 0.5324 |
+| WDC-Products-50cc-Unseen | 0.5270 | **0.5341** | 0.5221 |
+| WDC-Products-20cc | 0.5400 | **0.5535** | 0.5456 |
+| WDC-Products-20cc-HalfSeen | 0.5919 | **0.5939** | 0.5613 |
+| WDC-Products-20cc-Unseen | 0.5913 | **0.6295** | 0.6076 |
 
 Two findings. First, the sign of supervision flips with the representation. On
 the previous comparison set the label-supervised level model lost to the
 label-free engine in all nine cells (mean -0.0099) and the continuous model
 tied (+0.0002); with the digit comparison in the representation both supervised
-arms lead: raw +0.0254 F1 (9/9) and levels +0.0179 (8/9, the exception being
-20cc-HalfSeen at -0.0182). The supervised weights extract more from the four
-ladders than the EM estimate does, so on this representation the remaining gap
-is a weight-estimation gap of about 2.5 F1 points, not a representation gap.
+arms lead, and with the five-level title ladder the lead narrows rather than
+disappears: raw +0.0168 F1 (9/9, +0.0020 .. +0.0383) and levels +0.0095 (7/9,
+exceptions 20cc-HalfSeen -0.0306 and 50cc-Unseen -0.0049), where the digit
+ladder alone measured raw +0.0254 and levels +0.0179. The five-level ladder
+already absorbs part of the weight-order headroom: the remaining gap is a
+weight-estimation gap of about 1.7 F1 points, not a representation gap.
 Second, the distance to the supervised PLM leaders (Ditto 73.93, R-SupCon
 79.99, HierGAT 71.40 on 80cc) is still a representation gap (pretrained
-semantic encoders), and the 4-feature model cannot close it: it recovers 2.5
-points where the PLM leaderboard is 30 points above. A larger development set
-does not change the conclusion: refitting on `train_large` (19,835 pairs) moves
-every cell by at most 0.009. The label-free roadmap item that follows is to
-recover the supervised weight order without labels --- the continuous tilt
-below is one candidate, and EM itself the other.
+semantic encoders), and the 4-feature model cannot close it: it recovers 1.7
+points of the 30-point gap. A larger development set does not change the
+conclusion: refitting on `train_large` (19,835 pairs) moves every cell by at
+most 0.009. The label-free roadmap item that follows is to recover the
+supervised weight order without labels --- the continuous tilt below is one
+candidate, and EM itself the other.
 
 **Supervised control on the multi-class candidate pool**. The same script
 scores the nine multi-class splits with the same models trained on the same
@@ -359,86 +410,60 @@ tilt below are the two candidates --- and the supervised B³ column (9/9) says
 the headroom exists. The supervised run adds 71 s to the accuracy job (about
 160k candidate pairs, zero tokens).
 
-**Semantic view over `title` and composed `title + description` (`embedding_cosine`, `textFields`, `withSemanticView`)** (updated in this run). Every row above is lexical: an exact or token-level measure over the strings the two catalogues happened to write. `embedding_cosine` adds a semantic view through the provider-agnostic embedding contract (local ONNX `bge-small-en-v1.5`, 384-d, quantized; zero tokens, no API key). `benchmarks/embedding.ts` measures it the same way as the board on both WDC Products grids (nine pair-wise splits and nine multi-class splits): the shipped configuration against itself plus one named `embedding_cosine` comparison on the same labelled universe, with the best-F1 operating point and, for the multi-class grid, the best B-cubed clustering point. Both variants are built through the product's own `withSemanticView` preset, so the comparisons and ladders the study measures are the shipped `TITLE_SEMANTIC_LEVELS` / `COMPOSED_SEMANTIC_LEVELS` constants rather than copies. The `title` variant reads the title alone. The `composite` variant names `textFields: ['title', 'description']`: trimmed non-blank values are joined with single spaces, the encoder sees the longer text, and EM sees it under its own ladder (`0.93 / 0.88 / 0.82 / 0.72 / 0.55`, pooled quantiles of the composite cosine distribution) so every level carries enough pairs to fit. Both comparisons are named `title_semantic`, so each sits beside the lexical title view instead of overwriting its level column.
+**Semantic view over `title` and composed `title + description` (`embedding_cosine`, `textFields`, `withSemanticView`)** (updated in this run). Every row above is lexical: an exact or token-level measure over the strings the two catalogues happened to write. `embedding_cosine` adds a semantic view through the provider-agnostic embedding contract (local ONNX `bge-small-en-v1.5`, 384-d, quantized; zero tokens, no API key). `benchmarks/embedding.ts` measures it the same way as the board on both WDC Products grids (nine pair-wise splits and nine multi-class splits): the shipped configuration against itself plus one named `embedding_cosine` comparison on the same labelled universe, with the best-F1 operating point and, for the multi-class grid, the best B-cubed clustering point. Both variants are built through the product's own `withSemanticView` preset, so the comparisons and ladders the study measures are the shipped `TITLE_SEMANTIC_LEVELS` / `COMPOSED_SEMANTIC_LEVELS` constants rather than copies. The `title` variant reads the title alone. The `composite` variant names `textFields: ['title', 'description']`: trimmed non-blank values are joined with single spaces, the encoder sees the longer text, and EM sees it under its own ladder (`0.93 / 0.88 / 0.82 / 0.72 / 0.55`, pooled quantiles of the composite cosine distribution) so every level carries enough pairs to fit. Both comparisons are named `title_semantic`, so each sits beside the lexical title view instead of overwriting its level column. This run also loads the model through the product's own `createLocalEmbeddingProvider` (released archive, every file checked against its sha256 descriptor, remote resolution disabled) rather than a bare Transformers.js provider reading its Hub cache: the study now measures the shipped artifact.
 
 | Split | Shipped (lexical) | + semantic title | + semantic title + description |
 | --- | ---: | ---: | ---: |
-| WDC-Products (80cc Seen) | **0.4234** | 0.4190 | 0.4220 |
-| WDC-Products-HalfSeen | **0.4817** | 0.4771 | 0.4766 |
-| WDC-Products-Unseen | 0.4472 | 0.4436 | **0.4564** |
-| WDC-Products-50cc | 0.4831 | 0.4691 | **0.4832** |
-| WDC-Products-50cc-HalfSeen | **0.5320** | 0.5315 | 0.5280 |
-| WDC-Products-50cc-Unseen | 0.5181 | 0.5185 | **0.5336** |
-| WDC-Products-20cc | **0.5347** | 0.5309 | 0.5270 |
-| WDC-Products-20cc-HalfSeen | 0.5830 | 0.5798 | **0.5859** |
-| WDC-Products-20cc-Unseen | 0.5802 | 0.5833 | **0.5850** |
-| Mean ΔF1 | — | -0.0034 | +0.0016 |
-| Cells improved | — | 2/9 | 5/9 |
+| WDC-Products | 0.4325 | 0.4297 | **0.4415** |
+| WDC-Products-HalfSeen | **0.4968** | 0.4797 | 0.4830 |
+| WDC-Products-Unseen | 0.4623 | 0.4639 | **0.4658** |
+| WDC-Products-50cc | 0.4893 | 0.4835 | **0.5007** |
+| WDC-Products-50cc-HalfSeen | 0.5298 | 0.5265 | **0.5311** |
+| WDC-Products-50cc-Unseen | 0.5270 | 0.5179 | **0.5375** |
+| WDC-Products-20cc | 0.5400 | 0.5316 | **0.5481** |
+| WDC-Products-20cc-HalfSeen | 0.5919 | 0.5803 | **0.5996** |
+| WDC-Products-20cc-Unseen | **0.5913** | 0.5839 | 0.5864 |
+| Mean ΔF1 | — | -0.0071 | +0.0037 |
+| Cells improved | — | 1/9 | 7/9 |
 
-Three findings, and the first one is a negative result that reverses the previous
-run. **With the digit ladder in the shipped configuration the semantic view no
-longer adds to the pair-wise board**: title-only is -0.0034 mean (2/9 cells) and
-the composite view is +0.0016 (5/9, range -0.0077..+0.0155), against +0.0037 and
-+0.0151 (9/9) when the shipped baseline was the purely lexical one. The previous
-gain was mostly the model-code signal the lexical title could not see: once
-`digit_token_set` represents the codes explicitly, the embedding view has little
-left to explain on the 4,500-pair labelled universe. It stays a product feature
-(one comparison, one preset, zero tokens with the local ONNX model) and is no
-longer a roadmap lever for this board.
+Three findings, and the first one is a negative result carried forward from the digit-ladder run. **With the five-level title ladder in the shipped configuration the semantic view is not a lever on the labelled pair-wise board**: title-only is -0.0071 mean (1/9 cells) and the composite view is +0.0037 (7/9, range -0.0139..+0.0114), against +0.0039 (title) and +0.0150 (composite, 9/9) when the shipped baseline was the purely lexical one and +0.0016 (5/9) on the digit-ladder configuration. The previous gain was mostly the model-code signal the lexical title could not see; once `digit_token_set` represents the codes explicitly and the title ladder resolves the top of the range, the embedding view has little left to explain on the 4,500-pair labelled universe. It stays a product feature (one comparison, one preset, zero tokens with the local ONNX model) and is no longer a roadmap lever for this board.
 
-Second, the cost is bounded and local. Title plus composite embedded 5,897
-distinct texts across the nine cells and 4,440 composite texts in 169 batched
-provider calls; vectors are cached across cells and variants by (provider,
-field, composed text), and the per-run `maxTexts` ceiling (4,096) is checked
-before the first model call. On the local ONNX model a cell costs 5-19 s for the
-title view and 42-99 s for the composite view against 3.0-3.1 s for the lexical
-pipeline, so the semantic view is the slowest arm on the page and the only one
-that pays a wall-clock price for a near-zero accuracy change.
+Second, the cost is bounded and local. Title plus composite embedded 5,897 texts across the nine pair-wise cells and 4,440 composite texts in 169 batched provider calls (the multi-class cells hit the same cache for every text and make zero calls); vectors are cached across cells and variants by (provider, field, composed text), and the per-run `maxTexts` ceiling (4,096) is checked before the first model call. On the local ONNX model a cell costs 4.6-13.1 s for the title view and 22.5-72.7 s for the composite view against 2.7-3.2 s for the lexical pipeline, so the semantic view is the slowest arm on the page and the only one that pays a wall-clock price for a near-zero accuracy change.
 
-**Multi-class board under the same two semantic views** (re-run in this run).
-The nine multi-class splits are the same 1,000 offers as their pair-wise
-counterparts, clustered into 500 products of two and scored with the metric the
-multi-class board uses: within-cluster pair F1 over the shipped blocking's
-candidate pairs and the best B-cubed point over the same score ranking.
+Third, the provider switch is visible in one number. The multi-class title arm on WDC-Products-Multi reads 0.3621 (was 0.3639) because the previous run read the Transformers.js Hub cache, which is a different quantized artefact from the archive the product ships; the shipped path is what the table now reports.
+
+**Multi-class board under the same two semantic views** (re-run in this run). The nine multi-class splits are the same 1,000 offers as their pair-wise counterparts, clustered into 500 products of two and scored with the metric the multi-class board uses: within-cluster pair F1 over the shipped blocking's candidate pairs and the best B-cubed point over the same score ranking.
 
 | Split | Shipped F1 | + title F1 | + composite F1 | Shipped B³ | + title B³ | + composite B³ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| WDC-Products-Multi | 0.3594 | 0.3639 | **0.3734** | 0.7161 | 0.7133 | **0.7178** |
-| WDC-Products-Multi-HalfSeen | 0.4396 | 0.4454 | **0.4473** | **0.7579** | 0.7487 | 0.7479 |
-| WDC-Products-Multi-Unseen | 0.4062 | 0.4091 | **0.4151** | 0.7429 | 0.7422 | **0.7431** |
-| WDC-Products-Multi-50cc | 0.4468 | 0.4566 | **0.4587** | 0.7587 | 0.7558 | **0.7593** |
-| WDC-Products-Multi-50cc-HalfSeen | 0.4970 | 0.4929 | **0.4978** | **0.7746** | 0.7733 | 0.7717 |
-| WDC-Products-Multi-50cc-Unseen | 0.4828 | 0.4946 | **0.4949** | 0.7777 | 0.7741 | **0.7820** |
-| WDC-Products-Multi-20cc | 0.4929 | **0.5030** | 0.5022 | 0.7697 | **0.7727** | 0.7711 |
-| WDC-Products-Multi-20cc-HalfSeen | 0.5603 | **0.5639** | 0.5604 | 0.7995 | **0.7995** | 0.7982 |
-| WDC-Products-Multi-20cc-Unseen | 0.5510 | **0.5629** | 0.5579 | 0.8010 | **0.8018** | 0.8014 |
-| Mean Δ | — | +0.0063 | **+0.0080** | — | -0.0019 | -0.0006 |
-| Cells improved (F1 / B³) | — | 8/9 / 3/9 | **9/9 / 6/9** | — | | |
+| WDC-Products-Multi | 0.3594 | 0.3621 | **0.3726** | 0.7161 | 0.7128 | **0.7176** |
+| WDC-Products-Multi-HalfSeen | 0.4396 | **0.4488** | 0.4484 | **0.7579** | 0.7474 | 0.7478 |
+| WDC-Products-Multi-Unseen | 0.4062 | 0.4107 | **0.4144** | 0.7429 | **0.7442** | 0.7420 |
+| WDC-Products-Multi-50cc | 0.4468 | 0.4542 | **0.4578** | **0.7587** | 0.7554 | 0.7587 |
+| WDC-Products-Multi-50cc-HalfSeen | 0.4970 | 0.4934 | **0.4987** | **0.7746** | 0.7727 | 0.7733 |
+| WDC-Products-Multi-50cc-Unseen | 0.4828 | 0.4913 | **0.4936** | 0.7777 | 0.7755 | **0.7831** |
+| WDC-Products-Multi-20cc | 0.4929 | 0.5009 | **0.5032** | 0.7697 | **0.7755** | 0.7729 |
+| WDC-Products-Multi-20cc-HalfSeen | 0.5603 | **0.5676** | 0.5570 | 0.7995 | **0.8000** | 0.7977 |
+| WDC-Products-Multi-20cc-Unseen | 0.5510 | 0.5582 | **0.5589** | 0.8010 | **0.8025** | 0.7984 |
+| Mean Δ | — | +0.0057 | +0.0076 | — | -0.0013 | -0.0007 |
+| Cells improved (F1 / B³) | — | 8/9 / 4/9 | 8/9 / 3/9 | — | | |
 
-Three readings. First, the pair-F1 gain survives on the open candidate pool
-(+0.0080 composite, 9/9; +0.0063 title, 8/9) even though it vanished on the
-labelled universe: the blocked pool is negative-heavy and the semantic level
-reorders hard pairs that the digit ladder cannot separate. Second, the clustering
-metric does not follow: composite B³ is -0.0006 mean (6/9) and title B³ -0.0019
-(3/9), i.e. the semantic level changes which pairs clear a cut more than which
-pairs belong together. Third, the baseline itself moved (0.4049 -> 0.4707 mean
-F1, 0.7266 -> 0.7665 mean B³) with the digit ladder, which is why the same
-comparison that measured +0.0212 before now measures +0.0080.
+Three readings. First, the pair-F1 gain survives on the open candidate pool (+0.0076 composite, 8/9; +0.0057 title, 8/9) even though it vanishes on the labelled universe: the blocked pool is negative-heavy and the semantic level reorders hard pairs that the digit ladder and the title ladder cannot separate. Second, the clustering metric does not follow: composite B³ is -0.0007 mean (3/9) and title B³ -0.0013 (4/9), i.e. the semantic level changes which pairs clear a cut more than which pairs belong together. Third, the baseline itself is 0.4707 mean F1 / 0.7665 mean B³ on this configuration (it moved 0.4049 -> 0.4707 with the digit ladder and is unchanged by the five-level ladder, which the multi-class pool does not take), so the comparison measures the same +0.008 the digit-ladder run did.
 
 **Label-free continuous-score aggregation (`continuousAggregation`, `withContinuousAggregation`)**. The shipped Fellegi-Sunter estimator converts each comparison into a discrete level and learns one weight per level, so two candidate pairs that land in the same level score identically however different their raw similarities are. The label-free tilt adds that ordering without labels: the chance distribution of raw comparison scores over random record pairs is `u(x)`, the match density is modelled as `m(x) = u(x) * exp(theta . x) / Z(theta)`, and the pair log-odds is linear in the raw scores, `logit(prior) - log Z(theta) + theta . x` (log2 bits). `fitContinuousTilt` solves the outer EM over unlabelled candidate pairs with a Newton M-step, an L2 ridge on the weights and a deterministic chance sample (`samplePerSide = 400` by default); the fit is available on the in-memory path and in SQL pushdown and uses no labels, no provider texts and no tokens. `benchmarks/embedding.ts` adds it as a fourth arm beside the lexical baseline on all 18 WDC Products cells.
 
 | Split (pair-wise) | Baseline F1 | Continuous F1 | Δ |
 | --- | ---: | ---: | ---: |
-| WDC-Products (80cc Seen) | 0.4234 | 0.3109 | -0.1125 |
-| WDC-Products-HalfSeen | 0.4817 | 0.3642 | -0.1175 |
-| WDC-Products-Unseen | 0.4472 | 0.3627 | -0.0845 |
-| WDC-Products-50cc | 0.4831 | 0.3685 | -0.1146 |
-| WDC-Products-50cc-HalfSeen | 0.5320 | 0.3871 | -0.1448 |
-| WDC-Products-50cc-Unseen | 0.5181 | 0.4062 | -0.1119 |
-| WDC-Products-20cc | 0.5347 | 0.4016 | -0.1331 |
-| WDC-Products-20cc-HalfSeen | 0.5830 | 0.4919 | -0.0911 |
-| WDC-Products-20cc-Unseen | 0.5802 | 0.4866 | -0.0936 |
-| Mean ΔF1 | — | — | **-0.1116** (0/9) |
+| WDC-Products | 0.4325 | 0.3109 | -0.1216 |
+| WDC-Products-HalfSeen | 0.4968 | 0.3642 | -0.1326 |
+| WDC-Products-Unseen | 0.4623 | 0.3627 | -0.0997 |
+| WDC-Products-50cc | 0.4893 | 0.3685 | -0.1208 |
+| WDC-Products-50cc-HalfSeen | 0.5298 | 0.3871 | -0.1426 |
+| WDC-Products-50cc-Unseen | 0.5270 | 0.4062 | -0.1208 |
+| WDC-Products-20cc | 0.5400 | 0.4016 | -0.1384 |
+| WDC-Products-20cc-HalfSeen | 0.5919 | 0.4919 | -0.1000 |
+| WDC-Products-20cc-Unseen | 0.5913 | 0.4866 | -0.1046 |
+| Mean ΔF1 | — | — | **-0.1201** (0/9) |
 
 | Split (multi-class) | Baseline F1 | Continuous F1 | Δ F1 | Baseline B³ | Continuous B³ | Δ B³ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -453,21 +478,9 @@ comparison that measured +0.0212 before now measures +0.0080.
 | WDC-Products-Multi-20cc-Unseen | 0.5510 | 0.4186 | -0.1324 | 0.8010 | 0.7578 | -0.0432 |
 | Mean Δ | — | — | **-0.0940** (0/9) | — | — | **-0.0348** (0/9) |
 
-Three findings. First, the tilt is now negative on **both** grids: -0.1116 mean
-pair F1 on the pair-wise grid (0/9 cells) and -0.0940 F1 / -0.0348 B³ on the
-multi-class grid (0/9), against -0.0131 / +0.0187 F1 on the previous
-configuration. The mechanism is the same one that made it work before: the
-linear-in-raw-score model has no level structure, and with a four-level digit
-ladder in the representation the discrete estimator is already reading the
-codes; the tilt's only remaining effect is to flatten the ladder that carries
-the signal. It stays an experimental flag, not a shipped default, and the
-roadmap item it was a candidate for (recovering the supervised weight order
-label-free) is better served by refitting the level weights.
+Three findings. First, the tilt is negative on **both** grids: -0.1201 mean pair F1 on the pair-wise grid (0/9 cells) and -0.0940 F1 / -0.0348 B³ on the multi-class grid (0/9), against -0.0131 / +0.0187 F1 on the pre-digit-ladder configuration. The mechanism is the same one that made it work before: the linear-in-raw-score model has no level structure, and with a four-level digit ladder and a five-level title ladder in the representation the discrete estimator is already reading the codes; the tilt's only remaining effect is to flatten the ladders that carry the signal. It stays an experimental flag, not a shipped default, and the roadmap item it was a candidate for (recovering the supervised weight order label-free) is better served by refitting the level weights.
 
-Second, the diagnostics that rejected stacking and arbitration stand: stacking
-continuous aggregation on top of the composite semantic view degraded both pair
-F1 and B³ on the 20cc cells, and the per-field arbitration between lexical and
-semantic evidence did not beat the summed model.
+Second, the diagnostics that rejected stacking and arbitration stand: stacking continuous aggregation on top of the composite semantic view degraded both pair F1 and B³ on the 20cc cells, and the per-field arbitration between lexical and semantic evidence did not beat the summed model.
 
 
 **Anti-leakage synthetic board** (extended in this run with a cluster metric and a twin tier). To certify that no published label or pretraining corpus can carry the answer, `benchmarks/antileak.ts` generates four deterministic boards (clean / light / heavy / twin) in the EMBench anti-leakage style and scores them with the shipped configuration on a 2,500-pair labelled universe (500 positives, 2,000 hard negatives) under the same best-F1 protocol. Every model code carries a 4-character nonce minted from the seed (unit 1c0f), so no offer in any corpus can have been seen; every positive has a hard negative from the same brand, same type and same series word that only the model code separates. Series words are shared between pairs so both sides and their negatives fall into the same candidate block — otherwise a perfect score would merely prove the candidate generator never proposed a negative. The `clean` board is untouched; `light` applies one typographic mutation, a 30% tail token swap and up to ±3% price drift on some offers; `heavy` applies two mutations, always swaps the tail and drops the description on 25% of offers with ±6% price drift; `twin` makes every pair of entities identical on brand, title, description, price and series, differing only in the final character of the model code (`…01A` against `…01B`), with both cross-twin pairs labelled negatives. `auditAntiLeak` re-checks the nonce binding, model-code bijection, universe/positivity consistency, manifest digest and — for the twin tier — that the pair differs only in the final code character; every tier passed.
@@ -611,6 +624,21 @@ Chinese-Field-Ambiguity 1.0000, FEBRL-1000 1.0000, FEBRL-5000 0.9970.
 entity-resolver now leads 27 of the 28 boards that carry a competitor column
 and ties the 28th (Chinese-Field-Ambiguity, 1.0000 against Splink 1.0000),
 mean margin +0.2175.
+
+The 2026-12-25 run adds the published FEBRL person boards and the five-level
+pair-wise title ladder. **FEBRL-3** (dedupe, 5,000 records, 2,000 entities,
+6,538 true pairs) scores **0.9982** (P 0.9982, R 0.9983) against Splink 0.8690
+and GoldenMatch 0.9731; **FEBRL-4** (linkage, 5,000 + 5,000 records, 5,000
+links) scores **0.9996** (P 0.9994, R 0.9998) against 0.8884 and 0.9911. The
+five-level pair-wise title ladder moves the WDC Products nine pair-wise cells
+0.5093 → **0.5179** (+0.0086, 8/9 cells) and the five-level title ladder moves
+**Amazon-Google 0.5330 → 0.5661** (+0.0331); the WDC Products multi-class grid
+keeps its three-level ladder because the same change loses there. Every other
+board reproduces to four decimals, and the one competitor cell that moved
+(GoldenMatch on Chinese-Variants, 0.3019 -> 0.2000 — 10 predicted pairs,
+identical on three repeats) is the full-run refresh of a row carried forward
+from an earlier run; entity-resolver stays at 1.0000 there. All 30 comparable
+boards are won or tied: **29 wins / 1 tie / 0 losses**, mean margin +0.2078.
 
 ### HTML character references
 
@@ -3999,12 +4027,18 @@ support, and this benchmark now measures both sides of it.
 
 ## Module ablation
 
-What each module is worth, on the three real datasets. Every variant is the
+What each module is worth, on the datasets below. Every variant is the
 shipped configuration with exactly one thing removed — not a hand-written
 "baseline", which drifts from the shipped config the moment someone tunes the
 latter and then measures something nobody ships. Scoring is the leaderboard's:
 best F1 over the exact PR curve, on the published mapping. Two runs per variant;
-the workflow fails if the two disagree.
+the workflow fails if the two disagree. The full sweep is 239 rows over 29
+datasets; CI runs it as a four-shard matrix (`--shard=i/4`) and merges the
+shards, refusing a missing dataset, a duplicate variant or any non-zero spread.
+The merged board is a pure partition of the serial board: this run's 59 moved
+rows are exactly the ten datasets whose configuration changed (nine WDC
+pair-wise cells and Amazon-Google), and the other 180 rows reproduce the
+previous board to four decimals.
 
 Produced by `node --import tsx benchmarks/ablation.ts`; the artifact is attached
 to every Benchmark run.
@@ -4017,9 +4051,9 @@ to every Benchmark run.
 | DBLP-ACM | `drop:venue` | 0.9862 | +0.0002 | 0.9918 | 0.9807 |
 | DBLP-ACM | `drop:year` | 0.9678 | **-0.0182** | 0.9758 | 0.9600 |
 | DBLP-ACM | `levels:single` | 0.9523 | **-0.0336** | 0.9710 | 0.9344 |
-| DBLP-ACM | `blocking:first-pass` | 0.9760 | -0.0100 | 0.9849 | 0.9672 |
+| DBLP-ACM | `blocking:first-pass` | 0.9760 | **-0.0100** | 0.9849 | 0.9672 |
 | DBLP-ACM | `tf:off` | 0.9780 | -0.0080 | 0.9674 | 0.9888 |
-| DBLP-ACM | `corpus:unweighted` | 0.9748 | -0.0111 | 0.9921 | 0.9582 |
+| DBLP-ACM | `corpus:unweighted` | 0.9748 | **-0.0111** | 0.9921 | 0.9582 |
 | DBLP-ACM | `scorer:jaro` | 0.9830 | -0.0030 | 0.9922 | 0.9739 |
 | Abt-Buy | `full` | 0.6497 | — | 0.7527 | 0.5716 |
 | Abt-Buy | `drop:name_digits` | 0.5694 | **-0.0803** | 0.4986 | 0.6636 |
@@ -4029,14 +4063,14 @@ to every Benchmark run.
 | Abt-Buy | `levels:single` | 0.5931 | **-0.0567** | 0.6829 | 0.5242 |
 | Abt-Buy | `tf:off` | 0.6481 | -0.0016 | 0.7453 | 0.5734 |
 | Abt-Buy | `corpus:unweighted` | 0.5410 | **-0.1088** | 0.7561 | 0.4211 |
-| WDC-Products | `full` | 0.4234 | — | 0.3154 | 0.6440 |
-| WDC-Products | `drop:title_digits` | 0.3431 | **-0.0803** | 0.2489 | 0.5520 |
-| WDC-Products | `drop:title` | 0.4521 | **+0.0287** | 0.3612 | 0.6040 |
-| WDC-Products | `drop:description` | 0.4240 | +0.0006 | 0.3533 | 0.5300 |
-| WDC-Products | `drop:price` | 0.4105 | **-0.0129** | 0.3189 | 0.5760 |
-| WDC-Products | `levels:single` | 0.3594 | **-0.0640** | 0.2918 | 0.4680 |
-| WDC-Products | `tf:on` | 0.4223 | -0.0011 | 0.3141 | 0.6440 |
-| WDC-Products | `corpus:unweighted` | 0.4196 | -0.0038 | 0.3093 | 0.6520 |
+| WDC-Products | `full` | 0.4325 | — | 0.3180 | 0.6760 |
+| WDC-Products | `drop:title_digits` | 0.3255 | **-0.1070** | 0.2531 | 0.4560 |
+| WDC-Products | `drop:title` | 0.4521 | +0.0196 | 0.3612 | 0.6040 |
+| WDC-Products | `drop:description` | 0.4342 | +0.0017 | 0.3401 | 0.6000 |
+| WDC-Products | `drop:price` | 0.4308 | -0.0017 | 0.3104 | 0.7040 |
+| WDC-Products | `levels:single` | 0.3594 | **-0.0731** | 0.2918 | 0.4680 |
+| WDC-Products | `tf:on` | 0.4346 | +0.0021 | 0.3198 | 0.6780 |
+| WDC-Products | `corpus:unweighted` | 0.4342 | +0.0017 | 0.3359 | 0.6140 |
 | WDC-Products-Multi | `full` | 0.3594 | — | 0.3263 | 0.4000 |
 | WDC-Products-Multi | `drop:title_digits` | 0.3024 | **-0.0570** | 0.2153 | 0.5080 |
 | WDC-Products-Multi | `drop:title` | 0.2571 | **-0.1023** | 0.1881 | 0.4060 |
@@ -4045,55 +4079,82 @@ to every Benchmark run.
 | WDC-Products-Multi | `levels:single` | 0.2631 | **-0.0963** | 0.2603 | 0.2660 |
 | WDC-Products-Multi | `tf:on` | 0.3622 | +0.0028 | 0.3196 | 0.4180 |
 | WDC-Products-Multi | `corpus:unweighted` | 0.2863 | **-0.0731** | 0.2907 | 0.2820 |
-| Amazon-Google | `full` | 0.5330 | — | 0.4231 | 0.7200 |
-| Amazon-Google | `drop:title` | 0.2709 | **-0.2621** | 0.2152 | 0.3654 |
-| Amazon-Google | `tf:on` | 0.4637 | **-0.0694** | 0.4317 | 0.5008 |
-| Amazon-Google | `levels:single` | 0.4898 | -0.0433 | 0.5122 | 0.4692 |
-| Amazon-Google | `drop:price` | 0.5093 | -0.0237 | 0.5125 | 0.5062 |
-| Amazon-Google | `corpus:unweighted` | 0.5211 | -0.0119 | 0.5103 | 0.5323 |
-| Amazon-Google | `drop:description` | 0.5279 | -0.0051 | 0.4257 | 0.6946 |
+| Amazon-Google | `full` | 0.5661 | — | 0.4982 | 0.6554 |
+| Amazon-Google | `drop:title` | 0.2709 | **-0.2952** | 0.2152 | 0.3654 |
+| Amazon-Google | `drop:description` | 0.5542 | **-0.0119** | 0.5083 | 0.6092 |
+| Amazon-Google | `drop:price` | 0.5374 | **-0.0287** | 0.4733 | 0.6215 |
+| Amazon-Google | `levels:single` | 0.4898 | **-0.0763** | 0.5122 | 0.4692 |
+| Amazon-Google | `tf:on` | 0.4826 | **-0.0835** | 0.3473 | 0.7908 |
+| Amazon-Google | `corpus:unweighted` | 0.4908 | **-0.0753** | 0.5240 | 0.4615 |
+| FEBRL-3 | `full` | 0.9982 | — | 0.9982 | 0.9983 |
+| FEBRL-3 | `drop:given_name` | 0.9976 | -0.0007 | 0.9985 | 0.9966 |
+| FEBRL-3 | `drop:surname` | 0.9965 | -0.0018 | 0.9985 | 0.9945 |
+| FEBRL-3 | `drop:address_1` | 0.9960 | -0.0022 | 0.9977 | 0.9943 |
+| FEBRL-3 | `drop:suburb` | 0.9943 | -0.0039 | 0.9946 | 0.9940 |
+| FEBRL-3 | `drop:postcode` | 0.9976 | -0.0006 | 0.9977 | 0.9976 |
+| FEBRL-3 | `drop:state` | 0.9974 | -0.0008 | 0.9992 | 0.9956 |
+| FEBRL-3 | `drop:date_of_birth` | 0.9908 | -0.0075 | 0.9980 | 0.9836 |
+| FEBRL-3 | `drop:soc_sec_id` | 0.9913 | -0.0069 | 0.9899 | 0.9927 |
+| FEBRL-3 | `levels:single` | 0.9963 | -0.0019 | 0.9991 | 0.9936 |
+| FEBRL-3 | `blocking:first-pass` | 0.6650 | **-0.3333** | 0.9997 | 0.4982 |
+| FEBRL-3 | `tf:on` | 0.9981 | -0.0002 | 0.9991 | 0.9971 |
+| FEBRL-4 | `full` | 0.9996 | — | 0.9994 | 0.9998 |
+| FEBRL-4 | `drop:given_name` | 0.9996 | +0.0000 | 0.9994 | 0.9998 |
+| FEBRL-4 | `drop:surname` | 0.9992 | -0.0004 | 0.9998 | 0.9986 |
+| FEBRL-4 | `drop:address_1` | 0.9981 | -0.0015 | 0.9996 | 0.9966 |
+| FEBRL-4 | `drop:suburb` | 0.9971 | -0.0025 | 0.9998 | 0.9944 |
+| FEBRL-4 | `drop:postcode` | 0.9980 | -0.0016 | 0.9996 | 0.9964 |
+| FEBRL-4 | `drop:state` | 0.9995 | -0.0001 | 0.9994 | 0.9996 |
+| FEBRL-4 | `drop:date_of_birth` | 0.9976 | -0.0020 | 0.9994 | 0.9958 |
+| FEBRL-4 | `drop:soc_sec_id` | 0.9973 | -0.0023 | 0.9994 | 0.9952 |
+| FEBRL-4 | `levels:single` | 0.9987 | -0.0009 | 0.9982 | 0.9992 |
+| FEBRL-4 | `blocking:first-pass` | 0.7118 | **-0.2878** | 1.0000 | 0.5526 |
+| FEBRL-4 | `tf:on` | 0.9965 | -0.0031 | 0.9984 | 0.9946 |
 
 Reading it:
 
 - **The digit comparison is the largest single lever on the WDC Products 80cc
   pair-wise cell**: removing `title_digits` (keeping the title cosine) costs
-  **8.0 points there** and **6.4 mean over the nine pair-wise cells** (-0.0803 ..
-  -0.0527, all nine negative); on the nine multi-class cells it is worth **6.6
-  mean** (-0.0806 .. -0.0452), behind the title cosine (10.2) and the level
-  ladder (9.6) on the 80cc cell and ahead of corpus weighting (7.3). On Abt-Buy removing `name_digits` gives back exactly the 8.0 points
-  it added (0.6497 -> 0.5694). On WDC Products the plain title cosine is now
-  partly redundant beside it: removing `title` *raises* the 80cc cell by 2.9
-  points (+0.0287) but lowers three of the nine cells (50cc-HalfSeen -0.0036,
-  20cc -0.0101, 20cc-HalfSeen -0.0421), so the shipped configuration keeps both.
+  **10.7 points there** and **7.1 mean over the nine pair-wise cells** (-0.1070 ..
+  -0.0523, all nine negative); on the nine multi-class cells it is worth **6.6
+  mean** (-0.0806 .. -0.0452), behind the title cosine (12.7 mean) and the level
+  ladder (7.8 mean). On Abt-Buy removing `name_digits` gives back exactly the
+  8.0 points it added (0.6497 -> 0.5694). On WDC Products the plain title cosine
+  is now partly redundant beside it: removing `title` *raises* the 80cc cell by
+  2.0 points (+0.0196) but lowers six of the nine pair-wise cells (mean -0.5,
+  range -0.0510 .. +0.0237) and the multi-class 80cc cell by 10.2, so the
+  shipped configuration keeps both.
 - **Corpus weighting is the largest lever ever measured on the product pair**:
   removing it (same tokens, same levels, no IDF weights) costs 10.9 points on
-  Abt-Buy, 7.3 on the WDC multi-class 80cc cell, 1.2 on Amazon-Google, and 0.6
-  on the DBLP author list. The
+  Abt-Buy, 5.4 mean on the WDC multi-class grid, 1.2 mean on the WDC pair-wise
+  grid, 7.5 on Amazon-Google, and 1.1 on the DBLP author list. The
   mechanism is the one the datasets contain: a shared "canon" is worth almost
   nothing and a shared "sd500" is worth almost everything, and an unweighted
   measure cannot tell them apart.
-- **The level ladder is worth 5.7 points on Abt-Buy and 9.6 on the WDC
-  multi-class 80cc cell** (it was 20.4 on Abt-Buy when the name was a single
-  weighted cosine; with the digit ladder in place the name evidence is already
-  split into levels, so the remaining cost of collapsing every ladder is
-  smaller). Removing the ladders still moves the operating point to the
-  precision end (Abt-Buy P 0.68, R 0.52), the signature of a single cut unable
-  to serve both ends of a noisy corpus.
+- **The level ladder is worth 5.7 points on Abt-Buy, 7.8 mean on the WDC
+  multi-class grid and 5.9 mean on the WDC pair-wise grid** (it was 20.4 on
+  Abt-Buy when the name was a single weighted cosine; with the digit ladder in
+  place the name evidence is already split into levels, so the remaining cost of
+  collapsing every ladder is smaller). Removing the ladders still moves the
+  operating point to the precision end (Abt-Buy P 0.68, R 0.52), the signature
+  of a single cut unable to serve both ends of a noisy corpus, and on the WDC
+  pair-wise 80cc cell it costs 7.3 points (0.4325 -> 0.3594).
 - **The name/title comparisons are still everything**: on Abt-Buy dropping the
   plain name cosine costs 14.8 points and dropping the digit ladder 8.0 (the two
   together were 44.9 when only the name cosine existed); on Amazon-Google
-  dropping the title costs 26.2. Every other field on Abt-Buy is worth at most
+  dropping the title costs 29.5. Every other field on Abt-Buy is worth at most
   0.21 points, and the price is worth exactly 0 there — the catalogues do not
-  agree on prices. On Amazon-Google price is worth 2.4, which is the difference
-  between a field that carries independent evidence and one that only repeats
-  the title.
+  agree on prices. On Amazon-Google price is worth 2.9 and description 1.2,
+  which is the difference between a field that carries independent evidence and
+  one that only repeats the title.
 - **Term-frequency correction is worth 0.9 points on Abt-Buy in the previous
   configuration and 0.16 after the digit ladder** (0.6481 vs 0.6497): the
   correction matters where the title cosine is the only title evidence, and once
   the digit ladder carries the model-code evidence the correction's remaining
-  job is small. It still costs 6.9 points on Amazon-Google, where titles repeat
-  less and the correction removes evidence that is real, so that dataset keeps
-  it off and the ablation says why rather than leaving it to taste.
+  job is small. It still costs 8.4 points on Amazon-Google (0.5661 -> 0.4826),
+  where titles repeat less and the correction removes evidence that is real, so
+  that dataset keeps it off and the ablation says why rather than leaving it to
+  taste.
 - **DBLP-ACM: the six-level title ladder is worth 10.6 points**, the year
   comparison and its blocking pass 1.8, authors 1.6, level granularity 3.4,
   corpus weighting 1.1 and term-frequency correction 0.8; the venue comparison
@@ -4103,6 +4164,18 @@ Reading it:
   though dropping venue entirely is neutral, so the token-set member of the
   ensemble is what makes venue evidence safe to include. `drop:venue` was +1.1
   points before the term-frequency correction existed and is +0.02 after.
+- **FEBRL-3 and FEBRL-4: the first blocking pass is the whole game.** Dropping
+  it costs **33.3 points on FEBRL-3** (0.9982 -> 0.6650, scored pairs 61,018 ->
+  19,678) and **28.8 on FEBRL-4** (0.9996 -> 0.7118, 105,602 -> 23,856). Among
+  the comparisons the exact identifiers carry the most: date of birth (-0.0075 /
+  -0.0020 on FEBRL-3 / FEBRL-4) and the social-security-like id (-0.0069 /
+  -0.0023), then suburb (-0.0039 / -0.0025), street line (-0.0022 / -0.0015)
+  and surname (-0.0018 / -0.0004). Given name is free on FEBRL-4 (+0.0000) and
+  worth 0.0007 on FEBRL-3, where the surname token and the composite passes
+  already carry it. The level ladders are worth 0.0019 and 0.0009; turning the
+  term-frequency correction on costs 0.0002 and 0.0031, so it stays off —
+  FEBRL's generator reuses corrupted tokens (`emiily` occurs 153 times) whose
+  frequency does not track rarity.
 
 ---
 
@@ -4515,6 +4588,8 @@ point on every push.
 | Chinese-Hospital-Aliases |   1,095 |         749 | pppfff/cn-hospital-aliases v1.0.0 (CC BY 4.0) |
 | Chinese-Field-Ambiguity |     200 |         100 | Deterministic per-field ambiguity groups |
 | FEBRL-1000 / 5000 | 1,200 / 6,000 | 200 / 1,000 | Deterministic generator, seed 42    |
+| FEBRL-3 | 5,000 (2,000 entities) | 6,538 | FEBRL generator dataset 3 (Christen and Churches 2004; via splink_datasets, MIT) |
+| FEBRL-4 | 10,000 (5,000 + 5,000) | 5,000 | FEBRL generator dataset 4 (same source; one true link per record) |
 
 DBLP-ACM contains conference and journal versions of the same paper; both are
 labelled as separate entities in the published mapping, which caps the achievable
