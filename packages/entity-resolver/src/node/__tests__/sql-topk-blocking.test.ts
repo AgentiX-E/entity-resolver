@@ -177,12 +177,12 @@ describe('topk blocking in-memory and SQL parity', () => {
       config,
       create(),
     );
-    const memoryKeys = (memory.scoredPairs as PairLike[])
+    const memoryKeys = memory.scoredPairs
       .map((p) => `${p.leftId}:${p.rightId - left.length}`)
       .sort();
     expect(memoryKeys).toContain('0:0');
     expect(memoryKeys).toContain('1:1');
-    expect(pairKeys(sql.pairs as PairLike[])).toStrictEqual(memoryKeys);
+    expect(pairKeys(sql.pairs)).toStrictEqual(memoryKeys);
   });
 
   it('keeps a token above the document-frequency ceiling', async () => {
