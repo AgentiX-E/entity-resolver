@@ -19,6 +19,7 @@ import {
   renderExtractionDiagnosis,
   renderExtractionTable,
   runExtractionMode,
+  unmeasuredModelError,
   writeExtractionReport,
   type ExtractionMode,
   type ExtractionModeResult,
@@ -80,6 +81,7 @@ async function main(): Promise<void> {
 
   const results: ExtractionModeResult[] = [];
   const missing: ExtractionMode[] = [];
+  const unmeasured: string[] = [];
   for (const mode of modes) {
     console.log(`▶ ${mode.id} — ${mode.label}`);
     // The baseline and the pipeline are both `extract(text, options)` functions,
@@ -96,6 +98,8 @@ async function main(): Promise<void> {
       continue;
     }
     results.push(result);
+    const failure = unmeasuredModelError(result);
+    if (failure !== null) unmeasured.push(`${mode.id} (${failure})`);
     const path = writeExtractionReport(result, label);
     console.log(`  written ${path}`);
     for (const field of result.perField) {
@@ -143,13 +147,18 @@ async function main(): Promise<void> {
     process.exitCode = 1;
   }
 
+  if (unmeasured.length > 0) {
+    console.error(`✗ requested mode(s) not measured: ${unmeasured.join('; ')}`);
+    process.exitCode = 1;
+  }
+
   const weak = results.find((r) => r.mode === 'weak');
   const strong = results.find((r) => r.mode === 'strong');
   const strongGate = flag('strong-gate') ?? 'protect';
   if (strongGate !== 'protect' && strongGate !== 'require') {
     throw new Error(`unknown --strong-gate: ${strongGate} (expected protect or require)`);
   }
-  if (weak && strong) {
+  if (weak && strong && unmeasured.length === 0) {
     const delta = strong.microF1 - weak.microF1;
     console.log(
       `strong − weak: ${delta >= 0 ? '+' : ''}${delta.toFixed(4)} micro F1 ` +

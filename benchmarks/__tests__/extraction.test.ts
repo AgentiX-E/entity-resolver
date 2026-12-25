@@ -21,6 +21,7 @@ import {
   renderExtractionTable,
   runExtractionMode,
   scoreMode,
+  unmeasuredModelError,
   type ExtractionModeResult,
 } from '../suites/extraction.js';
 
@@ -434,5 +435,90 @@ describe('paired comparison', () => {
       },
     ]);
     expect(pairedOutcome(weak, strong).both).toBe(1);
+  });
+});
+
+describe('provider failure diagnosis', () => {
+  function mode(
+    id: string,
+    model: string | null,
+    rows: ExtractionModeResult['rows'],
+    totalTokens = 0,
+  ): ExtractionModeResult {
+    return {
+      mode: id,
+      label: id,
+      model,
+      documents: rows.length,
+      macroF1: 0,
+      microF1: 0,
+      microPrecision: 0,
+      microRecall: 0,
+      exactMatchRate: 0,
+      perField: [],
+      tokens: { prompt: totalTokens, completion: 0, total: totalTokens },
+      tokensPerDocument: 0,
+      cache: { hitTokens: 0, missTokens: 0, hitRate: 0 },
+      estimatedUsd: 0,
+      latencyMs: { mean: 0, p95: 0 },
+      statusCounts: {},
+      fieldsPerDocument: 0,
+      rows,
+    };
+  }
+
+  it('flags a model mode whose every provider call failed', () => {
+    const failed = mode('weak', 'deepseek-chat', [
+      {
+        id: 'd1',
+        fields: {},
+        providerCalls: 2,
+        errors: ['HTTP 402: Insufficient Balance'],
+      },
+      {
+        id: 'd2',
+        fields: {},
+        providerCalls: 1,
+        errors: ['HTTP 402: Insufficient Balance'],
+      },
+    ]);
+    expect(unmeasuredModelError(failed)).toBe(
+      'all 3 provider calls failed: HTTP 402: Insufficient Balance',
+    );
+  });
+
+  it('does not flag the deterministic mode', () => {
+    const deterministic = mode('deterministic', null, [
+      { id: 'd1', fields: {}, providerCalls: 3, errors: ['never called'] },
+    ]);
+    expect(unmeasuredModelError(deterministic)).toBeNull();
+  });
+
+  it('does not flag a run where at least one call succeeded', () => {
+    const partial = mode(
+      'weak',
+      'deepseek-chat',
+      [
+        { id: 'd1', fields: {}, providerCalls: 2, errors: ['HTTP 402: Insufficient Balance'] },
+        { id: 'd2', fields: {}, providerCalls: 1 },
+      ],
+      120,
+    );
+    expect(unmeasuredModelError(partial)).toBeNull();
+  });
+
+  it('does not flag a mode that made no provider call', () => {
+    const idle = mode('weak', 'deepseek-chat', [{ id: 'd1', fields: {}, providerCalls: 0 }]);
+    expect(unmeasuredModelError(idle)).toBeNull();
+  });
+
+  it('treats a run with tokens as measured even if every row recorded an error', () => {
+    const billed = mode(
+      'weak',
+      'deepseek-chat',
+      [{ id: 'd1', fields: {}, providerCalls: 1, errors: ['premature close'] }],
+      50,
+    );
+    expect(unmeasuredModelError(billed)).toBeNull();
   });
 });

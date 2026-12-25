@@ -670,6 +670,33 @@ export function scoreMode(
   return { macroF1: summary.macroF1, microF1: summary.microF1, perField: summary.perField };
 }
 
+/**
+ * Why a model-backed mode measured nothing, or null when it did measure.
+ *
+ * A provider that rejects every request (expired key, exhausted balance, an
+ * outage) does not throw out of the runner: the pipeline records the error on
+ * each row and falls back to its deterministic path. The mode then reports the
+ * deterministic score under a model's name, and a strong-vs-weak gate blames
+ * the hierarchy for a provider that never answered. A mode whose every call
+ * failed is unmeasured, and the caller must say so instead of comparing it.
+ */
+export function unmeasuredModelError(result: ExtractionModeResult): string | null {
+  if (result.model === null) return null;
+  let calls = 0;
+  let failed = 0;
+  let firstError: string | null = null;
+  for (const row of result.rows) {
+    const rowCalls = row.providerCalls ?? 0;
+    calls += rowCalls;
+    if (rowCalls > 0 && (row.errors?.length ?? 0) > 0) {
+      failed += rowCalls;
+      firstError ??= row.errors?.[0] ?? null;
+    }
+  }
+  if (calls === 0 || failed < calls || result.tokens.total > 0) return null;
+  return `all ${calls} provider calls failed: ${firstError ?? 'unknown error'}`;
+}
+
 /** Persist one mode's report next to the benchmark outputs. */
 export function writeExtractionReport(result: ExtractionModeResult, label?: string): string {
   mkdirSync(OUTPUT_DIR, { recursive: true });
