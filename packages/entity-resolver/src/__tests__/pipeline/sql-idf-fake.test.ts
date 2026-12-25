@@ -149,6 +149,31 @@ describe('corpus-fitted comparison plumbing', () => {
     expect(backend.levelSql()).toContain('list_intersect');
   });
 
+  it('caches one token list per record for token_set comparisons', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(RECORDS, config('token_set'), backend);
+
+    const cache = backend.created('__er_tk_');
+    expect(cache).toHaveLength(1);
+    // The tokenizer runs once per record; the pair expression only intersects
+    // the cached columns, so a title in sixty blocks is tokenised once.
+    expect(cache[0]).toContain('list_distinct(er_tokens(txt)) AS toks');
+    expect(backend.levelSql()).not.toContain('er_tokens(');
+    expect(backend.levelSql()).toContain('tl0.toks');
+    expect(backend.levelSql()).toContain('tr0.toks');
+  });
+
+  it('caches digit-run lists for digit_token_set comparisons', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(RECORDS, config('digit_token_set'), backend);
+
+    const cache = backend.created('__er_dk_');
+    expect(cache).toHaveLength(1);
+    expect(cache[0]).toContain("regexp_extract_all(er_fold(txt), '\\d{2,}', 0)");
+    expect(backend.levelSql()).not.toContain('regexp_extract_all(');
+    expect(backend.levelSql()).toContain('tl0.toks');
+  });
+
   it('leaves the tokenizer macros out when no comparison needs them', async () => {
     const backend = new RecordingBackend();
     await runSqlPipeline(RECORDS, config('jaro_winkler'), backend);

@@ -359,6 +359,7 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
   const tables = [keyTable, blockedTable, levelTable, leftTable, rightTable];
   let vectorTable: string | undefined;
   let embeddingTable: string | undefined;
+  let tokenTables: ComparisonTokenTables | undefined;
 
   // Scorers that need engine-side macros. `createFunction('ensemble_similarity')`
   // installs the whole family (token_sort_similarity, dl_normalized_similarity,
@@ -460,6 +461,25 @@ WHERE ${sidePredicate}`,
 SELECT b.left_id, b.right_id FROM ${blockedTable} b`,
       );
     } else {
+      // Token-set comparisons tokenise each record once instead of once per
+      // candidate pair. On DBLP-Scholar the word pass yields 2.3M pairs over
+      // 66,879 records, and re-running the tokenizer on every pair was the
+      // single largest cost in the run; the cached list keeps the per-pair
+      // arithmetic identical (same distinct lists, same Jaccard expression).
+      if (
+        comparisons.some((c) => c.scorerName === 'token_set' || c.scorerName === 'digit_token_set')
+      ) {
+        tokenTables = await buildComparisonTokenTables({
+          backend,
+          comparisons,
+          leftTable,
+          rightTable,
+          lineage,
+          leftCount: args.leftRecords.length,
+          stamp,
+          tables,
+        });
+      }
       // Corpus-fitted comparisons need one vector table for the run, shared by
       // the level table and the random-pair sample that estimates `u`.
       const corpusFields = [
@@ -501,6 +521,7 @@ ${buildLevelQuery({
   rightOffset: lineage === 'linkage' ? args.leftRecords.length : 0,
   ...(vectorTable === undefined ? {} : { vectorTable }),
   ...(embeddingTable === undefined ? {} : { embeddingTable }),
+  ...(tokenTables === undefined ? {} : { tokenTables }),
   ...(args.continuous === undefined ? {} : { includeScores: true }),
 })}`,
       );
@@ -524,21 +545,30 @@ ${buildLevelQuery({
       const corpus =
         lineage === 'linkage' ? [...args.leftRecords, ...args.rightRecords] : args.leftRecords;
 
+      // One vocabulary row per (field, value), shared by every comparison on
+      // that field. A config may compare a field twice — a digit-token and an
+      // IDF-cosine comparison on the same name, as Abt-Buy does — and pushing
+      // the field's vocabulary once per comparison duplicated every row in the
+      // frequency table; each per-comparison LEFT JOIN then matched k rows
+      // instead of one and multiplied the scoring table by k^(2k): 16x for two
+      // comparisons. F1 hid it because metrics dedupe by pair key, but the
+      // scoring SELECT shipped 16 copies of every candidate pair.
+      const tfFieldList = [...new Set(tfComparisons.map((c) => c.field))];
       const frequencies: Record<string, unknown>[] = [];
       const meanFrequency = new Map<string, number>();
-      for (const c of tfComparisons) {
+      for (const field of tfFieldList) {
         const counts = new Map<string, number>();
         for (const record of corpus) {
           // `getFieldString` is what `buildTermFrequencies` uses, so the SQL
           // path and the JavaScript path profile the corpus identically.
-          const value = getFieldString(record, c.field).trim().toLowerCase();
+          const value = getFieldString(record, field).trim().toLowerCase();
           if (value === '') continue;
           counts.set(value, (counts.get(value) ?? 0) + 1);
         }
-        for (const [value, df] of counts) frequencies.push({ field: c.field, value, df });
+        for (const [value, df] of counts) frequencies.push({ field, value, df });
         let occurrences = 0;
         for (const df of counts.values()) occurrences += df;
-        meanFrequency.set(c.field, counts.size === 0 ? 0 : occurrences / counts.size);
+        meanFrequency.set(field, counts.size === 0 ? 0 : occurrences / counts.size);
       }
       await backend.createTempTable(frequencies, { name: vfTable });
 
@@ -616,6 +646,7 @@ ${joins.join('\n')}`,
         lineage === 'linkage' ? args.leftRecords.length : 0,
         vectorTable,
         embeddingTable,
+        tokenTables,
         chanceTable,
       );
       const tilt = fitContinuousTilt(
@@ -658,6 +689,7 @@ ${joins.join('\n')}`,
             chanceTable,
             vectorTable,
             embeddingTable,
+            tokenTables,
           );
         }
       }
@@ -824,6 +856,7 @@ async function readRandomScores(
   rightOffset: number,
   vectorTable: string | undefined,
   embeddingTable: string | undefined,
+  tokenTables: ComparisonTokenTables | undefined,
   chanceTable: string,
 ): Promise<number[][]> {
   const { inner, joins } = renderEvidence(
@@ -835,6 +868,7 @@ async function readRandomScores(
       rightVectorId: `CAST(r.__row_id AS BIGINT)${rightOffset === 0 ? '' : ` + ${rightOffset}`}`,
       ...(vectorTable === undefined ? {} : { vectorTable }),
       ...(embeddingTable === undefined ? {} : { embeddingTable }),
+      ...(tokenTables === undefined ? {} : { tokenTables }),
     },
     true,
   );
@@ -896,6 +930,7 @@ async function readRandomLevels(
   chanceTable: string,
   vectorTable?: string,
   embeddingTable?: string,
+  tokenTables?: ComparisonTokenTables,
 ): Promise<number[][]> {
   // The chance-agreement distribution is measured on pairs nothing selected for
   // agreeing, so a corpus-fitted comparison has to be scored here too — leaving
@@ -907,6 +942,7 @@ async function readRandomLevels(
     rightVectorId: `CAST(r.__row_id AS BIGINT)${rightOffset === 0 ? '' : ` + ${rightOffset}`}`,
     ...(vectorTable === undefined ? {} : { vectorTable }),
     ...(embeddingTable === undefined ? {} : { embeddingTable }),
+    ...(tokenTables === undefined ? {} : { tokenTables }),
   });
   const rows = await backend.query(
     `SELECT ${levels.join(',\n')}
@@ -1018,6 +1054,88 @@ function levelEvidence(
       !exactScorer &&
       (includeRawScores || lvls.some((l) => l.isExact !== true && l.isNull !== true)),
   };
+}
+
+/** Per-record token lists for the token-set comparisons of one run. */
+interface ComparisonTokenTables {
+  /** Distinct word/punctuation tokens, as `er_tokens` yields them. */
+  readonly tokens?: string;
+  /** Distinct two-or-more-digit runs, as `digit_token_set` compares them. */
+  readonly digits?: string;
+}
+
+/**
+ * Materialise one token list per (field, record) for token-set comparisons.
+ *
+ * The per-pair Jaccard expression used to call `er_tokens` (or the digit-run
+ * regex) on both values for every candidate pair. On DBLP-Scholar the word
+ * pass produces 2.3M pairs over 66,879 records, so a title present in sixty
+ * blocks was tokenised sixty times — the largest single cost of the run. The
+ * cache holds the distinct list the expression already reduced each value to,
+ * so the arithmetic per pair is unchanged: same inputs, same formula, same
+ * levels.
+ */
+async function buildComparisonTokenTables(args: {
+  readonly backend: ISqlBackend;
+  readonly comparisons: readonly ComparisonSpec[];
+  readonly leftTable: string;
+  readonly rightTable: string;
+  readonly lineage: 'dedupe' | 'linkage';
+  readonly leftCount: number;
+  readonly stamp: string;
+  readonly tables: string[];
+}): Promise<ComparisonTokenTables> {
+  const { backend, comparisons, leftTable, rightTable, lineage, leftCount, stamp, tables } = args;
+  const fieldsFor = (scorer: string): string[] => [
+    ...new Set(comparisons.filter((c) => c.scorerName === scorer).map((c) => c.field)),
+  ];
+  const build = async (
+    name: string,
+    fields: readonly string[],
+    listExpr: string,
+  ): Promise<string | undefined> => {
+    if (fields.length === 0) return undefined;
+    const projection = (table: string, offset: number): string =>
+      fields
+        .map(
+          (field) => `SELECT ${sqlString(field)} AS f,
+         CAST(__row_id AS BIGINT)${offset === 0 ? '' : ` + ${offset}`} AS rid,
+         CAST("${esc(field)}" AS VARCHAR) AS txt
+       FROM ${table}`,
+        )
+        .join('\n       UNION ALL\n       ');
+    const segments =
+      lineage === 'linkage'
+        ? [projection(leftTable, 0), projection(rightTable, leftCount)]
+        : [projection(leftTable, 0)];
+    tables.push(name);
+    await backend.exec(
+      `CREATE TABLE ${name} AS
+SELECT f, rid, ${listExpr} AS toks FROM (
+       ${segments.join('\n       UNION ALL\n       ')}
+)`,
+    );
+    return name;
+  };
+  const tokens = await build(
+    `__er_tk_${stamp}`,
+    fieldsFor('token_set'),
+    'list_distinct(er_tokens(txt))',
+  );
+  const digits = await build(
+    `__er_dk_${stamp}`,
+    fieldsFor('digit_token_set'),
+    `list_distinct(COALESCE(regexp_extract_all(er_fold(txt), '\\d{2,}', 0), []))`,
+  );
+  return {
+    ...(tokens === undefined ? {} : { tokens }),
+    ...(digits === undefined ? {} : { digits }),
+  };
+}
+
+/** Jaccard similarity of two distinct token lists as a SQL expression. */
+function jaccardOfTokenLists(left: string, right: string): string {
+  return `len(list_intersect(${left}, ${right}))::DOUBLE / NULLIF(len(list_distinct(list_concat(${left}, ${right}))), 0)`;
 }
 
 /**
@@ -1310,6 +1428,8 @@ interface LevelQueryArgs {
   readonly vectorTable?: string;
   /** Per-record embedding vectors, when a comparison is embedding-fitted. */
   readonly embeddingTable?: string;
+  /** Per-record token lists, when a comparison is token-set based. */
+  readonly tokenTables?: ComparisonTokenTables;
   /** Keep each comparison's raw similarity score column beside its level. */
   readonly includeScores?: boolean;
 }
@@ -1486,6 +1606,7 @@ function buildLevelQuery(args: LevelQueryArgs): string {
       rightVectorId: `b.right_id${args.rightOffset === 0 ? '' : ` + ${args.rightOffset}`}`,
       ...(args.vectorTable === undefined ? {} : { vectorTable: args.vectorTable }),
       ...(args.embeddingTable === undefined ? {} : { embeddingTable: args.embeddingTable }),
+      ...(args.tokenTables === undefined ? {} : { tokenTables: args.tokenTables }),
     },
     includeScores,
   );
@@ -1521,6 +1642,8 @@ interface EvidenceIds {
   readonly vectorTable?: string;
   /** Embedding table, when the query compares an embedding-fitted field. */
   readonly embeddingTable?: string;
+  /** Per-record token lists, when a comparison is token-set based. */
+  readonly tokenTables?: ComparisonTokenTables;
 }
 
 /**
@@ -1559,6 +1682,14 @@ function renderEvidence(
     const textFields = requiresEmbedding(c.scorerName) ? embeddingTextFields(c) : undefined;
     const leftText = textFields === undefined ? undefined : composedTextSql('l', textFields);
     const rightText = textFields === undefined ? undefined : composedTextSql('r', textFields);
+    // Token-set comparisons reuse the per-record token lists when the run
+    // materialised them; without them the inline expression still applies.
+    const cachedTokenTable =
+      c.scorerName === 'token_set'
+        ? ids.tokenTables?.tokens
+        : c.scorerName === 'digit_token_set'
+          ? ids.tokenTables?.digits
+          : undefined;
 
     if (evidence.exact) {
       inner.push(
@@ -1614,6 +1745,16 @@ function renderEvidence(
             `${embeddingCosineExpression(`vl${index}`, `vr${index}`)} AS "__sim_${index}"`,
           );
         }
+      } else if (cachedTokenTable !== undefined) {
+        // Per-record token lists were materialised once for the run; the pair
+        // only intersects two already-distinct lists.
+        joins.push(
+          `LEFT JOIN ${cachedTokenTable} tl${index} ON tl${index}.f = ${sqlString(c.field)} AND tl${index}.rid = ${ids.leftVectorId}`,
+          `LEFT JOIN ${cachedTokenTable} tr${index} ON tr${index}.f = ${sqlString(c.field)} AND tr${index}.rid = ${ids.rightVectorId}`,
+        );
+        inner.push(
+          `${jaccardOfTokenLists(`tl${index}.toks`, `tr${index}.toks`)} AS "__sim_${index}"`,
+        );
       } else {
         inner.push(`${renderSimilarity(c.scorerName, `l."${f}"`, `r."${f}"`)} AS "__sim_${index}"`);
       }

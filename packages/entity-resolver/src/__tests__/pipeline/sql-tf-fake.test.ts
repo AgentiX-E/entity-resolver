@@ -92,6 +92,37 @@ describe('runSqlLinkage — frequency table', () => {
     ]);
   });
 
+  it('writes one vocabulary row per value when two comparisons share a field', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(
+      LEFT,
+      RIGHT,
+      {
+        ...CONFIG,
+        comparisons: [
+          {
+            field: 'surname',
+            name: 'surname_digits',
+            scorerName: 'digit_token_set',
+            levels: [{ label: 'shared_codes', threshold: 0.5 }],
+          },
+          CONFIG.comparisons[0]!,
+        ],
+        tfFields: ['surname'],
+      },
+      backend,
+    );
+
+    // One vocabulary per field, not one per comparison: duplicating it made
+    // each per-comparison join match k rows and multiplied every scoring row.
+    expect(
+      backend.frequencies().sort((a, b) => String(a.value).localeCompare(String(b.value))),
+    ).toStrictEqual([
+      { field: 'surname', value: 'smith', df: 3 },
+      { field: 'surname', value: 'uniqua', df: 2 },
+    ]);
+  });
+
   it('skips the frequency table when the config names no field', async () => {
     const backend = new RecordingBackend();
     await runSqlLinkage(LEFT, RIGHT, CONFIG, backend);

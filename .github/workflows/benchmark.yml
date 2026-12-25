@@ -168,6 +168,13 @@ jobs:
       - name: Supervised baseline (same harness)
         run: node --import tsx benchmarks/supervised.ts
 
+      # WDC Block small: the public blocking benchmark from the SC-Block
+      # paper (5,000 x 5,000 offers, 500 positive test pairs). The board takes
+      # ~20 s and answers the candidate-set question the accuracy boards do
+      # not: positive-pair recall at a given candidate-set size.
+      - name: Blocking board (WDC Block small)
+        run: node --import tsx benchmarks/blocking.ts
+
       - name: Upload benchmark artifact
         uses: actions/upload-artifact@v7
         with:
@@ -177,6 +184,8 @@ jobs:
             benchmarks/output/benchmark-report.html
             benchmarks/output/benchmark-matrix.csv
             benchmarks/output/supervised-report.json
+            benchmarks/output/blocking-report.json
+            benchmarks/output/blocking-report.md
           retention-days: 7
 
   # What each module is worth, measured the same way the leaderboard is: every

@@ -1,0 +1,172 @@
+{
+  "generatedAt": "2026-12-25T14:23:39.364Z",
+  "dataset": {
+    "name": "WDC-Block-small",
+    "leftRecords": 5000,
+    "rightRecords": 5000,
+    "cartesianProduct": 25000000,
+    "testPairs": 4500,
+    "positivePairs": 500
+  },
+  "shippedEndToEnd": {
+    "labelledUniverse": 4500,
+    "labelledInCandidates": 1739,
+    "precision": 0.37277580071174377,
+    "recall": 0.838,
+    "f1": 0.5160098522167488,
+    "threshold": -2.683671,
+    "totalMs": 4118.448727999999
+  },
+  "variants": [
+    {
+      "name": "shipped (title, title digit runs)",
+      "passes": [
+        {
+          "fields": [
+            "title"
+          ],
+          "transforms": [
+            "lowercase"
+          ],
+          "strategy": "token"
+        },
+        {
+          "fields": [
+            "title"
+          ],
+          "transforms": [
+            "digit_runs"
+          ],
+          "strategy": "token"
+        }
+      ],
+      "candidates": 302270,
+      "positivePairs": 500,
+      "positiveHits": 472,
+      "recall": 0.944,
+      "reductionRatio": 0.9879092,
+      "blockingMs": 451.76565100000016
+    },
+    {
+      "name": "title word pass only",
+      "passes": [
+        {
+          "fields": [
+            "title"
+          ],
+          "transforms": [
+            "lowercase"
+          ],
+          "strategy": "token"
+        }
+      ],
+      "candidates": 272198,
+      "positivePairs": 500,
+      "positiveHits": 465,
+      "recall": 0.93,
+      "reductionRatio": 0.98911208,
+      "blockingMs": 407.19822600000043
+    },
+    {
+      "name": "+ description word pass",
+      "passes": [
+        {
+          "fields": [
+            "title"
+          ],
+          "transforms": [
+            "lowercase"
+          ],
+          "strategy": "token"
+        },
+        {
+          "fields": [
+            "title"
+          ],
+          "transforms": [
+            "digit_runs"
+          ],
+          "strategy": "token"
+        },
+        {
+          "fields": [
+            "description"
+          ],
+          "transforms": [
+            "lowercase"
+          ],
+          "strategy": "token"
+        }
+      ],
+      "candidates": 1082601,
+      "positivePairs": 500,
+      "positiveHits": 480,
+      "recall": 0.96,
+      "reductionRatio": 0.95669596,
+      "blockingMs": 3182.161362
+    },
+    {
+      "name": "frequency ceiling 500",
+      "passes": [
+        {
+          "fields": [
+            "title"
+          ],
+          "transforms": [
+            "lowercase"
+          ],
+          "strategy": "token",
+          "maxTokenFrequency": 500
+        },
+        {
+          "fields": [
+            "title"
+          ],
+          "transforms": [
+            "digit_runs"
+          ],
+          "strategy": "token",
+          "maxTokenFrequency": 500
+        }
+      ],
+      "candidates": 1237259,
+      "positivePairs": 500,
+      "positiveHits": 499,
+      "recall": 0.998,
+      "reductionRatio": 0.95050964,
+      "blockingMs": 590.5416789999999
+    }
+  ],
+  "published": [
+    {
+      "system": "BM25",
+      "k": 50,
+      "recall": 0.9686,
+      "candidates": 250000
+    },
+    {
+      "system": "BM25-3",
+      "k": 50,
+      "recall": 0.9417,
+      "candidates": 250000
+    },
+    {
+      "system": "SC-Block (large dev)",
+      "k": 14,
+      "recall": 0.935,
+      "candidates": 70000
+    },
+    {
+      "system": "SC-Block (medium dev)",
+      "k": 50,
+      "recall": 0.926,
+      "candidates": 250000
+    },
+    {
+      "system": "SC-Block (small dev)",
+      "k": 50,
+      "recall": 0.7175,
+      "candidates": 250000
+    }
+  ]
+}

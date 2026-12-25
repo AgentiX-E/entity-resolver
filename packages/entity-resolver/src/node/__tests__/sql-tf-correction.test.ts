@@ -126,6 +126,49 @@ describe('runSqlLinkage — term-frequency correction', () => {
   });
 });
 
+describe('runSqlLinkage — one frequency lookup per comparison on a shared field', () => {
+  // Abt-Buy compares `name` twice (digit tokens and IDF cosine) and asks for a
+  // term-frequency correction on it. The vocabulary used to be pushed once per
+  // comparison, so each lookup joined two copies and every candidate pair came
+  // back 16 times; F1 hid it because metrics dedupe by pair key.
+  const LEFT = [{ name: 'Canon SD500' }, { name: 'Nikon D40' }];
+  const RIGHT = [{ name: 'Canon SD500' }, { name: 'Nikon D40' }];
+
+  it('emits each candidate pair exactly once', async () => {
+    const backend = create();
+    const result = await runSqlLinkage(
+      LEFT,
+      RIGHT,
+      {
+        comparisons: [
+          {
+            field: 'name',
+            name: 'name_digits',
+            scorerName: 'digit_token_set',
+            levels: [{ label: 'shared_codes', threshold: 0.5 }],
+          },
+          {
+            field: 'name',
+            scorerName: 'jaro_winkler',
+            levels: [
+              { label: 'exact_match', threshold: 0.99 },
+              { label: 'weak_match', threshold: 0.5 },
+            ],
+          },
+        ],
+        blocking: { passes: [{ fields: ['name'], transforms: ['lowercase'] }] },
+        tfFields: ['name'],
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+
+    expect(result.pairs.length).toBe(result.stats.blockedPairs);
+    const keys = result.pairs.map((p) => `${p.leftId}:${p.rightId}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
 describe('runSqlPipeline — dedupe path', () => {
   it('applies the same correction when both sides are one pool', async () => {
     const corpus = [

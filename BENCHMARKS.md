@@ -204,7 +204,7 @@ nine-cell mean F1 moves 0.5179 -> **0.5211** (+0.0033, 7/9 cells positive:
 50cc +0.0107, 50cc-Unseen +0.0068, 20cc-Unseen +0.0048, 20cc +0.0047,
 80cc +0.0022, 50cc-HalfSeen +0.0022, HalfSeen +0.0004; 80cc-Unseen -0.0015,
 20cc-HalfSeen -0.0009) for 1.8k-3.3k extra candidates per split (9-17%) and
-3.5-5.1 s per run. The same pass loses on the negative-heavy multi-class
+1.6-1.9 s per run after the token cache below. The same pass loses on the negative-heavy multi-class
 candidate pool (-0.0028 mean, 2/9 cells), so it is enabled through the
 task-shape option and only the pair-wise task carries it. This is a
 schema-agnostic version of the title model-word blocking scheme that Vandic
@@ -213,6 +213,54 @@ effectiveness trade-off on web product data; an alphanumeric model-word
 variant (tokens containing a digit, e.g. `720p`, `f1`) added at most 216
 pairs beyond the digit pass on the four cells measured and changed F1 by at
 most 0.0004, so the simpler pure-digit transform ships.
+
+**Blocking board on WDC Block small** (new in this run). A second board answers
+the candidate-set question directly on the public WDC Block benchmark
+(Brinkmann, Shraga and Bizer, 2023): 5,000 x 5,000 offers (25,000,000 pairs),
+4,500 labelled test pairs of which 500 are positive, 67,294 unique tokens.
+`benchmarks/blocking.ts` runs the shipped product passes and three variants and
+reports candidate-set size, reduction ratio and positive-pair recall. The
+shipped passes (title word + title digit runs) keep **472/500 positives
+(0.9440)** in **302,270 candidates (98.79% reduction)** with a 0.45 s blocking
+stage; the digit-run pass alone adds 7 positives and 30k candidates over the
+word pass (0.9300). A description word pass adds 8 more at 1.08M candidates
+(0.9600), and raising the document-frequency ceiling to 500 recovers 499/500
+(0.9980) at 1.24M candidates. The same ceiling lowers the WDC Products
+pair-wise nine-cell mean F1 0.5211 -> 0.5185 (0.4983..0.5480 across the grid),
+so the shipped ceiling stays at its default: more candidates buy recall of the
+labelled positives but shift EM's candidate-pool estimate. Published WDC Block
+small reference points (SC-Block paper Table 4, k tuned for 99.5% validation
+recall): BM25 0.9686 at 250k, BM25-3 0.9417 at 250k, SC-Block large dev 0.9350
+at 70k, medium dev 0.9260 at 250k, small dev 0.7175 at 250k. End-to-end the
+shipped comparison set scores **0.5160 F1** (P 0.3728, R 0.8380) on the 4,500
+labelled test pairs in 4.1 s, with 1,739 of the 4,500 pairs in the candidate
+set. The board is wired into the Benchmark workflow and its artifact upload.
+
+**Scoring rows were multiplied when two comparisons shared a field** (fixed in
+this run). The term-frequency pass built its vocabulary once per comparison on
+a field, not once per field: Abt-Buy compares `name` twice (digit tokens and
+IDF cosine) and asks for a correction on `name`, so the frequency table held
+two copies of every value and each per-comparison LEFT JOIN matched k rows —
+the scoring table carried 16 copies of every candidate pair (242,608 rows for
+15,163 pairs). F1 hid it because metrics dedupe by pair key; the cost was 16x
+rows crossing the DuckDB boundary. One vocabulary row per (field, value) fixes
+it (15,163 rows), with a fake-backend test on the vocabulary and a real-engine
+test on row multiplicity.
+
+**Token-set comparisons cache one token list per record** (new in this run).
+`token_set` and `digit_token_set` ran the tokenizer or digit regex on both
+values of every candidate pair; on DBLP-Scholar's 2.29M word-pass pairs a
+title in sixty blocks was tokenised sixty times. The pipeline now materialises
+`list_distinct(er_tokens(txt))` / distinct digit-run lists once per
+(field, record) and intersects the cached columns, which is the same arithmetic
+on the same distinct lists — levels and scores are identical on every dataset
+(all 92 rows measure to 0 difference). In-memory medians before -> after:
+DBLP-Scholar 32.3 s -> 16.4 s, Abt-Buy 5.0 s -> 1.1 s while dropping the 16x
+duplication, WDC-Products 4.2 s -> 1.2 s. Across the 32-dataset board (three
+runs each) the sum of entity-resolver means falls **207.3 s -> 98.5 s**
+(-52%): DBLP-Scholar 62.06 -> 19.12 s, Amazon-Google 15.74 -> 4.20 s, Abt-Buy
+5.81 -> 1.73 s, WDC-Products 4.24 -> 1.84 s. Every F1, precision and recall
+value on all 92 rows is bit-identical to the previous run.
 
 **WDC-Products** is the WDC Products 80% corner-case split in pair-wise
 formulation: 4,500 labelled pairs (500 matches) over ~1,000 offers per side.
@@ -688,6 +736,15 @@ configuration, the other 168 reproduce). All 30 comparable boards are won or
 tied: **29 wins / 1 tie / 0 losses**, mean margin **+0.2088** (+0.2085 counting
 the CI GoldenMatch value); the supervised control is unchanged and reads raw
 +0.0135 / levels +0.0062 against the new label-free baseline.
+
+The 2026-12-25 run, third pass, is a correctness and scale pass with unchanged
+accuracy: the term-frequency vocabulary duplication (16x scoring rows on every
+config with two comparisons on one field) is fixed, token-set comparisons cache
+one token list per record, and WDC Block small joins the suite as a blocking
+board (see both above). Every accuracy row (32 datasets, 92 tool rows)
+reproduces to four decimals, so the leaderboard stays **29 wins / 1 tie / 0
+losses** and mean margin **+0.2088**; total entity-resolver wall clock across
+the board falls 207.3 s -> 98.5 s.
 
 ### HTML character references
 
@@ -1582,14 +1639,19 @@ Wall-clock for the same run (fit + score):
 
 | Dataset       | entity-resolver | Splink | GoldenMatch |
 | ------------- | --------------: | -----: | ----------: |
-| DBLP-ACM      |           3.78s |  0.41s |       6.39s |
-| Abt-Buy       |           3.72s |  0.27s |       6.08s |
-| Amazon-Google |          14.10s |  1.31s |      21.03s |
-| FEBRL-5000    |          10.14s |      — |           — |
+| DBLP-ACM      |           4.03s |  0.40s |       5.07s |
+| DBLP-Scholar  |          19.12s |  2.03s |      28.86s |
+| Abt-Buy       |           1.73s |  0.28s |       6.44s |
+| Amazon-Google |           4.20s |  1.31s |      22.10s |
+| FEBRL-5000    |          10.36s |      — |           — |
 
-Those times are the 2026-12-24 runs; GoldenMatch is slower than entity-resolver
-on every table because its controller fits and scores in Python/polars. The
-corresponding `3912fca` table read 3.08s / 1.58s / 7.39s / 23.89s. The estimator rewrite (`86eb454`) moved only the
+Those times are the 2026-12-25 third-pass run; entity-resolver is faster than
+GoldenMatch on the four large linkage boards (1.3-5.3x) while GoldenMatch is
+faster on the small dedupe and CJK boards, where entity-resolver's fixed engine
+setup dominates. The earlier `3912fca` table (2026-12-24, on DBLP-ACM / Abt-Buy
+/ Amazon-Google / FEBRL-5000) read 3.08s / 1.58s / 7.39s / 23.89s; the
+third-pass token cache and row fix are what took Abt-Buy and Amazon-Google
+below those numbers. The estimator rewrite (`86eb454`) moved only the
 entity-resolver column, measured by CI on three runs per dataset
 (`49191611136`, commit `e80e712`):
 
@@ -1769,9 +1831,14 @@ work performed, not in engineering quality, and the honest comparison says so.
   correctness check on deduplication and transitive closure, not a competitive
   claim.
 
-Latency: entity-resolver is 2–8× slower than Splink on linkage and dominated by
-DuckDB round-trips for key materialisation, not by scoring. This is tracked as an
-open performance item; correctness was fixed first.
+Latency: on the four large linkage boards entity-resolver is 3–10× slower than
+Splink (4.03 s against 0.40 s on DBLP-ACM, 19.12 s against 2.03 s on
+DBLP-Scholar) and 1.3–5.3× faster than GoldenMatch. The gap to Splink is the
+candidate-set estimator (Splink's default does not fit m/u on this path), not
+loading; after the per-record token cache the remainder is blocking-key
+materialisation (4.0 s of the 19.1 s on DBLP-Scholar) and scoring the 2.29M
+candidate pairs the word pass emits there. This is tracked as an open
+performance item; correctness was fixed first.
 
 ---
 
