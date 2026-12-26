@@ -390,6 +390,48 @@ full-sort reference on deterministic random pools for both ranking functions
 and both candidate rules, plus tie and reset regressions; `topk.ts` stays at
 100/100/100/100 coverage. The SQL pushdown is unaffected.
 
+**NCVR replica board — North Carolina voter registration** (new in this run).
+The official Leipzig NCVR 5-source archive stays unreachable (three 12 s probes
+timed out on 2026-12-26), so this run builds a deterministic replica from the
+official NCSBE statewide snapshot served by the Hugging Face mirror
+`trentmkelly/north-carolina-voter-registration` (revision `f65730b...`,
+`nc_voters.parquet` 600,677,679 bytes, sha256
+`0b24c86969fbfe19fa6a1dfb009c8da250b3e2a81d1282d272df6ca650a790ee`,
+9,100,268 rows, CC-BY-SA-4.0): stride-910 row sample (10,000 voters) with an
+original plus light and heavy deterministic corruption (seed 20261226) — 30,000
+records, 10,000 clusters, 30,000 true pairs; no PII is committed. Label-free
+`topk` BM25 dedupe blocking on `last_name, first_name, res_street_address,
+res_city_desc, zip_code` keeps 0.8751 / 0.8897 / 0.8993 / 0.9070 at
+k=5/10/20/50 (98,267 / 200,879 / 394,479 / 932,156 candidates; 56,576 keys);
+adding `birth_year` and `county_desc` reads **0.9858 (29,574/30,000) at
+429,403 (k=20)**. End-to-end Fellegi-Sunter EM (Jaro-Winkler ladders on
+first/last/middle/zip, exact birth year, county, gender and party; topk BM25
+blocking including address, city, birth year and county) reads **0.9706 F1
+(P 0.9797 / R 0.9616) in 429,403 candidates in 11.4 s** at k=20 (k=5: 0.9684
+in 102,399; k=10: 0.9705 in 214,251). Same-protocol arms over the same 30,000
+records and 30,000 true pairs: Splink 5.0.0 `dedupe_only` (9 comparisons, 4
+blocking rules, EM on last name) emits 618,547 pairs at probability >= 0.01 and
+reads best F1 0.9038 (P 0.9461 / R 0.8651) at 27,432 pairs in 52.7 s;
+GoldenMatch 3.28.0 zero-config `dedupe_df` emits 168,368 scored pairs and reads
+0.6495 (P 0.8953 / R 0.5096) at 17,075 in 14.2 s. Street and city comparisons
+were dropped after measuring negative on this corruption model (both 0.9296,
+neither 0.9609 at k=5; street alone 0.9464, city alone 0.9669) while staying in
+blocking; `benchmarks/datasets/ncvr-replica/README.md` records the source
+digest, corruption operators and reproduce steps.
+
+**Zero-config on person-registration schemas** (fixed in this run). Running
+`autoConfigure` on the NCVR replica schema with the label column withheld
+exposed a blocking-fallback defect: the name strategy consumed only the first
+two name fields, leaving `middle_name` in the fallback pool, whose Soundex
+transform collapsed the 30,000-record pool past the heap. Marking every name
+field as consumed moves the fallback to `zip_code`: the full pool now completes
+(1,910,924 candidates, 58.8 s, zero-config best F1 0.8611, P 0.9616 / R 0.7796)
+and a 3,000-record slice moves 0.9051 -> 0.9088. Typing qualified street/city
+columns as address/city was tried and reverted: adding those comparisons read
+0.8843 on the slice against 0.9088, so the existing semantic typing stands. The
+gap between zero-config (0.8611) and the tuned config (0.9706) is the next
+auto-config target. ``person-schema.test.ts`` pins the fallback fix.
+
 **Classic blocking board — Abt-Buy, Amazon-Google and Walmart-Amazon** (new
 in this run). `benchmarks/blocking-classic.ts` measures the shipped token pass,
 the `topk` pass with cosine and BM25 ranking over word keys plus embedded digit
