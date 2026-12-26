@@ -1,0 +1,134 @@
+// Large-corpus auto-configuration: ranked top-k blocking, category comparisons
+// and the retirement of the default term-frequency layer.
+
+import { describe, it, expect } from 'vitest';
+import { autoConfigure, detectFields } from '../../index.js';
+import type { RawRecord } from '../../types/core.js';
+
+const surnames: string[] = [];
+const firsts: string[] = [];
+for (let i = 0; i < 300; i++) {
+  const a = String.fromCharCode(65 + (i % 26));
+  const b = String.fromCharCode(65 + Math.floor(i / 26));
+  surnames.push(`${a}${b}SON`);
+  firsts.push(`${b}${a}LIA`);
+}
+// High-cardinality city column, mirroring a state-wide registration schema:
+// one city per 5 voters keeps it a free-text/high-cardinality field rather
+// than a category.
+const cities: string[] = [];
+for (let i = 0; i < 200; i++) {
+  cities.push(
+    `CITY${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}`,
+  );
+}
+const parties = ['DEM', 'REP', 'UNA', 'LIB'];
+const counties = ['WAKE', 'DURHAM', 'ORANGE', 'CHATHAM'];
+const regionNotes = [
+  'some long repeated regional note value',
+  'another long repeated regional note value',
+  'third long repeated regional note value',
+];
+
+function person(i: number): RawRecord {
+  return {
+    last_name: surnames[i % surnames.length]!,
+    first_name: firsts[i % firsts.length]!,
+    middle_name: String.fromCharCode(65 + (i % 26)),
+    res_street_address: `${100 + (i % 40)} MAPLE AVENUE`,
+    res_city_desc: cities[(i * 7) % cities.length]!,
+    zip_code: String(27600 + (i % 40)),
+    full_phone_number: String(9195550000 + (i % 100)),
+    birth_year: String(1950 + (i % 60)),
+    party_cd: parties[i % parties.length]!,
+    gender_code: i % 2 === 0 ? 'F' : 'M',
+    county_desc: counties[i % counties.length]!,
+    race_code: ['W', 'B', 'A', 'O'][i % 4]!,
+    precinct_desc: `PRECINCT ${String(i % 200).padStart(3, '0')}`,
+  };
+}
+
+const records: RawRecord[] = Array.from({ length: 1000 }, (_, i) => person(i));
+
+describe('large-corpus blocking', () => {
+  it('replaces deterministic name passes with one ranked top-k pass', () => {
+    const { config } = autoConfigure(records);
+    const passes = config.blocking.passes ?? [];
+    expect(passes).toHaveLength(1);
+    const [pass] = passes;
+    expect(pass!.strategy).toBe('topk');
+    expect(pass!.scoring).toBe('bm25');
+    expect(pass!.topK).toBe(20);
+    expect(pass!.digitTokens).toBe(true);
+    expect(pass!.transforms).toEqual(['lowercase']);
+    for (const field of [
+      'last_name',
+      'first_name',
+      'middle_name',
+      'res_street_address',
+      'res_city_desc',
+      'zip_code',
+      'full_phone_number',
+      'birth_year',
+      'party_cd',
+      'gender_code',
+      'county_desc',
+    ]) {
+      expect(pass!.fields).toContain(field);
+    }
+    // No lossy Soundex or prefix pass survives on a corpus where it would
+    // collapse into huge blocks; the ranked pass handles malformed names.
+    expect(pass!.transforms).not.toContain('soundex');
+    expect(passes.some((p) => p.transforms.some((t) => t.startsWith('substring')))).toBe(false);
+  });
+
+  it('excludes unique identifiers, near-constant and mostly-empty columns', () => {
+    const withExtras = records.map((r, i) => ({
+      ...r,
+      row_id: `ROW-${i}-${String(r.zip_code)}`,
+      country_cd: 'US',
+      rarely_filled: Number(r.birth_year) % 100 === 0 ? 'yes' : '',
+      region_note: regionNotes[i % regionNotes.length]!,
+    }));
+    const { config } = autoConfigure(withExtras);
+    const pass = config.blocking.passes?.[0];
+    expect(pass!.fields).not.toContain('row_id');
+    expect(pass!.fields).not.toContain('country_cd');
+    expect(pass!.fields).not.toContain('rarely_filled');
+  });
+});
+
+describe('categorical comparisons', () => {
+  it('types short low-cardinality text codes as category', () => {
+    const fields = detectFields(records);
+    const byName = new Map(fields.map((f) => [f.name, f]));
+    for (const name of ['party_cd', 'gender_code', 'county_desc', 'race_code']) {
+      expect(byName.get(name)!.semanticType).toBe('category');
+    }
+    // High-cardinality text and near-constant columns stay as they were.
+    expect(byName.get('res_street_address')!.semanticType).toBe('text');
+    expect(byName.get('precinct_desc')!.semanticType).toBe('text');
+  });
+
+  it('compares every category column as exact beyond the former six-field cap', () => {
+    const { config } = autoConfigure(records);
+    const comparisons = config.comparisons;
+    expect(comparisons.length).toBeGreaterThan(6);
+    expect(comparisons.length).toBeLessThanOrEqual(10);
+    for (const name of ['party_cd', 'gender_code', 'county_desc', 'race_code']) {
+      const comparison = comparisons.find((c) => c.field === name);
+      expect(comparison?.scorerName).toBe('exact');
+    }
+  });
+});
+
+describe('term-frequency default', () => {
+  it('leaves tfFields unset so EM levels are not double-counted', () => {
+    const withCompany = records.map((r) => ({
+      ...r,
+      company: ['ACME', 'GLOBEX'][Number(r.zip_code) % 2]!,
+    }));
+    const { config } = autoConfigure(withCompany);
+    expect(config.tfFields).toBeUndefined();
+  });
+});

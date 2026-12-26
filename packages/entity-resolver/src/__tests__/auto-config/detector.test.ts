@@ -157,13 +157,13 @@ describe('autoConfigure', () => {
     expect(result.confidence).toBeLessThanOrEqual(1);
   });
 
-  it('tfFields are populated for surname/company types', () => {
+  it('leaves tfFields unset by default', () => {
     const records = [
       { name: 'John', surname: 'Smith', company: 'Acme' },
       { name: 'Jane', surname: 'Smith', company: 'Acme' },
     ];
     const result = autoConfigure(records);
-    expect(result.config.tfFields).toBeDefined();
+    expect(result.config.tfFields).toBeUndefined();
   });
 
   it('detects date values by content (YYYY-MM-DD format)', () => {

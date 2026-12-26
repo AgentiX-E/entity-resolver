@@ -20,6 +20,7 @@ export type SemanticType =
   | 'company'
   | 'product'
   | 'numeric'
+  | 'category'
   | 'identifier'
   | 'text';
 
@@ -123,6 +124,10 @@ const PATTERNS: Readonly<Record<SemanticType, readonly RegExp[]>> = {
     /^(song|track|album|product|item)_name$/i,
   ],
   numeric: [/^(price|cost|amount|quantity|age|count|number|num|id|rating|score)$/i],
+  // Assigned from the value distribution, not from the column name: a short
+  // low-cardinality code or descriptor (party, gender, county) is a category
+  // regardless of what the schema author called it.
+  category: [],
   identifier: [/^(id|uuid|guid|key|code|ref|reference)$/i],
   text: [/.*/], // fallback
 };
@@ -257,11 +262,22 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
     return field;
   });
 
+  // ── Categorical code/descriptor detection ──
+  // A short column whose distinct values cover at most one percent of the
+  // corpus is a categorical attribute (party, gender, county, state code),
+  // not free text. Typing it `text` left it out of the comparison vector, so
+  // exact agreement on it carried no weight at all and the EM model could
+  // only compare names, postcode and phone. `category` compares exact.
+  const withCategories = reclassified.map((field): DetectedField => {
+    if (!isCategoricalField(field, n)) return field;
+    return { ...field, semanticType: 'category', confidence: 0.75 };
+  });
+
   // ── I36: Short-code detection ──
   // Alphanumeric columns with 3-12 char length, ≥50% rows containing
   // both letters and digits → likely product codes or reference IDs
   // → use qgram scorer for substring matching.
-  const withShortCode = reclassified.map((field): DetectedField => {
+  const withShortCode = withCategories.map((field): DetectedField => {
     if (field.semanticType !== 'text' && field.semanticType !== 'identifier') return field;
     if (field.avgLength < 3 || field.avgLength > 12) return field;
     const mixedCount = field.sampleValues.filter(
@@ -287,6 +303,23 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
     }
     return field;
   });
+}
+
+/**
+ * True when a free-text column behaves like a categorical attribute.
+ *
+ * The column must be plain text (a typed email/postcode/address already has a
+ * scorer), at least two distinct values (a constant carries no evidence),
+ * mostly observed (fewer than half blank, so the level is not dominated by
+ * `missing`), short on average (codes and short descriptors, not prose), and
+ * low-cardinality relative to the corpus (at most one percent distinct).
+ */
+function isCategoricalField(field: DetectedField, recordCount: number): boolean {
+  if (field.semanticType !== 'text') return false;
+  if (field.cardinality < 2) return false;
+  if (field.nullRatio > 0.5) return false;
+  if (field.avgLength > 16) return false;
+  return field.cardinality / recordCount <= 0.01;
 }
 
 function detectByName(field: string): SemanticType | null {
@@ -335,6 +368,7 @@ const SCORER_MAP: Readonly<Record<SemanticType, string>> = {
   // it, so the default costs the caller nothing to use.
   product: 'idf_cosine',
   numeric: 'numeric_diff',
+  category: 'exact',
   identifier: 'exact',
   text: 'tfidf_cosine',
 };
@@ -387,9 +421,6 @@ export function autoConfigure(records: readonly RawRecord[]): AutoConfigResult {
       comparisons,
       matchThreshold,
       autoConfigure: true,
-      tfFields: detected
-        .filter((f) => f.semanticType === 'surname' || f.semanticType === 'company')
-        .map((f) => f.name),
     },
     confidence: avgConfidence,
     warnings,
@@ -416,10 +447,51 @@ const PHONETIC_TYPES: ReadonlySet<SemanticType> = new Set(['name', 'surname', 'c
  */
 const UNIQUENESS_MIN_RECORDS = 50;
 
+/**
+ * Corpus size from which automatic blocking switches to a ranked top-k pass.
+ *
+ * Below this size deterministic passes are cheap and precise; at scale they
+ * fail in both directions. Exact composite keys drop a record whose name was
+ * corrupted, while Soundex and prefix keys collapse common names into blocks
+ * that expand quadratically. A ranked pass over every informative column
+ * scores the surviving shared tokens (including the numeric runs of a year or
+ * postcode) and keeps each record's best neighbours, so recall is bounded by
+ * the rank list rather than by any single deterministic key.
+ */
+const AUTO_TOPK_MIN_RECORDS = 500;
+
+/** Neighbours kept per record by the automatic ranked pass. */
+const AUTO_TOPK_NEIGHBOURS = 20;
+
+/** Columns the automatic ranked pass draws tokens from. */
+function autoTopKFields(fields: readonly DetectedField[]): DetectedField[] {
+  return fields.filter(
+    (f) =>
+      f.semanticType !== 'identifier' &&
+      f.unique !== true &&
+      f.cardinality > 1 &&
+      f.nullRatio < 0.9,
+  );
+}
+
 function recommendBlockingPasses(
   fields: readonly DetectedField[],
   recordCount: number,
 ): BlockingPass[] {
+  const rankedFields = autoTopKFields(fields);
+  if (recordCount >= AUTO_TOPK_MIN_RECORDS && rankedFields.length >= 3) {
+    return [
+      {
+        fields: rankedFields.map((f) => f.name),
+        transforms: ['lowercase'],
+        strategy: 'topk',
+        digitTokens: true,
+        scoring: 'bm25',
+        topK: AUTO_TOPK_NEIGHBOURS,
+      },
+    ];
+  }
+
   // Prefer high-cardinality fields for blocking.
   // For small datasets (<10 unique values total), relax cardinality threshold.
   const maxCardinality = Math.max(1, ...fields.map((f) => f.cardinality));
@@ -582,7 +654,11 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
       // attribute: comparing it adds noise to the weight and cannot agree across
       // two sources that number their rows independently.
       .filter((f) => !(f.semanticType === 'identifier' && f.unique === true))
-      .slice(0, 6) // Limit to top 6 fields
+      // Keep up to ten fields: person-registration schemas carry name,
+      // address, postcode, phone, birth year and several categorical codes,
+      // and cutting at six dropped the category comparisons that carry
+      // independent evidence.
+      .slice(0, 10)
       .map((f) => {
         // `SCORER_MAP` covers every semantic type exhaustively.
         let scorer = SCORER_MAP[f.semanticType];

@@ -40,7 +40,10 @@ function person(i: number): RawRecord {
   };
 }
 
-const records: RawRecord[] = Array.from({ length: 1000 }, (_, i) => person(i));
+// Kept below the automatic ranked-pass threshold (500) so the test pins the
+// deterministic fallback path; the ranked path is covered by
+// `large-corpus.test.ts`.
+const records: RawRecord[] = Array.from({ length: 400 }, (_, i) => person(i));
 
 describe('auto-config with three name fields', () => {
   it('does not let an unused third name field become a Soundex blocking fallback', () => {

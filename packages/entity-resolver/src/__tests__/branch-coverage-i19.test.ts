@@ -69,13 +69,13 @@ describe('auto-config edge cases', () => {
     expect(result.fields.length).toBeGreaterThan(0);
   });
 
-  it('autoConfigure tfFields for surname types', () => {
+  it('autoConfigure leaves tfFields unset for surname types', () => {
     const records = [
       { name: 'John', surname: 'Smith' },
       { name: 'Jane', surname: 'Smith' },
     ];
     const result = autoConfigure(records);
-    expect(result.config.tfFields).toBeDefined();
+    expect(result.config.tfFields).toBeUndefined();
   });
 });
 
