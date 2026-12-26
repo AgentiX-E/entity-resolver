@@ -70,7 +70,7 @@ jobs:
             --stride="${{ inputs.os_stride }}" \
             --limit="${{ inputs.os_limit }}" \
             --out=/tmp/opensanctions-pairs.jsonl | tee /tmp/prepare.log
-          head -1 /tmp/prepare.log > /tmp/prepare-source.txt
+          grep '^prepared ' /tmp/prepare.log | tail -1 > /tmp/prepare-source.txt
 
       - name: Install and build
         run: |
@@ -82,7 +82,7 @@ jobs:
           SOURCE="$(cat /tmp/prepare-source.txt)"
           node --import tsx benchmarks/suites/opensanctions.ts \
             --data=/tmp/opensanctions-pairs.jsonl \
-            --sample="${SOURCE} (stride ${{ inputs.os_stride }}, limit ${{ inputs.os_limit }})" \
+            --sample="${SOURCE}" \
             --out=benchmarks/output/opensanctions-pairs-report
 
       - name: Upload report

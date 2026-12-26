@@ -145,10 +145,11 @@ def main() -> int:
     token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
     rows = None
     source = args.source
+    detail = ""
     if args.file:
         print(f"reading local file {args.file}")
         rows = read_file(args.file)
-        source = "file"
+        detail = f"local file {os.path.basename(args.file)}"
     elif source in ("auto", "hf"):
         if not token:
             if source == "hf":
@@ -159,6 +160,7 @@ def main() -> int:
             try:
                 rows = read_hub(args.config, args.revision, token)
                 print(f"reading Hugging Face {args.config} (revision {args.revision})")
+                detail = f"Hugging Face {args.config} (revision {args.revision})"
             except Exception as error:
                 if source == "hf":
                     raise
@@ -167,6 +169,7 @@ def main() -> int:
         ensure_direct_cache(CACHE_PATH)
         print(f"reading direct OpenSanctions snapshot {DIRECT_URL}")
         rows = read_file(CACHE_PATH)
+        detail = f"direct snapshot {DIRECT_URL} (sha256 {DIRECT_SHA256[:12]}...)"
 
     kept = 0
     positives = 0
@@ -184,6 +187,10 @@ def main() -> int:
             if args.limit and kept >= args.limit:
                 break
     print(f"wrote {kept} pairs ({positives} positive, {skipped} skipped) to {args.out}")
+    print(
+        f"prepared {kept} pairs ({positives} positive, {skipped} skipped) from {detail}; "
+        f"stride {args.stride}, limit {args.limit}, config {args.config}"
+    )
     return 0 if kept > 0 else 4
 
 
