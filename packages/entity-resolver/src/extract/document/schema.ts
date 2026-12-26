@@ -1,3 +1,4 @@
+import { isWhitespaceChar } from './text-scan.js';
 /**
  * Schema generation and validation.
  *
@@ -134,11 +135,23 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * Handles fenced code blocks and leading/trailing prose, both of which are
  * common with weaker models. Returns null when no object can be recovered.
  */
+/** Return the content of the first fenced block, or null when there is none. */
+function extractFencedBlock(raw: string): string | null {
+  const open = raw.toLowerCase().indexOf('```');
+  if (open < 0) return null;
+  let start = open + 3;
+  if (raw.slice(start, start + 4).toLowerCase() === 'json') start += 4;
+  while (start < raw.length && isWhitespaceChar(raw[start]!)) start++;
+  const close = raw.indexOf('```', start);
+  if (close < 0) return null;
+  return raw.slice(start, close);
+}
+
 export function parseJsonObject(raw: string): Record<string, unknown> | null {
   const trimmed = raw.trim();
   if (trimmed.length === 0) return null;
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
-  const candidate = (fenced?.[1] ?? trimmed).trim();
+  const fenced = extractFencedBlock(trimmed);
+  const candidate = (fenced ?? trimmed).trim();
   const start = candidate.indexOf('{');
   const end = candidate.lastIndexOf('}');
   if (start < 0 || end <= start) return null;

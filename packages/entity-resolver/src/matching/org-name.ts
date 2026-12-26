@@ -86,8 +86,28 @@ export const ORGANIZATION_LEGAL_FORM_PATTERN =
  * so the core compares consistently across scripts. Returns an empty string
  * only when the value has no letters or digits at all.
  */
+function stripParentheticals(value: string): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < value.length) {
+    if (value[i] === '(') {
+      const close = value.indexOf(')', i + 1);
+      if (close < 0) {
+        out.push(value.slice(i));
+        break;
+      }
+      out.push(' ');
+      i = close + 1;
+      continue;
+    }
+    out.push(value[i]!);
+    i++;
+  }
+  return out.join('');
+}
+
 export function organizationCore(value: string): string {
-  const withoutGloss = value.replace(/\([^)]*\)/g, ' ');
+  const withoutGloss = stripParentheticals(value);
   const tokens = comparisonTokens(withoutGloss);
   while (tokens.length > 1 && LEGAL_FORM_TOKENS.has(tokens[tokens.length - 1]!)) {
     tokens.pop();

@@ -46,7 +46,7 @@ export function createStudioSession(
   batchSize = 10,
   maxPairs = 200,
 ): StudioSession {
-  const id = `erls_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const id = `erls_${Date.now()}_${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 6)}`;
 
   const uncertain = scoredPairs
     .map((p) => ({ pair: p, u: 1 - Math.abs(2 * (p.probability ?? p.score) - 1) }))

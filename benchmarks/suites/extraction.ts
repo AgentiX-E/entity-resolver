@@ -408,7 +408,7 @@ export async function runExtractionMode(
 ): Promise<ExtractionModeResult | null> {
   const provider = providerFor(mode);
   if (mode.apiKeyEnv !== undefined && provider === null) {
-    console.warn(`  ${mode.id}: ${mode.apiKeyEnv} is not set — mode not measured`);
+    console.warn(`  ${mode.id}: required environment variable is not set — mode not measured`);
     return null;
   }
 

@@ -1,3 +1,10 @@
+import {
+  collapseWhitespace,
+  isWhitespaceChar,
+  trimLeadingSet,
+  trimTrailingSet,
+  trimTrailingWhere,
+} from './text-scan.js';
 /**
  * Value normalization.
  *
@@ -31,7 +38,39 @@ export interface PhoneNormalizeOptions {
   readonly defaultCountry?: string;
 }
 
-const PHONE_EXTENSION = /(?:ext\.?|extension|x|转|分机)\s*[:：]?\s*(\d{1,6})\s*$/i;
+const PHONE_EXTENSION_MARKERS = ['extension', 'ext.', 'ext', 'x', '转', '分机'];
+
+/**
+ * Locate a trailing phone extension marker (`ext 12`, `x12`, `转 12`, ...)
+ * without a backtracking regex: trim trailing whitespace, read up to six
+ * trailing digits, unwrap optional whitespace and colon, then match a marker.
+ */
+function findPhoneExtensionEnd(text: string): { index: number; digits: string } | null {
+  const lowered = text.toLowerCase();
+  let end = text.length;
+  while (end > 0 && isWhitespaceChar(text[end - 1]!)) end--;
+  let digitStart = end;
+  while (
+    digitStart > 0 &&
+    end - digitStart < 6 &&
+    text[digitStart - 1]! >= '0' &&
+    text[digitStart - 1]! <= '9'
+  ) {
+    digitStart--;
+  }
+  if (digitStart === end) return null;
+  if (digitStart > 0 && text[digitStart - 1]! >= '0' && text[digitStart - 1]! <= '9') return null;
+  let cursor = digitStart;
+  while (cursor > 0 && isWhitespaceChar(text[cursor - 1]!)) cursor--;
+  if (cursor > 0 && (text[cursor - 1] === ':' || text[cursor - 1] === '：')) cursor--;
+  while (cursor > 0 && isWhitespaceChar(text[cursor - 1]!)) cursor--;
+  for (const marker of PHONE_EXTENSION_MARKERS) {
+    if (cursor >= marker.length && lowered.slice(cursor - marker.length, cursor) === marker) {
+      return { index: cursor - marker.length, digits: text.slice(digitStart, end) };
+    }
+  }
+  return null;
+}
 
 /**
  * Allocated mainland mobile prefixes.
@@ -222,9 +261,9 @@ export function normalizePhoneValue(
   let working = raw.normalize('NFKC').trim();
   let extension: string | null = null;
 
-  const extMatch = PHONE_EXTENSION.exec(working);
-  if (extMatch?.[1]) {
-    extension = extMatch[1];
+  const extMatch = findPhoneExtensionEnd(working);
+  if (extMatch !== null) {
+    extension = extMatch.digits;
     working = working.slice(0, extMatch.index);
   }
 
@@ -294,20 +333,46 @@ export function normalizePhoneValue(
   return { e164: null, digits, extension, kind: 'unknown' };
 }
 
-const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+function isEmailLocalChar(ch: string): boolean {
+  return /^[A-Za-z0-9._%+-]$/.test(ch);
+}
+
+function isEmailDomainChar(ch: string): boolean {
+  return /^[A-Za-z0-9-]$/.test(ch);
+}
+
+/** Validate `local@label(.label)+` without a nested-quantifier regex. */
+function isValidEmailAddress(value: string): boolean {
+  const at = value.indexOf('@');
+  if (at <= 0 || at !== value.lastIndexOf('@') || at === value.length - 1) return false;
+  for (let i = 0; i < at; i++) {
+    if (!isEmailLocalChar(value[i]!)) return false;
+  }
+  const labels = value.slice(at + 1).split('.');
+  if (labels.length < 2) return false;
+  for (const label of labels) {
+    if (label.length === 0) return false;
+    for (const ch of label) {
+      if (!isEmailDomainChar(ch)) return false;
+    }
+  }
+  return true;
+}
 
 /** Normalize and validate an email address. Returns null when invalid. */
 export function normalizeEmailValue(raw: string): string | null {
-  const cleaned = raw
+  const withoutScheme = raw
     .normalize('NFKC')
     .trim()
-    .replace(/^mailto:/i, '')
-    .replace(/[\s,;]+$/g, '')
-    .toLowerCase();
+    .replace(/^mailto:/i, '');
+  const cleaned = trimTrailingWhere(
+    withoutScheme,
+    (ch) => isWhitespaceChar(ch) || ch === ',' || ch === ';',
+  ).toLowerCase();
   // The pattern already requires a non-empty label on both sides of every dot,
   // so a leading, trailing or doubled dot can never reach this point. An extra
   // guard here would be unreachable code masquerading as a safety net.
-  return EMAIL_PATTERN.test(cleaned) ? cleaned : null;
+  return isValidEmailAddress(cleaned) ? cleaned : null;
 }
 
 /**
@@ -375,7 +440,7 @@ export function normalizePersonName(raw: string): string {
       break;
     }
   }
-  return name.replace(/^[,;:：\-–—]+|[,;:：\-–—]+$/g, '').trim();
+  return trimLeadingSet(trimTrailingSet(name, ',;:：-–—'), ',;:：-–—').trim();
 }
 
 /**
@@ -421,16 +486,30 @@ export function isMailDomainInDocument(value: string, text: string | undefined):
 
 /** Normalize an organization name. */
 export function normalizeOrganization(raw: string): string {
-  return keepFirstScript(
-    raw
-      .normalize('NFKC')
-      .replace(/\s+/g, ' ')
-      .replace(/\s*([（(])\s*/g, ' (')
-      .replace(/\s*([）)])\s*/g, ') ')
-      .replace(/\s+([,.;:])/g, '$1')
-      .replace(/[;；,，。]+$/g, '')
-      .trim(),
-  );
+  const spaced = collapseWhitespace(raw.normalize('NFKC'));
+  const out: string[] = [];
+  for (let i = 0; i < spaced.length; i++) {
+    const ch = spaced[i]!;
+    if (ch === '(' || ch === '（') {
+      while (out.length > 0 && out[out.length - 1] === ' ') out.pop();
+      out.push(' (');
+      while (i + 1 < spaced.length && spaced[i + 1] === ' ') i++;
+      continue;
+    }
+    if (ch === ')' || ch === '）') {
+      while (out.length > 0 && out[out.length - 1] === ' ') out.pop();
+      out.push(') ');
+      while (i + 1 < spaced.length && spaced[i + 1] === ' ') i++;
+      continue;
+    }
+    if (',.;:'.includes(ch)) {
+      while (out.length > 0 && out[out.length - 1] === ' ') out.pop();
+      out.push(ch);
+      continue;
+    }
+    out.push(ch);
+  }
+  return keepFirstScript(trimTrailingSet(out.join(''), ';；,，。').trim());
 }
 
 /** A legal-form suffix at the end of an organization name, as a whole token. */

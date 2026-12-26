@@ -91,7 +91,8 @@ function hasRolledTwoDigitYear(str: string): boolean {
   const first = Number(match[1]);
   const middle = Number(match[2]);
   const last = Number(match[3]);
-  const dateOnly = str.replace(/[T\s].*$/, '');
+  const cut = str.search(/[T\s]/);
+  const dateOnly = cut === -1 ? str : str.slice(0, cut);
   const parsed = new Date(dateOnly);
   if (Number.isNaN(parsed.getTime())) return true;
   const inferredYear = parsed.getFullYear();

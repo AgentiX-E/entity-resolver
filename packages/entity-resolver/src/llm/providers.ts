@@ -14,6 +14,12 @@
  * to a character-based estimate when a provider omits it.
  */
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') end--;
+  return value.slice(0, end);
+}
+
 export type ProviderKind = 'openai-compatible' | 'deepseek' | 'zhipu' | 'openai' | 'custom';
 
 export interface Pricing {
@@ -304,7 +310,7 @@ export function createLLMProvider(config: LLMProviderConfig): LLMProvider {
     throw new LLMProviderError('model id must not be empty', 0, false);
   }
   const preset = resolvePreset(config);
-  const baseUrl = preset.baseUrl.replace(/\/+$/, '');
+  const baseUrl = stripTrailingSlashes(preset.baseUrl);
   const url = `${baseUrl}/chat/completions`;
   const timeoutMs = config.timeoutMs ?? 30_000;
   const maxRetries = Math.max(0, config.maxRetries ?? 2);
@@ -395,9 +401,8 @@ interface EmbeddingResponse {
  */
 export function createEmbeddingProvider(config: EmbeddingProviderConfig): EmbeddingProvider {
   const preset = config.kind === 'custom' ? undefined : PROVIDER_PRESETS[config.kind];
-  const baseUrl = (config.baseUrl ?? preset?.baseUrl ?? 'http://127.0.0.1:8080/v1').replace(
-    /\/+$/,
-    '',
+  const baseUrl = stripTrailingSlashes(
+    config.baseUrl ?? preset?.baseUrl ?? 'http://127.0.0.1:8080/v1',
   );
   const url = `${baseUrl}/embeddings`;
   const timeoutMs = config.timeoutMs ?? 20_000;

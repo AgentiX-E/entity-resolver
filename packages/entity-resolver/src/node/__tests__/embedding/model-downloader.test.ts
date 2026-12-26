@@ -76,8 +76,17 @@ async function buildArchive(
 type RouteHandler = (req: IncomingMessage, res: ServerResponse, count: number) => void;
 
 describe('embedding model downloader', () => {
-  const routes = new Map<string, RouteHandler>();
   const hits = new Map<string, number>();
+  let activePath = '';
+  let activeHandler: RouteHandler | null = null;
+  function setRoute(path: string, handler: RouteHandler): void {
+    activePath = path;
+    activeHandler = handler;
+  }
+  function clearRoutes(): void {
+    activePath = '';
+    activeHandler = null;
+  }
   let baseUrl = '';
   let closeServer: () => Promise<void> = () => Promise.resolve();
 
@@ -86,8 +95,7 @@ describe('embedding model downloader', () => {
       const path = (req.url ?? '/').split('?')[0]!;
       const count = (hits.get(path) ?? 0) + 1;
       hits.set(path, count);
-      const handler = routes.get(path);
-      if (handler) handler(req, res, count);
+      if (activeHandler !== null && path === activePath) activeHandler(req, res, count);
       else {
         res.writeHead(404);
         res.end();
@@ -105,7 +113,7 @@ describe('embedding model downloader', () => {
   });
 
   afterEach(() => {
-    routes.clear();
+    clearRoutes();
     hits.clear();
   });
 
@@ -203,7 +211,7 @@ describe('embedding model downloader', () => {
     const dir = await mkdtemp(join(tmpdir(), 'er-model-'));
     try {
       const { zip, descriptor } = await buildArchive(dir);
-      routes.set('/model.zip', (_req, res) => {
+      setRoute('/model.zip', (_req, res) => {
         res.writeHead(200, { 'content-length': String(zip.length) });
         res.end(zip);
       });
@@ -252,7 +260,7 @@ describe('embedding model downloader', () => {
     const dir = await mkdtemp(join(tmpdir(), 'er-model-'));
     try {
       const { zip, descriptor } = await buildArchive(dir);
-      routes.set('/model.zip', (_req, res) => {
+      setRoute('/model.zip', (_req, res) => {
         res.writeHead(200, { 'content-length': String(zip.length) });
         res.end(zip);
       });
@@ -285,7 +293,7 @@ describe('embedding model downloader', () => {
         downloadEmbeddingModel({ cacheDir, source: 'custom', url: `${baseUrl}/absent`, env: {} }),
       ).rejects.toMatchObject({ code: 'http', status: 404 });
       const bad = await buildArchive(dir, { tamperDescriptor: true });
-      routes.set('/bad.zip', (_req, res) => {
+      setRoute('/bad.zip', (_req, res) => {
         res.writeHead(200, { 'content-length': String(bad.zip.length) });
         res.end(bad.zip);
       });
@@ -308,7 +316,7 @@ describe('embedding model downloader', () => {
       const zipPath = join(dir, 'nodesc.zip');
       await execFileAsync('zip', ['-qr', zipPath, 'Xenova'], { cwd: stage });
       const zip = await readFile(zipPath);
-      routes.set('/nodesc.zip', (_req, res) => {
+      setRoute('/nodesc.zip', (_req, res) => {
         res.writeHead(200, { 'content-length': String(zip.length) });
         res.end(zip);
       });
@@ -329,7 +337,7 @@ describe('embedding model downloader', () => {
     const dir = await mkdtemp(join(tmpdir(), 'er-verify-'));
     try {
       const { zip, descriptor } = await buildArchive(dir);
-      routes.set('/m.zip', (_req, res) => {
+      setRoute('/m.zip', (_req, res) => {
         res.writeHead(200, { 'content-length': String(zip.length) });
         res.end(zip);
       });

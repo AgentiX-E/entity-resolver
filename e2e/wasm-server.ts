@@ -2,7 +2,7 @@
 // Used by Playwright browser tests for real WASM initialization.
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync, statSync, createReadStream } from 'node:fs';
-import { join, dirname, extname } from 'node:path';
+import { join, dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -18,6 +18,13 @@ const MIME_TYPES: Record<string, string> = {
   '.map': 'application/json',
 };
 
+function safeJoin(root: string, relative: string): string | null {
+  const base = resolve(root);
+  const candidate = resolve(base, relative);
+  if (candidate !== base && !candidate.startsWith(base + sep)) return null;
+  return candidate;
+}
+
 function resolveFile(url: string): { path: string; mime: string } | null {
   const clean = url.split('?')[0]!.replace(/^\/+/, '');
   if (!clean || clean === '/') return null;
@@ -25,22 +32,22 @@ function resolveFile(url: string): { path: string; mime: string } | null {
   const ext = extname(clean).toLowerCase();
   const mime = MIME_TYPES[ext] || 'application/octet-stream';
 
-  // Check multiple locations
+  // Check multiple locations; each candidate must stay inside its root.
   const candidates = [
-    join(PROJECT_ROOT, clean), // absolute from project root
-    join(__dirname, 'wasm-cache', clean), // from e2e/wasm-cache/
-    join(__dirname, clean), // from e2e/
+    safeJoin(PROJECT_ROOT, clean), // absolute from project root
+    safeJoin(join(__dirname, 'wasm-cache'), clean), // from e2e/wasm-cache/
+    safeJoin(__dirname, clean), // from e2e/
   ];
 
   for (const candidate of candidates) {
-    if (existsSync(candidate)) return { path: candidate, mime };
+    if (candidate !== null && existsSync(candidate)) return { path: candidate, mime };
   }
 
   // Try duckdb-wasm dist from pnpm store
   if (clean.startsWith('duckdb-')) {
     const duckdbDist = findDuckDBDist();
-    const cand = join(duckdbDist, clean);
-    if (existsSync(cand)) return { path: cand, mime };
+    const cand = safeJoin(duckdbDist, clean);
+    if (cand !== null && existsSync(cand)) return { path: cand, mime };
   }
 
   return null;

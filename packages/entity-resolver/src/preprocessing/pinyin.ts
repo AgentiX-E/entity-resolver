@@ -425,6 +425,35 @@ function parentInstitution(text: string): string | undefined {
 }
 
 /** Split parallel names (`A、B` and `A（B、C）`) into comparable components. */
+/**
+ * Replace each parenthesised group that contains a CJK character with a space,
+ * passing the group's content to `onInner`. Linear scan; mirrors
+ * `/[（(]([^）)]*[\u4e00-\u9fff][^）)]*)[）)]/g`.
+ */
+function replaceCjkParentheticals(raw: string, onInner: (inner: string) => void): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < raw.length) {
+    const ch = raw[i]!;
+    if (ch === '(' || ch === '（') {
+      let j = i + 1;
+      while (j < raw.length && raw[j] !== ')' && raw[j] !== '）') j++;
+      if (j < raw.length) {
+        const inner = raw.slice(i + 1, j);
+        if (/[\u4e00-\u9fff]/.test(inner)) {
+          onInner(inner);
+          out.push(' ');
+          i = j + 1;
+          continue;
+        }
+      }
+    }
+    out.push(ch);
+    i++;
+  }
+  return out.join('');
+}
+
 function organizationComponents(raw: string): string[] {
   const components: string[] = [];
   let outer = raw;
@@ -433,10 +462,8 @@ function organizationComponents(raw: string): string[] {
   // alias often omits the affiliation prefix that defeated a whole-string
   // comparison. Non-CJK parentheses are left untouched so Latin names such as
   // `Acme (Holdings) Ltd` keep their existing tokenisation.
-  const parenthetical = /[（(]([^）)]*[\u4e00-\u9fff][^）)]*)[）)]/g;
-  outer = outer.replace(parenthetical, (_match, inner: string) => {
+  outer = replaceCjkParentheticals(outer, (inner) => {
     for (const part of splitAliasList(inner)) components.push(part);
-    return ' ';
   });
   for (const part of splitAliasList(outer)) components.push(part);
   const expanded: string[] = [];

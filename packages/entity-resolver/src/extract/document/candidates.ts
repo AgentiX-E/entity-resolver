@@ -17,6 +17,13 @@
 import type { DocumentIR, FieldSpec } from './types.js';
 import { isValidCnId, isValidUscc, normalizeEmailValue, normalizePersonName } from './normalize.js';
 import { hasReachableContactForName } from './scope.js';
+import {
+  collapseCharRuns,
+  isWhitespaceChar,
+  scanEmails,
+  trimTrailingSet,
+  trimTrailingWhere,
+} from './text-scan.js';
 
 export interface Candidate {
   readonly value: string;
@@ -33,8 +40,6 @@ export interface Candidate {
    */
   readonly fallback?: true;
 }
-
-const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 
 /** A line of CJK characters with a single space between every character. */
 const SPACED_CJK_LINE =
@@ -197,8 +202,8 @@ export function isInstructionContext(text: string, start: number, end: number): 
 /** Extract emails with validated syntax. */
 export function findEmails(text: string): Candidate[] {
   const out: Candidate[] = [];
-  for (const match of text.matchAll(EMAIL_RE)) {
-    const raw = match[0];
+  for (const match of scanEmails(text)) {
+    const raw = match.raw;
     const start = match.index;
     const normalized = normalizeEmailValue(raw);
     if (!normalized) continue;
@@ -251,14 +256,14 @@ export function findEmails(text: string): Candidate[] {
         squeezed += ch;
         origin.push(index);
       }
-      for (const match of squeezed.matchAll(EMAIL_RE)) {
+      for (const match of scanEmails(squeezed)) {
         const squeezedStart = match.index;
-        const squeezedEnd = squeezedStart + match[0].length;
+        const squeezedEnd = squeezedStart + match.raw.length;
         const rawStart = origin[squeezedStart]!;
         const rawEnd = origin[squeezedEnd - 1]! + 1;
         const raw = line.slice(rawStart, rawEnd);
         if (!/[ \t\u3000]/.test(raw)) continue;
-        const normalized = normalizeEmailValue(match[0]);
+        const normalized = normalizeEmailValue(match.raw);
         if (normalized === null) continue;
         const absoluteStart = lineOffset + rawStart;
         if (isInstructionContext(text, absoluteStart, absoluteStart + raw.length)) continue;
@@ -333,7 +338,7 @@ export function findEmails(text: string): Candidate[] {
 export function findUrls(text: string): Candidate[] {
   const out: Candidate[] = [];
   for (const match of text.matchAll(URL_RE)) {
-    const raw = match[0].replace(/[.,;]+$/, '');
+    const raw = trimTrailingSet(match[0], '.,;');
     const start = match.index;
     push(out, {
       value: raw,
@@ -484,12 +489,93 @@ export function findIdentifiers(text: string): Candidate[] {
  * document. Field names are the contract, not descriptions: an email field
  * described as "Primary email address" is not an address field.
  */
+const ROLE_LINE_BODY = /^[A-Za-z\u00c0-\u00ff'\u2019 .&/,-]{1,44}$/;
+
+function isRoleLineCandidate(value: string): boolean {
+  if (value.length === 0 || value.length > 45) return false;
+  const first = value.charCodeAt(0);
+  const firstOk =
+    (first >= 65 && first <= 90) ||
+    (first >= 97 && first <= 122) ||
+    (first >= 0xc0 && first <= 0xff);
+  if (!firstOk) return false;
+  return ROLE_LINE_BODY.test(value);
+}
+
+/**
+ * Signature-block line: a short role followed optionally by a dash comment or
+ * a comma plus a capitalised name. Linear equivalent of the original regex.
+ */
+function matchRoleLine(line: string): string | null {
+  let start = 0;
+  let end = line.length;
+  while (start < end && (line[start] === ' ' || line[start] === '\t')) start++;
+  while (end > start && (line[end - 1] === ' ' || line[end - 1] === '\t')) end--;
+  if (start >= end) return null;
+  const body = line.slice(start, end);
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]!;
+    if (ch !== '\u2014' && ch !== '\u2013') continue;
+    if (i === 0 || i + 1 >= body.length) continue;
+    if (!isWhitespaceChar(body[i - 1]!) || !isWhitespaceChar(body[i + 1]!)) continue;
+    const candidate = body.slice(0, i).trimEnd();
+    if (isRoleLineCandidate(candidate)) return candidate;
+  }
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] !== ',') continue;
+    let next = i + 1;
+    while (next < body.length && isWhitespaceChar(body[next]!)) next++;
+    if (next >= body.length) continue;
+    const ch = body[next]!;
+    if (!(ch >= 'A' && ch <= 'Z')) continue;
+    if (next + 1 >= body.length) continue;
+    const candidate = body.slice(0, i).trimEnd();
+    if (isRoleLineCandidate(candidate)) return candidate;
+  }
+  return isRoleLineCandidate(body) ? body : null;
+}
+
+function stemBeforeSpacedDash(value: string): string {
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i]!;
+    if (ch !== '—' && ch !== '–' && ch !== '-') continue;
+    if (i === 0 || i + 1 >= value.length) continue;
+    if (!isWhitespaceChar(value[i - 1]!) || !isWhitespaceChar(value[i + 1]!)) continue;
+    let start = i;
+    while (start > 0 && isWhitespaceChar(value[start - 1]!)) start--;
+    return value.slice(0, start);
+  }
+  return value;
+}
+
+const ADDRESS_FIELD_PREFIXES = [
+  'postal',
+  'mailing',
+  'shipping',
+  'billing',
+  'delivery',
+  'street',
+  'home',
+  'office',
+  'residential',
+];
+
+/** Token test for the old `/boundary [qualifier] addr(ess) boundary/` regex. */
+function looksLikeAddressFieldName(name: string): boolean {
+  for (const token of name.toLowerCase().split(/[_\-\s]+/)) {
+    if (token === 'addr' || token === 'address') return true;
+    for (const prefix of ADDRESS_FIELD_PREFIXES) {
+      if (token === `${prefix}addr` || token === `${prefix}address`) return true;
+    }
+  }
+  return false;
+}
+
 export function looksLikeAddressField(field: FieldSpec): boolean {
   if (field.type !== 'string') return false;
   return (
-    /(?:^|[_\-\s])(?:postal|mailing|shipping|billing|delivery|street|home|office|residential)?[\s_-]*addr(?:ess)?(?:$|[_\-\s])/i.test(
-      field.name,
-    ) || /地址|住址|住所|所在地|anschrift|adresse|direcci[oó]n|endere[cç]o|주소/i.test(field.name)
+    looksLikeAddressFieldName(field.name) ||
+    /地址|住址|住所|所在地|anschrift|adresse|direcci[oó]n|endere[cç]o|주소/i.test(field.name)
   );
 }
 
@@ -600,11 +686,21 @@ function pipeTableCells(text: string): PipeCell[] {
 
 /** Normalize separator spacing in a postal address without changing its words. */
 export function normalizeAddressValue(value: string): string {
-  return value
-    .replace(/[ \t\u3000]+/g, ' ')
-    .replace(/\s+,\s*/g, ', ')
-    .replace(/\s*,\s*/g, ', ')
-    .trim();
+  const collapsed = collapseCharRuns(value, ' \t\u3000');
+  const out: string[] = [];
+  for (let i = 0; i < collapsed.length; i++) {
+    const ch = collapsed[i]!;
+    if (ch === ',') {
+      while (out.length > 0 && isWhitespaceChar(out[out.length - 1]!)) out.pop();
+      let next = i + 1;
+      while (next < collapsed.length && isWhitespaceChar(collapsed[next]!)) next++;
+      out.push(', ');
+      i = next - 1;
+      continue;
+    }
+    out.push(ch);
+  }
+  return out.join('').trim();
 }
 
 function stripCjkLabel(raw: string): string {
@@ -617,21 +713,145 @@ function stripCjkLabel(raw: string): string {
   return value.trim();
 }
 
+const CJK_CONTACT_LABELS = ['电话', '手机', 'TEL', 'Tel', 'FAX', 'Fax', '邮箱', 'Email', 'E-mail'];
+
+function isAsciiDigit(ch: string): boolean {
+  return ch >= '0' && ch <= '9';
+}
+
+function isPhoneTailChar(ch: string): boolean {
+  return isAsciiDigit(ch) || ch === '(' || ch === ')' || ch === '-' || isWhitespaceChar(ch);
+}
+
+function stripTrailingContactLabel(value: string): string {
+  let cut = -1;
+  for (const label of CJK_CONTACT_LABELS) {
+    const index = value.indexOf(label);
+    if (index < 0 || (cut >= 0 && index >= cut)) continue;
+    if (value.includes('\n', index)) continue;
+    cut = index;
+  }
+  return cut < 0 ? value : value.slice(0, cut).trimEnd();
+}
+
+/** Mirror of `/\s*(?:\+?\d[\d()\s-]{8,}\d)$/` without backtracking. */
+function stripTrailingPhoneTail(value: string): string {
+  const end = value.length;
+  if (end === 0 || !isAsciiDigit(value[end - 1]!)) return value;
+  let start = end;
+  while (start > 0 && isPhoneTailChar(value[start - 1]!)) start--;
+  for (let p = start; p < end; p++) {
+    let q = p;
+    while (q < end && isWhitespaceChar(value[q]!)) q++;
+    if (q < end && value[q] === '+') q++;
+    if (q >= end || !isAsciiDigit(value[q]!)) continue;
+    if (end - q < 10) continue;
+    return value.slice(0, p);
+  }
+  return value;
+}
+
+function isWordChar(ch: string | undefined): boolean {
+  return ch !== undefined && /[A-Za-z0-9_]/.test(ch);
+}
+
+/** Index of the clause keyword in `/\s+(?:after|before|...)\b/i`, or -1. */
+function findRoleClauseIndex(raw: string): number {
+  const lowered = raw.toLowerCase();
+  for (const word of EN_ROLE_CLAUSE_WORDS) {
+    let from = 0;
+    for (;;) {
+      const index = lowered.indexOf(word, from);
+      if (index < 0) break;
+      const before = index > 0 ? raw[index - 1] : undefined;
+      const after = raw[index + word.length];
+      if (before !== undefined && isWhitespaceChar(before) && !isWordChar(after)) {
+        return index;
+      }
+      from = index + 1;
+    }
+  }
+  return -1;
+}
+
 function cleanCjkTail(raw: string): string {
   const punctuation = raw.search(/[。；;，,]/);
   let value = punctuation >= 0 ? raw.slice(0, punctuation) : raw;
-  value = value.replace(/\s*(?:电话|手机|TEL|Tel|FAX|Fax|邮箱|Email|E-mail)\s*[:：]?.*$/, '');
-  value = value.replace(/\s*(?:\+?\d[\d()\s-]{8,}\d)$/, '');
-  return value.replace(/[、，。：:\s]+$/, '').trim();
+  value = stripTrailingContactLabel(value);
+  value = stripTrailingPhoneTail(value);
+  return trimTrailingWhere(value, (ch) => '、，。：:'.includes(ch) || isWhitespaceChar(ch)).trim();
+}
+
+/** True when a run of ASCII digits, optional whitespace, then `suffix` appears. */
+function hasDigitRunBeforeChar(value: string, suffix: string): boolean {
+  for (let i = 0; i < value.length;) {
+    if (!isAsciiDigit(value[i]!)) {
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end < value.length && isAsciiDigit(value[end]!)) end++;
+    let next = end;
+    while (next < value.length && isWhitespaceChar(value[next]!)) next++;
+    if (next < value.length && value.startsWith(suffix, next)) return true;
+    i = end;
+  }
+  return false;
 }
 
 function looksLikeCjkAddress(value: string): boolean {
   if (value.startsWith('〒')) return true;
   const region =
     /[\u4e00-\u9fff]{2,4}(?:省|自治区|都|府|県|市)[\u4e00-\u9fff]{1,6}(?:市|区|區|县|縣|郡|町|鄉|鄉)/;
-  const street =
-    /(?:路|街|大道|巷|弄|道|通り)\s?[A-Za-z0-9０-９]|\d+\s*(?:号|號|栋|棟|幢|座|楼|樓|层|層|室|单元|單元|首层|首層|号楼|號樓|号院|號院|丁目|番地|番)|\d+\s*[-－]\s*\d+/;
-  return region.test(value) && street.test(value);
+  return region.test(value) && hasCjkStreetMarker(value);
+}
+
+const CJK_STREET_SUFFIX_STARTS = '号號栋棟幢座楼樓层層室单單首丁番';
+const CJK_ROAD_TOKENS = ['路', '街', '大道', '巷', '弄', '道', '通り'];
+
+function isStreetNumberChar(ch: string): boolean {
+  return (
+    (ch >= 'A' && ch <= 'Z') ||
+    (ch >= 'a' && ch <= 'z') ||
+    (ch >= '0' && ch <= '9') ||
+    (ch >= '０' && ch <= '９')
+  );
+}
+
+/** Mirrors the CJK street regex: road token + neighbour, suffix or digit range. */
+function hasCjkStreetMarker(value: string): boolean {
+  for (const road of CJK_ROAD_TOKENS) {
+    let from = 0;
+    for (;;) {
+      const index = value.indexOf(road, from);
+      if (index < 0) break;
+      let next = index + road.length;
+      if (next < value.length && isWhitespaceChar(value[next]!)) next++;
+      if (next < value.length && isStreetNumberChar(value[next]!)) return true;
+      from = index + 1;
+    }
+  }
+  for (let i = 0; i < value.length;) {
+    if (!isAsciiDigit(value[i]!)) {
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end < value.length && isAsciiDigit(value[end]!)) end++;
+    let next = end;
+    while (next < value.length && isWhitespaceChar(value[next]!)) next++;
+    if (next < value.length) {
+      const ch = value[next]!;
+      if (CJK_STREET_SUFFIX_STARTS.includes(ch)) return true;
+      if (ch === '-' || ch === '－') {
+        let after = next + 1;
+        while (after < value.length && isWhitespaceChar(value[after]!)) after++;
+        if (after < value.length && isAsciiDigit(value[after]!)) return true;
+      }
+    }
+    i = end;
+  }
+  return false;
 }
 
 const CJK_ADDRESS_RE =
@@ -1152,7 +1372,7 @@ const LATIN_HONORIFIC_NAME =
  * is what marks the boundary.
  */
 const CJK_NAME_WITH_EMAIL =
-  /(?:联系人|负责人|经办人|委托人|法定代表人|经理|主管|先生|女士)[ \t]*([\u4e00-\u9fa5]{2,3})[ \t]*[（(][^）)\n]*[A-Za-z0-9._%+-]+@/g;
+  /(?:联系人|负责人|经办人|委托人|法定代表人|经理|主管|先生|女士)[ \t]{0,8}([\u4e00-\u9fa5]{2,3})[ \t]{0,8}[（(][^）)\n]{0,160}[A-Za-z0-9._%+-]{1,64}@/g;
 
 /** A name attached to an address: "Daniel Okafor (daniel@x.com)" or "A B <a@x.com>". */
 const LATIN_NAME_WITH_EMAIL =
@@ -2170,7 +2390,7 @@ export function findPersonNames(text: string): Candidate[] {
     /(?<![A-Za-z\u00c0-\u00ff])([A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'’.-]*(?:[ \t]+[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'’.-]*){1,2})[ \t]*,[ \t]*(?:the[ \t]+)?([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff'’ .&/-]{1,40})/g;
   for (const match of text.matchAll(inlineNameRole)) {
     const name = match[1]!.trim();
-    const role = match[2]!.trim().replace(/[.,;:]+$/, '');
+    const role = trimTrailingSet(match[2]!.trim(), '.,;:');
     if (/[—–]|\s-\s/.test(role)) continue;
     if (!looksLikeEnglishRole(role)) continue;
     if (isInstructionContext(text, match.index, match.index + match[0].length)) continue;
@@ -2598,10 +2818,11 @@ function findUppercaseLetterhead(text: string): { value: string; start: number }
   }
   if (line.length < 2) return null;
   // A two-column letterhead prints the organization in its own column.
+
   const column = line.split(/[ \t]{2,}/)[0]!.trim();
   // A subtitle after a dash (`REGIONAL TRANSPORT FORUM — PROGRAMME`) is the
   // document's heading, not part of the name.
-  const stem = column.split(/\s+[—–]\s+|\s+-\s+/)[0]!.trim();
+  const stem = stemBeforeSpacedDash(column).trim();
   if (stem.length < 2 || stem.length > 64) return null;
   const letters = stem.replace(/[^A-Za-z]/g, '');
   if (letters.length < 4 || letters !== letters.toUpperCase()) return null;
@@ -2777,7 +2998,7 @@ export function findOrganizations(text: string): Candidate[] {
     // label (`帮助中心`), not the name of an organization.
     if (cleaned.endsWith('中心') && cleaned.length < 6) continue;
     // An address fragment that happens to end in 号…中心 is not a name.
-    if (/\d+\s*号/.test(cleaned)) continue;
+    if (hasDigitRunBeforeChar(cleaned, '号')) continue;
     // A verb phrase still in front of the suffix means the window caught a
     // sentence: `请联系物业客服中心` is not an organization.
     if (CJK_ORG_OPENER.test(cleaned) || CJK_ORG_PARTICLE.test(cleaned)) continue;
@@ -2960,7 +3181,7 @@ export function findOrganizations(text: string): Candidate[] {
   // organization: `ORG:Northbridge Labs`, `Firm: Calder & Rye Architects`,
   // `单位：成都市青羊区青少年宫`.
   for (const match of text.matchAll(ORG_LABEL_RE)) {
-    const raw = (match[1] ?? match[2] ?? '').trim().replace(/[,;，；]+$/, '');
+    const raw = trimTrailingSet((match[1] ?? match[2] ?? '').trim(), ',;，；');
     if (raw.length < 2 || isInstructionContext(text, match.index, match.index + match[0].length)) {
       continue;
     }
@@ -3295,16 +3516,16 @@ const SENDER_LINE = /^\s*(?:From|Sender|寄件人|发件人)\s*[:：]/i;
  */
 export function deriveOrganizationFromDomain(text: string): Candidate | null {
   if (CJK_CHAR.test(text)) return null;
-  const emails = [...text.matchAll(EMAIL_RE)];
+  const emails = scanEmails(text);
   if (emails.length === 0) return null;
 
   let selected: { email: string; domain: string; index: number } | undefined;
   let offset = 0;
   for (const line of text.split('\n')) {
     if (SENDER_LINE.test(line)) {
-      const match = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/.exec(line);
-      if (match !== null) {
-        selected = { email: match[0], domain: match[1]!, index: offset + match.index };
+      const match = scanEmails(line)[0];
+      if (match !== undefined) {
+        selected = { email: match.raw, domain: match.domain, index: offset + match.index };
         break;
       }
     }
@@ -3312,20 +3533,18 @@ export function deriveOrganizationFromDomain(text: string): Candidate | null {
   }
   if (selected === undefined) {
     for (const match of emails) {
-      const email = match[0];
+      const email = match.raw;
       const local = (email.split('@')[0] ?? '').toLowerCase();
       if (ROLE_MAILBOXES.has(local.replace(/[._-].*/, ''))) {
-        selected = { email, domain: email.split('@')[1] ?? '', index: match.index };
+        selected = { email, domain: match.domain, index: match.index };
         break;
       }
     }
   }
   if (selected === undefined && ORGANIZATION_CUE.test(text) && ADDRESS_CUE.test(text)) {
-    const match = emails.find(
-      (item) => !FREE_MAIL_DOMAINS.has((item[0].split('@')[1] ?? '').toLowerCase()),
-    );
+    const match = emails.find((item) => !FREE_MAIL_DOMAINS.has(item.domain.toLowerCase()));
     if (match !== undefined) {
-      selected = { email: match[0], domain: match[0].split('@')[1] ?? '', index: match.index };
+      selected = { email: match.raw, domain: match.domain, index: match.index };
     }
   }
   if (selected === undefined) return null;
@@ -3564,7 +3783,16 @@ const EN_STOP_TAIL =
 const EN_DOCUMENT_TAIL =
   /\b(?:note|notes|minutes|memorandum|memo|letter|report|invoice|agenda|notice|schedule|summary|profile|record|directory|index|register|catalogue|catalog|list|sheet|handbook|guide|file|log)\s*$/i;
 /** A clause that ends a role picked out of running prose. */
-const EN_ROLE_CLAUSE = /\s+(?:after|before|since|during|while|when|which|who)\b/i;
+const EN_ROLE_CLAUSE_WORDS = [
+  'after',
+  'before',
+  'since',
+  'during',
+  'while',
+  'when',
+  'which',
+  'who',
+];
 const EN_SENTENCE_WORD =
   /\b(?:i|we|you|my|our|your|his|her|their|who|which|where|when|that|this)\b/i;
 
@@ -3685,10 +3913,11 @@ export function findJobTitles(text: string): Candidate[] {
     match: RegExpMatchArray,
     confidence: number,
   ): void => {
-    const clause = EN_ROLE_CLAUSE.exec(raw);
-    const role = (clause === null ? raw : raw.slice(0, clause.index))
-      .trim()
-      .replace(/[.,;:]+$/, '');
+    const clauseIndex = findRoleClauseIndex(raw);
+    const role = trimTrailingSet(
+      (clauseIndex < 0 ? raw : raw.slice(0, clauseIndex)).trim(),
+      '.,;:',
+    );
     if (!looksLikeEnglishRole(role)) return;
     const matchStart = match.index!;
     if (isInstructionContext(text, matchStart, matchStart + match[0].length)) return;
@@ -3814,14 +4043,11 @@ export function findJobTitles(text: string): Candidate[] {
     const previous = lines[i - 1]!;
     if (nameLine.test(previous) && !EN_ORG_WORD.test(previous)) {
       const current = lines[i]!;
-      const match =
-        /^[ \t]*([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff'\u2019 .&/,-]{1,44}?)(?:\s+[\u2014\u2013]\s+[^\n]+|\s*,\s*[A-Z][^\n]+)?[ \t]*$/.exec(
-          current,
-        );
-      if (match) {
-        const raw = match[1]!.trim();
+      const match = matchRoleLine(current);
+      if (match !== null) {
+        const raw = match;
         const start = offset + current.indexOf(raw);
-        const role = raw.replace(/[.,;:]+$/, '');
+        const role = trimTrailingSet(raw, '.,;:');
         if (looksLikeEnglishRole(role) && !isInstructionContext(text, start, start + raw.length)) {
           push(out, {
             value: role,
@@ -3864,7 +4090,7 @@ export function findJobTitles(text: string): Candidate[] {
   const wideRole =
     /(?:^|\n)[ \t]*(?:[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u00ff'.-]*[ \t]+){1,4}[ \t]{2,}([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff' .&/-]{1,44}?)[ \t]*(?=\n|$)/g;
   for (const match of text.matchAll(wideRole)) {
-    const raw = match[1]!.trim().replace(/[.,;:]+$/, '');
+    const raw = trimTrailingSet(match[1]!.trim(), '.,;:');
     addEnglishRole(raw, match.index + match[0].lastIndexOf(raw), match, 0.86);
   }
 
@@ -3873,7 +4099,7 @@ export function findJobTitles(text: string): Candidate[] {
   const pipeRole =
     /\|[ \t]*([A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff' .&/-]{1,40})[ \t]*(?=\n|$)/g;
   for (const match of text.matchAll(pipeRole)) {
-    const raw = match[1]!.trim().replace(/[.,;:]+$/, '');
+    const raw = trimTrailingSet(match[1]!.trim(), '.,;:');
     addEnglishRole(raw, match.index + match[0].lastIndexOf(raw), match, 0.86);
   }
 

@@ -26,6 +26,7 @@
 
 import { alignEvidence } from './grounding.js';
 import { canonicalForm } from './normalize.js';
+import { scanEmails } from './text-scan.js';
 
 /**
  * Who a line's values belong to.
@@ -285,8 +286,9 @@ export function hasReachableContactForName(text: string, person: string): boolea
     .map((token) => token.toLowerCase())
     .filter((token) => token.length >= 3);
   if (tokens.length === 0) return false;
-  for (const match of text.matchAll(/[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g)) {
-    const local = match[0].split('@')[0]!.toLowerCase();
+  for (const match of scanEmails(text)) {
+    if (!/\.[A-Za-z]{2,}$/.test(match.domain)) continue;
+    const local = match.local.toLowerCase();
     const parts = local.split(/[._-]/);
     if (tokens.some((token) => parts.includes(token))) return true;
   }
