@@ -347,6 +347,49 @@ many rivals to rank the true partner among the top 100. The archive is not check
 source URL, digest, statistics and the BM25 measurement, and the procedure
 reproduces there.
 
+**WDC Block large** (new in this run). The large task is 100,000 x 2,000,000
+offers (200,000,000,000 pairs; 500 positive and 4,000 negative test pairs;
+record ids are dense row numbers so the published `(ltable_id, rtable_id)`
+pairs name rows directly). The archive
+(`wdcproducts80cc20rnd050un_block_l_train_m.zip`, 402,760,134 bytes, sha256
+`0da57e4b5a0e349d08768504f4c97347e36b07ba04ade33ad1b6feb70f73827b`) was
+fetched in ranged chunks with retries (the host throttles a single stream to
+tens of KB/s), passes `unzip -t` and `sha256sum`. Title-only keys across the
+two tables number 739,179 distinct namespaced tokens (word tokens plus
+embedded digit runs). The label-free BM25 ranked-retrieval pass (title,
+lowercase, `digitTokens: true`, `scoring: 'bm25'`, `k1 = 1.2`, `b = 0.75`,
+k=50) keeps **427/500 positives (0.8540) in 4,999,226 candidates (99.9975%
+reduction)**. Scoring takes 1,529,765 ms (25.5 min) and key load 50 s in one
+Node process at 2.16 GB RSS. Published WDC Block large rows (benchmark page
+Table 4, k tuned to 99.5% validation recall): SC-Block large dev set 89.46% at
+5M (supervised), BM25 83.18% at 20M, SC-Block medium dev 77.80% at 500k, SBERT
+large dev 58.74% at 500k, SC-Block small dev 42.20% at 500k, SimCLR 36.10% at
+500k, Barlow Twins 27.80% at 500k, BM25-3 and JedAI timeout, Auto and CTT out
+of memory. At the same k=50 budget the pass reads **+2.22 points over the
+published BM25 row with a quarter of its reported candidate count**, and trails
+only the supervised SC-Block large dev row (-4.06 points at 5M) on the whole
+board. Table 3's fixed `k=5` sweep is not re-measured; the tuned k=50 row is
+the comparable operating point. `benchmarks/datasets/wdc-block-l/README.md`
+records the source URL, digest, statistics and protocol.
+
+**Bounded top-k selection** (new in this run). Measuring WDC Block large put
+the scorer on a 2,000,000-record index where a left record can touch hundreds
+of thousands of right candidates; the per-query full sort (`O(touched log
+touched)` with a comparator re-rounding both scores on every call) made the
+k=50 pass a tens-of-minutes job. `selectTopK` caches each candidate's rounded
+score once and keeps the best `k` in a bounded heap (`O(touched log k)`,
+linear when the pool is full), leaving the kept entries unordered because both
+callers consume them as a set. Rounding to six decimals still happens before
+ordering and the same rounded-score-desc / lower-id tie-break decides the
+boundary, so candidate sets are unchanged: on WDC Block small the k=50 BM25
+scoring stage drops from 0.43 s to 0.17 s with the identical 244,783 candidates
+and 492/500 hits, and the large run above uses the same code. The `seen` reset
+iterates the full touched array, including a replaced heap root as it is swapped
+to the vacated slot. `topk-selection.test.ts` pins the selector against a
+full-sort reference on deterministic random pools for both ranking functions
+and both candidate rules, plus tie and reset regressions; `topk.ts` stays at
+100/100/100/100 coverage. The SQL pushdown is unaffected.
+
 **Classic blocking board — Abt-Buy, Amazon-Google and Walmart-Amazon** (new
 in this run). `benchmarks/blocking-classic.ts` measures the shipped token pass,
 the `topk` pass with cosine and BM25 ranking over word keys plus embedded digit
