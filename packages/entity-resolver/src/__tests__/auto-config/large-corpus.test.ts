@@ -82,6 +82,23 @@ describe('large-corpus blocking', () => {
     expect(passes.some((p) => p.transforms.some((t) => t.startsWith('substring')))).toBe(false);
   });
 
+  it('keeps uniquely-valued natural attributes in the ranked pass', () => {
+    const catalogue = Array.from({ length: 600 }, (_, i) => ({
+      id: `SKU-${i}`,
+      name: `Acme Widget Model ${1000 + i} Deluxe Edition`,
+      title: `Acme Widget Deluxe Catalogue Entry ${1000 + i}`,
+      description: `A uniquely worded long description for widget number ${1000 + i} with details`,
+    }));
+    const { config, fields } = autoConfigure(catalogue);
+    const pass = config.blocking.passes?.[0];
+    expect(pass?.strategy).toBe('topk');
+    expect(pass?.fields).toContain('name');
+    expect(pass?.fields).toContain('title');
+    expect(pass?.fields).toContain('description');
+    expect(pass?.fields).not.toContain('id');
+    expect(fields.find((f) => f.name === 'name')?.unique).toBe(true);
+  });
+
   it('excludes unique identifiers, near-constant and mostly-empty columns', () => {
     const withExtras = records.map((r, i) => ({
       ...r,

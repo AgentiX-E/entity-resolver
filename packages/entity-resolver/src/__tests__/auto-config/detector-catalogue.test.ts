@@ -75,6 +75,54 @@ describe('catalogue field detection', () => {
     expect(config.comparisons.map((c) => c.field)).toContain('code');
   });
 
+  it('types a long digit-bearing name column as a product title', () => {
+    const fields = detectFields([
+      { name: 'Sony Turntable - PSLX350H', price: '120' },
+      { name: 'Canon PowerShot - SD500', price: '220' },
+      { name: 'Bose Speaker System - AM53BK', price: '320' },
+      { name: 'KitchenAid Roller - KPRA', price: '420' },
+    ]);
+    expect(fields.find((f) => f.name === 'name')?.semanticType).toBe('product');
+  });
+
+  it('does not retype short or digit-free person names as products', () => {
+    const fields = detectFields([
+      { name: 'John Smith', age: '30' },
+      { name: 'Mary Jane Watson', age: '41' },
+      { name: 'Robert Downey Junior', age: '55' },
+    ]);
+    expect(fields.find((f) => f.name === 'name')?.semanticType).toBe('name');
+  });
+
+  it('adds a digit-token comparison for model-coded product titles', () => {
+    const records = [
+      { title: 'Weber Performer 22-1/2 Charcoal Grill - 841001', price: '299' },
+      { title: 'Weber Performer 22-1/2 Charcoal Grill - 848001', price: '319' },
+      { title: 'Sony CDP-CE375 5 Disc CD Player Changer', price: '149' },
+    ];
+    const fields = detectFields(records);
+    expect(fields.find((f) => f.name === 'title')?.modelCoded).toBe(true);
+    const { config } = autoConfigure(records);
+    const names = config.comparisons.map((c) => c.name ?? c.field);
+    expect(names).toContain('title');
+    expect(names).toContain('title_digits');
+    const digits = config.comparisons.find((c) => c.name === 'title_digits');
+    expect(digits?.scorerName).toBe('digit_token_set');
+    expect(digits?.field).toBe('title');
+  });
+
+  it('leaves a digit-free product title with a single comparison', () => {
+    const records = [
+      { title: 'blue ceramic coffee mug', price: '12' },
+      { title: 'green ceramic tea cup', price: '14' },
+      { title: 'red stoneware dinner plate', price: '18' },
+    ];
+    const fields = detectFields(records);
+    expect(fields.find((f) => f.name === 'title')?.modelCoded).toBeUndefined();
+    const { config } = autoConfigure(records);
+    expect(config.comparisons.map((c) => c.name ?? c.field)).not.toContain('title_digits');
+  });
+
   it('treats a brand column as a company-like field', () => {
     const fields = detectFields([
       { brand: 'Canon', title: 'Camera' },

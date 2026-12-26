@@ -48,6 +48,12 @@ export interface DetectedField {
   /** Internal hint: comma/semicolon-delimited multi-value field. */
   readonly multiValue?: boolean;
   /**
+   * Internal hint: a product catalogue title in which nearly every value
+   * carries numeric runs — model numbers, capacities, dimensions — so a second
+   * digit-token comparison adds evidence the word cosine averages away.
+   */
+  readonly modelCoded?: boolean;
+  /**
    * Internal hint: the column name matched a schema pattern, so the detected
    * type is the schema author's declared intent rather than a guess from the
    * value distribution.
@@ -234,6 +240,29 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
     }
 
     const cardinality = new Set(nonNull).size;
+    const digitRatio =
+      nonNull.length === 0 ? 0 : nonNull.filter((v) => /\d/.test(v)).length / nonNull.length;
+    const avgDigitRuns =
+      nonNull.length === 0
+        ? 0
+        : nonNull.reduce((sum, v) => sum + (v.match(/\d+/g)?.length ?? 0), 0) / nonNull.length;
+    const avgLength = nonNull.reduce((s, v) => s + v.length, 0) / Math.max(nonNull.length, 1);
+    // A column literally named `name` in a retail catalogue holds product
+    // titles, not person names: the values are long and at least half the rows
+    // carry digits. Typing it `name` scored it with the person-name ensemble,
+    // which mixes phonetic matches into a field whose evidence is token identity
+    // and model numbers; on the Abt-Buy catalogue the same pipeline scores
+    // 0.4269 F1 typed as a name against 0.5236 typed as a product (0.6500 once
+    // the digit ladder joins). Person names are short and virtually never
+    // contain digits, so both guards keep them untouched.
+    const sampleDelimited = nonNull
+      .slice(0, 5)
+      .filter((v) => (v.match(/[,;]/g)?.length ?? 0) >= 2).length;
+    const looksMultiValue = sampleDelimited >= nonNull.slice(0, 5).length * 0.7;
+    if (semanticType === 'name' && avgLength >= 24 && digitRatio >= 0.5 && !looksMultiValue) {
+      semanticType = 'product';
+      confidence = 0.8;
+    }
     result.push({
       name: field,
       semanticType,
@@ -241,6 +270,7 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
       cardinality,
       nameMatched: nameType !== null,
       unique: nonNull.length > 0 && cardinality === nonNull.length,
+      ...(digitRatio >= 0.9 && avgDigitRuns >= 2 ? { modelCoded: true } : {}),
       nullRatio: (values.length - nonNull.length) / values.length,
       isNumeric: (() => {
         const sample = nonNull.slice(0, 100);
@@ -248,7 +278,7 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
         const numericCount = sample.filter((v) => /^\d+(\.\d+)?$/.test(v)).length;
         return numericCount / sample.length > 0.8;
       })(),
-      avgLength: nonNull.reduce((s, v) => s + v.length, 0) / Math.max(nonNull.length, 1),
+      avgLength,
       sampleValues: nonNull.slice(0, 5),
     });
   }
@@ -459,6 +489,26 @@ const PHONETIC_TYPES: ReadonlySet<SemanticType> = new Set(['name', 'surname', 'c
 const UNIQUENESS_MIN_RECORDS = 50;
 
 /**
+ * True when a fully-unique column is a surrogate key rather than a natural
+ * attribute.
+ *
+ * A row id, UUID or short mixed code is unique by construction and carries no
+ * cross-source identity: an exact key puts every record in its own block and
+ * yields zero candidate pairs. Such a column is typed `identifier` (by name,
+ * value or the near-unique cardinality guard) or falls back to `text`. A
+ * catalogue title, product description or person name is also commonly unique
+ * within one source — every product in a price list has its own name — yet its
+ * tokens are exactly what a ranked pass links on across two sources. Applying
+ * the surrogate rule by uniqueness alone retired those columns and left
+ * Abt-Buy (whose name and description are distinct per row) blocked on price
+ * only.
+ */
+function isUniqueKeyField(field: DetectedField): boolean {
+  if (field.unique !== true) return false;
+  return field.semanticType === 'identifier' || field.semanticType === 'text';
+}
+
+/**
  * Corpus size from which automatic blocking switches to a ranked top-k pass.
  *
  * Below this size deterministic passes are cheap and precise; at scale they
@@ -479,7 +529,7 @@ function autoTopKFields(fields: readonly DetectedField[]): DetectedField[] {
   return fields.filter(
     (f) =>
       f.semanticType !== 'identifier' &&
-      f.unique !== true &&
+      !isUniqueKeyField(f) &&
       f.cardinality > 1 &&
       f.nullRatio < 0.9,
   );
@@ -518,13 +568,14 @@ function recommendBlockingPasses(
     .filter((f) => {
       if (f.semanticType === 'text') return false;
       if (f.cardinality < minCardinality) return false;
-      // A column that is unique across the corpus — a surrogate key, a row hash,
-      // a UUID — puts every record in its own block, so the pass yields zero
-      // candidate pairs while costing a full scan. Detect that from the data
-      // rather than from the semantic type: a *near*-unique column still blocks
-      // well, because the duplicates it does contain are exactly the pairs
-      // worth comparing.
-      if (recordCount >= UNIQUENESS_MIN_RECORDS && f.cardinality >= recordCount) return false;
+      // A surrogate key — a row hash, a UUID, a short mixed code — puts every
+      // record in its own block, so the pass yields zero candidate pairs while
+      // costing a full scan. Detect that from the data rather than from the
+      // semantic type: a *near*-unique column still blocks well, because the
+      // duplicates it does contain are exactly the pairs worth comparing, and a
+      // uniquely-valued natural attribute (a product name, a description) still
+      // collides under the phonetic and prefix passes emitted for its type.
+      if (recordCount >= UNIQUENESS_MIN_RECORDS && isUniqueKeyField(f)) return false;
       return recordCount / Math.max(1, f.cardinality) <= maxMeanBlockSize;
     })
     .sort((a, b) => b.cardinality - a.cardinality);
@@ -670,7 +721,7 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
       // and cutting at six dropped the category comparisons that carry
       // independent evidence.
       .slice(0, 10)
-      .map((f) => {
+      .flatMap((f): ComparisonSpec[] => {
         // `SCORER_MAP` covers every semantic type exhaustively.
         let scorer = SCORER_MAP[f.semanticType];
 
@@ -699,7 +750,7 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
 
         const thresholds = computeFieldThresholds(f);
 
-        return {
+        const base: ComparisonSpec = {
           field: f.name,
           scorerName: scorer,
           levels: [
@@ -709,6 +760,26 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
             { label: 'weak_match', threshold: thresholds.weak },
           ],
         };
+        if (f.semanticType !== 'product' || f.modelCoded !== true) return [base];
+        // A model-number-heavy title gets a second comparison over the digit
+        // runs alone. The word cosine averages a shared long title over the one
+        // mismatched model number ("Weber ... 841001" vs "... 848001" reads as
+        // near-identical), while digit-token overlap separates it. Measured
+        // zero-config on Abt-Buy: 0.5236 → 0.6500 F1.
+        return [
+          base,
+          {
+            field: f.name,
+            name: `${f.name}_digits`,
+            scorerName: 'digit_token_set',
+            levels: [
+              { label: 'same_codes', threshold: 0.98 },
+              { label: 'mostly_shared_codes', threshold: 0.75 },
+              { label: 'some_shared_codes', threshold: 0.5 },
+              { label: 'one_shared_code', threshold: 0.25 },
+            ],
+          },
+        ];
       })
   );
 }
