@@ -381,6 +381,7 @@ export {
   MISSING_LEVEL_INDEX,
   levelLabel,
   levelWeight,
+  levelRowsFromVectors,
   levelsToVectors,
   priorLogOdds,
   probabilityForLevelRow,
@@ -562,7 +563,7 @@ export type {
   CanonicalPipelineResult,
   CanonicalStatistics,
 } from './pipeline/canonical.js';
-export { runPipeline, runPipelineFromSource } from './pipeline/runner.js';
+export { runPipeline, runPipelineFromSource, buildCorpusScorer } from './pipeline/runner.js';
 export type { SqlPipelineConfig } from './pipeline/sql-runner.js';
 export { runPipelineFromSqlSource } from './pipeline/sql-runner.js';
 

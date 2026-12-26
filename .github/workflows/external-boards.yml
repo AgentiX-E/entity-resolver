@@ -1,0 +1,129 @@
+name: External Boards
+
+# Boards whose corpora cannot be fetched from an isolated build sandbox run
+# here on the GitHub runner, which has the organisation's HF_TOKEN and an
+# unrestricted download path. These jobs are dispatch-only: they download
+# hundred-megabyte corpora and never run on a normal push.
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: 'Board: opensanctions, ncvr, or both'
+        type: choice
+        options: ['both', 'opensanctions', 'ncvr']
+        default: 'both'
+      os_config:
+        description: 'OpenSanctions Pairs config (sample_1000 or default)'
+        default: 'sample_1000'
+      os_stride:
+        description: 'Keep every Nth OpenSanctions row (1 keeps all of the config)'
+        default: '1'
+      os_limit:
+        description: 'Stop after N OpenSanctions rows (0 = no limit)'
+        default: '0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: external-boards-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  opensanctions:
+    if: github.event.inputs.board == 'both' || github.event.inputs.board == 'opensanctions'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dataset reader
+        run: pip install --quiet datasets pyarrow
+
+      - name: Prepare OpenSanctions Pairs sample
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 benchmarks/datasets/opensanctions-pairs/prepare.py \
+            --config="${{ inputs.os_config }}" \
+            --stride="${{ inputs.os_stride }}" \
+            --limit="${{ inputs.os_limit }}" \
+            --out=/tmp/opensanctions-pairs.jsonl
+
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run zero-config pairwise board
+        run: |
+          node --import tsx benchmarks/suites/opensanctions.ts \
+            --data=/tmp/opensanctions-pairs.jsonl \
+            --sample="${{ inputs.os_config }} (stride ${{ inputs.os_stride }}, limit ${{ inputs.os_limit }})" \
+            --out=benchmarks/output/opensanctions-pairs-report
+
+      - name: Upload report
+        uses: actions/upload-artifact@v5
+        with:
+          name: opensanctions-pairs-report
+          path: |
+            benchmarks/output/opensanctions-pairs-report.json
+            benchmarks/output/opensanctions-pairs-report.md
+
+  ncvr:
+    if: github.event.inputs.board == 'both' || github.event.inputs.board == 'ncvr'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download official NCVR 5-source archive
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ncvr
+          curl -fL --retry 4 --retry-delay 5 --connect-timeout 20 --max-time 900 \
+            -o /tmp/ncvr/5Party-ocp20.tar.gz \
+            https://dbs.uni-leipzig.de/files/datasets/saeedi/5Party-ocp20.tar.gz
+          sha256sum /tmp/ncvr/5Party-ocp20.tar.gz | tee /tmp/ncvr/archive.sha256
+          ls -l /tmp/ncvr/5Party-ocp20.tar.gz
+
+      - name: Inspect archive layout (no record values are printed)
+        run: |
+          set -euo pipefail
+          {
+            echo "## archive listing"
+            tar -tzf /tmp/ncvr/5Party-ocp20.tar.gz | head -60
+            echo
+            echo "## extracted files"
+            mkdir -p /tmp/ncvr/extracted
+            tar -xzf /tmp/ncvr/5Party-ocp20.tar.gz -C /tmp/ncvr/extracted
+            find /tmp/ncvr/extracted -type f | head -40
+            echo
+            echo "## row counts"
+            find /tmp/ncvr/extracted -type f -name '*.csv' | sort | while read -r f; do
+              printf '%s rows=%s\\n' "$f" "$(wc -l < "$f")"
+            done
+            echo
+            echo "## headers only"
+            find /tmp/ncvr/extracted -type f -name '*.csv' | sort | while read -r f; do
+              printf '%s: ' "$f"
+              head -1 "$f"
+            done
+          } | tee /tmp/ncvr/probe.txt
+
+      - name: Upload probe summary
+        uses: actions/upload-artifact@v5
+        with:
+          name: ncvr-probe
+          path: /tmp/ncvr/probe.txt
