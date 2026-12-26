@@ -45,6 +45,10 @@ describe('resolveSqlScorerFn', () => {
     expect(resolveSqlScorerFn('ensemble')).toBe('ensemble_similarity');
   });
 
+  it('maps org_ensemble to its registered scalar UDF', () => {
+    expect(resolveSqlScorerFn('org_ensemble')).toBe('org_ensemble');
+  });
+
   it('maps hamming to hamming', () => {
     expect(resolveSqlScorerFn('hamming')).toBe('hamming');
   });

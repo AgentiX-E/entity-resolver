@@ -15,6 +15,7 @@ import {
   buildCorpusStatistics,
   cjkOrganizationSimilarity,
   cjkPinyinSimilarity,
+  organizationEnsembleSimilarity,
   comparisonTokens,
   IdfCosineScorer,
   runSqlLinkage,
@@ -389,6 +390,47 @@ describe('CJK tokenizer and pinyin scorer on the SQL path', () => {
     });
     // The first two rows link across scripts and abbreviations; the third
     // company shares only a prefix and must stay below the threshold.
+    expect(expected.size).toBe(2);
+    expect([...matchedPairKeys(result)].sort()).toEqual([...expected].sort());
+  });
+
+  it('org_ensemble agrees with the JavaScript scorer through the scalar UDF', async () => {
+    const left = [
+      { org: 'Wistron Corporation', block: 'b' },
+      { org: 'China Merchants Holdings (International)', block: 'b' },
+      { org: 'UPM (company)', block: 'b' },
+    ];
+    const right = [
+      { org: 'Wistron', block: 'b' },
+      { org: 'China Merchants Holdings', block: 'b' },
+      { org: 'UPM Kymmene', block: 'b' },
+    ];
+    const backend = create();
+    const threshold = 0.95;
+    const result = await runSqlLinkage(
+      left,
+      right,
+      {
+        comparisons: [
+          {
+            field: 'org',
+            scorerName: 'org_ensemble',
+            levels: [{ label: 'match', threshold }],
+          },
+        ],
+        blocking: { passes: [{ fields: ['block'], transforms: ['lowercase'] }] },
+        matchThreshold: 0.5,
+      },
+      backend,
+    );
+    const expected = new Set<string>();
+    left.forEach((l, i) => {
+      right.forEach((r, j) => {
+        if (organizationEnsembleSimilarity(l.org, r.org) >= threshold) expected.add(`${i}:${j}`);
+      });
+    });
+    // The first two pairs differ only in legal form or gloss; the third brand
+    // core is a prefix of the longer name and stays below the threshold.
     expect(expected.size).toBe(2);
     expect([...matchedPairKeys(result)].sort()).toEqual([...expected].sort());
   });

@@ -215,6 +215,22 @@ describe('corpus-fitted comparison plumbing', () => {
     );
   });
 
+  it('registers the organization-name scalar UDF and renders it in the level query', async () => {
+    const backend = new FunctionRecordingBackend();
+    await runSqlPipeline(RECORDS, config('org_ensemble'), backend);
+    expect(backend.levelSql()).toContain('org_ensemble(CAST(');
+    const registered = backend.functions.find((f) => f.name === 'org_ensemble');
+    expect(registered).toBeDefined();
+    expect(registered!.fn('Wistron Corporation', 'Wistron')).toBe(1);
+  });
+
+  it('fails loudly when a backend cannot register the organization UDF', async () => {
+    const backend = new RecordingBackend();
+    await expect(runSqlPipeline(RECORDS, config('org_ensemble'), backend)).rejects.toThrow(
+      /Scorer "org_ensemble" needs a SQL backend with createFunction\(\) support/,
+    );
+  });
+
   it('weights a token by its smoothed document frequency', async () => {
     const backend = new RecordingBackend();
     await runSqlPipeline(RECORDS, config('idf_cosine'), backend);

@@ -82,6 +82,8 @@ export {
   tfidfCosineScorer,
   qgramJaccardScorer,
   ensembleScorer,
+  orgEnsembleScorer,
+  organizationEnsembleSimilarity,
   numericDiffScorer,
   dateDiffScorer,
   booleanMatchScorer,

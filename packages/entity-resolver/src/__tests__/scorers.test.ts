@@ -437,6 +437,7 @@ describe('Property: identical strings return 1 for most scorers', () => {
     'soundex', // soundex breaks on non-alphabetic strings
     'double_metaphone', // breaks on single-char strings
     'ensemble', // composite scorers may not return exactly 1
+    'org_ensemble', // wraps ensemble on raw and legal-form-stripped cores
     'date_diff', // date scorer breaks on non-date strings
     'exact', // returns 0 for empty strings
     'digit_token_set', // a string without a two-digit run carries no identifier

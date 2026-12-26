@@ -6,7 +6,11 @@
  * real.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { cjkOrganizationSimilarity, cjkPinyinSimilarity } from '../../index.js';
+import {
+  cjkOrganizationSimilarity,
+  cjkPinyinSimilarity,
+  organizationEnsembleSimilarity,
+} from '../../index.js';
 import { NodeDuckDBBackend } from '../duckdb-backend.js';
 
 async function* iterate(
@@ -313,6 +317,28 @@ describe('NodeDuckDBBackend', () => {
     expect(Number(byId.get('different'))).toBeCloseTo(0.5, 6);
     expect(Number(byId.get('empty'))).toBe(0);
     const nullRow = await backend.query("SELECT cjk_org(NULL, 'Acme') AS score");
+    expect(nullRow[0]?.score).toBeNull();
+  });
+
+  it('registers org_ensemble as a scalar SQL function over multiple rows', async () => {
+    const backend = create();
+    await backend.createFunction('org_ensemble', organizationEnsembleSimilarity);
+    await backend.createTempTable(
+      [
+        { id: 'suffix', l: 'Wistron Corporation', r: 'Wistron' },
+        { id: 'gloss', l: 'UPM (company)', r: 'UPM Kymmene' },
+        { id: 'distinct', l: 'Acme Inc', r: 'Globex Corp' },
+        { id: 'empty', l: '', r: 'Acme' },
+      ],
+      { name: 'org_name_pairs' },
+    );
+    const rows = await backend.query('SELECT id, org_ensemble(l, r) AS score FROM org_name_pairs');
+    const byId = new Map(rows.map((row) => [String(row.id), row.score]));
+    expect(Number(byId.get('suffix'))).toBe(1);
+    expect(Number(byId.get('gloss'))).toBeGreaterThan(0.8);
+    expect(Number(byId.get('distinct'))).toBeLessThan(0.5);
+    expect(Number(byId.get('empty'))).toBe(0);
+    const nullRow = await backend.query("SELECT org_ensemble(NULL, 'Acme') AS score");
     expect(nullRow[0]?.score).toBeNull();
   });
 

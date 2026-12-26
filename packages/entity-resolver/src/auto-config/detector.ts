@@ -5,6 +5,7 @@ import type { BlockingPass, BlockingTransform } from '../blocking/types.js';
 import type { ComparisonSpec } from '../matching/comparison.js';
 import type { PipelineConfig } from '../pipeline/runner.js';
 import { getFieldString } from '../types/core.js';
+import { ORGANIZATION_LEGAL_FORM_PATTERN } from '../matching/org-name.js';
 import type { RawRecord } from '../types/core.js';
 
 /** Semantic type inferred for a field. */
@@ -59,6 +60,12 @@ export interface DetectedField {
    * value distribution.
    */
   readonly nameMatched?: boolean;
+  /**
+   * Internal hint: a name or company column whose values systematically carry
+   * a legal form (`Inc`, `Ltd`, `Corporation`, `GmbH`, ...), so it is an
+   * organization list and compares on legal-form-stripped cores.
+   */
+  readonly organization?: boolean;
 }
 
 /** Complete auto-configuration result. */
@@ -89,6 +96,10 @@ const PATTERNS: Readonly<Record<SemanticType, readonly RegExp[]>> = {
     /^forename$/i,
     /^fname$/i,
     /^middle$/i,
+    // Credits beside the title in catalogues and storefronts.
+    /^artist$/i,
+    /^performer$/i,
+    /^composer$/i,
   ],
   surname: [
     /^surname$/i,
@@ -135,12 +146,26 @@ const PATTERNS: Readonly<Record<SemanticType, readonly RegExp[]>> = {
     // config with no title comparison at all.
     /^(song|track|album|product|item)_name$/i,
   ],
-  numeric: [/^(price|cost|amount|quantity|age|count|number|num|id|rating|score)$/i],
+  numeric: [
+    /^(price|cost|amount|quantity|age|count|number|num|id|rating|score)$/i,
+    // Dimensioned quantities: `storage_gb`, `read_speed_mb_s`, `width_mm`,
+    // `weight_g`. Their integer values are postcode-shaped by value alone, but
+    // the unit suffix in the column name declares a continuous quantity whose
+    // numeric tolerance (not exact equality) is the right comparison.
+    /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*_(?:gb|mb|kb|tb|mm|cm|m|kg|g|mg|ms|s|hz|khz|mhz|ghz|w|kw|v|mah|px|dpi|fps|rpm)$/i,
+  ],
   // Assigned from the value distribution, not from the column name: a short
   // low-cardinality code or descriptor (party, gender, county) is a category
   // regardless of what the schema author called it.
   category: [],
-  identifier: [/^(id|uuid|guid|key|code|ref|reference)$/i],
+  identifier: [
+    /^(id|uuid|guid|key|code|ref|reference)$/i,
+    // Product model and part numbers are short shared codes: two sources list
+    // the same SKU with the same spelling often enough that an exact
+    // comparison is the strongest evidence a catalogue pair can carry.
+    /^(?:model|part|manufacturer_part|item|product)_(?:no|num|number|id|code|sku)$/i,
+    /^(?:mpn|asin|ean|upc|gtin|isbn)$/i,
+  ],
   text: [/.*/], // fallback
 };
 
@@ -282,12 +307,21 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
       semanticType = 'product';
       confidence = 0.8;
     }
+    const orgSample = nonNull.slice(0, 200);
+    const organizationRatio =
+      orgSample.length === 0
+        ? 0
+        : orgSample.filter((v) => ORGANIZATION_LEGAL_FORM_PATTERN.test(v)).length /
+          orgSample.length;
     result.push({
       name: field,
       semanticType,
       confidence,
       cardinality,
       nameMatched: nameType !== null,
+      ...((semanticType === 'name' || semanticType === 'company') && organizationRatio >= 0.05
+        ? { organization: true }
+        : {}),
       unique: nonNull.length > 0 && cardinality === nonNull.length,
       ...(digitRatio >= 0.9 && avgDigitRuns >= 2 ? { modelCoded: true } : {}),
       nullRatio: (values.length - nonNull.length) / values.length,
@@ -351,10 +385,19 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
   return withShortCode.map((field): DetectedField => {
     if (field.semanticType !== 'text' && field.semanticType !== 'name') return field;
     if (field.avgLength <= 30) return field;
+    // A column of stringified arrays (`['Track One', 'Track Two']`) is a
+    // multi-valued field even when its rows mostly list one or two items: the
+    // brackets declare the shape, which delimiter counting alone misses.
+    const withListSyntax = field.sampleValues.filter((value) =>
+      /^\s*\[.*\]\s*$/.test(value),
+    ).length;
     const withDelimiters = field.sampleValues.filter(
       (value) => (value.match(/[,;]/g)?.length ?? 0) >= 2,
     ).length;
-    if (withDelimiters >= field.sampleValues.length * 0.7) {
+    if (
+      withListSyntax >= field.sampleValues.length * 0.7 ||
+      withDelimiters >= field.sampleValues.length * 0.7
+    ) {
       return { ...field, multiValue: true };
     }
     return field;
@@ -734,7 +777,7 @@ function recommendBlockingPasses(
 function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[] {
   return (
     fields
-      .filter((f) => f.semanticType !== 'text' || f.confidence > 0.6)
+      .filter((f) => f.semanticType !== 'text' || f.confidence > 0.6 || f.multiValue === true)
       // A column whose values are all distinct is a surrogate key, not an
       // attribute: comparing it adds noise to the weight and cannot agree across
       // two sources that number their rows independently.
@@ -754,6 +797,18 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
         // different fact rather than a typo.
         if (f.semanticType === 'postcode' && f.nameMatched !== true) {
           scorer = 'exact';
+        }
+
+        // ── Organization-name selection ──
+        // A name or company column whose values regularly carry a legal form is
+        // a registry of organizations: compare the legal-form-stripped cores as
+        // well as the raw strings so `Wistron Corporation` and `Wistron` read
+        // as the same name rather than as one suffix apart.
+        if (
+          (f.semanticType === 'name' || f.semanticType === 'company') &&
+          f.organization === true
+        ) {
+          scorer = 'org_ensemble';
         }
 
         // ── Short-code scorer selection (I36) ──

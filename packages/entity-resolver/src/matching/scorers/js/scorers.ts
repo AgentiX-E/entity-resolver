@@ -5,6 +5,7 @@
 import type { IScorer } from '../../../interfaces/IScorer.js';
 import type { FieldMetadata } from '../../../types/core.js';
 import { comparisonTokens, foldComparisonText } from '../../tokenize.js';
+import { organizationCore } from '../../org-name.js';
 import { cjkOrganizationSimilarity, cjkPinyinSimilarity } from '../../../preprocessing/pinyin.js';
 import {
   levenshteinSimilarity,
@@ -438,6 +439,40 @@ export const ensembleScorer: IScorer = {
 };
 
 /**
+ * Organization-name ensemble: the name ensemble over both the raw values and
+ * their legal-form-stripped cores.
+ *
+ * `Wistron Corporation` vs `Wistron` differ by a suffix that carries no
+ * identity, and `UPM (company)` vs `UPM Kymmene` carries a parenthetical
+ * gloss; the raw ensemble pays for both. Scoring the stripped cores recovers
+ * the brand match while the raw score keeps a guard for names whose core
+ * normalization would over-collapse (punctuation-only differences such as
+ * `AT&T`). The maximum of the two retains every signal the ensemble had.
+ */
+export const orgEnsembleScorer: IScorer = {
+  name: 'org_ensemble',
+  kernelized: false,
+  score(a: unknown, b: unknown, field: FieldMetadata): number {
+    const base = ensembleScorer.score(a, b, field);
+    if (base === 1) return 1;
+    const coreA = organizationCore(toString(a));
+    const coreB = organizationCore(toString(b));
+    if (coreA === '' || coreB === '') return base;
+    return Math.max(base, ensembleScorer.score(coreA, coreB, field));
+  },
+};
+
+/** Organization-name similarity as a plain function, for SQL scalar registration. */
+export function organizationEnsembleSimilarity(a: unknown, b: unknown): number {
+  return orgEnsembleScorer.score(a, b, {
+    name: '',
+    semanticType: 'company',
+    cardinality: 0,
+    isNumeric: false,
+  });
+}
+
+/**
  * Numeric difference scorer: 1.0 if equal, linear relative decay otherwise.
  *
  * Uses RELATIVE normalization: score = 1 - |a-b| / max(|a|, |b|, 1).
@@ -528,7 +563,7 @@ export const radialScorer: IScorer = {
 /**
  * All built-in scorers in a name-indexed map.
  *
- * 24 entries, 23 distinct measures: `qgram_tfidf` is the legacy name for
+ * 25 entries, 24 distinct measures: `qgram_tfidf` is the legacy name for
  * `qgram_jaccard`. Use {@link IMPLEMENTED_SCORER_COUNT} rather than restating
  * the number.
  */
@@ -553,6 +588,7 @@ export const ALL_SCORERS: Readonly<Record<string, IScorer>> = Object.freeze({
   qgram_tfidf: qgramJaccardScorer, // legacy alias — use qgram_jaccard for clarity
   qgram_jaccard: qgramJaccardScorer,
   ensemble: ensembleScorer,
+  org_ensemble: orgEnsembleScorer,
   numeric_diff: numericDiffScorer,
   date_diff: dateDiffScorer,
   boolean_match: booleanMatchScorer,
