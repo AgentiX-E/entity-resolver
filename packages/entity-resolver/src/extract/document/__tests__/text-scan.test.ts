@@ -49,9 +49,7 @@ describe('text-scan helpers', () => {
       { raw: 'a.b+c@ex-ample.co.uk', index: 9, local: 'a.b+c', domain: 'ex-ample.co.uk' },
     ]);
     expect(scanEmails('a@b')).toEqual([]);
-    expect(scanEmails('a@b.c.')).toEqual([
-      { raw: 'a@b.c', index: 0, local: 'a', domain: 'b.c' },
-    ]);
+    expect(scanEmails('a@b.c.')).toEqual([{ raw: 'a@b.c', index: 0, local: 'a', domain: 'b.c' }]);
     expect(scanEmails('no at signs here')).toEqual([]);
     expect(scanEmails('@b.c and a@')).toEqual([]);
     expect(scanEmails('x a@b.c y d@e.f')).toHaveLength(2);
