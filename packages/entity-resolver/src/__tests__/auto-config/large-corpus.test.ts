@@ -58,6 +58,7 @@ describe('large-corpus blocking', () => {
     const [pass] = passes;
     expect(pass!.strategy).toBe('topk');
     expect(pass!.scoring).toBe('bm25');
+    // No identifier column: the classic 20-neighbour list stays untouched.
     expect(pass!.topK).toBe(20);
     expect(pass!.digitTokens).toBe(true);
     expect(pass!.transforms).toEqual(['lowercase']);
@@ -80,6 +81,22 @@ describe('large-corpus blocking', () => {
     // collapse into huge blocks; the ranked pass handles malformed names.
     expect(pass!.transforms).not.toContain('soundex');
     expect(passes.some((p) => p.transforms.some((t) => t.startsWith('substring')))).toBe(false);
+  });
+
+  it('scales the ranked-pass neighbour budget only for keyed catalogues', () => {
+    // Budget: ceil(64,000 / records), floored at 20 and capped at 41, spent
+    // only when a non-unique identifier column is compared.
+    const catalogue = (n: number) =>
+      Array.from({ length: n }, (_, i) => person(i)).map((r, i) => ({
+        ...r,
+        model_number: `ST2000NM${String(i % 40).padStart(4, '0')}`,
+      }));
+    expect(autoConfigure(catalogue(2000)).config.blocking.passes?.[0]?.topK).toBe(32);
+    expect(autoConfigure(catalogue(1600)).config.blocking.passes?.[0]?.topK).toBe(40);
+    expect(autoConfigure(catalogue(600)).config.blocking.passes?.[0]?.topK).toBe(41);
+    expect(autoConfigure(catalogue(4000)).config.blocking.passes?.[0]?.topK).toBe(20);
+    const large = Array.from({ length: 4000 }, (_, i) => person(i));
+    expect(autoConfigure(large).config.blocking.passes?.[0]?.topK).toBe(20);
   });
 
   it('keeps uniquely-valued natural attributes in the ranked pass', () => {

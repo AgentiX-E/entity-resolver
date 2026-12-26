@@ -590,6 +590,38 @@ const AUTO_TOPK_MIN_RECORDS = 500;
 /** Neighbours kept per record by the automatic ranked pass. */
 const AUTO_TOPK_NEIGHBOURS = 20;
 
+/**
+ * Neighbour budget of the automatic ranked pass.
+ *
+ * The pass keeps `topK` neighbours per record, so its candidate count is
+ * bounded by `records x topK`. A fixed top-20 list was tuned on large corpora,
+ * where that per-record cap is what bounds the cost. On a small two-table
+ * catalogue the same cap leaves genuine counterparts just below the cut. The
+ * MaDI-Bench products domain (1,438-1,624 records across both sources) is the
+ * counter-example: 20 neighbours put 47/50, 41/50 and 45/50 positives in
+ * the candidate set (macro best F1 0.7534), while 40-41 neighbours read
+ * 0.7500 / 0.7288 / 0.8257 (macro best F1 0.7682) at a few thousand pairs.
+ *
+ * The deeper list is only spent when the schema carries a non-unique
+ * `identifier` column. On identifier-free classic boards the extra neighbours
+ * enlarge the EM candidate pool and cost recall (Abt-Buy 0.6342 -> 0.6272,
+ * Walmart-Amazon 0.6647 -> 0.6624, Dn7 0.5734 -> 0.5704 at a flat 60/26/26),
+ * while a keyed catalogue needs the deeper list precisely because generic
+ * product words push the keyed counterpart below the top-20. The budget is
+ * linear in the corpus (`ceil(64,000 / records)`), floored at 20 and capped at
+ * 41: any corpus of 3,200 records or more keeps the old 20.
+ */
+const AUTO_TOPK_NEIGHBOUR_BUDGET = 64_000;
+const AUTO_TOPK_MAX_NEIGHBOURS = 41;
+
+/** `topK` for a corpus of `recordCount` records, floored at 20 and capped at 41. */
+function autoTopKNeighbours(recordCount: number): number {
+  return Math.min(
+    AUTO_TOPK_MAX_NEIGHBOURS,
+    Math.max(AUTO_TOPK_NEIGHBOURS, Math.ceil(AUTO_TOPK_NEIGHBOUR_BUDGET / recordCount)),
+  );
+}
+
 /** Columns the automatic ranked pass draws tokens from. */
 function autoTopKFields(fields: readonly DetectedField[]): DetectedField[] {
   return fields.filter(
@@ -607,6 +639,12 @@ function recommendBlockingPasses(
 ): BlockingPass[] {
   const rankedFields = autoTopKFields(fields);
   if (recordCount >= AUTO_TOPK_MIN_RECORDS && rankedFields.length >= 3) {
+    // A non-unique identifier column is an exact model/part key the ranked
+    // pass cannot put in its token list; the deeper neighbour list recovers
+    // the keyed counterpart without charging identifier-free boards.
+    const hasIdentifierComparison = fields.some(
+      (f) => f.semanticType === 'identifier' && f.unique !== true,
+    );
     return [
       {
         fields: rankedFields.map((f) => f.name),
@@ -614,7 +652,7 @@ function recommendBlockingPasses(
         strategy: 'topk',
         digitTokens: true,
         scoring: 'bm25',
-        topK: AUTO_TOPK_NEIGHBOURS,
+        topK: hasIdentifierComparison ? autoTopKNeighbours(recordCount) : AUTO_TOPK_NEIGHBOURS,
       },
     ];
   }
