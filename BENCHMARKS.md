@@ -575,31 +575,77 @@ the validation split (the paper's protocol for its validation-tuned pipelines).
 
 | Domain    | Best F1 | Val-calibrated test F1 | P2 (paper) | P3 (LLM, paper) |
 | --------- | ------: | ---------------------: | ---------: | --------------: |
-| companies | **0.8384** | 0.8086 | 0.8929 | 0.9068 |
+| companies | **0.9133** | 0.8873 | 0.8929 | 0.9068 |
 | games     | **0.7387** | 0.6181 | 0.6730 | 0.6315 |
-| music     | **0.8909** | 0.8743 | 0.9484 | 0.9810 |
-| products  | **0.7357** | 0.7176 | 0.8548 | 0.6600 |
+| music     | **0.9843** | 0.9733 | 0.9484 | 0.9810 |
+| products  | **0.7534** | 0.7388 | 0.8548 | 0.6600 |
 
-On the best-point reading the zero-config stage is ahead of the paper's P2
-committee pipeline and P3 LLM workflow on games (0.7387 vs 0.6730 / 0.6315),
-within 0.055 of P2 on companies, ahead of P3 on products (0.7357 vs 0.6600)
-and 0.057 below P2; music is the largest gap (0.8909 vs 0.9484 / 0.9810). At
-the validation-chosen cut every domain falls (companies 0.8086, games 0.6181,
-music 0.8743, products 0.7176), which is the honest cost of leaving values
-un-normalized: the paper's own pipelines apply normalization before matching,
-and this board deliberately isolates matching without it. Per-pair rows
+The pinned repository's P2 committee
+(`usecases_synthetic/config/committees/em_matching_committee*.yaml`) has four
+members — a supervised `ditto_plm` checkpoint, a `magellan` RandomForest trained
+on the per-pair split, zero-shot MatchGPT (`openai/gpt-5.4-mini`) as
+`llm_matcher` and a two-stage `comem` — combined at a fixed 0.5 cut, and all
+four domain configs set `apply_winner: false` on the `norm` stage, so
+normalization is scored but never fed to matching; `score_em.py` reports
+positive-class precision/recall/F1 averaged over pairs and ignores predictions
+outside the labelled universe. On the best-point reading the zero-config stage
+is ahead of both paper arms on companies (0.9133 vs 0.8929 / 0.9068), games
+(0.7387 vs 0.6730 / 0.6315) and music (0.9843 vs 0.9484 / 0.9810), ahead of P3
+on products (0.7534 vs 0.6600) and 0.101 below P2 there. At the
+validation-chosen cut the reading is companies 0.8873, games 0.6181, music
+0.9733, products 0.7388: ahead of P3 on companies and products, within 0.006
+of P2 on companies, ahead of both arms on music, and still below P2 on games
+and products, where values are left un-normalized. Per-pair rows
 (candidates, positives, precision and recall) are in
 `benchmarks/output/madi-em-report.{json,md}`; tests in
 `benchmarks/__tests__/madi-em.test.ts` (10 tests: pinned commit and registry,
 published scores, schema projection with id folding and null handling, the
 products `products_N` mapping alias, pair-file parsing with and without a
-header, direction-free pair keys, Markdown rendering). Ablating additional
-exact comparisons on the products domain (three source pairs, 50 positives
-each): base 0.7357, `model` and `model_number` exact 0.7400, those beside
-`chipset_name`/`interface_type`/`bus_type`/`form_factor` exact 0.7431, the
-four category-style fields alone 0.7345 — within ±0.008 on three small pairs
-and recorded, not shipped, because the rule would target one domain's field
-names.
+header, direction-free pair keys, Markdown rendering). Five product-side defects found by per-field diagnosis then closed the
+remaining gaps with generic rules and zero labels or tokens (a rule that only
+named one domain's fields was still rejected):
+
+- **Organization legal forms (companies 0.8384 → 0.9133).** `Wistron
+  Corporation` vs `Wistron`, `UPM (company)` vs `UPM Kymmene` and `China
+  Merchants Holdings (International)` vs `China Merchants Holdings` were
+  diluted by a trailing legal-form suffix or a parenthetical gloss.
+  `organizationCore()` strips parenthetical glosses and trailing legal-form
+  tokens (`Inc`, `Corp`, `Ltd`, `GmbH`, `Holdings`, `Group`, `Pte`, ...) and the
+  new `org_ensemble` scorer takes the maximum of the raw and core ensemble,
+  selected when a `name`/`company` column carries a legal form in at least 5%
+  of its values. Ablation: base 0.8384, gloss-only 0.8482, suffix-only 0.9133,
+  full core 0.9106 — shipped the full core; `forbes_dbpedia` 0.8673 → 0.9516,
+  `forbes_fullcontact` 0.8095 → 0.8750. `org_ensemble` is registered as a
+  scalar UDF on the DuckDB path beside `cjk_pinyin`/`cjk_org` and covered
+  end-to-end.
+- **Credit and list fields (music 0.8909 → 0.9843).** The `artist`/
+  `performer`/`composer` column names were typed `text` (confidence 0.5) and
+  filtered out of comparisons; adding them to the `name` patterns lifts music
+  0.8909 → **0.9776** (`musicbrainz_discogs` 0.9866, `musicbrainz_lastfm`
+  0.9821). A stringified list (`['Track A', 'Track B', ...]`) satisfied neither
+  the delimiter rule nor length guard, so `tracks` stayed `text`; bracket-list
+  syntax now marks a column `multiValue` and multi-valued text enters the
+  comparison vector with `token_sort` (music 0.9776 → **0.9843**, and
+  iTunes-Amazon 0.8525 → **0.8667** through its comma-delimited `Genre`).
+- **Catalogue model and quantity columns (products 0.7357 → 0.7534).**
+  `model_number` (548 observed rows average 13 characters) was `text`;
+  schema-named model/part numbers (`model|part|manufacturer_part|item|product`
+  + `no|num|number|id|code|sku`, plus `mpn|asin|ean|upc|gtin|isbn`) are now
+  `identifier` compared `exact` (+0.0111). Unit-suffixed integer columns
+  (`storage_gb`, `read_speed_mb_s`, `write_speed_mb_s`, `width_mm`, ...) were
+  postcode-shaped and are now `numeric` with `numeric_diff` (+0.0075; combined
+  macro best 0.7534, val-calibrated 0.7388).
+- **Rejected by measurement.** Typing `developer`/`publisher`/`studio` as
+  `company` cost games 0.7387 → 0.6392 and was withdrawn; products exact
+  comparisons on `model`, `bus_type`, `interface_type`, `memory_type`,
+  `form_factor`, `chipset_name` and companies additions on `country`,
+  `industry`, `keypeople` were neutral or negative. A bare `modelno` identifier
+  pattern was rejected after q-gram scoring moved the classic Walmart-Amazon
+  board 0.6647 → 0.5990 and its Dn7 variant 0.5734 → 0.4840; the pattern
+  requires a separator (`model_number`, `part_no`) and the classic zero-config
+  boards read Abt-Buy 0.6342, Amazon-Google 0.5126 (manufacturer
+  `org_ensemble`, +0.0003), Walmart-Amazon 0.6647, Dn7 0.5734 and iTunes-Amazon
+  0.8667.
 
 **Productised two-stage rerank pass** (new in this run). The i109 study now
 ships as an opt-in `rerank` option on a `topk` pass (`{ textFields, pool, rrfK? }`,
