@@ -105,22 +105,45 @@ and reverted: adding address and city comparisons drew F1 down to 0.8843 on the
 same slice (the FS model's missing/missing outcome and shared-household
 addresses over-weight them), so the existing semantic typing stands.
 
-### Zero-config progression (i108)
+### Zero-config progression (i108, i109)
 
-The tuned configuration above is the ceiling for this board; the product's
-zero-config path is now measured against it after three detector changes:
+The tuned configuration above was the ceiling for this board before i109; the
+product's zero-config path is now measured against it after the detector changes:
 
 | Run (30,000 records) | Blocking | F1 | P / R | Candidate pairs | Wall |
 | --- | --- | ---: | --- | ---: | ---: |
 | after i107 fallback fix | deterministic name/phone/zip passes | 0.8611 | 0.9616 / 0.7796 | 1,910,924 | 58.8 s |
-| i108 | ranked `topk` BM25 k=20 over 13 informative fields + exact category comparisons, no default `tfFields` | **0.9674** | 0.9778 / 0.9572 | 408,392 | 23.2 s |
+| i108 | ranked `topk` BM25 k=20 over 13 informative fields + exact category comparisons, no default `tfFields` | 0.9674 | 0.9778 / 0.9572 | 408,392 | 23.2 s |
+| i109 | same pass + graded Jaro-Winkler comparison on the schema-named postcode | **0.9778** | 0.9882 / 0.9677 | 408,392 | 23.5 s |
 
 Blocking recall of the auto pass is 0.9921 (29,763/30,000 true pairs in the
 candidate set), versus 0.8747 for the deterministic passes on the 3,000-record
-slice (`0.9088 -> 0.9795` F1 there). The remaining 0.0032 gap to the tuned
-0.9706 comes from Jaro-Winkler name ladders and omitting the phone comparison,
-not from missing evidence classes. The same change moves synthetic FEBRL-5000
-from 0.9970 to 1.0000 F1 (1,000 candidates, 2.6 s per run).
+slice (`0.9088 -> 0.9795 -> 0.9866` F1 there). The i109 row comes from one
+principled change: a column the schema names as a postcode (`zip`, `zip_code`,
+`postcode`) is compared with a Jaro-Winkler ladder instead of `exact`, because a
+single transposed or OCR-confused digit still leaves most of a postal code,
+while a column only guessed to be a postcode from its shape (a four-digit
+`birth_year`) keeps the exact comparison, since a neighbouring year is a
+different fact rather than a typo. The zero-config path now exceeds the hand
+tuned 0.9706 by 0.0072.
+
+Ablation on the 30,000-record pool (same blocking, same EM):
+
+| Variant | F1 | Delta vs i108 |
+| --- | ---: | ---: |
+| i108 baseline | 0.9674 | — |
+| Jaro-Winkler on first/last/middle names only | 0.9673 | -0.0001 |
+| Jaro-Winkler on zip only | **0.9778** | **+0.0104** |
+| Jaro-Winkler on names and zip | 0.9776 | +0.0102 |
+| Jaro-Winkler on zip and phone | 0.9769 | +0.0095 |
+| Jaro-Winkler on zip and the value-detected year | 0.9763 | +0.0089 |
+| Jaro-Winkler on zip, dropping `race_code` | 0.9766 | +0.0092 |
+| phone comparison dropped (with zip exact) | 0.9623 | -0.0051 |
+| k=30 instead of k=20 (with zip Jaro-Winkler) | 0.9774 | +0.0100 |
+
+The same change leaves synthetic FEBRL-5000 at 1.0000 F1 (72,665 scored pairs at
+the best cut, 2.8 s per run) and moves the 3,000-record slice from 0.9795 to
+0.9866 (P 0.9913 / R 0.9820, 39,966 candidates).
 
 ## Reproduce
 

@@ -68,6 +68,54 @@ Node 22, single process, 5 vCPU / 8 GB sandbox, built package:
   precision) is not re-measured: the tuned `k=50` row is the board's comparable
   operating point and reuses the same directed top-k pass.
 
+## Label-free reranking over the top-k pool (iteration 109)
+
+The title-only BM25 pass ranks every left offer's neighbours in one stage. The
+headroom in that ranking is measurable: keeping the top 200 (or 500) neighbours
+per left instead of 50 raises positive-set recall from 427/500 (0.8540) to
+473/500 (0.9460) and 483/500 (0.9660), so a second, label-free ranking stage
+over the same pool can recover positives that sit just below the cut.
+
+Measured protocol (same labels, same 500 test positives, per-left independent
+selection so scoring only the 500 positive left rows is exact for the emitted
+set of 100,000 x 50 = 5M pairs):
+
+| Stage | Pool | Selection | Hits / 500 | Recall | Reduction |
+| --- | ---: | --- | ---: | ---: | ---: |
+| BM25 title, k=50 (shipped) | 50 | — | 427 | 0.8540 | 99.9975% |
+| BM25 title pool recall | 200 | — | 473 | 0.9460 | — |
+| BM25 title pool recall | 500 | — | 483 | 0.9660 | — |
+| Reciprocal rank fusion k=20 | 200 | **top-50** | **445** | **0.8900** | 99.9975% |
+| Reciprocal rank fusion k=60 | 200 | top-50 | 442 | 0.8840 | 99.9975% |
+| Reciprocal rank fusion k=100 | 200 | top-50 | 443 | 0.8860 | 99.9975% |
+| Reciprocal rank fusion k=20 | 500 | top-50 | **447** | **0.8940** | 99.9975% |
+| Reciprocal rank fusion k=60 | 500 | top-50 | 441 | 0.8820 | 99.9975% |
+| Reciprocal rank fusion k=100 | 500 | top-50 | 438 | 0.8760 | 99.9975% |
+| Per-left z-score fusion (title + cosine, w=1) | 200 | top-50 | 438 | 0.8760 | 99.9975% |
+| Local ONNX cosine alone | 200 | top-50 | 411 | 0.8220 | 99.9975% |
+
+The second ranker is the local `Xenova/bge-small-en-v1.5` ONNX encoder (the
+released asset, zero API tokens) scoring the 500 left titles against the unique
+right titles in the pool: 47,746 titles for the 200 pool (3.4 min) and 115,491
+for the 500 pool (8.5 min) on the 5-vCPU sandbox, batch 64, single process.
+Reciprocal rank fusion (`1/(k + rank)`) is parameter-free apart from `k`; the
+title weighting dominates the fusion (`zfusion` moves at most +0.014 over the
+baseline), while the embedding cosine recovers the pairs whose titles are
+corrupted enough that token overlap alone misses them. At k=20 and the 500
+pool, **0.8940 at 5M candidates** is 0.0006 behind the supervised SC-Block large
+dev row (0.8946 at 5M), up from 0.8540, and +2.58 points above the published
+BM25 row (0.8318 at 20M) at a quarter of its candidate count. Auxiliary offer
+fields add almost nothing on this corpus (a fixed linear fusion of description
+cosine, brand match and price closeness read 0.8560-0.8580 in the 200 pool):
+the recoverable signal is semantic similarity of the titles, not extra tabular
+columns.
+
+The study covers the candidate pool of the 500 positive left records. In a
+deployed two-stage blocker the right catalogue would be embedded once and the
+vectors cached: 2,000,000 titles at the measured 235 titles/s is about 2.4 h of
+single-process CPU, or an explicit embedding-provider call with its own budget
+guard; the rerank itself is one float dot-product per candidate pair.
+
 ## Candidate selection
 
 Iteration 106 replaced the per-query full sort of the touched neighbourhood

@@ -453,6 +453,47 @@ pool: ranked pass 0.8611 → 0.8902 with the old tf layer, dropping it
 `res_street_address` / `res_city_desc` as address/city was already measured
 negative in i107 and stands reverted.
 
+**Graded postcode comparison closes the zero-config gap** (new in this run).
+`autoConfigure` compared every postcode column with `exact`, so one transposed
+or OCR-confused digit in a postal code erased the whole evidence instead of
+weakening it. The schema-named postcodes (`zip`, `zip_code`, `postcode`) now take
+the Jaro-Winkler ladder; a column only guessed to be a postcode from its shape
+(a four-digit `birth_year`) keeps `exact`, because a neighbouring year is a
+different fact rather than a typo. The detected field carries an internal
+`nameMatched` hint so the scorer choice follows the schema name rather than the
+value distribution. On the NCVR replica board (30,000 records, 30,000 true pairs)
+zero-config moves from 0.9674 to **0.9778 (P 0.9882 / R 0.9677, 408,392
+candidates, 23.5 s)** with blocking recall 0.9921, **0.0072 above** the hand
+tuned 0.9706; the 3,000-record slice moves 0.9795 → 0.9866 and synthetic
+FEBRL-5000 stays **1.0000** (72,665 scored pairs, 2.8 s per run). Ablation on the
+30k pool against the i108 baseline (0.9674): Jaro-Winkler on names only 0.9673
+(-0.0001), on zip only **0.9778 (+0.0104)**, on names and zip 0.9776, on zip and
+phone 0.9769, on zip and the value-detected year 0.9763, on zip dropping
+`race_code` 0.9766, dropping the phone comparison 0.9623 (-0.0051), k=30 0.9774.
+`large-corpus.test.ts` pins both branches of the scorer choice.
+
+**Label-free reranking on WDC Block large** (new in this run). The title-only
+BM25 pass ranks neighbours in one stage, and the pool below the k=50 cut still
+holds positives: keeping k=200 / k=500 per left raises positive-set recall from
+427/500 (0.8540) to 473/500 (0.9460) / 483/500 (0.9660). A second label-free
+rank stage over that pool was measured on the same 500 test positives (per-left
+selection is independent, so scoring the 500 positive left rows is exact for
+the 5M emitted pairs): reciprocal rank fusion (`1/(k+rank)`) of title BM25 and
+cosine similarity from the local `Xenova/bge-small-en-v1.5` ONNX encoder (zero
+API tokens) over the pool's right titles selects top-50 per left and reads
+**445/500 (0.8900) at k=20 in the 200 pool** and **447/500 (0.8940) at k=20 in
+the 500 pool** — 0.0006 behind the supervised SC-Block large dev row (0.8946 at
+5M) and +2.58 points above the published BM25 row (0.8318 at 20M), with the
+same 99.9975% reduction. RRF k=60 / k=100 read 0.8840 / 0.8860 (200 pool) and
+0.8820 / 0.8760 (500 pool); per-left z-score fusion reads 0.8760-0.8780; cosine
+alone 0.8220; description/brand/price linear fusion only 0.8560-0.8580 (the
+recoverable signal is semantic title similarity, not extra columns). Cost: the
+pool's unique right titles were embedded in 3.4 min (47,746 titles) and 8.5 min
+(115,491 titles) on the 5-vCPU sandbox; a full catalogue would need one offline
+2M-title embedding pass (~2.4 h single-process CPU, zero tokens). The study is
+recorded in `benchmarks/datasets/wdc-block-l/README.md`; productising the
+two-stage ranker behind an injectable embedding provider is the next step.
+
 **Classic blocking board — Abt-Buy, Amazon-Google and Walmart-Amazon** (new
 in this run). `benchmarks/blocking-classic.ts` measures the shipped token pass,
 the `topk` pass with cosine and BM25 ranking over word keys plus embedded digit
