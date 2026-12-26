@@ -395,3 +395,38 @@ describe('confidence-weighted scoring (I36)', () => {
     expect((emailComp as any).weight).toBeUndefined(); // No cap
   });
 });
+
+describe('multi-value name comparisons', () => {
+  // An alias list is a set of names: one side commonly carries every alias a
+  // source ever wrote, the other only the primary name. Token-sort compares
+  // the joined token strings and charges for the extra aliases, so a short
+  // name that is fully contained in the longer list still reads as a poor
+  // match; the token-set ratio asks how much of the vocabulary is shared.
+  const records = Array.from({ length: 10 }, (_, i) => ({
+    name: `['Amir Abdullah Sahib ${i}', 'Amir Abdullah ${i}', 'A. A. Sahib ${i}']`,
+    tracks: `['Track One Long Title ${i}', 'Track Two Long Title ${i}']`,
+    email: `person${i}@example.com`,
+  }));
+
+  it('scores a bracket-list name column with token_set', () => {
+    const result = autoConfigure(records);
+    const nameComp = result.config.comparisons?.find((c) => c.field === 'name');
+    expect(nameComp?.scorerName).toBe('token_set');
+  });
+
+  it('keeps token_sort for a multi-value non-name column', () => {
+    const result = autoConfigure(records);
+    const tracksComp = result.config.comparisons?.find((c) => c.field === 'tracks');
+    expect(tracksComp?.scorerName).toBe('token_sort');
+  });
+
+  it('keeps ensemble for a single-valued name column', () => {
+    const single = Array.from({ length: 10 }, (_, i) => ({
+      name: `Amir Abdullah ${i}`,
+      email: `person${i}@example.com`,
+    }));
+    const result = autoConfigure(single);
+    const nameComp = result.config.comparisons?.find((c) => c.field === 'name');
+    expect(nameComp?.scorerName).toBe('ensemble');
+  });
+});
