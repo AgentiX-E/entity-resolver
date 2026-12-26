@@ -26,6 +26,10 @@ describe('resolveSqlScorerFn', () => {
     expect(resolveSqlScorerFn('exact')).toBe('__exact__');
   });
 
+  it('maps alias_set to its registered scalar UDF', () => {
+    expect(resolveSqlScorerFn('alias_set')).toBe('alias_set');
+  });
+
   it('rejects jaccard, whose JavaScript form has no SQL equivalent', () => {
     // The JS `jaccard` is a character n-gram measure; DuckDB has no such
     // function, and silently substituting a token-level one would make the SQL

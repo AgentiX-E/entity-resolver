@@ -78,7 +78,10 @@ import {
   TRADITIONAL_TO_SIMPLIFIED_TO,
 } from '../preprocessing/cjk-dictionaries.js';
 import { cjkOrganizationSimilarity, cjkPinyinSimilarity } from '../preprocessing/pinyin.js';
-import { organizationEnsembleSimilarity } from '../matching/scorers/js/scorers.js';
+import {
+  aliasSetSimilarity,
+  organizationEnsembleSimilarity,
+} from '../matching/scorers/js/scorers.js';
 
 export interface SqlPipelineResult {
   /**
@@ -396,6 +399,7 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
     ['cjk_pinyin', cjkPinyinSimilarity],
     ['cjk_org', cjkOrganizationSimilarity],
     ['org_ensemble', organizationEnsembleSimilarity],
+    ['alias_set', aliasSetSimilarity],
   ] as const) {
     if (!comparisons.some((c) => c.scorerName === scorerName)) continue;
     if (!backend.createFunction) {
@@ -1721,6 +1725,9 @@ function renderSimilarity(scorerName: string, left: string, right: string): stri
     case 'org_ensemble':
       // Registered as a scalar UDF by the backend from the JavaScript scorer.
       return `org_ensemble(${a},${b})`;
+    case 'alias_set':
+      // Registered as a scalar UDF by the backend from the JavaScript scorer.
+      return `alias_set(${a},${b})`;
     case 'levenshtein':
     case 'damerau_levenshtein':
     case 'hamming':
@@ -2247,6 +2254,7 @@ const DUCKDB_SCORER_MAP: Readonly<Record<string, string>> = {
   cjk_pinyin: 'cjk_pinyin',
   cjk_org: 'cjk_org',
   org_ensemble: 'org_ensemble',
+  alias_set: 'alias_set',
   numeric_diff: '__numeric_diff__',
 };
 

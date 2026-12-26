@@ -408,10 +408,10 @@ describe('multi-value name comparisons', () => {
     email: `person${i}@example.com`,
   }));
 
-  it('scores a bracket-list name column with token_set', () => {
+  it('scores a bracket-list name column with alias_set', () => {
     const result = autoConfigure(records);
     const nameComp = result.config.comparisons?.find((c) => c.field === 'name');
-    expect(nameComp?.scorerName).toBe('token_set');
+    expect(nameComp?.scorerName).toBe('alias_set');
   });
 
   it('keeps token_sort for a multi-value non-name column', () => {
@@ -428,5 +428,30 @@ describe('multi-value name comparisons', () => {
     const result = autoConfigure(single);
     const nameComp = result.config.comparisons?.find((c) => c.field === 'name');
     expect(nameComp?.scorerName).toBe('ensemble');
+  });
+});
+
+describe('pipe-separated alias lists', () => {
+  // A name column whose cells hold `a | b | c` is an alias list written
+  // without brackets. The evidence is again the best matching alias pair, so
+  // the column has to be recognised as multi-valued regardless of cell length.
+  const records = Array.from({ length: 10 }, (_, i) => ({
+    firstName: `Amir ${i} | Амир ${i} | amir`,
+    country: 'pk | af',
+    email: `person${i}@example.com`,
+  }));
+
+  it('marks a pipe-separated name column multi-valued and scores alias_set', () => {
+    const result = autoConfigure(records);
+    const first = result.fields.find((f) => f.name === 'firstName');
+    expect(first?.multiValue).toBe(true);
+    const comp = result.config.comparisons?.find((c) => c.field === 'firstName');
+    expect(comp?.scorerName).toBe('alias_set');
+  });
+
+  it('leaves a pipe-separated code column to the text filter', () => {
+    const result = autoConfigure(records);
+    const country = result.fields.find((f) => f.name === 'country');
+    expect(country?.multiValue).toBeUndefined();
   });
 });

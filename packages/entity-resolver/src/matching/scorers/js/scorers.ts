@@ -462,6 +462,122 @@ export const orgEnsembleScorer: IScorer = {
   },
 };
 
+/**
+ * Split a multi-valued cell into its member strings.
+ *
+ * Alias lists reach the engine in three shapes: a single-quoted bracket list
+ * (`['Amir Abdullah', 'A. Abdullah']`, what the OpenSanctions projection emits),
+ * a pipe-joined string (`a | b`), or an actual array. Keeping the parser beside
+ * the scorer lets every caller (in-memory, SQL UDF, tests) agree on the split.
+ */
+export function aliasMembers(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => toString(item).trim()).filter((item) => item.length > 0);
+  }
+  const text = toString(value).trim();
+  if (text.length === 0) return [];
+  if (text.startsWith('[') && text.endsWith(']')) {
+    const members: string[] = [];
+    let i = 1;
+    const end = text.length - 1;
+    while (i < end) {
+      while (
+        i < end &&
+        (text.charAt(i) === ',' ||
+          text.charAt(i) === ' ' ||
+          text.charAt(i) === '\t' ||
+          text.charAt(i) === '\n')
+      ) {
+        i++;
+      }
+      if (i >= end) break;
+      const quote = text.charAt(i);
+      if (quote === "'" || quote === '"') {
+        i++;
+        let member = '';
+        while (i < end && text.charAt(i) !== quote) {
+          if (text.charAt(i) === '\\' && i + 1 < end) {
+            member += text.charAt(i + 1);
+            i += 2;
+          } else {
+            member += text.charAt(i);
+            i++;
+          }
+        }
+        if (i < end) i++;
+        members.push(member.trim());
+      } else {
+        const start = i;
+        while (i < end && text.charAt(i) !== ',') i++;
+        members.push(text.slice(start, i).trim());
+      }
+      while (i < end && text.charAt(i) !== ',') i++;
+      if (i < end) i++;
+    }
+    return members.filter((member) => member.length > 0);
+  }
+  if (text.includes(' | ')) {
+    return text
+      .split(' | ')
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0);
+  }
+  return [text];
+}
+
+/** Upper bound on aliases compared per side in the graded phase. */
+const ALIAS_PAIR_LIMIT = 8;
+
+/**
+ * Alias-set similarity: the best match between any name on one side and any
+ * name on the other.
+ *
+ * An entity's alias list is a set of names the sources recorded for it — one
+ * source writes the legal name, a translation and a transliteration, another
+ * carries only the primary name. Comparing the two lists as one joined string
+ * charges for every alias the other side never wrote: a short list fully
+ * contained in a long one reads as a weak match. Comparing the best pair keeps
+ * that containment at an exact match, which is what the evidence means: any
+ * alias agreeing is agreement between the entities. The member pair is scored
+ * with the same `ensemble` measure a single-valued name column uses, so a
+ * singleton list behaves exactly like `ensemble`.
+ */
+export const aliasSetScorer: IScorer = {
+  name: 'alias_set',
+  kernelized: false,
+  score(a: unknown, b: unknown, field: FieldMetadata): number {
+    const left = [...new Set(aliasMembers(a))];
+    const right = [...new Set(aliasMembers(b))];
+    if (left.length === 0 || right.length === 0) return 0;
+    // Exact alias agreement is a hash lookup: the response to a shared name is
+    // 1 no matter how many other aliases either list carries, so the common
+    // positive case never enters the quadratic graded phase.
+    const leftSet = new Set(left);
+    for (const member of right) if (leftSet.has(member)) return 1;
+    const leftHead = left.slice(0, ALIAS_PAIR_LIMIT);
+    const rightHead = right.slice(0, ALIAS_PAIR_LIMIT);
+    if (leftHead.length === 0 || rightHead.length === 0) return 0;
+    let best = 0;
+    for (const x of leftHead) {
+      for (const y of rightHead) {
+        const score = ensembleScorer.score(x, y, field);
+        if (score > best) best = score;
+      }
+    }
+    return best;
+  },
+};
+
+/** Alias-set similarity as a plain function, for SQL scalar registration. */
+export function aliasSetSimilarity(a: unknown, b: unknown): number {
+  return aliasSetScorer.score(a, b, {
+    name: 'alias_set',
+    semanticType: 'string',
+    cardinality: 0,
+    isNumeric: false,
+  });
+}
+
 /** Organization-name similarity as a plain function, for SQL scalar registration. */
 export function organizationEnsembleSimilarity(a: unknown, b: unknown): number {
   return orgEnsembleScorer.score(a, b, {
@@ -589,6 +705,7 @@ export const ALL_SCORERS: Readonly<Record<string, IScorer>> = Object.freeze({
   qgram_jaccard: qgramJaccardScorer,
   ensemble: ensembleScorer,
   org_ensemble: orgEnsembleScorer,
+  alias_set: aliasSetScorer,
   numeric_diff: numericDiffScorer,
   date_diff: dateDiffScorer,
   boolean_match: booleanMatchScorer,

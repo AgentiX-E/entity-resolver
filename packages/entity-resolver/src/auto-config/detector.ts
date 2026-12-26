@@ -46,7 +46,7 @@ export interface DetectedField {
    * comparisons while remaining available to callers.
    */
   readonly unique?: boolean;
-  /** Internal hint: comma/semicolon-delimited multi-value field. */
+  /** Internal hint: list-valued cell (bracket list, pipe list or delimited list). */
   readonly multiValue?: boolean;
   /**
    * Internal hint: a product catalogue title in which nearly every value
@@ -247,10 +247,22 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
   }
   const fields = [...fieldNames];
   const result: DetectedField[] = [];
+  // Shape ratios over the whole column. `sampleValues` keeps the first five
+  // values for display and thresholds; a column can be sparse in its first
+  // rows (a source that writes only the primary name early and alias lists
+  // later), so list shape is measured on every observed value instead.
+  const shapes = new Map<string, { list: number; pipe: number; delimiters: number }>();
 
   for (const field of fields) {
     const values = records.map((r) => getFieldString(r, field));
     const nonNull = values.filter((v) => v.length > 0);
+    if (nonNull.length > 0) {
+      const list = nonNull.filter((v) => /^\s*\[.*\]\s*$/.test(v)).length / nonNull.length;
+      const pipe = nonNull.filter((v) => v.includes(' | ')).length / nonNull.length;
+      const delimiters =
+        nonNull.filter((v) => (v.match(/[,;]/g)?.length ?? 0) >= 2).length / nonNull.length;
+      shapes.set(field, { list, pipe, delimiters });
+    }
     const nameType = detectByName(field);
     const valueResult = detectByValue(values);
 
@@ -379,27 +391,37 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
     return field;
   });
 
-  // ── I36: Multi-value name detection ──
-  // Columns with comma/semicolon-delimited values, average >30 chars,
-  // and ≥70% rows containing ≥2 delimiters → multi-valued name fields.
+  // ── Multi-value detection ──
+  // A column of stringified arrays (`['Track One', 'Track Two']`) or pipe
+  // lists (`Amir | Амир | amir`) declares its shape in every cell; comma or
+  // semicolon lists need longer cells (average >30 chars) before they count,
+  // because a short sentence may carry two commas without being a list.
+  //
+  // A column whose rows are predominantly pipe-separated lists is multi-valued
+  // at any cell length. A name/surname/company column in that shape is an alias
+  // list; the same shape in a code column (`pk | af`) is a multi-valued
+  // attribute rather than a set of names, and left to the text filter so it
+  // does not displace a stronger identity field. A column that mixes single
+  // names with occasional lists stays single-valued: scoring a common first
+  // name by any-alias-agrees turned every shared `mohammed` into evidence and
+  // cost 1.1 F1 on the official OpenSanctions split.
   return withShortCode.map((field): DetectedField => {
-    if (field.semanticType !== 'text' && field.semanticType !== 'name') return field;
-    if (field.avgLength <= 30) return field;
-    // A column of stringified arrays (`['Track One', 'Track Two']`) is a
-    // multi-valued field even when its rows mostly list one or two items: the
-    // brackets declare the shape, which delimiter counting alone misses.
-    const withListSyntax = field.sampleValues.filter((value) =>
-      /^\s*\[.*\]\s*$/.test(value),
-    ).length;
-    const withDelimiters = field.sampleValues.filter(
-      (value) => (value.match(/[,;]/g)?.length ?? 0) >= 2,
-    ).length;
     if (
-      withListSyntax >= field.sampleValues.length * 0.7 ||
-      withDelimiters >= field.sampleValues.length * 0.7
+      field.semanticType !== 'text' &&
+      field.semanticType !== 'name' &&
+      field.semanticType !== 'surname' &&
+      field.semanticType !== 'company'
     ) {
+      return field;
+    }
+    const shape = shapes.get(field.name);
+    if (shape === undefined) return field;
+    const isAliasType = field.semanticType !== 'text';
+    if (shape.list >= 0.7 || (isAliasType && shape.pipe >= 0.7)) {
       return { ...field, multiValue: true };
     }
+    if (field.avgLength <= 30) return field;
+    if (shape.delimiters >= 0.7) return { ...field, multiValue: true };
     return field;
   });
 }
@@ -854,22 +876,21 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
           scorer = 'qgram_jaccard';
         }
 
-        // ── Multi-value scorer selection (I36) ──
+        // ── Multi-value scorer selection ──
         // A multi-valued name (or company) column is an alias list: the two
         // records carry the names different sources recorded for the same
-        // entity, so the evidence is vocabulary overlap rather than character
-        // similarity on the joined string. `token_set` (token Jaccard) reads a
-        // short name list contained in a longer one as a strong match, while
-        // `token_sort` compared the joined sorted strings and charged for every
-        // extra alias. On the official OpenSanctions analyst-judged split this
-        // lifts zero-config best F1 from 0.8503 to 0.8735, above nomenklatura
-        // RegressionV1 (0.8580). Other multi-value columns keep `token_sort`.
+        // entity. `alias_set` compares the best matching alias pair with the
+        // same ensemble measure a single-valued name uses, so a primary name
+        // contained in a long translated alias list reads as an exact match,
+        // while `token_sort` charged for every extra alias and `token_set`
+        // diluted a contained name across the union. Other multi-value columns
+        // are not alias sets of one identity and keep `token_sort`.
         if (f.multiValue) {
           scorer =
             f.semanticType === 'name' ||
             f.semanticType === 'surname' ||
             f.semanticType === 'company'
-              ? 'token_set'
+              ? 'alias_set'
               : 'token_sort';
         }
 
@@ -878,7 +899,7 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
         // the whole sample) carries almost no discriminative range; fall back to
         // character similarity for both token scorers.
         if (
-          (scorer === 'token_sort' || scorer === 'token_set') &&
+          (scorer === 'token_sort' || scorer === 'token_set' || scorer === 'alias_set') &&
           f.cardinality / f.sampleValues.length < 0.5
         ) {
           scorer = 'jaro_winkler';

@@ -231,6 +231,22 @@ describe('corpus-fitted comparison plumbing', () => {
     );
   });
 
+  it('registers the alias-set scalar UDF and renders it in the level query', async () => {
+    const backend = new FunctionRecordingBackend();
+    await runSqlPipeline(RECORDS, config('alias_set'), backend);
+    expect(backend.levelSql()).toContain('alias_set(CAST(');
+    const registered = backend.functions.find((f) => f.name === 'alias_set');
+    expect(registered).toBeDefined();
+    expect(registered!.fn("['Amir Abdullah', 'A. Abdullah']", 'a. abdullah')).toBe(1);
+  });
+
+  it('fails loudly when a backend cannot register the alias-set UDF', async () => {
+    const backend = new RecordingBackend();
+    await expect(runSqlPipeline(RECORDS, config('alias_set'), backend)).rejects.toThrow(
+      /Scorer "alias_set" needs a SQL backend with createFunction\(\) support/,
+    );
+  });
+
   it('weights a token by its smoothed document frequency', async () => {
     const backend = new RecordingBackend();
     await runSqlPipeline(RECORDS, config('idf_cosine'), backend);

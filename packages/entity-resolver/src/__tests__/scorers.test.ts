@@ -16,6 +16,7 @@ import {
   doubleMetaphoneScorer,
   tokenSortScorer,
   digitTokenSetScorer,
+  aliasSetScorer,
   tfidfCosineScorer,
   qgramJaccardScorer,
   ensembleScorer,
@@ -438,6 +439,7 @@ describe('Property: identical strings return 1 for most scorers', () => {
     'double_metaphone', // breaks on single-char strings
     'ensemble', // composite scorers may not return exactly 1
     'org_ensemble', // wraps ensemble on raw and legal-form-stripped cores
+    'alias_set', // composite scorer over ensemble member pairs
     'date_diff', // date scorer breaks on non-date strings
     'exact', // returns 0 for empty strings
     'digit_token_set', // a string without a two-digit run carries no identifier
@@ -572,5 +574,64 @@ describe('digit_token_set scorer', () => {
     const titleB = 'Canon SD700 PowerShot';
     expect(ALL_SCORERS.token_set!.score(titleA, titleB, TEST_FIELD)).toBeCloseTo(2 / 4, 6);
     expect(scorer.score(titleA, titleB, TEST_FIELD)).toBe(0);
+  });
+});
+
+// ─── alias_set ──────────────────────────────────────────────────────
+
+describe('alias_set scorer', () => {
+  const scorer = aliasSetScorer;
+
+  it('registers under the name the pipeline resolves', () => {
+    expect(scorer.name).toBe('alias_set');
+    expect(ALL_SCORERS.alias_set).toBe(scorer);
+  });
+
+  it('returns 1 when any alias on one side equals any alias on the other', () => {
+    const left = "['Bahmanyar Morteza Bahmanyar', 'бахманьяр мортеза бахманьяр']";
+    const right = "['Bahmanyar Morteza Bahmanyar', 'bahmanyar, bahmanyar morteza', 'bahmanyar']";
+    expect(scorer.score(left, right, TEST_FIELD)).toBe(1);
+  });
+
+  it('compares the best alias pair rather than the joined token vocabulary', () => {
+    // The long alias list shares one complete name with the short list; a
+    // vocabulary Jaccard over the joined strings lets the extra aliases dilute
+    // that match to a fraction, the best-pair measure keeps it at 1.
+    const left = "['Bahmanyar Morteza Bahmanyar']";
+    const right =
+      "['bahmanyar morteza bahmanyar', 'bahmanyar, bahmanyar morteza', 'بهمنیار مرتضی', 'bahmanyar']";
+    expect(scorer.score(left, right, TEST_FIELD)).toBe(1);
+    expect(ALL_SCORERS.token_set!.score(left, right, TEST_FIELD)).toBeLessThan(0.6);
+  });
+
+  it('agrees with the ensemble score for singleton values', () => {
+    expect(scorer.score('Amir Abdullah', 'Amir Abdullah', TEST_FIELD)).toBe(1);
+    const a = scorer.score('Amir Abdullah', 'Abdullah, Amir', TEST_FIELD);
+    const b = ensembleScorer.score('Amir Abdullah', 'Abdullah, Amir', TEST_FIELD);
+    expect(a).toBe(b);
+  });
+
+  it('accepts pipe-separated text and array values', () => {
+    expect(scorer.score('Amir Abdullah | A. Abdullah', 'A. Abdullah', TEST_FIELD)).toBe(1);
+    expect(scorer.score(['Amir Abdullah', 'A. Abdullah'], 'a. abdullah', TEST_FIELD)).toBe(1);
+    expect(scorer.score('Amir Abdullah | A. Abdullah', 'A. Abdullah | Amir', TEST_FIELD)).toBe(1);
+  });
+
+  it('returns 0 when either side carries no alias', () => {
+    expect(scorer.score('', 'Amir Abdullah', TEST_FIELD)).toBe(0);
+    expect(scorer.score(null, 'Amir Abdullah', TEST_FIELD)).toBe(0);
+    expect(scorer.score('[]', 'Amir Abdullah', TEST_FIELD)).toBe(0);
+    expect(scorer.score("['']", 'Amir Abdullah', TEST_FIELD)).toBe(0);
+  });
+
+  it('parses quotes and commas inside a member without splitting it', () => {
+    expect(scorer.score("['Abdullah, Amir', 'A. Abdullah']", 'Abdullah, Amir', TEST_FIELD)).toBe(1);
+    expect(scorer.score("['O\\'Brien, Ltd']", "O'Brien, Ltd", TEST_FIELD)).toBe(1);
+  });
+
+  it('falls back to a graded score for the closest alias pair', () => {
+    const score = scorer.score("['Ahmad Taheri']", "['Ahmed Taheri', 'Ahmad Kadem']", TEST_FIELD);
+    expect(score).toBeGreaterThan(0.8);
+    expect(score).toBeLessThan(1);
   });
 });
