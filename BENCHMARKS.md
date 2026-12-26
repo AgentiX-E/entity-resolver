@@ -804,7 +804,7 @@ pass, which is what the OpenSanctions board uses and what pipelines that bring
 their own candidates need.
 
 **Official OpenSanctions splits and the official NCVR archive on the runner**
-(new in this run). Both external boards now run as repeatable GitHub workflows
+(new in this run). Both external boards run as repeatable GitHub workflows
 rather than sandbox probes, and both datasets are the official releases:
 
 - **OpenSanctions Pairs official frozen splits.** The authors' repository
@@ -823,44 +823,62 @@ rather than sandbox probes, and both datasets are the official releases:
 
   | Split | pairs / positive | Best F1 | P | R | 0.5 cut F1 | λ | ms |
   | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-  | common_analyst_judged | 3000 / 1950 | 0.8735 | 0.8968 | 0.8513 | 0.8716 | 0.6355 | 4823 |
-  | analyst + auto_merge | 4000 / 2950 | 0.9152 | 0.9334 | 0.8976 | 0.9031 | 0.7272 | 3785 |
-  | entity_disjoint | 3000 / 1950 | 0.8608 | 0.8065 | 0.9231 | 0.8498 | 0.7911 | 2040 |
-  | source_disjoint | 3000 / 2865 | 0.9771 | 0.9553 | 1.0000 | 0.8809 | 0.7950 | 2274 |
-  | temporal | 2000 / 1659 | 0.9283 | 0.8759 | 0.9873 | 0.8879 | 0.8281 | 1663 |
-  | script_eval | 2000 / 1283 | 0.8858 | 0.8683 | 0.9041 | 0.8816 | 0.6843 | 5220 |
+  | common_analyst_judged | 3000 / 1950 | **0.9240** | 0.9011 | 0.9482 | 0.8668 | 0.8184 | 11902 |
+  | analyst + auto_merge | 4000 / 2950 | **0.9056** | 0.8605 | 0.9556 | 0.8748 | 0.9029 | 6641 |
+  | entity_disjoint | 3000 / 1950 | **0.8957** | 0.8553 | 0.9400 | 0.8138 | 0.8982 | 3698 |
+  | source_disjoint | 3000 / 2865 | **0.9773** | 0.9556 | 1.0000 | 0.9683 | 0.9495 | 3743 |
+  | temporal | 2000 / 1659 | **0.9192** | 0.9192 | 0.9192 | 0.8972 | 0.8941 | 3036 |
+  | script_eval | 2000 / 1283 | **0.9292** | 0.8856 | 0.9774 | 0.8775 | 0.8127 | 15737 |
 
   On the paper's primary 3,000-pair analyst-judged split the zero-config stage
-  reads **0.8735 best F1**, **1.55 points above** nomenklatura RegressionV1
-  (0.8580, the published production rule matcher, 0.15 decision threshold) and
-  above Llama-3.1-8B (0.7653), below gpt-5-nano (0.8957) and the remaining LLM
-  arms (deepseek-r1-qwen-14b 0.9427, gpt-4o 0.9751, claude-opus-4.5 0.9775,
-  claude-sonnet-4.5 0.9783, gpt-5.2-pro 0.9805), at zero tokens and 4.8 s.
-  The first official run read 0.8503 with `name:token_sort` on the alias list;
-  a multi-valued name column is a set of names (a short list contained in a
-  longer one is the same entity), and `generateComparisons` now selects
-  `token_set` for multi-valued `name`/`surname`/`company` columns rather than
-  `token_sort`, which compared the joined sorted strings and charged for every
-  extra alias. Measured effect on the six splits: analyst-judged 0.8503 →
-  0.8735, analyst + auto-merge 0.8888 → 0.9152, entity_disjoint 0.8389 →
-  0.8608, temporal 0.9089 → 0.9283, script_eval 0.8608 → 0.8858, source_disjoint
-  0.9773 → 0.9771 (-0.0002, recall already 1.0000); the fixed 0.5 cut rises
-  0.8225 → 0.8716 as λ moves 0.7862 → 0.6355; MaDI-Bench (music
-  `tracks`/`genre` stay `token_sort`) is unchanged at 0.9133 / 0.7387 / 0.9843
-  / 0.7776 and the multi-valued noise fallback (`jaro_winkler`) still applies
-  to both token scorers. The earlier 0.9446 / 0.9451 readings came from stride
-  samples of the full corpus (positive ratio 0.77-0.89) and are not comparable
-  to the paper's stratified 0.65-positive analyst split. What remains between
-  0.8735 and the LLM frontier is field selection: `generateComparisons` keeps
-  the first ten detected fields in record-key order, which on this schema
-  admits `wikidataId`, `description`, `ogrnCode` and `incorporationDate` while
-  `birthPlace`, `nationality`, `country`, `gender`, `idNumber`, `passportNumber`
-  and `taxId` never reach the comparison vector; ranking fields by
-  informativeness and calibrating the 0.5 cut is the next engine task. The
-  gated Hugging Face release is readable by the organisation token: config
-  `sample_1000` (1,000 pairs, 769 positive) reads **0.9213 best F1** (P 0.9540
-  / R 0.8908, 0.9193 at the 0.5 cut, λ 0.7139, 2.7 s), 0.9048 before the
-  token-set change.
+  reads **0.9240 best F1**, **6.60 points above** nomenklatura RegressionV1
+  (0.8580, the published production rule matcher, 0.15 decision threshold),
+  above gpt-5-nano (0.8957) and Llama-3.1-8B (0.7653), and below
+  deepseek-r1-qwen-14b (0.9427) and the remaining LLM arms (gpt-4o 0.9751,
+  claude-opus-4.5 0.9775, claude-sonnet-4.5 0.9783, gpt-5.2-pro 0.9805), at
+  zero tokens and 11.9 s.
+
+  The progression on this split is three measured steps:
+  `name:token_sort` 0.8503 → `name:token_set` 0.8735 → `name:alias_set`
+  0.9240. A multi-valued name column is an alias set: one source writes the
+  legal name, a translation and a transliteration, another only the primary
+  name. `token_set` diluted a contained name across the union of both lists,
+  and `token_sort` charged for every extra alias; **`alias_set`** answers an
+  exact shared alias with a hash lookup and otherwise takes the best
+  `ensemble` score over the member pairs (8 per side after deduplication), so
+  a primary name contained in a long list reads as an exact match. Effect on
+  the six splits (token_set → alias_set): analyst-judged 0.8735 → 0.9240
+  (+5.05), entity_disjoint 0.8608 → 0.8957 (+3.49), script_eval 0.8858 →
+  0.9292 (+4.34), source_disjoint 0.9773 unchanged, analyst + auto_merge
+  0.9152 → 0.9056 (-0.96), temporal 0.9283 → 0.9192 (-0.91); the two losses
+  are threshold/λ re-fits on splits whose positives are largely auto-merged
+  (combined) or date-shifted (temporal), while precision and recall at the
+  best point both improve on the four primary splits. Multi-value detection
+  now measures list shape over the whole column instead of the first five
+  values, and recognises pipe-separated alias columns next to bracket lists;
+  a column that mixes single names with occasional lists stays single-valued
+  because scoring a common first name by any-alias-agrees cost 1.1 F1 (every
+  shared `mohammed` became evidence). MaDI-Bench and the classic boards
+  (WDC Products, Abt-Buy, DBLP, FEBRL, Chinese and Japanese-Korean) read the
+  same values as before. The earlier 0.9446 / 0.9451 readings came from
+  stride samples of the full corpus (positive ratio 0.77-0.89) and are not
+  comparable to the paper's stratified 0.65-positive analyst split. What
+  remains between 0.9240 and the LLM frontier is field selection (the first
+  ten detected fields in record-key order admit `wikidataId`, `description`,
+  `ogrnCode` and `incorporationDate` while `birthPlace`, `nationality`,
+  `country`, `gender`, `idNumber`, `passportNumber` and `taxId` never reach
+  the comparison vector; measured one-field additions to the baseline were
+  all neutral or negative, and dropping `address` / `firstName` / `ogrnCode`
+  moved the best point by +0.8 / +1.0 / +0.7 within sampling noise, so field
+  ranking is a noise-sensitive problem rather than a missing-signal one) and
+  script bridging (63 of the 101 remaining false negatives on the analyst
+  split involve Cyrillic aliases; a prototype Cyrillic/Greek transliteration
+  bridge read 0.9247 on the analyst split and 0.9272 on script_eval (from
+  0.9292), i.e. no significant gain, and was reverted). The gated Hugging
+  Face release is readable by the organisation token: config `sample_1000`
+  (1,000 pairs, 769 positive) reads **0.9234 best F1** (P 0.8735 / R 0.9792,
+  0.9103 at the 0.5 cut, λ 0.8965, 4.4 s), from 0.9048 (token_sort) and
+  0.9213 (token_set).
 - **NCVR 5-party official archive.** The Leipzig host remains unreachable
   (connect timeout from the sandbox and from the runner), so the archive was
   located on a public GitHub mirror of the benchmark datasets
@@ -875,12 +893,13 @@ rather than sandbox probes, and both datasets are the official releases:
   parties and negative pairs inside the same `surname[:3]` block with a
   different `recid` (same-block negatives keep the task from collapsing to
   trivial surname mismatches), and emits 20,000 pairs (10,000 positive /
-  10,000 negative). Zero-config reads **0.9959 best F1** (P 0.9943 / R 0.9975,
-  λ 0.9744, 1.8 s) with `name:ensemble`, `firstName:ensemble`,
-  `lastName:ensemble`, `address:token_sort`, `postcode:jaro_winkler`; the fixed
-  0.5 probability cut reads 0.6717 because the EM prior saturates at 0.9744
-  with this positive ratio, the same calibration gap already recorded for
-  MaDI.
+  10,000 negative). Zero-config reads **0.9950 best F1** (P 0.9946 / R 0.9953,
+  λ 0.9866, 1.4 s) with `name:alias_set`, `firstName:ensemble`,
+  `lastName:ensemble`, `address:token_sort`, `postcode:jaro_winkler` (0.9959
+  before `name` moved from `ensemble` to `alias_set`, a 9-pair change on
+  20,000); the fixed 0.5 probability cut reads 0.6676 because the EM prior
+  saturates at 0.9866 with this positive ratio, the same calibration gap
+  already recorded for MaDI.
 - **Workflow and artifacts.** `.github/workflows/external-boards-official.yml`
   is dispatch-only (`board` = `both` | `opensanctions-official` | `ncvr`,
   optional `ncvr_url` override) with per-job timeouts, pinned commits and
@@ -889,7 +908,10 @@ rather than sandbox probes, and both datasets are the official releases:
   `benchmarks/output/opensanctions-sample-1000-report.{json,md}`,
   `benchmarks/output/ncvr-pairwise-report.{json,md}`. Tests:
   `benchmarks/__tests__/ncvr.test.ts` (3 tests) and
-  `benchmarks/__tests__/opensanctions.test.ts`.
+  `benchmarks/__tests__/opensanctions.test.ts`; the `alias_set` scorer, the
+  SQL UDF registration and the multi-value detection are covered in
+  `packages/entity-resolver/src/__tests__/` (scorers, auto-config and SQL
+  pipeline suites).
 
 **Productised two-stage rerank pass** (new in this run). The i109 study now
 ships as an opt-in `rerank` option on a `topk` pass (`{ textFields, pool, rrfK? }`,

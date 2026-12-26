@@ -1,16 +1,16 @@
 {
   "pairs": 2000,
   "positives": 1283,
-  "bestF1": 0.8858342878961436,
-  "bestPrecision": 0.8682634730538922,
-  "bestRecall": 0.9041309431021044,
-  "bestThresholdBits": 1.1007663901042593,
-  "f1AtHalf": 0.881638846737481,
-  "precisionAtHalf": 0.8588322246858833,
-  "recallAtHalf": 0.9056897895557288,
-  "lambda": 0.684338237023715,
+  "bestF1": 0.9292330492775102,
+  "bestPrecision": 0.885593220338983,
+  "bestRecall": 0.9773967264224473,
+  "bestThresholdBits": 7.909681859506167,
+  "f1AtHalf": 0.8775086505190312,
+  "precisionAtHalf": 0.7890479153702551,
+  "recallAtHalf": 0.9883086515978177,
+  "lambda": 0.8126727886023397,
   "comparisons": [
-    "name:token_set",
+    "name:alias_set",
     "firstName:ensemble",
     "lastName:ensemble",
     "birthDate:date_diff",
@@ -21,6 +21,6 @@
     "ogrnCode:numeric_diff",
     "phone:exact"
   ],
-  "wallMs": 5220,
+  "wallMs": 15737,
   "sample": "OpenSanctions Pairs official script_eval split (prepared 2000 pairs (1283 positive, 0 skipped) from local file script_eval.jsonl; stride 1, limit 0, config sample_1000)"
 }

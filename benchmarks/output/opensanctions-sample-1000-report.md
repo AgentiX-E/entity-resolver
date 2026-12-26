@@ -4,10 +4,10 @@ Sample: prepared 1000 pairs (769 positive, 0 skipped) from Hugging Face sample_1
 
 | Reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
-| Best operating point (weight bits) | 0.9213 | 0.9540 | 0.8908 |
-| Fixed 0.5 probability cut | 0.9193 | 0.9354 | 0.9038 |
+| Best operating point (weight bits) | 0.9234 | 0.8735 | 0.9792 |
+| Fixed 0.5 probability cut | 0.9103 | 0.8475 | 0.9831 |
 
-EM prior lambda 0.7139; comparisons: name:token_set, birthDate:date_diff, firstName:ensemble, lastName:ensemble, holder:exact, post:exact, startDate:date_diff, endDate:date_diff, address:token_sort, ogrnCode:numeric_diff.
+EM prior lambda 0.8965; comparisons: name:alias_set, birthDate:date_diff, firstName:ensemble, lastName:ensemble, holder:exact, post:exact, startDate:date_diff, endDate:date_diff, address:token_sort, ogrnCode:numeric_diff.
 
 | Published baseline (paper v3, 3,000-pair split) | F1 | LLM | Stack |
 | --- | ---: | --- | --- |

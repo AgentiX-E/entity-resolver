@@ -1,16 +1,16 @@
 {
   "pairs": 3000,
   "positives": 1950,
-  "bestF1": 0.860832137733142,
-  "bestPrecision": 0.8064516129032258,
-  "bestRecall": 0.9230769230769231,
-  "bestThresholdBits": 3.922335520647489,
-  "f1AtHalf": 0.8498237367802585,
-  "precisionAtHalf": 0.7843817787418655,
-  "recallAtHalf": 0.9271794871794872,
-  "lambda": 0.7911493374540239,
+  "bestF1": 0.8956755436110432,
+  "bestPrecision": 0.8553429771348576,
+  "bestRecall": 0.94,
+  "bestThresholdBits": 12.737509567506477,
+  "f1AtHalf": 0.8137695103698952,
+  "precisionAtHalf": 0.6978364503116978,
+  "recallAtHalf": 0.9758974358974359,
+  "lambda": 0.8982255100131084,
   "comparisons": [
-    "name:token_set",
+    "name:alias_set",
     "birthDate:date_diff",
     "lastName:ensemble",
     "firstName:ensemble",
@@ -21,6 +21,6 @@
     "ogrnCode:numeric_diff",
     "kppCode:exact"
   ],
-  "wallMs": 2040,
+  "wallMs": 3698,
   "sample": "OpenSanctions Pairs official entity_disjoint split (prepared 3000 pairs (1950 positive, 0 skipped) from local file entity_disjoint.jsonl; stride 1, limit 0, config sample_1000)"
 }
