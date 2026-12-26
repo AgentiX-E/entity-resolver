@@ -58,6 +58,20 @@ describe('blocking board variants', () => {
     expect(bm25[0]!.passes[0]!.scoring).toBe('bm25');
     expect(bm25[0]!.passes[0]!.digitTokens).toBe(true);
   });
+
+  it('adds bm253 top-k variants over character tri-grams', () => {
+    const bm253 = blockingVariants().filter((v) => v.name.startsWith('bm253 top-k'));
+    expect(bm253.map((v) => v.passes[0]!.topK)).toStrictEqual([50, 100]);
+    expect(
+      bm253.every(
+        (v) =>
+          v.passes[0]!.strategy === 'topk' &&
+          v.passes[0]!.scoring === 'bm25' &&
+          v.passes[0]!.tokenization === 'trigram' &&
+          v.passes[0]!.digitTokens === undefined,
+      ),
+    ).toBe(true);
+  });
 });
 
 describe('blocking board candidate metrics', () => {

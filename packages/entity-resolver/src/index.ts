@@ -395,6 +395,7 @@ export type {
   BlockingStrategy,
   BlockingTransform,
   BlockingResult,
+  BlockingTokenization,
   TokenVocabulary,
   TopKScoring,
 } from './blocking/types.js';
@@ -415,6 +416,7 @@ export {
   buildBlockingKey,
   buildBlockingKeys,
   buildTokenVocabulary,
+  trigramTokens,
 } from './blocking/standard.js';
 export type { TopKRankingOptions } from './blocking/topk.js';
 export { topKLinkagePairs, topKDedupePairs } from './blocking/topk.js';

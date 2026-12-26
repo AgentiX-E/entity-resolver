@@ -46,6 +46,7 @@ export interface BlockingVariantRow {
     readonly maxTokenFrequency?: number;
     readonly topK?: number;
     readonly digitTokens?: boolean;
+    readonly tokenization?: string;
     readonly scoring?: string;
     readonly k1?: number;
     readonly b?: number;
@@ -186,6 +187,32 @@ export function blockingVariants(): readonly { name: string; passes: readonly an
           topK: 50,
           digitTokens: true,
           scoring: 'bm25',
+        },
+      ],
+    },
+    {
+      name: 'bm253 top-k k=50 (trigram keys, bm25)',
+      passes: [
+        {
+          fields: ['title'],
+          transforms: ['lowercase'],
+          strategy: 'topk',
+          topK: 50,
+          scoring: 'bm25',
+          tokenization: 'trigram',
+        },
+      ],
+    },
+    {
+      name: 'bm253 top-k k=100 (trigram keys, bm25)',
+      passes: [
+        {
+          fields: ['title'],
+          transforms: ['lowercase'],
+          strategy: 'topk',
+          topK: 100,
+          scoring: 'bm25',
+          tokenization: 'trigram',
         },
       ],
     },
@@ -357,6 +384,7 @@ export async function runAndWriteBlockingSuite(): Promise<BlockingBoardReport> {
         ...(p.maxTokenFrequency === undefined ? {} : { maxTokenFrequency: p.maxTokenFrequency }),
         ...(p.topK === undefined ? {} : { topK: p.topK }),
         ...(p.digitTokens === undefined ? {} : { digitTokens: p.digitTokens }),
+        ...(p.tokenization === undefined ? {} : { tokenization: p.tokenization }),
         ...(p.scoring === undefined ? {} : { scoring: p.scoring }),
         ...(p.k1 === undefined ? {} : { k1: p.k1 }),
         ...(p.b === undefined ? {} : { b: p.b }),

@@ -39,7 +39,8 @@ set is the deduplicated union of `a x b` over keys shared by both tables. A
 `topKLinkagePairs(leftKeys, rightKeys, k, { scoring })` on
 `{ fields: ['title'], transforms: ['lowercase'], strategy: 'topk', digitTokens: true }`
 with `scoring` = `'cosine'` (default) or `'bm25'` (Elasticsearch 7 defaults:
-`k1 = 1.2`, `b = 0.75`). Recall is the fraction of the 500 label-1 rows of
+`k1 = 1.2`, `b = 0.75`); `tokenization: 'trigram'` swaps word keys for
+character tri-grams (the BM25-3 key family). Recall is the fraction of the 500 label-1 rows of
 `test.csv` whose `(ltable_id, rtable_id)` pair is in the candidate set, matching
 records by `id`.
 
@@ -60,8 +61,20 @@ Iteration-103 readings (same protocol, BM25 ranking over the same keys):
 | topk k=50, bm25 | 250,000 | 99.975% | 0.9320 | 466/500 |
 | topk k=100, bm25 | 499,890 | 99.95% | 0.9760 | 488/500 |
 
+Iteration-104 readings (same protocol, trigram BM25-3 key family):
+
+| Variant | Candidates | Reduction | Recall | Hits |
+| --- | ---: | ---: | ---: | ---: |
+| topk k=20, bm25 trigram | 100,000 | 99.99% | 0.8220 | 411/500 |
+| topk k=50, bm25 trigram | 250,000 | 99.975% | 0.9260 | 463/500 |
+| topk k=100, bm25 trigram | 499,890 | 99.95% | 0.9580 | 479/500 |
+
 The shipped pass takes 8.5 s and peaks at 753 MB RSS; the topk runs take
 13-15 s and 0.8-1.1 GB (Node 22, single process, in-memory); the k=100 BM25
-run takes 8.2 s (1.0 GB). Published reference points on the same task are
-listed in `BENCHMARKS.md` (BM25 k=100 0.9776 at 500k: the BM25 topk pass is
-one pair of 500 behind it at the same budget).
+run takes 8.2 s (1.0 GB); a trigram run takes about 122 s (1.4-1.6 GB)
+because its key set is far denser. Trigram keys lose to word keys at every
+budget on medium (0.8220/0.9260/0.9580 against 0.8440/0.9320/0.9760) and are
+recorded as a negative result; they help only on the small classic catalogues.
+Published reference points on the same task are listed in `BENCHMARKS.md`
+(BM25 k=100 0.9776 at 500k: the BM25 topk pass is one pair of 500 behind it
+at the same budget).

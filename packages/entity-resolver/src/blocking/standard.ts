@@ -1,7 +1,13 @@
 // Standard Blocking — Splink-style multi-rule blocking.
 // Supports `block_on("first_name", "surname")` syntax with UNION of multiple rules.
 
-import type { BlockingConfig, BlockingPass, BlockingResult, TokenVocabulary } from './types.js';
+import type {
+  BlockingConfig,
+  BlockingPass,
+  BlockingResult,
+  BlockingTokenization,
+  TokenVocabulary,
+} from './types.js';
 import {
   applyBlockingTransforms,
   computeReductionRatio,
@@ -168,6 +174,48 @@ export function buildBlockingKeys(
 }
 
 /**
+ * Character tri-grams of the given tokens, deduplicated in first-seen order.
+ *
+ * A word shorter than three characters contributes nothing: it has no
+ * tri-gram, and padding it with boundary markers would create grams that no
+ * other record can share. Deduplication mirrors the word tokeniser — a key is
+ * a set member, so a repeated gram must not count twice in BM25's idf mass.
+ */
+export function trigramTokens(tokens: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const token of tokens) {
+    for (let i = 0; i + 3 <= token.length; i++) {
+      const gram = token.slice(i, i + 3);
+      if (seen.has(gram)) continue;
+      seen.add(gram);
+      out.push(gram);
+    }
+  }
+  return out;
+}
+
+/**
+ * Validate the pass's tokenisation. An unknown value from an untyped caller
+ * would otherwise fall through to word tokenisation: a silent key change
+ * that surfaces as a candidate-set difference, not an error.
+ */
+function resolveTokenization(pass: BlockingPass): BlockingTokenization {
+  const value = pass.tokenization ?? 'word';
+  if (value !== 'word' && value !== 'trigram') {
+    throw new BlockingError(
+      `Unsupported blocking tokenization "${String(value)}". Supported: word, trigram.`,
+    );
+  }
+  return value;
+}
+
+/** Expand the split word tokens according to the pass's tokenisation. */
+function expandTokens(tokens: readonly string[], tokenization: BlockingTokenization): string[] {
+  return tokenization === 'trigram' ? trigramTokens(tokens) : [...tokens];
+}
+
+/**
  * Token keys a record contributes to a `token` or `topk` pass.
  *
  * Each key is namespaced by field so that a token shared by a title and a
@@ -185,15 +233,16 @@ function tokenKeys(
 ): string[] {
   const keys: string[] = [];
   const minLength = pass.minTokenLength ?? undefined;
+  const tokenization = resolveTokenization(pass);
   for (const field of pass.fields) {
     const raw = getFieldString(record, field).trim();
     if (raw === '') continue;
     const words = splitBlockingTokens(raw, pass.transforms, minLength);
-    for (const token of words) {
+    for (const token of expandTokens(words, tokenization)) {
       if (vocabulary !== undefined && !vocabulary.has(token)) continue;
       keys.push(`${field}:${token}`);
     }
-    if (digitTokens) {
+    if (digitTokens && tokenization === 'word') {
       const floor = minLength ?? 2;
       // A bare number is already a word token; namespacing a second copy of it
       // would weight the same evidence twice. Only a run embedded in a word
@@ -222,17 +271,18 @@ export function buildTokenVocabulary(
   pass: BlockingPass,
 ): TokenVocabulary {
   const ceiling = pass.maxTokenFrequency ?? defaultMaxTokenFrequency(records.length);
+  const tokenization = resolveTokenization(pass);
   const counts = new Map<string, number>();
   for (const record of records) {
     const seen = new Set<string>();
     for (const field of pass.fields) {
       const raw = getFieldString(record, field).trim();
       if (raw === '') continue;
-      for (const token of splitBlockingTokens(
-        raw,
-        pass.transforms,
-        pass.minTokenLength ?? undefined,
-      )) {
+      const tokens = expandTokens(
+        splitBlockingTokens(raw, pass.transforms, pass.minTokenLength ?? undefined),
+        tokenization,
+      );
+      for (const token of tokens) {
         if (seen.has(token)) continue;
         seen.add(token);
         counts.set(token, (counts.get(token) ?? 0) + 1);

@@ -59,6 +59,20 @@ export type BlockingStrategy = 'composite' | 'token' | 'topk';
  */
 export type TopKScoring = 'cosine' | 'bm25';
 
+/**
+ * Tokenisation of the word tokens a pass emits.
+ *
+ * - `word` (default): each word is one blocking key (the Elasticsearch BM25
+ *   baseline of the SC-Block paper).
+ * - `trigram`: each word is replaced by its character tri-grams, deduplicated
+ *   within the record (the paper's BM25-3 baseline). A misspelling shares
+ *   most of its tri-grams with the correct spelling, where word tokenisation
+ *   shares none. Words shorter than three characters emit no key, and
+ *   `digitTokens` is ignored because numeric substrings are already part of
+ *   the tri-grams of the word that carries them.
+ */
+export type BlockingTokenization = 'word' | 'trigram';
+
 /** A single blocking pass in a multi-pass strategy. */
 export interface BlockingPass {
   readonly fields: readonly string[];
@@ -98,6 +112,11 @@ export interface BlockingPass {
    * same candidate budget. Off by default so non-numeric corpora are unaffected.
    */
   readonly digitTokens?: boolean;
+  /**
+   * Tokenisation applied to each word token: `word` (default) or `trigram`
+   * (character tri-grams, the BM25-3 key family). Ignored by `composite`.
+   */
+  readonly tokenization?: BlockingTokenization;
   /**
    * Ranking function for a `topk` pass. Default: `cosine`.
    *

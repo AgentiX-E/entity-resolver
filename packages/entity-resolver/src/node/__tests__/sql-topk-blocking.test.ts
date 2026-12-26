@@ -356,3 +356,70 @@ describe('bm25 topk blocking in-memory and SQL parity', () => {
     expect(pairKeys(cosine.scoredPairs)).toStrictEqual(['0:3', '1:2', '1:3']);
   });
 });
+
+describe('trigram topk blocking in-memory and SQL parity', () => {
+  const trigramConfig: PipelineConfig = {
+    comparisons: COMPARISONS,
+    blocking: {
+      passes: [
+        {
+          fields: ['title'],
+          transforms: ['lowercase'],
+          strategy: 'topk',
+          topK: 1,
+          scoring: 'bm25',
+          tokenization: 'trigram',
+        },
+      ],
+    },
+    matchThreshold: 0.5,
+  };
+
+  it('links two pools to the same candidate set on both paths', async () => {
+    const left = [
+      { id: 'l0', title: 'aaa' },
+      { id: 'l1', title: 'eee bbb fff' },
+    ];
+    const right = [
+      { id: 'r0', title: 'ccc fff' },
+      { id: 'r1', title: 'eee bbb ccc aaa fff' },
+      { id: 'r2', title: 'fff hhh aaa ddd' },
+    ];
+    const memory = await linkRecords(
+      left.map((r) => ({ ...r })),
+      right.map((r) => ({ ...r })),
+      trigramConfig,
+    );
+    const sql = await runSqlLinkage(
+      left.map((r) => ({ ...r })),
+      right.map((r) => ({ ...r })),
+      trigramConfig,
+      create(),
+    );
+    const memoryKeys = memory.scoredPairs
+      .map((p) => `${p.leftId}:${p.rightId - left.length}`)
+      .sort();
+    expect(memoryKeys).toStrictEqual(['0:2', '1:1']);
+    expect(pairKeys(sql.pairs)).toStrictEqual(memoryKeys);
+  });
+
+  it('dedupes a pool to the same candidate set on both paths', async () => {
+    const records = [
+      { id: '0', title: 'ggg bbb hhh' },
+      { id: '1', title: 'fff' },
+      { id: '2', title: 'bbb ddd fff ccc' },
+      { id: '3', title: 'fff hhh' },
+    ];
+    const memory = await runPipeline(
+      records.map((r) => ({ ...r })),
+      trigramConfig,
+    );
+    const sql = await runPipeline(
+      records.map((r) => ({ ...r })),
+      trigramConfig,
+      { sqlBackend: create() },
+    );
+    expect(pairKeys(memory.scoredPairs)).toStrictEqual(['0:2', '0:3', '1:3']);
+    expect(pairKeys(sql.scoredPairs)).toStrictEqual(['0:2', '0:3', '1:3']);
+  });
+});

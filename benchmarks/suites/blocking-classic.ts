@@ -1,18 +1,19 @@
 /**
- * Classic ER blocking board — Abt-Buy and Amazon-Google.
+ * Classic ER blocking board — Abt-Buy, Amazon-Google and Walmart-Amazon.
  *
- * The WDC Block boards cover the large-catalogue regime; these two Leipzig
- * product benchmarks are the small, fully labelled classics that the blocking
- * literature (SC-Block, BM25 blocking, Auto, CTT, SimCLR, Barlow Twins,
- * SBERT) reports on. Both publish the complete ground-truth mapping, so
- * candidate-set recall can be measured against every true match and the
- * operating point (recall at a candidate-set size) is comparable to the
- * published Table 4 of the SC-Block paper.
+ * The WDC Block boards cover the large-catalogue regime; these three product
+ * benchmarks are the small classics that the blocking literature (SC-Block,
+ * BM25, BM25-3, Auto, CTT, SimCLR, Barlow Twins, SBERT) reports on. Abt-Buy
+ * and Amazon-Google publish the complete ground-truth mapping, so recall is
+ * measured against every true match; Walmart-Amazon is carried at the
+ * paper's own test split (193 positives) so its rows are like-for-like with
+ * the published Table 4 operating points.
  *
  * Every row runs through the shipped SQL linkage path on the dataset's own
  * `getDatasetPipelineConfig` passes, so the shipped row is the product's
  * blocking and the `topk` rows are its ranked-retrieval pass with cosine and
- * BM25 ranking over title words plus embedded digit runs.
+ * BM25 ranking over word keys (plus embedded digit runs) and BM25 ranking
+ * over character tri-grams (the paper's BM25-3 key family).
  *
  * Usage:
  *   node --import tsx benchmarks/blocking-classic.ts
@@ -32,7 +33,10 @@ export interface ClassicDataset {
   readonly leftPath: string;
   readonly rightPath: string;
   readonly mappingPath: string;
-  readonly field: string;
+  /** Fields the topk variants draw keys from — the paper's record text. */
+  readonly fields: readonly string[];
+  /** Whether the mapping covers every true match or only the test split. */
+  readonly truth: 'complete-mapping' | 'test-split';
   readonly encoding: 'latin1' | 'utf-8';
   readonly renames?: Record<string, string>;
   readonly mappingLeft: string;
@@ -45,7 +49,8 @@ export const CLASSIC_DATASETS: readonly ClassicDataset[] = [
     leftPath: resolve(DATASET_ROOT, 'Abt-Buy/Abt.csv'),
     rightPath: resolve(DATASET_ROOT, 'Abt-Buy/Buy.csv'),
     mappingPath: resolve(DATASET_ROOT, 'Abt-Buy/abt_buy_perfectMapping.csv'),
-    field: 'name',
+    fields: ['name'],
+    truth: 'complete-mapping',
     encoding: 'latin1',
     mappingLeft: 'idAbt',
     mappingRight: 'idBuy',
@@ -55,11 +60,23 @@ export const CLASSIC_DATASETS: readonly ClassicDataset[] = [
     leftPath: resolve(DATASET_ROOT, 'Amazon-Google/Amazon.csv'),
     rightPath: resolve(DATASET_ROOT, 'Amazon-Google/GoogleProducts.csv'),
     mappingPath: resolve(DATASET_ROOT, 'Amazon-Google/Amzon_GoogleProducts_perfectMapping.csv'),
-    field: 'title',
+    fields: ['title'],
+    truth: 'complete-mapping',
     encoding: 'latin1',
     renames: { name: 'title' },
     mappingLeft: 'idAmazon',
     mappingRight: 'idGoogleBase',
+  },
+  {
+    name: 'Walmart-Amazon',
+    leftPath: resolve(DATASET_ROOT, 'Walmart-Amazon/left.csv'),
+    rightPath: resolve(DATASET_ROOT, 'Walmart-Amazon/right.csv'),
+    mappingPath: resolve(DATASET_ROOT, 'Walmart-Amazon/positive_mapping.csv'),
+    fields: ['title', 'category', 'brand', 'modelno', 'price'],
+    truth: 'test-split',
+    encoding: 'utf-8',
+    mappingLeft: 'id_left',
+    mappingRight: 'id_right',
   },
 ];
 
@@ -88,6 +105,7 @@ export interface ClassicPublishedRow {
 
 export interface ClassicBlockingDatasetReport {
   readonly name: string;
+  readonly truth: 'complete-mapping' | 'test-split';
   readonly leftRecords: number;
   readonly rightRecords: number;
   readonly cartesianProduct: number;
@@ -184,6 +202,53 @@ export const PUBLISHED_CLASSIC: Record<string, readonly ClassicPublishedRow[]> =
     },
     { system: 'SBERT', k: 30, pairCompleteness: 0.5085, candidates: 40_890, labels: 'supervised' },
   ],
+  'Walmart-Amazon': [
+    {
+      system: 'SC-Block',
+      k: 12,
+      pairCompleteness: 0.9689,
+      candidates: 30_648,
+      labels: 'supervised',
+    },
+    { system: 'BM25-3', k: 12, pairCompleteness: 0.9896, candidates: 30_648, labels: 'none' },
+    { system: 'BM25', k: 21, pairCompleteness: 0.9896, candidates: 53_634, labels: 'none' },
+    {
+      system: 'JedAI',
+      k: null,
+      pairCompleteness: 0.9845,
+      candidates: 172_250,
+      labels: 'none',
+    },
+    {
+      system: 'Auto',
+      k: 50,
+      pairCompleteness: 0.9326,
+      candidates: 127_700,
+      labels: 'self-supervised',
+    },
+    {
+      system: 'CTT',
+      k: 50,
+      pairCompleteness: 0.9223,
+      candidates: 127_700,
+      labels: 'self-supervised',
+    },
+    {
+      system: 'Barlow Twins',
+      k: 26,
+      pairCompleteness: 0.9845,
+      candidates: 66_404,
+      labels: 'self-supervised',
+    },
+    {
+      system: 'SimCLR',
+      k: 23,
+      pairCompleteness: 0.9637,
+      candidates: 58_742,
+      labels: 'self-supervised',
+    },
+    { system: 'SBERT', k: 50, pairCompleteness: 0.4922, candidates: 127_700, labels: 'supervised' },
+  ],
 };
 
 /** Map a complete ground-truth mapping to `leftIndex|rightIndex` keys. */
@@ -205,31 +270,58 @@ export function positionalTruthKeys(
   return keys;
 }
 
+/** Neighbour counts swept by every classic-benchmark variant. */
+export const CLASSIC_K_GRID = [5, 8, 10, 12, 20, 50, 100] as const;
+
 /** The candidate-set variants each classic benchmark is measured on. */
 export function classicVariantPasses(
   datasetName: string,
-  field: string,
+  fields: readonly string[],
 ): readonly { readonly name: string; readonly passes: readonly any[] }[] {
   const shipped: any = (getDatasetPipelineConfig(datasetName as any) as any).blocking.passes;
   const variants: { name: string; passes: readonly any[] }[] = [
     { name: 'shipped token blocking', passes: shipped },
   ];
-  for (const scoring of ['cosine', 'bm25'] as const) {
-    for (const k of [5, 8, 10, 20, 50, 100]) {
-      variants.push({
-        name: `topk ${scoring} k=${k} (title words + digit runs)`,
-        passes: [
-          {
-            fields: [field],
-            transforms: ['lowercase'],
-            strategy: 'topk',
-            topK: k,
-            scoring,
-            digitTokens: true,
-          },
-        ],
-      });
-    }
+  for (const k of CLASSIC_K_GRID) {
+    variants.push({
+      name: `topk cosine k=${k} (word keys + digit runs)`,
+      passes: [
+        {
+          fields,
+          transforms: ['lowercase'],
+          strategy: 'topk',
+          topK: k,
+          scoring: 'cosine',
+          digitTokens: true,
+        },
+      ],
+    });
+    variants.push({
+      name: `topk bm25 k=${k} (word keys + digit runs)`,
+      passes: [
+        {
+          fields,
+          transforms: ['lowercase'],
+          strategy: 'topk',
+          topK: k,
+          scoring: 'bm25',
+          digitTokens: true,
+        },
+      ],
+    });
+    variants.push({
+      name: `bm253 topk k=${k} (trigram keys, bm25)`,
+      passes: [
+        {
+          fields,
+          transforms: ['lowercase'],
+          strategy: 'topk',
+          topK: k,
+          scoring: 'bm25',
+          tokenization: 'trigram',
+        },
+      ],
+    });
   }
   return variants;
 }
@@ -237,16 +329,16 @@ export function classicVariantPasses(
 /** Render the classic blocking board as markdown. */
 export function renderClassicBlockingMarkdown(report: ClassicBlockingReport): string {
   const lines: string[] = [];
-  lines.push('# Blocking board — classic ER benchmarks (Abt-Buy, Amazon-Google)');
+  lines.push('# Blocking board — classic ER benchmarks (Abt-Buy, Amazon-Google, Walmart-Amazon)');
   lines.push('');
   lines.push(
     `Generated: ${report.generatedAt}. Every row runs through the SQL linkage path with the dataset's own blocking passes or a ` +
-      '`strategy: topk` pass over title words plus embedded digit runs; recall is measured against the complete ground-truth mapping.',
+      '`strategy: topk` pass over word keys (plus embedded digit runs) or character tri-grams.',
   );
   for (const ds of report.datasets) {
     lines.push('');
     lines.push(
-      `## ${ds.name} (${ds.leftRecords.toLocaleString('en-US')} × ${ds.rightRecords.toLocaleString('en-US')} = ${ds.cartesianProduct.toLocaleString('en-US')} pairs, ${ds.positivePairs.toLocaleString('en-US')} positives)`,
+      `## ${ds.name} (${ds.leftRecords.toLocaleString('en-US')} × ${ds.rightRecords.toLocaleString('en-US')} = ${ds.cartesianProduct.toLocaleString('en-US')} pairs, ${ds.positivePairs.toLocaleString('en-US')} ${ds.truth === 'test-split' ? 'test-split' : 'mapped'} positives)`,
     );
     lines.push('');
     lines.push('| Variant | Scoring | k | Candidates | Reduction | Recall | Hits | Blocking ms |');
@@ -269,7 +361,7 @@ export function renderClassicBlockingMarkdown(report: ClassicBlockingReport): st
   }
   lines.push('');
   lines.push(
-    'Published rows are the SC-Block paper`s nearest-neighbour blockers with k tuned for 99.5% pair completeness on the validation split and scored on its test split; the entity-resolver rows are measured on the complete mapping of the same tables, so the comparison is the operating point (recall at a candidate-set size) rather than a like-for-like split. SC-Block and SBERT use positive labels; Auto, CTT, SimCLR and Barlow Twins are self-supervised; BM25, BM25-3 and JedAI are label-free.',
+    'Published rows are the SC-Block paper`s nearest-neighbour blockers with k tuned for 99.5% pair completeness on the validation split and scored on its test split. Abt-Buy and Amazon-Google entity-resolver rows are measured on the complete mapping of the same tables, so for them the comparison is the operating point (recall at a candidate-set size) rather than a like-for-like split; Walmart-Amazon rows use the paper`s own test split (193 positives), so they are like-for-like with the published numbers. SC-Block and SBERT use positive labels; Auto, CTT, SimCLR and Barlow Twins are self-supervised; BM25, BM25-3 and JedAI are label-free.',
   );
   lines.push('');
   return lines.join('\n');
@@ -307,7 +399,7 @@ export async function runAndWriteClassicBlockingSuite(): Promise<ClassicBlocking
     );
     const config: any = getDatasetPipelineConfig(set.name as any);
     const rows: ClassicBlockingRow[] = [];
-    for (const variant of classicVariantPasses(set.name, set.field)) {
+    for (const variant of classicVariantPasses(set.name, set.fields)) {
       const backend = new NodeDuckDBBackend(':memory:');
       const result = await runSqlLinkage(
         left.map((r) => ({ ...r })),
@@ -341,6 +433,7 @@ export async function runAndWriteClassicBlockingSuite(): Promise<ClassicBlocking
     }
     datasets.push({
       name: set.name,
+      truth: set.truth,
       leftRecords: left.length,
       rightRecords: right.length,
       cartesianProduct: left.length * right.length,

@@ -287,6 +287,34 @@ before the tie-break so two exactly tied candidates resolve to the same right
 id in memory and in SQL (four boundary pairs on Amazon-Google differed in the
 last floating-point bit before this guard).
 
+**Trigram keys for the `topk` pass (`tokenization: 'trigram'`, new in this
+run).** The SC-Block paper's BM25-3 baseline replaces whitespace tokens with
+character tri-grams, which is how a misspelled title ("stradivarius" vs
+"stradivariuss") still shares keys. `BlockingPass.tokenization` adds that key
+family to the same `topk` pass: every word token is replaced by its length-3
+substrings (deduplicated within the record, words shorter than three
+characters emit no key, `digitTokens` is ignored because numeric substrings
+are already inside the word's tri-grams). Because the SQL backend materialises
+keys through the same `buildBlockingKeys`, the two backends stay in parity by
+construction (pinned by real-DuckDB tests on linkage and dedupe pools); the
+new path is opt-in and leaves word key building unchanged. Measured against
+the published BM25-3 rows (Walmart-Amazon on the paper's own test split, 193
+positives): on Walmart-Amazon the all-field trigram pass reads **0.9741
+(188/193) at 30,648** for k=12 (published BM25-3 0.9896 at the same 30,648,
+three pairs ahead; published supervised SC-Block 0.9689), **0.9948 (192/193) at
+51,080** for k=20 and **1.0000 (193/193) at 127,700** for k=50. On Abt-Buy it
+leads the word rankers only at the smallest budget (k=5: 0.9617 at 5,405 vs
+word BM25 0.9608; k=100 reads 0.9927 against 0.9991). On Amazon-Google it wins
+at high budgets (k=20: 0.9862 at 27,184 vs 0.9838; k=100: 0.9954 at 135,570 vs
+0.9931). On WDC Block small it settles below the word+digit BM25 pass
+(bm253 k=50 0.9680 at 249,948 and k=100 0.9860 at 499,788 against bm25
+0.9840 at 244,783 for k=50) and on WDC Block medium it loses 1-2 points at
+every budget while costing 15x the time (122 s per k against 8 s): k=20
+0.8220 at 100,000, k=50 0.9260 at 250,000, k=100 0.9580 at 499,890 against
+word BM25 0.8440 / 0.9320 / 0.9760. The trigram key family is therefore a small
+noisy-catalogue instrument; word keys with embedded digit runs remain the
+default for large product catalogues.
+
 **WDC Block medium** (new in this run). The medium task is 5,000 x 200,000
 offers (1,000,000,000 pairs; 500 positive and 4,000 negative test pairs;
 1,174,280 unique tokens). The archive
@@ -311,40 +339,63 @@ points and the BM25 topk pass trails it by 0.0016 (one pair), while reading 2.6
 points above BM25-3 and 10.0 points above SC-Block medium dev; SC-Block
 large dev is published at 0.9193 on 100k, a different budget (the same budget
 reads 0.8440 with BM25 ranking). The shipped token passes buy their 1.8-point
-lead over BM25 with a 23x larger candidate set. The archive is not checked in
+lead over BM25 with a 23x larger candidate set. The same pass with trigram
+keys (`tokenization: 'trigram'`) reads 0.8220 / 0.9260 / 0.9580 at k=20/50/100
+and takes 122 s per k: on long product titles the tri-grams are shared by too
+many rivals to rank the true partner among the top 100. The archive is not checked in
 (tableB.csv is 109 MB); `benchmarks/datasets/wdc-block-m/README.md` records
 source URL, digest, statistics and the BM25 measurement, and the procedure
 reproduces there.
 
-**Classic blocking board — Abt-Buy and Amazon-Google** (new in this run).
-`benchmarks/blocking-classic.ts` measures the shipped token pass and the
-`topk` pass (cosine and BM25, k = 5, 8, 10, 20, 50, 100) on the two Leipzig
-product benchmarks whose complete ground-truth mappings are public, against
-the published SC-Block paper Table 4 rows (nine blockers, k tuned to 99.5%
-validation pair completeness, measured on the test split). Every row runs
-through the SQL linkage path. Abt-Buy (1,081 x 1,092 = 1,180,452 pairs, 1,097
-matches): shipped token blocking keeps 976/1,097 (0.8897) in 15,163
-candidates; the BM25 topk pass reads 0.9608 at 5,402 (k=5), 0.9818 at 8,619
-(k=8), 0.9836 at 10,758 (k=10), 0.9936 at 21,385 (k=20), 0.9973 at 51,399
-(k=50) and 0.9991 at 94,522 (k=100). Amazon-Google (1,363 x 3,226 = 4,397,038
-pairs, 1,300 matches): shipped keeps 1,222/1,300 (0.9400) in 30,799
-candidates; the BM25 topk pass reads 0.9200 at 6,627, 0.9615 at 10,479,
-0.9746 at 13,019, 0.9838 at 25,347, 0.9869 at 59,445 and 0.9931 at 110,497.
-BM25 ranking helps most where cosine's L2 normalisation is weakest: Amazon-
-Google gains 0.07-1.07 points at every k (k=8: 0.9508 -> 0.9615, +14 hits) and
-Abt-Buy gains 0.36-0.46 points at k=5/8; at high k the two rankers converge
-(Abt-Buy k=20 ties at 0.9936, k=10 is 0.18 points lower under BM25 at 0.9836
-against 0.9854, and k=50/100 each add one hit). Against Table 4: on Abt-Buy the supervised SC-Block (0.9951 at
-5,405) and the label-free BM25-3 with trigram tokenization (1.0000 at 14,053)
-lead; the label-free BM25 topk sits third (0.9936 at 21,385 beats Barlow
-Twins 0.9854 at 21,620, JedAI 0.9709 at 12,511, Auto/CTT 0.9709/0.9660 at
-54,050, SimCLR 0.9563 at 31,349, SBERT 0.8592 at 28,106 and BM25 0.9466 at
-7,567). On Amazon-Google SC-Block (0.9957 at 10,904), BM25-3 (1.0000 at
-36,801) and BM25 (0.9872 at 39,527) stay ahead; the BM25 topk reads 0.9838 at
-25,347 — above JedAI (0.9786 at 20,360), Auto/CTT (0.9487 at 68,150), Barlow
-Twins/SimCLR (0.9786 at 40,890) and SBERT (0.5085) at 59-62% of the learned
-baselines' candidate sets — and 0.9869 at 59,445 edges BM25's recall within
-0.0003 at 1.5x its candidates. The reports are committed at
+**Classic blocking board — Abt-Buy, Amazon-Google and Walmart-Amazon** (new
+in this run). `benchmarks/blocking-classic.ts` measures the shipped token pass,
+the `topk` pass with cosine and BM25 ranking over word keys plus embedded digit
+runs, and the trigram BM25-3 key family (k = 5, 8, 10, 12, 20, 50, 100) on the
+three product benchmarks whose published SC-Block paper Table 4 rows carry
+nine blockers each (k tuned to 99.5% validation pair completeness, measured on
+the test split). Every row runs through the SQL linkage path. Abt-Buy (1,081 x
+1,092 = 1,180,452 pairs, complete mapping, 1,097 matches): shipped token
+blocking keeps 976/1,097 (0.8897) in 15,163 candidates; the BM25 topk pass reads
+0.9608 at 5,402 (k=5), 0.9818 at 8,619 (k=8), 0.9836 at 10,758 (k=10), 0.9863
+at 12,894 (k=12), 0.9936 at 21,385 (k=20), 0.9973 at 51,399 (k=50) and 0.9991
+at 94,522 (k=100); trigram BM25 reads 0.9617 / 0.9772 / 0.9790 / 0.9790 /
+0.9872 / 0.9927 / 0.9927 at the same k. Amazon-Google (1,363 x 3,226 = 4,397,038 pairs, complete mapping, 1,300
+matches): shipped keeps 1,222/1,300 (0.9400) in 30,799 candidates; the BM25
+topk pass reads 0.9200 at 6,627, 0.9615 at 10,479, 0.9746 at 13,019, 0.9792 at
+15,538, 0.9838 at 25,347, 0.9869 at 59,445 and 0.9931 at 110,497; trigram BM25
+reads 0.9069 / 0.9531 / 0.9638 / 0.9723 / 0.9862 / 0.9915 / 0.9954. BM25 ranking helps most where
+cosine's L2 normalisation is weakest: Amazon-Google gains 0.07-1.07 points at
+every k (k=8: 0.9508 -> 0.9615, +14 hits) and Abt-Buy gains 0.36-0.46 points at
+k=5/8; at high k the word rankers converge (Abt-Buy k=20 ties at 0.9936, k=10
+is 0.18 points lower under BM25 at 0.9836 against 0.9854, and k=50/100 each add
+one hit). Walmart-Amazon is carried at the paper's own test split (2,554 x
+22,074 = 56,376,996 pairs, 193 positives; the 5-field record text title +
+category + brand + modelno + price): shipped token blocking keeps 192/193
+(0.9948) in 754,986 candidates; the word BM25 topk pass reads 0.9585 at 12,770
+(k=5), 0.9741 at 20,432 (k=8), **0.9896 at 30,648 (k=12)** — equal to the
+published BM25-3 (0.9896 at the same 30,648) and above the published supervised
+SC-Block (0.9689 at 30,648) and the published BM25 at its tuned k=21 (0.9896 at
+53,634) — then 0.9896 at 51,080 (k=20), 0.9948 at 127,700 (k=50) and 1.0000 at
+255,400 (k=100); the trigram BM25 pass reads 0.9534 / 0.9689 / 0.9741 at
+k=5/8/12, **0.9948 at 51,080** (k=20) and **1.0000 at 127,700** (k=50) and
+trails the published BM25-3 by three pairs at k=12 (0.9741 against 0.9896).
+Against Table 4: on Abt-Buy the supervised SC-Block (0.9951 at 5,405) and the
+label-free BM25-3 (1.0000 at 14,053) lead; the label-free BM25 topk sits third
+(0.9936 at 21,385 beats Barlow Twins 0.9854 at 21,620, JedAI 0.9709 at 12,511,
+Auto/CTT 0.9709/0.9660 at 54,050, SimCLR 0.9563 at 31,349, SBERT 0.8592 at
+28,106 and BM25 0.9466 at 7,567). On Amazon-Google SC-Block (0.9957 at 10,904),
+BM25-3 (1.0000 at 36,801) and BM25 (0.9872 at 39,527) stay ahead; the BM25 topk
+reads 0.9838 at 25,347 — above JedAI (0.9786 at 20,360), Auto/CTT (0.9487 at
+68,150), Barlow Twins/SimCLR (0.9786 at 40,890) and SBERT (0.5085) at 59-62% of
+the learned baselines' candidate sets — 0.9869 at 59,445 edges BM25's recall
+within 0.0003 at 1.5x its candidates, and the trigram pass at 0.9954 (k=100,
+135,570) is above BM25 while staying behind BM25-3's tuned point. On
+Walmart-Amazon every word-BM25 operating point from k=12 (0.9896 at 30,648)
+matches or beats the published best unsupervised points
+(BM25-3 0.9896 at 30,648, BM25 0.9896 at 53,634, JedAI 0.9845 at 172,250) and
+the supervised SC-Block (0.9689 at 30,648), and k=50 reaches 1.0000 at 127,700
+(4.2x BM25's tuned candidate set); the trained baselines there read 0.9845
+(Barlow Twins) down to 0.4922 (SBERT). The reports are committed at
 `benchmarks/output/blocking-classic-report.{json,md}`.
 
 **Scoring rows were multiplied when two comparisons shared a field** (fixed in

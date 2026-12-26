@@ -1,8 +1,9 @@
 {
-  "generatedAt": "2026-12-25T18:37:52.262Z",
+  "generatedAt": "2026-12-26T00:25:50.430Z",
   "datasets": [
     {
       "name": "Abt-Buy",
+      "truth": "complete-mapping",
       "leftRecords": 1081,
       "rightRecords": 1092,
       "cartesianProduct": 1180452,
@@ -16,10 +17,10 @@
           "positiveHits": 976,
           "recall": 0.8896991795806746,
           "reductionRatio": 0.9871549203186576,
-          "blockingMs": 75.9991799999998
+          "blockingMs": 85.80048499999998
         },
         {
-          "name": "topk cosine k=5 (title words + digit runs)",
+          "name": "topk cosine k=5 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "cosine",
           "topK": 5,
@@ -28,70 +29,10 @@
           "positiveHits": 1050,
           "recall": 0.9571558796718322,
           "reductionRatio": 0.9954237868206416,
-          "blockingMs": 72.98078899999996
+          "blockingMs": 78.19816300000002
         },
         {
-          "name": "topk cosine k=8 (title words + digit runs)",
-          "strategy": "topk",
-          "scoring": "cosine",
-          "topK": 8,
-          "candidates": 8619,
-          "positivePairs": 1097,
-          "positiveHits": 1072,
-          "recall": 0.9772105742935278,
-          "reductionRatio": 0.9926985595348222,
-          "blockingMs": 69.8925670000001
-        },
-        {
-          "name": "topk cosine k=10 (title words + digit runs)",
-          "strategy": "topk",
-          "scoring": "cosine",
-          "topK": 10,
-          "candidates": 10758,
-          "positivePairs": 1097,
-          "positiveHits": 1081,
-          "recall": 0.9854147675478578,
-          "reductionRatio": 0.9908865417653576,
-          "blockingMs": 68.91352800000004
-        },
-        {
-          "name": "topk cosine k=20 (title words + digit runs)",
-          "strategy": "topk",
-          "scoring": "cosine",
-          "topK": 20,
-          "candidates": 21385,
-          "positivePairs": 1097,
-          "positiveHits": 1090,
-          "recall": 0.9936189608021878,
-          "reductionRatio": 0.9818840579710145,
-          "blockingMs": 69.0055460000001
-        },
-        {
-          "name": "topk cosine k=50 (title words + digit runs)",
-          "strategy": "topk",
-          "scoring": "cosine",
-          "topK": 50,
-          "candidates": 51399,
-          "positivePairs": 1097,
-          "positiveHits": 1093,
-          "recall": 0.9963536918869644,
-          "reductionRatio": 0.9564582041455307,
-          "blockingMs": 73.86145100000022
-        },
-        {
-          "name": "topk cosine k=100 (title words + digit runs)",
-          "strategy": "topk",
-          "scoring": "cosine",
-          "topK": 100,
-          "candidates": 94522,
-          "positivePairs": 1097,
-          "positiveHits": 1095,
-          "recall": 0.9981768459434822,
-          "reductionRatio": 0.9199272820919444,
-          "blockingMs": 72.00890899999968
-        },
-        {
-          "name": "topk bm25 k=5 (title words + digit runs)",
+          "name": "topk bm25 k=5 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 5,
@@ -100,10 +41,34 @@
           "positiveHits": 1054,
           "recall": 0.9608021877848678,
           "reductionRatio": 0.9954237868206416,
-          "blockingMs": 76.18367899999976
+          "blockingMs": 81.84264000000007
         },
         {
-          "name": "topk bm25 k=8 (title words + digit runs)",
+          "name": "bm253 topk k=5 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 5,
+          "candidates": 5405,
+          "positivePairs": 1097,
+          "positiveHits": 1055,
+          "recall": 0.9617137648131268,
+          "reductionRatio": 0.9954212454212454,
+          "blockingMs": 198.3554059999999
+        },
+        {
+          "name": "topk cosine k=8 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 8,
+          "candidates": 8619,
+          "positivePairs": 1097,
+          "positiveHits": 1072,
+          "recall": 0.9772105742935278,
+          "reductionRatio": 0.9926985595348222,
+          "blockingMs": 77.4464780000003
+        },
+        {
+          "name": "topk bm25 k=8 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 8,
@@ -112,10 +77,34 @@
           "positiveHits": 1077,
           "recall": 0.9817684594348223,
           "reductionRatio": 0.9926985595348222,
-          "blockingMs": 77.43177700000024
+          "blockingMs": 82.9745039999998
         },
         {
-          "name": "topk bm25 k=10 (title words + digit runs)",
+          "name": "bm253 topk k=8 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 8,
+          "candidates": 8648,
+          "positivePairs": 1097,
+          "positiveHits": 1072,
+          "recall": 0.9772105742935278,
+          "reductionRatio": 0.9926739926739927,
+          "blockingMs": 189.83246899999995
+        },
+        {
+          "name": "topk cosine k=10 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 10,
+          "candidates": 10758,
+          "positivePairs": 1097,
+          "positiveHits": 1081,
+          "recall": 0.9854147675478578,
+          "reductionRatio": 0.9908865417653576,
+          "blockingMs": 81.94240000000036
+        },
+        {
+          "name": "topk bm25 k=10 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 10,
@@ -124,10 +113,70 @@
           "positiveHits": 1079,
           "recall": 0.98359161349134,
           "reductionRatio": 0.9908865417653576,
-          "blockingMs": 76.39315699999997
+          "blockingMs": 82.17040899999984
         },
         {
-          "name": "topk bm25 k=20 (title words + digit runs)",
+          "name": "bm253 topk k=10 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 10,
+          "candidates": 10810,
+          "positivePairs": 1097,
+          "positiveHits": 1074,
+          "recall": 0.9790337283500455,
+          "reductionRatio": 0.9908424908424909,
+          "blockingMs": 193.97007299999996
+        },
+        {
+          "name": "topk cosine k=12 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 12,
+          "candidates": 12894,
+          "positivePairs": 1097,
+          "positiveHits": 1083,
+          "recall": 0.9872379216043756,
+          "reductionRatio": 0.9890770653952893,
+          "blockingMs": 79.87419399999999
+        },
+        {
+          "name": "topk bm25 k=12 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 12,
+          "candidates": 12894,
+          "positivePairs": 1097,
+          "positiveHits": 1082,
+          "recall": 0.9863263445761167,
+          "reductionRatio": 0.9890770653952893,
+          "blockingMs": 82.31158800000003
+        },
+        {
+          "name": "bm253 topk k=12 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 12,
+          "candidates": 12972,
+          "positivePairs": 1097,
+          "positiveHits": 1074,
+          "recall": 0.9790337283500455,
+          "reductionRatio": 0.989010989010989,
+          "blockingMs": 186.9493769999999
+        },
+        {
+          "name": "topk cosine k=20 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 20,
+          "candidates": 21385,
+          "positivePairs": 1097,
+          "positiveHits": 1090,
+          "recall": 0.9936189608021878,
+          "reductionRatio": 0.9818840579710145,
+          "blockingMs": 75.79532800000015
+        },
+        {
+          "name": "topk bm25 k=20 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 20,
@@ -136,10 +185,34 @@
           "positiveHits": 1090,
           "recall": 0.9936189608021878,
           "reductionRatio": 0.9818840579710145,
-          "blockingMs": 75.6341339999999
+          "blockingMs": 83.55586999999969
         },
         {
-          "name": "topk bm25 k=50 (title words + digit runs)",
+          "name": "bm253 topk k=20 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 20,
+          "candidates": 21620,
+          "positivePairs": 1097,
+          "positiveHits": 1083,
+          "recall": 0.9872379216043756,
+          "reductionRatio": 0.9816849816849816,
+          "blockingMs": 190.82233300000007
+        },
+        {
+          "name": "topk cosine k=50 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 50,
+          "candidates": 51399,
+          "positivePairs": 1097,
+          "positiveHits": 1093,
+          "recall": 0.9963536918869644,
+          "reductionRatio": 0.9564582041455307,
+          "blockingMs": 86.06958399999985
+        },
+        {
+          "name": "topk bm25 k=50 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 50,
@@ -148,10 +221,34 @@
           "positiveHits": 1094,
           "recall": 0.9972652689152234,
           "reductionRatio": 0.9564582041455307,
-          "blockingMs": 75.8588420000001
+          "blockingMs": 84.8907220000001
         },
         {
-          "name": "topk bm25 k=100 (title words + digit runs)",
+          "name": "bm253 topk k=50 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 50,
+          "candidates": 54050,
+          "positivePairs": 1097,
+          "positiveHits": 1089,
+          "recall": 0.9927073837739289,
+          "reductionRatio": 0.9542124542124543,
+          "blockingMs": 187.02450599999975
+        },
+        {
+          "name": "topk cosine k=100 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 100,
+          "candidates": 94522,
+          "positivePairs": 1097,
+          "positiveHits": 1095,
+          "recall": 0.9981768459434822,
+          "reductionRatio": 0.9199272820919444,
+          "blockingMs": 83.84293900000011
+        },
+        {
+          "name": "topk bm25 k=100 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 100,
@@ -160,7 +257,19 @@
           "positiveHits": 1096,
           "recall": 0.9990884229717412,
           "reductionRatio": 0.9199272820919444,
-          "blockingMs": 78.61469599999964
+          "blockingMs": 85.512428
+        },
+        {
+          "name": "bm253 topk k=100 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 100,
+          "candidates": 108083,
+          "positivePairs": 1097,
+          "positiveHits": 1089,
+          "recall": 0.9927073837739289,
+          "reductionRatio": 0.9084393096881533,
+          "blockingMs": 194.06118199999946
         }
       ],
       "published": [
@@ -231,6 +340,7 @@
     },
     {
       "name": "Amazon-Google",
+      "truth": "complete-mapping",
       "leftRecords": 1363,
       "rightRecords": 3226,
       "cartesianProduct": 4397038,
@@ -244,10 +354,10 @@
           "positiveHits": 1222,
           "recall": 0.94,
           "reductionRatio": 0.9929955119787457,
-          "blockingMs": 120.47825600000033
+          "blockingMs": 131.46544099999937
         },
         {
-          "name": "topk cosine k=5 (title words + digit runs)",
+          "name": "topk cosine k=5 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "cosine",
           "topK": 5,
@@ -256,70 +366,10 @@
           "positiveHits": 1185,
           "recall": 0.9115384615384615,
           "reductionRatio": 0.9984928490497467,
-          "blockingMs": 131.32800399999996
+          "blockingMs": 164.65917499999978
         },
         {
-          "name": "topk cosine k=8 (title words + digit runs)",
-          "strategy": "topk",
-          "scoring": "cosine",
-          "topK": 8,
-          "candidates": 10479,
-          "positivePairs": 1300,
-          "positiveHits": 1236,
-          "recall": 0.9507692307692308,
-          "reductionRatio": 0.9976168047672092,
-          "blockingMs": 131.90504899999996
-        },
-        {
-          "name": "topk cosine k=10 (title words + digit runs)",
-          "strategy": "topk",
-          "scoring": "cosine",
-          "topK": 10,
-          "candidates": 13019,
-          "positivePairs": 1300,
-          "positiveHits": 1257,
-          "recall": 0.9669230769230769,
-          "reductionRatio": 0.9970391431686513,
-          "blockingMs": 130.20089499999995
-        },
-        {
-          "name": "topk cosine k=20 (title words + digit runs)",
-          "strategy": "topk",
-          "scoring": "cosine",
-          "topK": 20,
-          "candidates": 25347,
-          "positivePairs": 1300,
-          "positiveHits": 1278,
-          "recall": 0.9830769230769231,
-          "reductionRatio": 0.9942354375832094,
-          "blockingMs": 130.31132400000024
-        },
-        {
-          "name": "topk cosine k=50 (title words + digit runs)",
-          "strategy": "topk",
-          "scoring": "cosine",
-          "topK": 50,
-          "candidates": 59445,
-          "positivePairs": 1300,
-          "positiveHits": 1282,
-          "recall": 0.9861538461538462,
-          "reductionRatio": 0.9864806717613084,
-          "blockingMs": 137.35602800000015
-        },
-        {
-          "name": "topk cosine k=100 (title words + digit runs)",
-          "strategy": "topk",
-          "scoring": "cosine",
-          "topK": 100,
-          "candidates": 110497,
-          "positivePairs": 1300,
-          "positiveHits": 1288,
-          "recall": 0.9907692307692307,
-          "reductionRatio": 0.9748701284819462,
-          "blockingMs": 135.21894900000007
-        },
-        {
-          "name": "topk bm25 k=5 (title words + digit runs)",
+          "name": "topk bm25 k=5 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 5,
@@ -328,10 +378,34 @@
           "positiveHits": 1196,
           "recall": 0.92,
           "reductionRatio": 0.9984928490497467,
-          "blockingMs": 139.58518800000002
+          "blockingMs": 157.24015099999997
         },
         {
-          "name": "topk bm25 k=8 (title words + digit runs)",
+          "name": "bm253 topk k=5 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 5,
+          "candidates": 6799,
+          "positivePairs": 1300,
+          "positiveHits": 1179,
+          "recall": 0.9069230769230769,
+          "reductionRatio": 0.9984537318076396,
+          "blockingMs": 447.2871869999999
+        },
+        {
+          "name": "topk cosine k=8 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 8,
+          "candidates": 10479,
+          "positivePairs": 1300,
+          "positiveHits": 1236,
+          "recall": 0.9507692307692308,
+          "reductionRatio": 0.9976168047672092,
+          "blockingMs": 142.9298200000012
+        },
+        {
+          "name": "topk bm25 k=8 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 8,
@@ -340,10 +414,34 @@
           "positiveHits": 1250,
           "recall": 0.9615384615384616,
           "reductionRatio": 0.9976168047672092,
-          "blockingMs": 143.23514299999988
+          "blockingMs": 159.40305699999954
         },
         {
-          "name": "topk bm25 k=10 (title words + digit runs)",
+          "name": "bm253 topk k=8 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 8,
+          "candidates": 10876,
+          "positivePairs": 1300,
+          "positiveHits": 1239,
+          "recall": 0.953076923076923,
+          "reductionRatio": 0.9975265167142062,
+          "blockingMs": 442.5334359999997
+        },
+        {
+          "name": "topk cosine k=10 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 10,
+          "candidates": 13019,
+          "positivePairs": 1300,
+          "positiveHits": 1257,
+          "recall": 0.9669230769230769,
+          "reductionRatio": 0.9970391431686513,
+          "blockingMs": 143.32144799999878
+        },
+        {
+          "name": "topk bm25 k=10 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 10,
@@ -352,10 +450,70 @@
           "positiveHits": 1267,
           "recall": 0.9746153846153847,
           "reductionRatio": 0.9970391431686513,
-          "blockingMs": 142.09119399999963
+          "blockingMs": 155.73671099999956
         },
         {
-          "name": "topk bm25 k=20 (title words + digit runs)",
+          "name": "bm253 topk k=10 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 10,
+          "candidates": 13594,
+          "positivePairs": 1300,
+          "positiveHits": 1253,
+          "recall": 0.9638461538461538,
+          "reductionRatio": 0.9969083733185841,
+          "blockingMs": 439.0857880000003
+        },
+        {
+          "name": "topk cosine k=12 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 12,
+          "candidates": 15538,
+          "positivePairs": 1300,
+          "positiveHits": 1271,
+          "recall": 0.9776923076923076,
+          "reductionRatio": 0.9964662575124436,
+          "blockingMs": 148.46766599999864
+        },
+        {
+          "name": "topk bm25 k=12 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 12,
+          "candidates": 15538,
+          "positivePairs": 1300,
+          "positiveHits": 1273,
+          "recall": 0.9792307692307692,
+          "reductionRatio": 0.9964662575124436,
+          "blockingMs": 157.91827600000033
+        },
+        {
+          "name": "bm253 topk k=12 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 12,
+          "candidates": 16312,
+          "positivePairs": 1300,
+          "positiveHits": 1264,
+          "recall": 0.9723076923076923,
+          "reductionRatio": 0.9962902299229618,
+          "blockingMs": 446.15274300000056
+        },
+        {
+          "name": "topk cosine k=20 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 20,
+          "candidates": 25347,
+          "positivePairs": 1300,
+          "positiveHits": 1278,
+          "recall": 0.9830769230769231,
+          "reductionRatio": 0.9942354375832094,
+          "blockingMs": 142.93302100000074
+        },
+        {
+          "name": "topk bm25 k=20 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 20,
@@ -364,10 +522,34 @@
           "positiveHits": 1279,
           "recall": 0.9838461538461538,
           "reductionRatio": 0.9942354375832094,
-          "blockingMs": 144.37537300000076
+          "blockingMs": 160.17249300000003
         },
         {
-          "name": "topk bm25 k=50 (title words + digit runs)",
+          "name": "bm253 topk k=20 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 20,
+          "candidates": 27184,
+          "positivePairs": 1300,
+          "positiveHits": 1282,
+          "recall": 0.9861538461538462,
+          "reductionRatio": 0.9938176563404728,
+          "blockingMs": 439.5660740000003
+        },
+        {
+          "name": "topk cosine k=50 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 50,
+          "candidates": 59445,
+          "positivePairs": 1300,
+          "positiveHits": 1282,
+          "recall": 0.9861538461538462,
+          "reductionRatio": 0.9864806717613084,
+          "blockingMs": 165.9402680000003
+        },
+        {
+          "name": "topk bm25 k=50 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 50,
@@ -376,10 +558,34 @@
           "positiveHits": 1283,
           "recall": 0.9869230769230769,
           "reductionRatio": 0.9864806717613084,
-          "blockingMs": 145.0802960000001
+          "blockingMs": 162.60382799999934
         },
         {
-          "name": "topk bm25 k=100 (title words + digit runs)",
+          "name": "bm253 topk k=50 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 50,
+          "candidates": 67901,
+          "positivePairs": 1300,
+          "positiveHits": 1289,
+          "recall": 0.9915384615384616,
+          "reductionRatio": 0.9845575589749281,
+          "blockingMs": 439.6829740000012
+        },
+        {
+          "name": "topk cosine k=100 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 100,
+          "candidates": 110497,
+          "positivePairs": 1300,
+          "positiveHits": 1288,
+          "recall": 0.9907692307692307,
+          "reductionRatio": 0.9748701284819462,
+          "blockingMs": 150.73567099999855
+        },
+        {
+          "name": "topk bm25 k=100 (word keys + digit runs)",
           "strategy": "topk",
           "scoring": "bm25",
           "topK": 100,
@@ -388,7 +594,19 @@
           "positiveHits": 1291,
           "recall": 0.9930769230769231,
           "reductionRatio": 0.9748701284819462,
-          "blockingMs": 145.24478400000044
+          "blockingMs": 161.0330869999998
+        },
+        {
+          "name": "bm253 topk k=100 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 100,
+          "candidates": 135570,
+          "positivePairs": 1300,
+          "positiveHits": 1294,
+          "recall": 0.9953846153846154,
+          "reductionRatio": 0.9691678807415356,
+          "blockingMs": 462.39107299999887
         }
       ],
       "published": [
@@ -453,6 +671,343 @@
           "k": 30,
           "pairCompleteness": 0.5085,
           "candidates": 40890,
+          "labels": "supervised"
+        }
+      ]
+    },
+    {
+      "name": "Walmart-Amazon",
+      "truth": "test-split",
+      "leftRecords": 2554,
+      "rightRecords": 22074,
+      "cartesianProduct": 56376996,
+      "positivePairs": 193,
+      "rows": [
+        {
+          "name": "shipped token blocking",
+          "strategy": "token",
+          "candidates": 754986,
+          "positivePairs": 193,
+          "positiveHits": 192,
+          "recall": 0.9948186528497409,
+          "reductionRatio": 0.986608261284443,
+          "blockingMs": 982.5390669999979
+        },
+        {
+          "name": "topk cosine k=5 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 5,
+          "candidates": 12770,
+          "positivePairs": 193,
+          "positiveHits": 185,
+          "recall": 0.9585492227979274,
+          "reductionRatio": 0.9997734891727824,
+          "blockingMs": 2523.0726099999993
+        },
+        {
+          "name": "topk bm25 k=5 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 5,
+          "candidates": 12770,
+          "positivePairs": 193,
+          "positiveHits": 185,
+          "recall": 0.9585492227979274,
+          "reductionRatio": 0.9997734891727824,
+          "blockingMs": 2691.0986539999976
+        },
+        {
+          "name": "bm253 topk k=5 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 5,
+          "candidates": 12770,
+          "positivePairs": 193,
+          "positiveHits": 184,
+          "recall": 0.9533678756476683,
+          "reductionRatio": 0.9997734891727824,
+          "blockingMs": 9480.126200000002
+        },
+        {
+          "name": "topk cosine k=8 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 8,
+          "candidates": 20432,
+          "positivePairs": 193,
+          "positiveHits": 189,
+          "recall": 0.9792746113989638,
+          "reductionRatio": 0.999637582676452,
+          "blockingMs": 2416.1614150000023
+        },
+        {
+          "name": "topk bm25 k=8 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 8,
+          "candidates": 20432,
+          "positivePairs": 193,
+          "positiveHits": 188,
+          "recall": 0.9740932642487047,
+          "reductionRatio": 0.999637582676452,
+          "blockingMs": 2678.536703000005
+        },
+        {
+          "name": "bm253 topk k=8 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 8,
+          "candidates": 20432,
+          "positivePairs": 193,
+          "positiveHits": 187,
+          "recall": 0.9689119170984456,
+          "reductionRatio": 0.999637582676452,
+          "blockingMs": 8534.672823
+        },
+        {
+          "name": "topk cosine k=10 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 10,
+          "candidates": 25540,
+          "positivePairs": 193,
+          "positiveHits": 189,
+          "recall": 0.9792746113989638,
+          "reductionRatio": 0.9995469783455649,
+          "blockingMs": 2346.091042
+        },
+        {
+          "name": "topk bm25 k=10 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 10,
+          "candidates": 25540,
+          "positivePairs": 193,
+          "positiveHits": 189,
+          "recall": 0.9792746113989638,
+          "reductionRatio": 0.9995469783455649,
+          "blockingMs": 2763.3750849999997
+        },
+        {
+          "name": "bm253 topk k=10 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 10,
+          "candidates": 25540,
+          "positivePairs": 193,
+          "positiveHits": 188,
+          "recall": 0.9740932642487047,
+          "reductionRatio": 0.9995469783455649,
+          "blockingMs": 8338.008458000004
+        },
+        {
+          "name": "topk cosine k=12 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 12,
+          "candidates": 30648,
+          "positivePairs": 193,
+          "positiveHits": 190,
+          "recall": 0.9844559585492227,
+          "reductionRatio": 0.9994563740146779,
+          "blockingMs": 2319.357618000009
+        },
+        {
+          "name": "topk bm25 k=12 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 12,
+          "candidates": 30648,
+          "positivePairs": 193,
+          "positiveHits": 191,
+          "recall": 0.9896373056994818,
+          "reductionRatio": 0.9994563740146779,
+          "blockingMs": 2554.3655449999933
+        },
+        {
+          "name": "bm253 topk k=12 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 12,
+          "candidates": 30648,
+          "positivePairs": 193,
+          "positiveHits": 188,
+          "recall": 0.9740932642487047,
+          "reductionRatio": 0.9994563740146779,
+          "blockingMs": 8299.111509999988
+        },
+        {
+          "name": "topk cosine k=20 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 20,
+          "candidates": 51080,
+          "positivePairs": 193,
+          "positiveHits": 192,
+          "recall": 0.9948186528497409,
+          "reductionRatio": 0.9990939566911299,
+          "blockingMs": 2526.7048170000053
+        },
+        {
+          "name": "topk bm25 k=20 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 20,
+          "candidates": 51080,
+          "positivePairs": 193,
+          "positiveHits": 191,
+          "recall": 0.9896373056994818,
+          "reductionRatio": 0.9990939566911299,
+          "blockingMs": 2721.0639079999964
+        },
+        {
+          "name": "bm253 topk k=20 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 20,
+          "candidates": 51080,
+          "positivePairs": 193,
+          "positiveHits": 192,
+          "recall": 0.9948186528497409,
+          "reductionRatio": 0.9990939566911299,
+          "blockingMs": 8129.323455999998
+        },
+        {
+          "name": "topk cosine k=50 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 50,
+          "candidates": 127700,
+          "positivePairs": 193,
+          "positiveHits": 192,
+          "recall": 0.9948186528497409,
+          "reductionRatio": 0.9977348917278246,
+          "blockingMs": 2371.1363960000017
+        },
+        {
+          "name": "topk bm25 k=50 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 50,
+          "candidates": 127700,
+          "positivePairs": 193,
+          "positiveHits": 192,
+          "recall": 0.9948186528497409,
+          "reductionRatio": 0.9977348917278246,
+          "blockingMs": 2505.7172280000086
+        },
+        {
+          "name": "bm253 topk k=50 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 50,
+          "candidates": 127700,
+          "positivePairs": 193,
+          "positiveHits": 193,
+          "recall": 1,
+          "reductionRatio": 0.9977348917278246,
+          "blockingMs": 8044.314184999996
+        },
+        {
+          "name": "topk cosine k=100 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "cosine",
+          "topK": 100,
+          "candidates": 255400,
+          "positivePairs": 193,
+          "positiveHits": 193,
+          "recall": 1,
+          "reductionRatio": 0.9954697834556492,
+          "blockingMs": 2280.5484790000046
+        },
+        {
+          "name": "topk bm25 k=100 (word keys + digit runs)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 100,
+          "candidates": 255400,
+          "positivePairs": 193,
+          "positiveHits": 193,
+          "recall": 1,
+          "reductionRatio": 0.9954697834556492,
+          "blockingMs": 2558.1751829999994
+        },
+        {
+          "name": "bm253 topk k=100 (trigram keys, bm25)",
+          "strategy": "topk",
+          "scoring": "bm25",
+          "topK": 100,
+          "candidates": 255400,
+          "positivePairs": 193,
+          "positiveHits": 193,
+          "recall": 1,
+          "reductionRatio": 0.9954697834556492,
+          "blockingMs": 8165.036544000002
+        }
+      ],
+      "published": [
+        {
+          "system": "SC-Block",
+          "k": 12,
+          "pairCompleteness": 0.9689,
+          "candidates": 30648,
+          "labels": "supervised"
+        },
+        {
+          "system": "BM25-3",
+          "k": 12,
+          "pairCompleteness": 0.9896,
+          "candidates": 30648,
+          "labels": "none"
+        },
+        {
+          "system": "BM25",
+          "k": 21,
+          "pairCompleteness": 0.9896,
+          "candidates": 53634,
+          "labels": "none"
+        },
+        {
+          "system": "JedAI",
+          "k": null,
+          "pairCompleteness": 0.9845,
+          "candidates": 172250,
+          "labels": "none"
+        },
+        {
+          "system": "Auto",
+          "k": 50,
+          "pairCompleteness": 0.9326,
+          "candidates": 127700,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "CTT",
+          "k": 50,
+          "pairCompleteness": 0.9223,
+          "candidates": 127700,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "Barlow Twins",
+          "k": 26,
+          "pairCompleteness": 0.9845,
+          "candidates": 66404,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "SimCLR",
+          "k": 23,
+          "pairCompleteness": 0.9637,
+          "candidates": 58742,
+          "labels": "self-supervised"
+        },
+        {
+          "system": "SBERT",
+          "k": 50,
+          "pairCompleteness": 0.4922,
+          "candidates": 127700,
           "labels": "supervised"
         }
       ]

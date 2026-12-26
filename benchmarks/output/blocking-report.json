@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T18:38:25.434Z",
+  "generatedAt": "2026-12-26T00:26:32.390Z",
   "dataset": {
     "name": "WDC-Block-small",
     "leftRecords": 5000,
@@ -15,7 +15,7 @@
     "recall": 0.838,
     "f1": 0.5160098522167488,
     "threshold": -2.683671,
-    "totalMs": 4059.5305100000005
+    "totalMs": 3922.2256239999997
   },
   "retrievalEndToEnd": [
     {
@@ -25,7 +25,7 @@
       "recall": 0.852,
       "f1": 0.5141822570911285,
       "threshold": -2.317487,
-      "totalMs": 3670.3115530000014
+      "totalMs": 3856.315724
     },
     {
       "name": "cosine top-k k=50 (title words + digit runs)",
@@ -34,7 +34,7 @@
       "recall": 0.86,
       "f1": 0.5158968206358728,
       "threshold": -2.146462,
-      "totalMs": 3840.893892
+      "totalMs": 3635.1485809999976
     },
     {
       "name": "cosine top-k k=80 (title words + digit runs)",
@@ -43,7 +43,7 @@
       "recall": 0.864,
       "f1": 0.5161290322580645,
       "threshold": -3.015597,
-      "totalMs": 3970.5285110000004
+      "totalMs": 3749.7114280000023
     }
   ],
   "variants": [
@@ -74,7 +74,7 @@
       "positiveHits": 472,
       "recall": 0.944,
       "reductionRatio": 0.9879092,
-      "blockingMs": 489.19717500000024
+      "blockingMs": 461.1644900000001
     },
     {
       "name": "title word pass only",
@@ -94,7 +94,7 @@
       "positiveHits": 465,
       "recall": 0.93,
       "reductionRatio": 0.98911208,
-      "blockingMs": 354.11922499999946
+      "blockingMs": 362.7608020000007
     },
     {
       "name": "+ description word pass",
@@ -132,7 +132,7 @@
       "positiveHits": 480,
       "recall": 0.96,
       "reductionRatio": 0.95669596,
-      "blockingMs": 2900.3904390000007
+      "blockingMs": 2951.4629539999996
     },
     {
       "name": "frequency ceiling 500",
@@ -163,7 +163,7 @@
       "positiveHits": 499,
       "recall": 0.998,
       "reductionRatio": 0.95050964,
-      "blockingMs": 524.9786100000001
+      "blockingMs": 503.10467900000003
     },
     {
       "name": "cosine top-k k=50 (title words, no digit runs)",
@@ -185,7 +185,7 @@
       "positiveHits": 488,
       "recall": 0.976,
       "reductionRatio": 0.99026388,
-      "blockingMs": 412.9185859999998
+      "blockingMs": 494.6298619999998
     },
     {
       "name": "cosine top-k k=50 (title words + digit runs)",
@@ -207,7 +207,7 @@
       "positiveHits": 491,
       "recall": 0.982,
       "reductionRatio": 0.99020868,
-      "blockingMs": 468.51627799999915
+      "blockingMs": 432.5786389999994
     },
     {
       "name": "cosine top-k k=80 (title words + digit runs)",
@@ -229,7 +229,7 @@
       "positiveHits": 495,
       "recall": 0.99,
       "reductionRatio": 0.98460248,
-      "blockingMs": 429.5098519999992
+      "blockingMs": 459.0366839999988
     },
     {
       "name": "bm25 top-k k=50 (title words + digit runs)",
@@ -252,7 +252,53 @@
       "positiveHits": 492,
       "recall": 0.984,
       "reductionRatio": 0.99020868,
-      "blockingMs": 504.74645800000144
+      "blockingMs": 529.9937210000026
+    },
+    {
+      "name": "bm253 top-k k=50 (trigram keys, bm25)",
+      "passes": [
+        {
+          "fields": [
+            "title"
+          ],
+          "transforms": [
+            "lowercase"
+          ],
+          "strategy": "topk",
+          "topK": 50,
+          "tokenization": "trigram",
+          "scoring": "bm25"
+        }
+      ],
+      "candidates": 249948,
+      "positivePairs": 500,
+      "positiveHits": 484,
+      "recall": 0.968,
+      "reductionRatio": 0.99000208,
+      "blockingMs": 1878.5704509999996
+    },
+    {
+      "name": "bm253 top-k k=100 (trigram keys, bm25)",
+      "passes": [
+        {
+          "fields": [
+            "title"
+          ],
+          "transforms": [
+            "lowercase"
+          ],
+          "strategy": "topk",
+          "topK": 100,
+          "tokenization": "trigram",
+          "scoring": "bm25"
+        }
+      ],
+      "candidates": 499788,
+      "positivePairs": 500,
+      "positiveHits": 493,
+      "recall": 0.986,
+      "reductionRatio": 0.98000848,
+      "blockingMs": 1665.9167049999996
     }
   ],
   "published": [
