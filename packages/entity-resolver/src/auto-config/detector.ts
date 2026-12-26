@@ -493,7 +493,13 @@ function recommendBlockingPasses(
       fields: [nameFields[0]!.name],
       transforms: ['strip', 'lowercase', 'substring:0:3'],
     });
-    nameFields.slice(0, 2).forEach((f) => used.add(f.name));
+    // Every name field is consumed here: a third name field (a middle name,
+    // a maiden name) left in `remaining` would become the blocking fallback
+    // with a Soundex transform, whose small code alphabet collapses a 30,000
+    // record pool into blocks of hundreds of records (quadratic candidate
+    // explosion). Marking all of them keeps the fallback on a field that can
+    // actually partition the corpus.
+    nameFields.forEach((f) => used.add(f.name));
   } else if (nameFields.length === 1) {
     // Single name: exact + phonetic passes
     passes.push({ fields: [nameFields[0]!.name], transforms: ['strip', 'lowercase'] });
