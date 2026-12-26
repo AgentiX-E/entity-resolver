@@ -472,6 +472,33 @@ phone 0.9769, on zip and the value-detected year 0.9763, on zip dropping
 `race_code` 0.9766, dropping the phone comparison 0.9623 (-0.0051), k=30 0.9774.
 `large-corpus.test.ts` pins both branches of the scorer choice.
 
+**Zero-config on catalogue schemas** (new in this run). `autoConfigure`
+treated every fully-unique column as a surrogate key and removed it from
+blocking: in a retail price list every product title and description is
+distinct per row, so the Abt-Buy catalogue was blocked on `price` alone and read
+**0.0334 F1 (348 pairs)** against the hand-tuned 0.6481. The surrogate rule now
+applies only to `identifier` and fallback `text` columns, leaving uniquely
+valued natural attributes in the ranked pass; a column literally named `name`
+whose values are long (>= 24 chars) and carry digits in at least half the rows
+is typed as a product title (short or digit-free person names are untouched, as
+is a long multi-valued name); and a product title where >= 90% of rows carry
+numeric runs and values average >= 2 runs gets a second `digit_token_set`
+comparison beside the word cosine, so a mismatched model number ("... 841001"
+vs "... 848001") is not averaged away. On Abt-Buy zero-config moves from
+**0.0334 to 0.6342 F1** (P 0.6331 / R 0.6354, 2,805 pairs, 2.9 s), within
+0.0139 of the tuned 0.6481 and above the tuned comparisons on the same auto
+blocking (0.6337); Amazon-Google (0.5123), Walmart-Amazon (0.6647),
+iTunes-Amazon (0.8525) and FEBRL-3 (0.9842) are unchanged. A Splink-style
+multi-expression name template was measured and rejected on the classic
+product boards: adding a character-trigram comparison on the title cost Abt-Buy
+-0.0351 and Amazon-Google -0.0215 F1, Jaro-Winkler -0.0111 / -0.0721,
+token_set -0.0343 / -0.0222, and dropping the digit comparison cost Abt-Buy
+-0.0878 (unchanged on Amazon-Google, which never had it). Tests:
+`detector-catalogue.test.ts` (catalogue name typing, short/digit-free and
+multi-value guards, model-coded `_digits` comparison) and
+`large-corpus.test.ts` (uniquely-valued natural attributes stay in the ranked
+pass, unique identifiers are still excluded).
+
 **Productised two-stage rerank pass** (new in this run). The i109 study now
 ships as an opt-in `rerank` option on a `topk` pass (`{ textFields, pool, rrfK? }`,
 with the pipeline's `{ embedding: { provider } }` supply, the same budget guard
