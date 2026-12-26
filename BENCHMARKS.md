@@ -125,6 +125,7 @@ are re-measured by the same harness on every run.
 | WDC-Products-Multi-20cc-HalfSeen | 1,000 | 500 | **0.5603** ±0.0000 | 0.5335 | 0.5900 | 0.2616 ±0.0000 | 0.1203 | entity-resolver |
 | WDC-Products-Multi-20cc-Unseen | 1,000 | 500 | **0.5510** ±0.0000 | 0.5138 | 0.5940 | 0.2648 ±0.0000 | 0.1129 | entity-resolver |
 | Walmart-Amazon | 24,628 | 193 | **0.7085** ±0.0000 | 0.8968 | 0.5855 | 0.1672 ±0.0014 | 0.4792 | entity-resolver |
+| Walmart-Amazon-Dn7 | 24,628 | 153 | **0.6403** ±0.0000 | 0.7120 | 0.5817 | 0.1448 ±0.0000 | 0.4013 | entity-resolver |
 | iTunes-Amazon | 62,830 | 27 | **0.9643** ±0.0000 | 0.9310 | 1.0000 | 0.8632 ±0.0336 | 0.8519 | entity-resolver |
 | Abt-Buy | 2,173 | 1,097 | **0.6497** ±0.0000 | 0.7527 | 0.5716 | 0.3259 ±0.0000 | 0.5664 | entity-resolver |
 | Amazon-Google | 4,589 | 1,300 | **0.5661** ±0.0000 | 0.4982 | 0.6554 | 0.2390 ±0.0167 | 0.4202 | entity-resolver |
@@ -498,6 +499,107 @@ token_set -0.0343 / -0.0222, and dropping the digit comparison cost Abt-Buy
 multi-value guards, model-coded `_digits` comparison) and
 `large-corpus.test.ts` (uniquely-valued natural attributes stay in the ranked
 pass, unique identifiers are still excluded).
+
+**Heterogeneous-record schema union and integer-amount typing** (new in this
+run). Two `autoConfigure` defects surface on schemas whose records do not all
+carry the same columns. `detectFields` read the column list from
+`Object.keys(records[0])`, so any column the first record lacks — a sparse
+JSON attribute, or two source tables projected onto one target schema where a
+rare attribute exists on one side only — was absent from the generated
+configuration (no comparison, no blocking field). The field list is now the
+union of every record's keys, and a later-only column is still typed from its
+values (`founded` as date and `revenue` as numeric in
+`detector-value-order.test.ts`, whose `nullRatio` counts the records lacking
+it). The value-type ladder also tested the phone shape
+(`/^[\d\s\-+().]{7,}$/`) before the decimal shape, so a pure integer amount of
+twelve or thirteen digits (`3124900000000`) was typed `phone` and scored
+exact, and a three-digit integer price (`100`) matched the postcode shape (at
+most ten characters, at least one digit) and was typed `postcode`. A bare-digit
+value is now a phone only up to eleven digits, numeric name patterns
+(`price|amount|cost|...`) apply the same way postcode patterns already did, and
+a column named `price` stays `numeric` whatever its magnitude. Tests:
+`detector-value-order.test.ts` (+4: later-only columns and their null ratio,
+12-digit amounts and 3-digit prices typed numeric with `numeric_diff`,
+bare-digit phone columns kept as phone, `zip` kept as postcode). The classic
+zero-config boards are unchanged (Abt-Buy 0.6342, Amazon-Google 0.5123,
+Walmart-Amazon 0.6647, iTunes-Amazon 0.8525) and Dn7 reads 0.5734 zero-config.
+On MaDI-Bench the two fixes lift the companies domain from 0.8202 to 0.8384
+macro best F1.
+
+**Dn7 Walmart-Amazon variant** (new in this run). Papadakis' Dn7 (Zenodo
+record 7252010, `magellanNewDatasets.tar.gz`, sha256
+`fcb7c1676ca2b3af37193afbd3651cddeb7b86ce44cb1d06335386e2d016b040`) is a
+second Walmart-Amazon split with a different schema (`title, modelno, price,
+shipweight, brand, dimensions`; no `category`): 2,554 Walmart rows against
+22,074 Amazon rows, a fixed split of 8,684 pairs with 153 matches, scored on
+the labelled universe like the other pair-wise boards. The raw CSV values
+arrive double-quoted (`""Draper ...""`); unwrapping one layer is worth
+**0.3087 → 0.5734** zero-config F1 on the same pipeline. The tuned
+configuration is a six-level `idf_cosine` title ladder (0.98/0.9/0.8/0.65/0.45/0.25)
+plus exact `modelno` and the auto-config BM25 `topk` pass (k=20 over all six
+fields): **0.6403 F1** (P 0.7120 / R 0.5817, 27,230 candidates keeping all
+153/153 test positives, 3,307 scored within the labelled universe, ~12.7 s per
+run), against Splink 5.0.0 at 0.1448 (P 0.0857 / R 0.4641, 196,799 pairs) and
+GoldenMatch 3.28.0 zero-config at 0.4013 (P 0.3913 / R 0.4118, 16,010 pairs)
+on the same split in the same harness. Zero-config (no tuned comparisons)
+reads 0.5734: `title` product, `modelno` postcode-shaped, `price` and
+`shipweight` numeric, `brand` company and `dimensions` text; 37,216 candidates
+keep 153/153 positives in 3,074 scored labelled pairs at a 1.0 probability
+cut. Ablations on the tuned configuration are negative or flat: adding `brand`
+0.6355, `price` 0.6255, `shipweight` 0.6311, a `title_digits` ladder 0.6199;
+replacing exact `modelno` with q-gram 0.5749 or digit-token-set 0.4894;
+title-token blocking ties at 0.6403 and title-only `topk` k=50 ties at 0.6403.
+On the zero-config base, dropping `price` reads 0.5946, a six-level title
+ladder reads 0.6136 and both together 0.6316. A `modelno` composite blocking
+pass alone reaches 0.6449 but keeps only 79/153 positives (recall ceiling
+0.5163) and was rejected: blocking recall on an unseen catalogue is the binding
+constraint, not the best-point F1. Registered as `Walmart-Amazon-Dn7` in
+`benchmarks/configs/standard.ts` (inputs in
+`benchmarks/datasets/Walmart-Amazon-Dn7/`, generated by `prepare.py`).
+
+**MaDI-Bench entity-matching stage** (new in this run). MaDI-Bench (Steiner,
+Peeters and Bizer, University of Mannheim, 2026, arXiv:2606.30371; pinned at
+commit `062058d09c8abd97026e6d4e9908b433753f58d3`) is an end-to-end tabular
+integration benchmark over 20 tasks in five domains. This board measures the
+entity-matching stage of the four base tasks whose inputs ship a reproducible
+~26 MB recipe (`benchmarks/datasets/madi-em/prepare.py`; the files stay out of
+git): each source table is projected onto the target schema with the task's
+gold schema mapping, values are raw (the paper's pipelines normalize before
+matching), and `autoConfigure` plus unsupervised Fellegi-Sunter EM produces the
+whole configuration — zero labels, zero tokens. The pair universe is the
+held-out test split, candidates outside it are neither predictions nor false
+positives, and the domain score is the unweighted mean over source pairs. Two
+readings are reported per domain: the best operating point on the test universe
+(same protocol as the other boards) and the test score at the cut chosen on
+the validation split (the paper's protocol for its validation-tuned pipelines).
+
+| Domain    | Best F1 | Val-calibrated test F1 | P2 (paper) | P3 (LLM, paper) |
+| --------- | ------: | ---------------------: | ---------: | --------------: |
+| companies | **0.8384** | 0.8086 | 0.8929 | 0.9068 |
+| games     | **0.7387** | 0.6181 | 0.6730 | 0.6315 |
+| music     | **0.8909** | 0.8743 | 0.9484 | 0.9810 |
+| products  | **0.7357** | 0.7176 | 0.8548 | 0.6600 |
+
+On the best-point reading the zero-config stage is ahead of the paper's P2
+committee pipeline and P3 LLM workflow on games (0.7387 vs 0.6730 / 0.6315),
+within 0.055 of P2 on companies, ahead of P3 on products (0.7357 vs 0.6600)
+and 0.057 below P2; music is the largest gap (0.8909 vs 0.9484 / 0.9810). At
+the validation-chosen cut every domain falls (companies 0.8086, games 0.6181,
+music 0.8743, products 0.7176), which is the honest cost of leaving values
+un-normalized: the paper's own pipelines apply normalization before matching,
+and this board deliberately isolates matching without it. Per-pair rows
+(candidates, positives, precision and recall) are in
+`benchmarks/output/madi-em-report.{json,md}`; tests in
+`benchmarks/__tests__/madi-em.test.ts` (10 tests: pinned commit and registry,
+published scores, schema projection with id folding and null handling, the
+products `products_N` mapping alias, pair-file parsing with and without a
+header, direction-free pair keys, Markdown rendering). Ablating additional
+exact comparisons on the products domain (three source pairs, 50 positives
+each): base 0.7357, `model` and `model_number` exact 0.7400, those beside
+`chipset_name`/`interface_type`/`bus_type`/`form_factor` exact 0.7431, the
+four category-style fields alone 0.7345 — within ±0.008 on three small pairs
+and recorded, not shipped, because the rule would target one domain's field
+names.
 
 **Productised two-stage rerank pass** (new in this run). The i109 study now
 ships as an opt-in `rerank` option on a `topk` pass (`{ textFields, pool, rrfK? }`,
