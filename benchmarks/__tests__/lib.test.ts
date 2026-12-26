@@ -710,6 +710,42 @@ describe('STANDARD_DATASETS', () => {
     expect(labeled.positives.size).toBe(193);
   });
 
+  it('registers the Dn7 Walmart-Amazon variant with its 8,684-pair test split', () => {
+    const ds = STANDARD_DATASETS.find((entry) => entry.name === 'Walmart-Amazon-Dn7');
+    expect(ds).toBeDefined();
+    expect(ds!.mode).toBe('linkage');
+    expect(ds!.trueMatchCount).toBe(153);
+    expect(ds!.recordCount).toBe(24628);
+    const labeled = loadLabeledPairs(ds!.labeledPairsPath!);
+    expect(labeled.universe.size).toBe(8684);
+    expect(labeled.positives.size).toBe(153);
+    expect(loadGroundTruth(ds!.mappingPath).size).toBe(153);
+    // The prepared tables carry the six Dn7 attributes with the side prefix.
+    const header = fs.readFileSync(ds!.leftPath, 'utf-8').split('\n')[0]!.trim().split(',');
+    expect(header).toEqual([
+      'id',
+      'title',
+      'modelno',
+      'price',
+      'shipweight',
+      'brand',
+      'dimensions',
+    ]);
+    const first = fs.readFileSync(ds!.leftPath, 'utf-8').split('\n')[1]!;
+    expect(first.startsWith('L0,')).toBe(true);
+  });
+
+  it('gives the Dn7 Walmart-Amazon variant the measured title/modelno configuration', () => {
+    const cfg = getDatasetPipelineConfig('Walmart-Amazon-Dn7');
+    expect(cfg.comparisons.map((c: any) => c.field)).toEqual(['title', 'modelno']);
+    expect(cfg.comparisons[0].scorerName).toBe('idf_cosine');
+    expect(cfg.comparisons[0].levels).toHaveLength(6);
+    expect(cfg.comparisons[1].scorerName).toBe('exact');
+    expect(cfg.blocking.passes).toHaveLength(1);
+    expect(cfg.blocking.passes[0].strategy).toBe('topk');
+    expect(cfg.blocking.passes[0].topK).toBe(20);
+  });
+
   it('registers iTunes-Amazon with the DeepMatcher test split as its labelled universe', () => {
     const ds = STANDARD_DATASETS.find((entry) => entry.name === 'iTunes-Amazon');
     expect(ds).toBeDefined();

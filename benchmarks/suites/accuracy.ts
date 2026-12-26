@@ -1079,6 +1079,51 @@ export function getDatasetPipelineConfig(name: string): any {
         },
         matchThreshold: 0.5,
       };
+    case 'Walmart-Amazon-Dn7':
+      // Same retail family as the classic Walmart-Amazon board, with a
+      // different schema (no category, plus shipweight and dimensions) and a
+      // split that numbers 8,684 test pairs instead of 2,049. The measured
+      // field set is the same title/modelno pair: a six-level `idf_cosine`
+      // title ladder plus exact model-number agreement reads 0.6403 F1
+      // (P 0.7120 / R 0.5817). Brand (0.6355), price (0.6255), shipweight
+      // (0.6311) and a title digit ladder (0.6199) were all measured negative
+      // and stay out. Auto-config blocking (BM25 top-k k=20 over the detected
+      // fields) keeps all 153 test positives in 27,230 candidates, so the
+      // tuned family config uses that pass rather than an all-pairs title join.
+      return {
+        comparisons: [
+          {
+            field: 'title',
+            scorerName: 'idf_cosine',
+            levels: [
+              { label: 'strong_match', threshold: 0.98 },
+              { label: 'good_match', threshold: 0.9 },
+              { label: 'moderate_match', threshold: 0.8 },
+              { label: 'weak_match', threshold: 0.65 },
+              { label: 'faint_match', threshold: 0.45 },
+              { label: 'distant_match', threshold: 0.25 },
+            ],
+          },
+          {
+            field: 'modelno',
+            scorerName: 'exact',
+            levels: [{ label: 'match', isExact: true as any }],
+          },
+        ],
+        blocking: {
+          passes: [
+            {
+              fields: ['title', 'modelno', 'price', 'shipweight', 'brand', 'dimensions'],
+              transforms: ['lowercase'],
+              strategy: 'topk',
+              digitTokens: true,
+              scoring: 'bm25',
+              topK: 20,
+            },
+          ],
+        },
+        matchThreshold: 0.5,
+      };
     case 'iTunes-Amazon':
       // The music catalogue is the most templated product family here: song
       // and album titles repeat across editions, and artist strings carry

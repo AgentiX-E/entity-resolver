@@ -240,6 +240,32 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     competitorTimeoutMs: 600_000,
   },
   {
+    // Dn7 Walmart-Amazon variant (Papadakis, Zenodo 7252010, based on
+    // DeepBlocker): 2,554 Walmart rows against 22,074 Amazon rows with a
+    // different schema from the classic DeepMatcher board (title, modelno,
+    // price, shipweight, brand, dimensions; no category) and a fixed split of
+    // 8,684 test pairs (153 matches). The split is the labelled universe.
+    name: 'Walmart-Amazon-Dn7',
+    mode: 'linkage',
+    recordCount: 24628,
+    trueMatchCount: 153,
+    source: 'Papadakis Dn7 / DeepBlocker (Walmart-Amazon variant, test split, pair-wise)',
+    leftPath: repoPath('benchmarks/datasets/Walmart-Amazon-Dn7/left.csv'),
+    rightPath: repoPath('benchmarks/datasets/Walmart-Amazon-Dn7/right.csv'),
+    mappingPath: repoPath('benchmarks/datasets/Walmart-Amazon-Dn7/positive_mapping.csv'),
+    labeledPairsPath: repoPath('benchmarks/datasets/Walmart-Amazon-Dn7/labeled_pairs.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'title',
+      compare: [
+        { field: 'title', kind: 'jaroWinkler' },
+        { field: 'brand', kind: 'exact' },
+        { field: 'modelno', kind: 'exact' },
+      ],
+    },
+    competitorTimeoutMs: 600_000,
+  },
+  {
     // iTunes-Amazon (Magellan/DeepMatcher), fixed test split: 109 test pairs
     // (27 matches) over 6,907 iTunes rows against 55,923 Amazon rows. The
     // split is small because it is the published held-out partition, not a
