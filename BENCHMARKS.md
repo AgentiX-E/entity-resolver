@@ -480,8 +480,12 @@ record, fuses that ranking with the embedding cosine by reciprocal rank fusion
 and emits the same `topK` pairs. Preparation validates the spec, deduplicates
 texts, checks `maxTexts` (default 4,096) before the first provider call, and
 works for both cross-pool linkage (`linkRecords` takes the embedding options as
-its fourth argument) and undirected dedupe; the SQL backend rejects a rerank
-pass loudly instead of silently diverging from the in-memory candidate set. On
+its fourth argument) and undirected dedupe. The SQL backend pushes the same
+stage into DuckDB: it materialises the prepared vectors once (shared by every
+pass with the same text fields), joins them into each `topk` branch and fuses
+the lexical and cosine ranks in SQL, so both engines emit one candidate set
+(`sql-rerank-blocking.test.ts` pins linkage and dedupe parity against a real
+DuckDB engine). On
 the committed WDC Block small tables (5,000 x 5,000, 500 positives) the shipped
 BM25 `topk` k=50 row reads **492/500 (0.9840) in 244,783 candidates** and the
 rerank is neutral there (pool 200: 492, 1.2 s; pool 500: 490, 1.9 s; 5,339

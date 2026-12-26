@@ -150,9 +150,13 @@ await runPipeline(records, { ...config, blocking: { passes: [pass] } }, { embedd
   `topKLinkagePairs` (cross pool, used by `linkRecords`, whose optional fourth
   argument takes the embedding options) and `topKDedupePairs` (undirected
   union). The final candidate count is unchanged.
-- A pass that declares a rerank run without prepared vectors throws, and the
-  SQL backend rejects a rerank pass loudly instead of silently producing a
-  different candidate set from the in-memory one.
+- A pass that declares a rerank run without prepared vectors throws.
+- The SQL backend implements the same two stages in DuckDB: it materialises the
+  prepared per-record vectors in a temp table keyed by `(field set, side, row)`,
+  recomputes the lexical pool window, joins the cosine, and applies the same
+  reciprocal rank fusion and `topK` cut inside SQL. `sql-rerank-blocking.test.ts`
+  pins linkage and dedupe parity against a real DuckDB engine; the prepared
+  vectors are shared by passes with the same text-field list.
 
 Check on the committed WDC Block small tables (5,000 x 5,000, 500 positives),
 same `bm25 topk k=50` pass with the local ONNX encoder (zero API tokens):
