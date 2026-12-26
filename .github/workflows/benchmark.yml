@@ -7,10 +7,13 @@ on:
     # API tokens: its extraction job calls the model twice, and its injection
     # gates call it twice more. A documentation commit used to start a full
     # 100K-scale run to measure a tree that was bit-identical to the previous
-    # one. Everything the benchmark reads is code or data, never markdown.
+    # one. Everything the benchmark reads is code or data, never markdown; the
+    # recorded report artifacts under benchmarks/output are outputs of these
+    # same jobs and never an input, so committing them does not re-run them.
     paths-ignore:
       - '**.md'
       - 'docs/**'
+      - 'benchmarks/output/**'
       - 'LICENSE'
       - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
