@@ -578,7 +578,7 @@ the validation split (the paper's protocol for its validation-tuned pipelines).
 | companies | **0.9133** | 0.8873 | 0.8929 | 0.9068 |
 | games     | **0.7387** | 0.6181 | 0.6730 | 0.6315 |
 | music     | **0.9843** | 0.9733 | 0.9484 | 0.9810 |
-| products  | **0.7534** | 0.7388 | 0.8548 | 0.6600 |
+| products  | **0.7682** | 0.7568 | 0.8548 | 0.6600 |
 
 The pinned repository's P2 committee
 (`usecases_synthetic/config/committees/em_matching_committee*.yaml`) has four
@@ -591,9 +591,9 @@ positive-class precision/recall/F1 averaged over pairs and ignores predictions
 outside the labelled universe. On the best-point reading the zero-config stage
 is ahead of both paper arms on companies (0.9133 vs 0.8929 / 0.9068), games
 (0.7387 vs 0.6730 / 0.6315) and music (0.9843 vs 0.9484 / 0.9810), ahead of P3
-on products (0.7534 vs 0.6600) and 0.101 below P2 there. At the
+on products (0.7682 vs 0.6600) and 0.0866 below P2 there. At the
 validation-chosen cut the reading is companies 0.8873, games 0.6181, music
-0.9733, products 0.7388: ahead of P3 on companies and products, within 0.006
+0.9733, products 0.7568: ahead of P3 on companies and products, within 0.006
 of P2 on companies, ahead of both arms on music, and still below P2 on games
 and products, where values are left un-normalized. Per-pair rows
 (candidates, positives, precision and recall) are in
@@ -646,6 +646,48 @@ named one domain's fields was still rejected):
   boards read Abt-Buy 0.6342, Amazon-Google 0.5126 (manufacturer
   `org_ensemble`, +0.0003), Walmart-Amazon 0.6647, Dn7 0.5734 and iTunes-Amazon
   0.8667.
+
+**Keyed-catalogue neighbour budget** (new in this run). The automatic ranked
+pass kept a flat `topK: 20` per record, which bounds cost on large corpora but
+left genuine counterparts just below the cut on the small two-table MaDI
+products catalogue: 20 neighbours put 47/50, 41/50 and 45/50 positives in the
+candidate set (macro best F1 0.7534), while a grid over k=25-60 showed the
+recall-limited region recovering at 40-41 neighbours. The budget is now
+`ceil(64,000 / records)`, floored at 20 and capped at 41, and is spent only
+when `autoConfigure` sees a non-unique `identifier` column — a keyed catalogue
+needs deeper neighbour lists because generic product words (brand, product
+type, "ssd", "gaming") push the exact model counterpart below the top-20. On
+MaDI-Bench products this reads **0.7500 / 0.7288 / 0.8257 (macro 0.7682,
+val-calibrated 0.7568)**, +0.0148 over 0.7534. The gate is empirical,
+not cosmetic: a flat budget read Abt-Buy 0.6342 -> 0.6272 (k=60), Walmart-
+Amazon 0.6647 -> 0.6624 (k=26) and Dn7 0.5734 -> 0.5704 (k=26), because the
+larger EM candidate pool shrinks precision on identifier-free boards; with the
+identifier gate every classic zero-config board is back to its exact baseline
+(Abt-Buy 0.6342, Amazon-Google 0.5126, Walmart-Amazon 0.6647, Dn7 0.5734,
+iTunes-Amazon 0.8667). Tests: `large-corpus.test.ts` pins the keyed and
+identifier-free branches and the 20/32/40/41 budget points.
+
+Also measured and rejected this run (products, three pairs, same protocol):
+
+- Continuous label-free exponential tilt aggregation: 0.6906 / 0.7200 /
+  0.8033, below the 20-neighbour baseline 0.7402 / 0.7018 / 0.8148.
+- Disabling PAVA monotonicity: 0.7344 / 0.7200 / 0.8099 (mixed, net negative);
+  diagnosis: on this candidate set the EM posteriors saturate and PAVA pools
+  the five non-missing `title` levels into one block, giving all of them
+  `m = 0.2` and leaving `exact_match` and `strong_match` at the same 10.32
+  bits; a supervised logistic-regression oracle on the same raw comparison
+  vectors reaches best F1 0.8119 / 0.8537 / 0.8980 (AUC 0.815 / 0.852 / 0.838),
+  so the remaining gap is evidence calibration rather than candidate recall.
+- Capping the EM match prior `lambda` inside the M-step at 0.05 / 0.02:
+  macro 0.7372 / 0.7256 at k=41 (down from 0.7682); capping at 0.15 was
+  neutral at k=20.
+- `conditionalDependence: true`: 0.7402 / 0.6964 / 0.8148.
+- Extra exact blocking pass on `model_number`: no candidate or F1 change;
+  BM25 `k1`/`b` sweeps, per-field drops (`no_description` +0.026 on pair 1
+  but -0.040 on pair 3; minimal field set +0.049 on pair 1 but -0.004 on
+  pair 2) and replacement `title` scorers (`token_set`, `token_sort`,
+  `qgram`, `jaro_winkler`, `ensemble`) were neutral, mixed or worse than
+  `idf_cosine` + `digit_token_set`.
 
 **Productised two-stage rerank pass** (new in this run). The i109 study now
 ships as an opt-in `rerank` option on a `topk` pass (`{ textFields, pool, rrfK? }`,
