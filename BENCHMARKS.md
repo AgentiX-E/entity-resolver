@@ -472,6 +472,46 @@ phone 0.9769, on zip and the value-detected year 0.9763, on zip dropping
 `race_code` 0.9766, dropping the phone comparison 0.9623 (-0.0051), k=30 0.9774.
 `large-corpus.test.ts` pins both branches of the scorer choice.
 
+**Productised two-stage rerank pass** (new in this run). The i109 study now
+ships as an opt-in `rerank` option on a `topk` pass (`{ textFields, pool, rrfK? }`,
+with the pipeline's `{ embedding: { provider } }` supply, the same budget guard
+and cache as `embedding_cosine`): the pass keeps a wider lexical pool per
+record, fuses that ranking with the embedding cosine by reciprocal rank fusion
+and emits the same `topK` pairs. Preparation validates the spec, deduplicates
+texts, checks `maxTexts` (default 4,096) before the first provider call, and
+works for both cross-pool linkage (`linkRecords` takes the embedding options as
+its fourth argument) and undirected dedupe; the SQL backend rejects a rerank
+pass loudly instead of silently diverging from the in-memory candidate set. On
+the committed WDC Block small tables (5,000 x 5,000, 500 positives) the shipped
+BM25 `topk` k=50 row reads **492/500 (0.9840) in 244,783 candidates** and the
+rerank is neutral there (pool 200: 492, 1.2 s; pool 500: 490, 1.9 s; 5,339
+distinct titles embedded in 21-29 s local ONNX, zero tokens) because the board
+is already saturated — the measured gain stays on WDC Block large (0.8540 →
+0.8940 at 5M candidates), which is why the option is opt-in rather than enabled
+by `autoConfigure`. `rerank-blocking.test.ts` pins the fusion order, both
+candidate rules, preparation invariants, cache and budget behaviour.
+
+The same pass on the classic complete-mapping boards (same `bm25 topk` pass,
+pool 50, rrfK 20, title text, local ONNX, zero tokens; candidates unchanged):
+
+| Board | k | BM25 top-k recall | + rerank recall | Δ hits | Candidates |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Abt-Buy (1,097 positives) | 5 | 0.9608 | 0.9599 | −1 | 5,402 |
+| Abt-Buy | 8 | 0.9818 | 0.9854 | +4 | 8,619 |
+| Abt-Buy | 10 | 0.9836 | **0.9927** | +10 | 10,758 |
+| Abt-Buy | 20 | 0.9936 | **0.9964** | +3 | 21,385 |
+| Amazon-Google (1,300 positives) | 5 | 0.9200 | **0.9346** | +19 | 6,627 |
+| Amazon-Google | 8 | 0.9615 | **0.9700** | +11 | 10,479 |
+| Amazon-Google | 10 | 0.9746 | **0.9785** | +5 | 13,019 |
+| Amazon-Google | 20 | 0.9838 | **0.9862** | +3 | 25,347 |
+
+Preparation embedded 2,173 Abt-Buy titles in 8.5-11.9 s and 4,589 Amazon-Google
+titles in 16.7-23.5 s (batch 64, local ONNX); the rerank stage itself took
+84-138 ms per pass. The gain is largest where the lexical cut is tightest
+(Amazon-Google k=5 +1.46 points, k=8 +0.85; Abt-Buy k=10 +0.91), and the only
+negative cell is Abt-Buy k=5 (−1 hit of 1,097), within one hit of the lexical
+baseline.
+
 **Label-free reranking on WDC Block large** (new in this run). The title-only
 BM25 pass ranks neighbours in one stage, and the pool below the k=50 cut still
 holds positives: keeping k=200 / k=500 per left raises positive-set recall from

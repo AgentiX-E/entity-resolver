@@ -116,6 +116,61 @@ vectors cached: 2,000,000 titles at the measured 235 titles/s is about 2.4 h of
 single-process CPU, or an explicit embedding-provider call with its own budget
 guard; the rerank itself is one float dot-product per candidate pair.
 
+## Productised two-stage rerank (iteration 110)
+
+The i109 study is now a shipped, opt-in blocking option rather than a script.
+A `topk` pass takes `rerank: { textFields, pool, rrfK? }` and the pipeline
+takes the same `{ embedding: { provider, maxTexts?, cache?, batchSize? } }`
+provider that `embedding_cosine` uses:
+
+```ts
+const pass = {
+  fields: ['title'],
+  transforms: ['lowercase'],
+  strategy: 'topk',
+  topK: 50,
+  digitTokens: true,
+  scoring: 'bm25',
+  rerank: { textFields: ['title'], pool: 500, rrfK: 20 },
+};
+await runPipeline(records, { ...config, blocking: { passes: [pass] } }, { embedding: { provider } });
+```
+
+- `prepareBlockingRerank` validates the spec before any text is embedded (only
+  a `topk` pass has a pool; text fields must be non-empty and distinct; the
+  pool must be at least `topK`; `rrfK` must be finite and positive), rejects a
+  rerank pass with no provider, deduplicates blank and repeated texts, checks
+  the `maxTexts` budget (default 4,096, the `embedding_cosine` default) before
+  the first provider call, and keys the optional vector cache like the
+  comparison so a text already embedded is never paid for twice.
+- The blocker keeps the wider `pool` by the pass's lexical score (`rounded`
+  score desc, lower id on ties), ranks the pool by embedding cosine (desc,
+  lower id on ties) and keeps `topK` by reciprocal rank fusion
+  `1 / (rrfK + rank)` with one-based ranks. Both candidate rules support it:
+  `topKLinkagePairs` (cross pool, used by `linkRecords`, whose optional fourth
+  argument takes the embedding options) and `topKDedupePairs` (undirected
+  union). The final candidate count is unchanged.
+- A pass that declares a rerank run without prepared vectors throws, and the
+  SQL backend rejects a rerank pass loudly instead of silently producing a
+  different candidate set from the in-memory one.
+
+Check on the committed WDC Block small tables (5,000 x 5,000, 500 positives),
+same `bm25 topk k=50` pass with the local ONNX encoder (zero API tokens):
+
+| Setting | Candidates | Hits / 500 | Recall | Rerank stage |
+| --- | ---: | ---: | ---: | ---: |
+| BM25 top-50 (shipped row) | 244,783 | 492 | 0.9840 | — |
+| pool 200, rrfK 20 | 244,783 | 492 | 0.9840 | 1.2 s |
+| pool 500, rrfK 20 | 244,783 | 490 | 0.9800 | 1.9 s |
+
+Preparation embedded the 5,339 distinct titles across both tables in 21-29 s
+(batch 64, cold cache, 384-dim). The small board is saturated by the shipped
+pass (only 8 positives are missed at all), so the rerank is neutral there;
+the gain is where lexical ranking leaves headroom, as measured on WDC Block
+large (0.8540 → 0.8940 at the same 5M candidates). That is why the option is
+opt-in per pass instead of enabled by `autoConfigure`: whether a second stage
+pays is a per-corpus measurement, not a global default.
+
 ## Candidate selection
 
 Iteration 106 replaced the per-query full sort of the touched neighbourhood
