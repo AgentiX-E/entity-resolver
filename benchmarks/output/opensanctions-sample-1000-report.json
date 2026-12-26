@@ -1,16 +1,16 @@
 {
   "pairs": 1000,
   "positives": 769,
-  "bestF1": 0.9048223350253807,
-  "bestPrecision": 0.8835192069392813,
-  "bestRecall": 0.9271781534460338,
-  "bestThresholdBits": 2.3330062500624167,
-  "f1AtHalf": 0.8943792464484249,
-  "precisionAtHalf": 0.851764705882353,
-  "recallAtHalf": 0.94148244473342,
-  "lambda": 0.8306288360528596,
+  "bestF1": 0.9213180901143241,
+  "bestPrecision": 0.9540389972144847,
+  "bestRecall": 0.8907672301690507,
+  "bestThresholdBits": 1.5104030397865664,
+  "f1AtHalf": 0.9193121693121693,
+  "precisionAtHalf": 0.9353970390309556,
+  "recallAtHalf": 0.9037711313394018,
+  "lambda": 0.7139135720061746,
   "comparisons": [
-    "name:token_sort",
+    "name:token_set",
     "birthDate:date_diff",
     "firstName:ensemble",
     "lastName:ensemble",
@@ -21,6 +21,6 @@
     "address:token_sort",
     "ogrnCode:numeric_diff"
   ],
-  "wallMs": 3190,
+  "wallMs": 2659,
   "sample": "prepared 1000 pairs (769 positive, 0 skipped) from Hugging Face sample_1000 (revision v1); stride 1, limit 0, config sample_1000"
 }

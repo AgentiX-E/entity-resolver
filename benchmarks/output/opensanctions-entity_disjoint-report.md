@@ -4,10 +4,10 @@ Sample: OpenSanctions Pairs official entity_disjoint split (prepared 3000 pairs 
 
 | Reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
-| Best operating point (weight bits) | 0.8389 | 0.7709 | 0.9200 |
-| Fixed 0.5 probability cut | 0.8185 | 0.7213 | 0.9462 |
+| Best operating point (weight bits) | 0.8608 | 0.8065 | 0.9231 |
+| Fixed 0.5 probability cut | 0.8498 | 0.7844 | 0.9272 |
 
-EM prior lambda 0.8820; comparisons: name:token_sort, birthDate:date_diff, lastName:ensemble, firstName:ensemble, phone:exact, modifiedAt:date_diff, address:token_sort, incorporationDate:date_diff, ogrnCode:numeric_diff, kppCode:exact.
+EM prior lambda 0.7911; comparisons: name:token_set, birthDate:date_diff, lastName:ensemble, firstName:ensemble, phone:exact, modifiedAt:date_diff, address:token_sort, incorporationDate:date_diff, ogrnCode:numeric_diff, kppCode:exact.
 
 | Published baseline (paper v3, 3,000-pair split) | F1 | LLM | Stack |
 | --- | ---: | --- | --- |

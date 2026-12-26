@@ -823,32 +823,44 @@ rather than sandbox probes, and both datasets are the official releases:
 
   | Split | pairs / positive | Best F1 | P | R | 0.5 cut F1 | λ | ms |
   | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-  | common_analyst_judged | 3000 / 1950 | 0.8503 | 0.8335 | 0.8677 | 0.8225 | 0.7862 | 9688 |
-  | analyst + auto_merge | 4000 / 2950 | 0.8888 | 0.8564 | 0.9237 | 0.8709 | 0.8738 | 7275 |
-  | entity_disjoint | 3000 / 1950 | 0.8389 | 0.7709 | 0.9200 | 0.8185 | 0.8820 | 3339 |
-  | source_disjoint | 3000 / 2865 | 0.9773 | 0.9556 | 1.0000 | 0.9227 | 0.8776 | 3694 |
-  | temporal | 2000 / 1659 | 0.9089 | 0.8364 | 0.9952 | 0.8934 | 0.9059 | 2604 |
-  | script_eval | 2000 / 1283 | 0.8608 | 0.8279 | 0.8963 | 0.8358 | 0.7868 | 11229 |
+  | common_analyst_judged | 3000 / 1950 | 0.8735 | 0.8968 | 0.8513 | 0.8716 | 0.6355 | 4823 |
+  | analyst + auto_merge | 4000 / 2950 | 0.9152 | 0.9334 | 0.8976 | 0.9031 | 0.7272 | 3785 |
+  | entity_disjoint | 3000 / 1950 | 0.8608 | 0.8065 | 0.9231 | 0.8498 | 0.7911 | 2040 |
+  | source_disjoint | 3000 / 2865 | 0.9771 | 0.9553 | 1.0000 | 0.8809 | 0.7950 | 2274 |
+  | temporal | 2000 / 1659 | 0.9283 | 0.8759 | 0.9873 | 0.8879 | 0.8281 | 1663 |
+  | script_eval | 2000 / 1283 | 0.8858 | 0.8683 | 0.9041 | 0.8816 | 0.6843 | 5220 |
 
   On the paper's primary 3,000-pair analyst-judged split the zero-config stage
-  reads **0.8503 best F1**, 0.77 point below nomenklatura RegressionV1
+  reads **0.8735 best F1**, **1.55 points above** nomenklatura RegressionV1
   (0.8580, the published production rule matcher, 0.15 decision threshold) and
-  below every LLM arm (gpt-5-nano 0.8957, deepseek-r1-qwen-14b 0.9427, gpt-4o
-  0.9751, claude-opus-4.5 0.9775, claude-sonnet-4.5 0.9783, gpt-5.2-pro
-  0.9805), at zero tokens and 9.7 s. The earlier 0.9446 / 0.9451 readings came
-  from stride samples of the full corpus (positive ratio 0.77-0.89) and are
-  not comparable to the paper's stratified 0.65-positive analyst split. The
-  gap is traced to field selection: `generateComparisons` keeps the first ten
-  detected fields in record-key order, which on this schema admits
-  `wikidataId`, `description`, `ogrnCode`, `incorporationDate` and gives the
-  multi-valued `name` a `token_sort` comparator, while `birthPlace`,
-  `nationality`, `country`, `gender`, `idNumber`, `passportNumber`, `taxId`
-  and the remaining identifiers never reach the comparison vector; closing it
-  is the next engine task (field ranking by informativeness, name-set scoring,
-  calibrated 0.5 cut).
-  The gated Hugging Face release is now readable by the organisation token:
-  config `sample_1000` (1,000 pairs, 769 positive) reads **0.9048 best F1**
-  (P 0.8835 / R 0.9272, 0.8944 at the 0.5 cut, λ 0.8306, 3.2 s).
+  above Llama-3.1-8B (0.7653), below gpt-5-nano (0.8957) and the remaining LLM
+  arms (deepseek-r1-qwen-14b 0.9427, gpt-4o 0.9751, claude-opus-4.5 0.9775,
+  claude-sonnet-4.5 0.9783, gpt-5.2-pro 0.9805), at zero tokens and 4.8 s.
+  The first official run read 0.8503 with `name:token_sort` on the alias list;
+  a multi-valued name column is a set of names (a short list contained in a
+  longer one is the same entity), and `generateComparisons` now selects
+  `token_set` for multi-valued `name`/`surname`/`company` columns rather than
+  `token_sort`, which compared the joined sorted strings and charged for every
+  extra alias. Measured effect on the six splits: analyst-judged 0.8503 →
+  0.8735, analyst + auto-merge 0.8888 → 0.9152, entity_disjoint 0.8389 →
+  0.8608, temporal 0.9089 → 0.9283, script_eval 0.8608 → 0.8858, source_disjoint
+  0.9773 → 0.9771 (-0.0002, recall already 1.0000); the fixed 0.5 cut rises
+  0.8225 → 0.8716 as λ moves 0.7862 → 0.6355; MaDI-Bench (music
+  `tracks`/`genre` stay `token_sort`) is unchanged at 0.9133 / 0.7387 / 0.9843
+  / 0.7776 and the multi-valued noise fallback (`jaro_winkler`) still applies
+  to both token scorers. The earlier 0.9446 / 0.9451 readings came from stride
+  samples of the full corpus (positive ratio 0.77-0.89) and are not comparable
+  to the paper's stratified 0.65-positive analyst split. What remains between
+  0.8735 and the LLM frontier is field selection: `generateComparisons` keeps
+  the first ten detected fields in record-key order, which on this schema
+  admits `wikidataId`, `description`, `ogrnCode` and `incorporationDate` while
+  `birthPlace`, `nationality`, `country`, `gender`, `idNumber`, `passportNumber`
+  and `taxId` never reach the comparison vector; ranking fields by
+  informativeness and calibrating the 0.5 cut is the next engine task. The
+  gated Hugging Face release is readable by the organisation token: config
+  `sample_1000` (1,000 pairs, 769 positive) reads **0.9213 best F1** (P 0.9540
+  / R 0.8908, 0.9193 at the 0.5 cut, λ 0.7139, 2.7 s), 0.9048 before the
+  token-set change.
 - **NCVR 5-party official archive.** The Leipzig host remains unreachable
   (connect timeout from the sandbox and from the runner), so the archive was
   located on a public GitHub mirror of the benchmark datasets
@@ -864,7 +876,7 @@ rather than sandbox probes, and both datasets are the official releases:
   different `recid` (same-block negatives keep the task from collapsing to
   trivial surname mismatches), and emits 20,000 pairs (10,000 positive /
   10,000 negative). Zero-config reads **0.9959 best F1** (P 0.9943 / R 0.9975,
-  λ 0.9744, 2.6 s) with `name:ensemble`, `firstName:ensemble`,
+  λ 0.9744, 1.8 s) with `name:ensemble`, `firstName:ensemble`,
   `lastName:ensemble`, `address:token_sort`, `postcode:jaro_winkler`; the fixed
   0.5 probability cut reads 0.6717 because the EM prior saturates at 0.9744
   with this positive ratio, the same calibration gap already recorded for
