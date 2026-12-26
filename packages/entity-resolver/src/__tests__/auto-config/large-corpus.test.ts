@@ -132,3 +132,19 @@ describe('term-frequency default', () => {
     expect(config.tfFields).toBeUndefined();
   });
 });
+
+describe('graded postcode comparison', () => {
+  it('grades a schema-named postcode with jaro_winkler', () => {
+    const { config } = autoConfigure(records);
+    const zip = config.comparisons.find((c) => c.field === 'zip_code');
+    expect(zip?.scorerName).toBe('jaro_winkler');
+  });
+
+  it('keeps an exact comparison for a value-detected postcode column (a year)', () => {
+    const { config, fields } = autoConfigure(records);
+    const year = fields.find((f) => f.name === 'birth_year');
+    expect(year?.semanticType).toBe('postcode');
+    const comparison = config.comparisons.find((c) => c.field === 'birth_year');
+    expect(comparison?.scorerName).toBe('exact');
+  });
+});

@@ -47,6 +47,12 @@ export interface DetectedField {
   readonly unique?: boolean;
   /** Internal hint: comma/semicolon-delimited multi-value field. */
   readonly multiValue?: boolean;
+  /**
+   * Internal hint: the column name matched a schema pattern, so the detected
+   * type is the schema author's declared intent rather than a guess from the
+   * value distribution.
+   */
+  readonly nameMatched?: boolean;
 }
 
 /** Complete auto-configuration result. */
@@ -233,6 +239,7 @@ export function detectFields(records: readonly RawRecord[]): DetectedField[] {
       semanticType,
       confidence,
       cardinality,
+      nameMatched: nameType !== null,
       unique: nonNull.length > 0 && cardinality === nonNull.length,
       nullRatio: (values.length - nonNull.length) / values.length,
       isNumeric: (() => {
@@ -357,7 +364,11 @@ const SCORER_MAP: Readonly<Record<SemanticType, string>> = {
   surname: 'ensemble', // I35: Same ensemble for surnames — handles spelling variants
   address: 'token_sort', // I35: noise-aware — upgraded to jaro_winkler if cardinality < 0.5
   city: 'levenshtein',
-  postcode: 'exact',
+  // A postcode is a short code: one transposed or OCR-confused character still
+  // leaves most of the code, so a graded similarity keeps evidence an exact
+  // comparison would throw away. `generateComparisons` keeps `exact` for a
+  // column that merely looks like a postcode (a four-digit birth year).
+  postcode: 'jaro_winkler',
   date: 'date_diff',
   company: 'ensemble', // I35: Company names benefit from ensemble (abbreviations + reordering)
   // Product titles are the one field type where the measurement is unambiguous:
@@ -662,6 +673,14 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
       .map((f) => {
         // `SCORER_MAP` covers every semantic type exhaustively.
         let scorer = SCORER_MAP[f.semanticType];
+
+        // A schema-named postcode is a typed code whose single-character edits
+        // are evidence; a column only guessed to be one from its shape (a year,
+        // a small count) is an exact value, because a neighbouring number is a
+        // different fact rather than a typo.
+        if (f.semanticType === 'postcode' && f.nameMatched !== true) {
+          scorer = 'exact';
+        }
 
         // ── Short-code scorer selection (I36) ──
         if (f.shortCode) {
