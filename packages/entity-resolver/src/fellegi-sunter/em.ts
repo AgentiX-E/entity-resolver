@@ -19,6 +19,12 @@ import { MISSING_LEVEL, comparisonKey } from '../matching/comparison.js';
 import type { ComparisonSpec, ComparisonVector } from '../matching/comparison.js';
 import { createDefaultParameters, freezeParameters } from './parameters.js';
 import type { FSParameters } from './parameters.js';
+import {
+  estimateConditionalInteractions,
+  type ConditionalDependenceOption,
+  type FieldPairInteraction,
+} from './conditional-dependence.js';
+import { weightToProbability } from './match-weight.js';
 
 /** Configuration for the EM algorithm. */
 export interface EMOptions {
@@ -70,6 +76,19 @@ export interface EMOptions {
    * `not_match` and lose the configured ordering entirely.
    */
   readonly levelRanks?: ReadonlyMap<string, number>;
+  /**
+   * Price pairwise conditional dependence between comparisons with a
+   * log-linear interaction contrast fitted after EM from the final
+   * posteriors. Disabled by default; see `conditional-dependence.ts`.
+   *
+   * With this enabled the returned `parameters` carry the estimated
+   * interaction tables and `posteriors` are refreshed under the corrected
+   * log-odds; `logLikelihood` and its history still describe the main-effect
+   * EM fit that produced them. For a caller that has unblocked random pairs,
+   * the chance side of the contrast should come from those rows
+   * (`trainFromLevels` supplies them).
+   */
+  readonly conditionalDependence?: ConditionalDependenceOption;
 }
 
 /** Result of EM parameter estimation. */
@@ -181,6 +200,10 @@ export function levelRanksFromSpecs(specs: readonly ComparisonSpec[]): Map<strin
 export function estimateFromKeyRows(
   pairKeyRows: readonly (readonly string[])[],
   options: EMOptions = {},
+  context: {
+    readonly chanceKeyRows?: readonly (readonly string[])[];
+    readonly categories?: readonly (readonly string[])[];
+  } = {},
 ): EMResult {
   // A single E/M round is the minimum needed to produce any log-likelihood,
   // so an iteration budget of zero (or less) is promoted to one.
@@ -319,14 +342,99 @@ export function estimateFromKeyRows(
     }
   }
 
+  let parameters = toParameters(bestState, corpus.keys);
+  let posteriors = bestResult.posteriors;
+
+  if (options.conditionalDependence !== undefined && options.conditionalDependence !== false) {
+    const firstRow = corpus.pairKeys[0]!;
+    const keys: string[] = [];
+    for (const keyOfPosition of firstRow) {
+      keys.push(fieldFromKey(corpus.keys[keyOfPosition]!));
+    }
+    if (keys.length >= 2) {
+      const labelOfKey = corpus.keys.map(levelFromKey);
+      const candidateRows = corpus.pairKeys.map((row) => row.map((k) => labelOfKey[k]!));
+      const chanceRows = context.chanceKeyRows?.map((row) => row.map(levelFromKey));
+      const interactions = estimateConditionalInteractions({
+        keys,
+        candidateRows,
+        posteriors: bestResult.posteriors,
+        ...(chanceRows === undefined ? {} : { chanceRows }),
+        ...(context.categories === undefined ? {} : { categories: context.categories }),
+        option: options.conditionalDependence,
+      });
+      if (interactions.length > 0) {
+        parameters = { ...parameters, interactions };
+        posteriors = refreshPosteriorsWithInteractions(corpus, bestState, interactions);
+      }
+    }
+  }
+
   return {
-    parameters: toParameters(bestState, corpus.keys),
+    parameters,
     iterations: bestIteration,
     converged: bestResult.converged,
     logLikelihood: bestResult.logLikelihood,
     logLikelihoodHistory: bestResult.logLikelihoodHistory,
-    posteriors: bestResult.posteriors,
+    posteriors,
   };
+}
+
+/** Label portion of a composed `field:level` key (the same split as weights). */
+function levelFromKey(key: string): string {
+  return key.slice(key.lastIndexOf(':') + 1);
+}
+
+/**
+ * Recompute per-pair posteriors under the extended log-odds.
+ *
+ * The interaction tables were estimated from the main-effect posteriors; the
+ * returned model scores with the correction added to the log-odds, so the
+ * reported posteriors are refreshed to match that score:
+ *   P(match | γ) = 2^(M_FS + Σ δ) / (1 + 2^(M_FS + Σ δ)).
+ */
+function refreshPosteriorsWithInteractions(
+  corpus: IndexedCorpus,
+  state: IndexedState,
+  interactions: readonly FieldPairInteraction[],
+): number[] {
+  const N = corpus.pairKeys.length;
+  const logM = new Float64Array(corpus.keys.length);
+  const logU = new Float64Array(corpus.keys.length);
+  for (let i = 0; i < corpus.keys.length; i++) {
+    logM[i] = safeLog(state.m[i]!);
+    logU[i] = safeLog(state.u[i]!);
+  }
+
+  const labelOfKey = corpus.keys.map(levelFromKey);
+  const firstRow = corpus.pairKeys[0]!;
+  const fieldPosition = new Map<string, number>();
+  for (let p = 0; p < firstRow.length; p++) {
+    fieldPosition.set(fieldFromKey(corpus.keys[firstRow[p]!]!), p);
+  }
+  const tables = interactions.map((table) => ({
+    posA: fieldPosition.get(table.fieldA)!,
+    posB: fieldPosition.get(table.fieldB)!,
+    weights: table.weights,
+  }));
+
+  const logPrior = safeLog(state.lambda) - safeLog(1 - state.lambda);
+  const posteriors = new Array<number>(N);
+  for (let i = 0; i < N; i++) {
+    const row = corpus.pairKeys[i]!;
+    let logOddsNats = logPrior;
+    for (const key of row) {
+      logOddsNats += logM[key]! - logU[key]!;
+    }
+    let correctionBits = 0;
+    for (const table of tables) {
+      const levelA = labelOfKey[row[table.posA]!]!;
+      const levelB = labelOfKey[row[table.posB]!]!;
+      correctionBits += table.weights.get(levelA)?.get(levelB) ?? 0;
+    }
+    posteriors[i] = weightToProbability(logOddsNats / Math.LN2 + correctionBits);
+  }
+  return posteriors;
 }
 
 // ═══════════════════════════════════════════════════════════════

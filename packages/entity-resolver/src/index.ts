@@ -294,6 +294,19 @@ export {
 export type { CorrelationWarning, CorrelationReport } from './fellegi-sunter/field-independence.js';
 export { analyzeFieldCorrelations } from './fellegi-sunter/field-independence.js';
 
+export type {
+  ConditionalDependenceOptions,
+  ConditionalDependenceOption,
+  ConditionalDependenceEstimateInput,
+  FieldPairInteraction,
+} from './fellegi-sunter/conditional-dependence.js';
+export {
+  DEFAULT_INTERACTION_PRIOR_STRENGTH,
+  estimateConditionalInteractions,
+  interactionWeightAt,
+  resolveConditionalDependenceOption,
+} from './fellegi-sunter/conditional-dependence.js';
+
 // Interactive Diagnostics & Enhanced TF (I39)
 export {
   buildWaterfallChart,

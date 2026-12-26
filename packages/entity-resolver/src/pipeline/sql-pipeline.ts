@@ -32,6 +32,10 @@ import type { ComparisonLevel, ComparisonSpec } from '../matching/comparison.js'
 import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
 import { weightToProbability } from '../fellegi-sunter/match-weight.js';
 import type { FSParameters } from '../fellegi-sunter/parameters.js';
+import type {
+  ConditionalDependenceOption,
+  FieldPairInteraction,
+} from '../fellegi-sunter/conditional-dependence.js';
 import { DEFAULT_LEVEL_THRESHOLD, resolveLevelThreshold } from '../matching/comparison.js';
 import { requiresCorpus } from '../matching/corpus-stats.js';
 import {
@@ -223,6 +227,9 @@ export async function runSqlPipeline(
     ...(config.continuousAggregation === undefined
       ? {}
       : { continuous: resolveContinuousAggregation(config.continuousAggregation) }),
+    ...(config.conditionalDependence === undefined
+      ? {}
+      : { conditionalDependence: config.conditionalDependence }),
   });
 
   return gateSqlResult(result, config, { left: prepared });
@@ -285,6 +292,9 @@ export async function runSqlLinkage(
     ...(config.continuousAggregation === undefined
       ? {}
       : { continuous: resolveContinuousAggregation(config.continuousAggregation) }),
+    ...(config.conditionalDependence === undefined
+      ? {}
+      : { conditionalDependence: config.conditionalDependence }),
   });
 
   return gateSqlResult(result, config, { left: leftPrepared, right: rightPrepared });
@@ -341,6 +351,8 @@ interface PipelineArgs {
   readonly embedding?: EmbeddingRunOptions;
   /** Continuous tilt options; absent, discrete level aggregation is used. */
   readonly continuous?: ResolvedContinuousAggregation;
+  /** Pairwise conditional-dependence extension for the discrete weights. */
+  readonly conditionalDependence?: ConditionalDependenceOption;
 }
 
 async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult> {
@@ -699,6 +711,9 @@ ${joins.join('\n')}`,
       const trained = trainFromLevels(rows, comparisons, {
         randomRows,
         ...(matchRateBound === undefined ? {} : { initialMatchRate: matchRateBound }),
+        ...(args.conditionalDependence === undefined
+          ? {}
+          : { conditionalDependence: args.conditionalDependence }),
       });
       const parameters = trained?.parameters ?? uniformParameters(comparisons);
       // ── Stage 4: score in one pass over the level table ──
@@ -707,7 +722,9 @@ ${joins.join('\n')}`,
           ? formatWeight(priorLogOdds(parameters.lambda))
           : `${formatWeight(priorLogOdds(parameters.lambda))} + (${comparisons
               .map((c) => `COALESCE(${renderWeightExpr(c, parameters)},0)`)
-              .join('+')})${tfTerm}`;
+              .join(
+                '+',
+              )})${renderInteractionSqlExpr(comparisons, parameters.interactions)}${tfTerm}`;
     }
     const emMs = performance.now() - t2;
 
@@ -1129,6 +1146,67 @@ function renderWeightExpr(c: ComparisonSpec, parameters: FSParameters): string {
 
 function formatWeight(value: number): string {
   return Number.isFinite(value) ? value.toFixed(6) : '0';
+}
+
+/**
+ * Render the conditional-dependence corrections as an additive SQL term.
+ *
+ * Mirrors `computeAggregateMatchWeight`: each interaction table contributes a
+ * CASE over the two comparisons' level columns, matching labelled cells that
+ * the estimator kept; cells absent from the table contribute zero. Tables that
+ * name a comparison not present in this run (or carry no usable cell) are
+ * skipped, and no interaction leaves the score expression untouched.
+ *
+ * @internal — exported for unit tests of the generated SQL.
+ */
+export function renderInteractionSqlExpr(
+  comparisons: readonly ComparisonSpec[],
+  interactions: readonly FieldPairInteraction[] | undefined,
+): string {
+  if (interactions === undefined || interactions.length === 0) return '';
+  const specByKey = new Map(
+    comparisons.map((comparison) => [comparisonKey(comparison), comparison]),
+  );
+  const indexMaps = new Map<string, Map<string, number>>();
+  const indicesOf = (key: string): Map<string, number> | undefined => {
+    const cached = indexMaps.get(key);
+    if (cached !== undefined) return cached;
+    const spec = specByKey.get(key);
+    if (spec === undefined) return undefined;
+    const map = new Map<string, number>();
+    for (const [index, level] of comparisonLevels(spec).entries()) {
+      if (!map.has(level.label)) map.set(level.label, index);
+    }
+    if (!spec.levels.some((level) => level.isNull === true) && !map.has(MISSING_LEVEL)) {
+      map.set(MISSING_LEVEL, MISSING_LEVEL_INDEX);
+    }
+    if (!map.has('not_match')) map.set('not_match', NO_LEVEL);
+    indexMaps.set(key, map);
+    return map;
+  };
+
+  const terms: string[] = [];
+  for (const table of interactions) {
+    const mapA = indicesOf(table.fieldA);
+    const mapB = indicesOf(table.fieldB);
+    if (mapA === undefined || mapB === undefined) continue;
+    const columnA = `${esc(table.fieldA)}_level`;
+    const columnB = `${esc(table.fieldB)}_level`;
+    const cases: string[] = [];
+    for (const [levelA, row] of table.weights) {
+      const indexA = mapA.get(levelA);
+      if (indexA === undefined) continue;
+      for (const [levelB, weight] of row) {
+        const indexB = mapB.get(levelB);
+        if (indexB === undefined || weight === 0) continue;
+        cases.push(
+          `WHEN ${columnA} = ${indexA} AND ${columnB} = ${indexB} THEN ${formatWeight(weight)}`,
+        );
+      }
+    }
+    if (cases.length > 0) terms.push(`CASE ${cases.join(' ')} ELSE 0 END`);
+  }
+  return terms.length === 0 ? '' : ` + (${terms.join(' + ')})`;
 }
 
 // ─── SQL expression rendering ─────────────────────────────────────

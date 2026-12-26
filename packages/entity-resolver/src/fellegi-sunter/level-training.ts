@@ -18,6 +18,7 @@ import type { FSParameters } from './parameters.js';
 import { MISSING_LEVEL, comparisonKey } from '../matching/comparison.js';
 import type { ComparisonSpec, ComparisonVector } from '../matching/comparison.js';
 import { priorWeight, weightToProbability } from './match-weight.js';
+import { interactionWeightAt } from './conditional-dependence.js';
 
 /**
  * One candidate pair as the SQL layer reports it: the level index each
@@ -143,8 +144,11 @@ export function trainFromLevels(
       ? Math.min(0.5, Math.max(1 / (rows.length + 1), initialMatchRate))
       : undefined;
 
+  const conditional = options.conditionalDependence;
   const fit = (
     fixedU: Map<string, number> | undefined,
+    chanceKeyRows: readonly (readonly string[])[] | undefined,
+    categories: readonly (readonly string[])[] | undefined,
   ): {
     parameters: FSParameters;
     iterations: number;
@@ -153,18 +157,25 @@ export function trainFromLevels(
     logLikelihoodHistory: readonly number[];
     posteriors: readonly number[];
   } => {
-    const result = estimateFromKeyRows(keyRows, {
-      maxIterations: 40,
-      epsilon: 1e-7,
-      ...emOptions,
-      ...(fixedU === undefined ? {} : { fixedU: true }),
-      levelRanks,
-      initialState: {
-        ...(fixedU === undefined ? {} : { u: fixedU }),
-        ...(lambda0 === undefined ? {} : { lambda: lambda0 }),
-        m,
+    const result = estimateFromKeyRows(
+      keyRows,
+      {
+        maxIterations: 40,
+        epsilon: 1e-7,
+        ...emOptions,
+        ...(fixedU === undefined ? {} : { fixedU: true }),
+        levelRanks,
+        initialState: {
+          ...(fixedU === undefined ? {} : { u: fixedU }),
+          ...(lambda0 === undefined ? {} : { lambda: lambda0 }),
+          m,
+        },
       },
-    });
+      {
+        ...(chanceKeyRows === undefined ? {} : { chanceKeyRows }),
+        ...(categories === undefined ? {} : { categories }),
+      },
+    );
     return {
       parameters: result.parameters,
       iterations: result.iterations,
@@ -188,7 +199,21 @@ export function trainFromLevels(
   // wins.
   const fixedU =
     randomRows && randomRows.length >= 2 ? levelFrequencies(randomRows, specs) : undefined;
-  const fitted = fit(fixedU);
+  // The conditional-dependence step needs the chance rows' labels (not just the
+  // smoothed u marginal) and the full level vocabulary for Laplace smoothing;
+  // build both only when the option is on so the default path stays untouched.
+  const chanceKeyRows =
+    conditional !== undefined &&
+    conditional !== false &&
+    fixedU !== undefined &&
+    randomRows !== undefined
+      ? levelRowsToKeys(randomRows, specs)
+      : undefined;
+  const categories =
+    conditional !== undefined && conditional !== false
+      ? specs.map((spec) => comparisonLabels(spec))
+      : undefined;
+  const fitted = fit(fixedU, chanceKeyRows, categories);
   return {
     parameters: fitted.parameters,
     iterations: fitted.iterations,
@@ -465,11 +490,14 @@ export function scoreLevelRow(
   parameters: FSParameters,
 ): number {
   let weight = priorLogOdds(parameters.lambda);
+  const levels = new Map<string, string>();
   for (let i = 0; i < specs.length; i++) {
     const spec = specs[i]!;
-    weight += levelWeight(spec, levelLabel(spec, row[i] ?? NO_LEVEL), parameters);
+    const label = levelLabel(spec, row[i] ?? NO_LEVEL);
+    levels.set(comparisonKey(spec), label);
+    weight += levelWeight(spec, label, parameters);
   }
-  return weight;
+  return weight + interactionWeightAt(parameters.interactions, levels);
 }
 
 /** Match probability for one level row. */

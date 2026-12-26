@@ -3,6 +3,7 @@ import { ValidationError } from '../errors/hierarchy.js';
 // Represents m-probability, u-probability, and lambda (prior match probability).
 
 import type { ComparisonVector } from '../matching/comparison.js';
+import type { FieldPairInteraction } from './conditional-dependence.js';
 
 /**
  * Fellegi-Sunter model parameters.
@@ -26,6 +27,12 @@ export interface FSParameters {
    * there's only a 1% chance the name field coincidentally matches exactly.
    */
   readonly uProbabilities: ReadonlyMap<string, number>;
+  /**
+   * Pairwise log-linear interaction corrections for coupled comparisons, in
+   * log2 bits. Absent for the plain conditional-independence model; see
+   * `conditional-dependence.ts` for the contrast and its estimation.
+   */
+  readonly interactions?: readonly FieldPairInteraction[];
 }
 
 /**
@@ -121,11 +128,13 @@ export function cloneParametersMutable(params: FSParameters): {
   lambda: number;
   mProbabilities: Map<string, number>;
   uProbabilities: Map<string, number>;
+  interactions?: readonly FieldPairInteraction[];
 } {
   return {
     lambda: params.lambda,
     mProbabilities: new Map(params.mProbabilities),
     uProbabilities: new Map(params.uProbabilities),
+    ...(params.interactions === undefined ? {} : { interactions: params.interactions }),
   };
 }
 
@@ -136,11 +145,13 @@ export function freezeParameters(params: {
   lambda: number;
   mProbabilities: Map<string, number>;
   uProbabilities: Map<string, number>;
+  interactions?: readonly FieldPairInteraction[];
 }): FSParameters {
   return {
     lambda: params.lambda,
     mProbabilities: new Map(params.mProbabilities),
     uProbabilities: new Map(params.uProbabilities),
+    ...(params.interactions === undefined ? {} : { interactions: params.interactions }),
   };
 }
 
@@ -162,6 +173,45 @@ export function validateParameters(params: FSParameters): void {
     const u = params.uProbabilities.get(key);
     if (u !== undefined && (u < 0 || u > 1)) {
       throw new ValidationError(`u-probability for "${key}" out of range: ${u}`);
+    }
+  }
+
+  if (params.interactions !== undefined) {
+    const rawInteractions: unknown = params.interactions;
+    if (!Array.isArray(rawInteractions)) {
+      throw new ValidationError('interactions must be an array of field-pair tables');
+    }
+    for (const rawTable of rawInteractions as readonly unknown[]) {
+      if (rawTable === null || typeof rawTable !== 'object') {
+        throw new ValidationError('interaction table must name two fields and carry a weight map');
+      }
+      const table = rawTable as {
+        readonly fieldA?: unknown;
+        readonly fieldB?: unknown;
+        readonly weights?: unknown;
+      };
+      if (
+        typeof table.fieldA !== 'string' ||
+        typeof table.fieldB !== 'string' ||
+        typeof (table.weights as { readonly get?: unknown } | undefined)?.get !== 'function'
+      ) {
+        throw new ValidationError('interaction table must name two fields and carry a weight map');
+      }
+      for (const [levelA, row] of table.weights as ReadonlyMap<unknown, unknown>) {
+        if (
+          typeof levelA !== 'string' ||
+          typeof (row as { readonly get?: unknown } | null | undefined)?.get !== 'function'
+        ) {
+          throw new ValidationError('interaction weight rows must be level -> weight maps');
+        }
+        for (const [levelB, weight] of row as ReadonlyMap<unknown, unknown>) {
+          if (typeof levelB !== 'string' || !Number.isFinite(weight)) {
+            throw new ValidationError(
+              `interaction weight for "${levelA}" × "${levelB}" must be a finite number`,
+            );
+          }
+        }
+      }
     }
   }
 }

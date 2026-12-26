@@ -45,6 +45,7 @@ import {
   computeTermFrequencyCorrection,
   TFAdjustmentLookup,
 } from '../fellegi-sunter/tf-adjust.js';
+import type { ConditionalDependenceOption } from '../fellegi-sunter/conditional-dependence.js';
 import { weightToProbability } from '../fellegi-sunter/match-weight.js';
 import { comparisonKey, generateComparisonVectors } from '../matching/comparison.js';
 import {
@@ -94,6 +95,13 @@ export interface PipelineConfig {
    * measured cells.
    */
   readonly continuousAggregation?: ContinuousAggregationOptions;
+  /**
+   * Pairwise conditional-dependence extension of the Fellegi-Sunter weights:
+   * fit log-linear interaction contrasts between coupled comparisons after EM
+   * (see `fellegi-sunter/conditional-dependence.ts`). Absent or false, the
+   * model keeps the conditional-independence weights.
+   */
+  readonly conditionalDependence?: ConditionalDependenceOption;
 }
 
 /** Pipeline execution options. */
@@ -351,6 +359,9 @@ export async function runPipeline(
       ...(options?.maxEmIterations === undefined ? {} : { maxIterations: options.maxEmIterations }),
       ...(options?.emEpsilon === undefined ? {} : { epsilon: options.emEpsilon }),
       ...(options?.maxEmPairs ? { maxPairs: options.maxEmPairs } : {}),
+      ...(config.conditionalDependence === undefined
+        ? {}
+        : { conditionalDependence: config.conditionalDependence }),
     };
     // Same estimator as the SQL pushdown path: u from chance pairs, m from
     // the blocked candidates, so both paths report one set of weights.

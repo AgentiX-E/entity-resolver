@@ -2,6 +2,7 @@
 // Enables save/load of trained models for production deployment without re-training.
 
 import type { FSParameters } from '../fellegi-sunter/parameters.js';
+import type { FieldPairInteraction } from './conditional-dependence.js';
 import { ParseError } from '../errors/hierarchy.js';
 import { validateParameters } from '../fellegi-sunter/parameters.js';
 import type { EMResult } from '../fellegi-sunter/em.js';
@@ -31,10 +32,17 @@ export interface SerializedModel {
   readonly matchThreshold: number;
 }
 
+interface SerializedFieldPairInteraction {
+  readonly fieldA: string;
+  readonly fieldB: string;
+  readonly weights: Record<string, Record<string, number>>;
+}
+
 interface SerializedFSParameters {
   readonly lambda: number;
   readonly mProbabilities: Record<string, number>;
   readonly uProbabilities: Record<string, number>;
+  readonly interactions?: readonly SerializedFieldPairInteraction[];
 }
 
 interface SerializedComparisonSpec {
@@ -225,6 +233,13 @@ export function deserializeFSParamsFromJSON(json: string): FSParameters {
     lambda: Number(raw.lambda),
     mProbabilities: new Map(Object.entries((raw.mProbabilities as Record<string, number>) ?? {})),
     uProbabilities: new Map(Object.entries((raw.uProbabilities as Record<string, number>) ?? {})),
+    ...(raw.interactions === undefined
+      ? {}
+      : {
+          interactions: parseSerializedInteractions(
+            raw.interactions as readonly SerializedFieldPairInteraction[],
+          ),
+        }),
   };
 
   validateParameters(params);
@@ -238,7 +253,35 @@ function serializeFSParams(params: FSParameters): SerializedFSParameters {
     lambda: params.lambda,
     mProbabilities: Object.fromEntries(params.mProbabilities),
     uProbabilities: Object.fromEntries(params.uProbabilities),
+    ...(params.interactions === undefined
+      ? {}
+      : {
+          interactions: params.interactions.map((table) => ({
+            fieldA: table.fieldA,
+            fieldB: table.fieldB,
+            weights: Object.fromEntries(
+              [...table.weights].map(([levelA, row]) => [levelA, Object.fromEntries(row)]),
+            ),
+          })),
+        }),
   };
+}
+
+/**
+ * Rebuild interaction tables from a shape already accepted by
+ * `validateSerializedFSParams`, so every field is known to be present and
+ * numeric before this runs.
+ */
+function parseSerializedInteractions(
+  raw: readonly SerializedFieldPairInteraction[],
+): readonly FieldPairInteraction[] {
+  return raw.map((entry) => {
+    const weights = new Map<string, ReadonlyMap<string, number>>();
+    for (const [levelA, row] of Object.entries(entry.weights)) {
+      weights.set(levelA, new Map(Object.entries(row)));
+    }
+    return { fieldA: entry.fieldA, fieldB: entry.fieldB, weights };
+  });
 }
 
 function serializeComparisonSpec(spec: ComparisonSpec): SerializedComparisonSpec {
@@ -288,6 +331,40 @@ function validateSerializedFSParams(raw: Record<string, unknown>): string[] {
     for (const [key, val] of Object.entries(raw.uProbabilities)) {
       if (typeof val !== 'number' || val < 0 || val > 1) {
         errors.push(`parameters.uProbabilities["${key}"]: must be in [0, 1]`);
+      }
+    }
+  }
+
+  if (raw.interactions !== undefined) {
+    if (!Array.isArray(raw.interactions)) {
+      errors.push('parameters.interactions must be an array');
+    } else {
+      for (let i = 0; i < raw.interactions.length; i++) {
+        const entry: unknown = raw.interactions[i];
+        if (!isRecord(entry)) {
+          errors.push(`parameters.interactions[${i}]: must be an object`);
+          continue;
+        }
+        if (typeof entry.fieldA !== 'string' || typeof entry.fieldB !== 'string') {
+          errors.push(`parameters.interactions[${i}]: must carry string fieldA and fieldB`);
+        }
+        if (!isRecord(entry.weights)) {
+          errors.push(`parameters.interactions[${i}].weights must be a record`);
+          continue;
+        }
+        for (const [levelA, row] of Object.entries(entry.weights)) {
+          if (!isRecord(row)) {
+            errors.push(`parameters.interactions[${i}].weights["${levelA}"] must be a record`);
+            continue;
+          }
+          for (const [levelB, weight] of Object.entries(row)) {
+            if (typeof weight !== 'number' || !Number.isFinite(weight)) {
+              errors.push(
+                `parameters.interactions[${i}].weights["${levelA}"]["${levelB}"]: must be a finite number`,
+              );
+            }
+          }
+        }
       }
     }
   }

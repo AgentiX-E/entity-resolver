@@ -20,6 +20,7 @@ import { standardBlocking, buildBlockingKeys } from '../blocking/standard.js';
 import { topKLinkagePairs } from '../blocking/topk.js';
 import { DEFAULT_TOP_K } from '../blocking/types.js';
 import { connectedComponents } from '../clustering/algorithms.js';
+import type { ConditionalDependenceOption } from '../fellegi-sunter/conditional-dependence.js';
 
 // ─── Gazetteer Matching ──────────────────────────────────────────
 
@@ -31,6 +32,8 @@ export interface GazetteerConfig {
   readonly matchThreshold: number;
   /** Blocking pass fields (auto-generated if not provided). */
   readonly blockOnFields?: readonly string[];
+  /** Pairwise conditional-dependence extension (see `runPipeline`). */
+  readonly conditionalDependence?: ConditionalDependenceOption;
 }
 
 /**
@@ -102,6 +105,9 @@ export async function gazetteerMatch(
     {
       ...(chanceRows.length >= 2 ? { randomRows: chanceRows } : {}),
       initialMatchRate: Math.min(queryCount, indexCount) / crossPairs.length,
+      ...(config.conditionalDependence === undefined
+        ? {}
+        : { conditionalDependence: config.conditionalDependence }),
     },
   );
   const params = trained?.parameters ?? uniformParameters(config.comparisons);
@@ -159,6 +165,8 @@ export interface RecordLinkConfig {
   readonly blocking?: BlockingConfig;
   /** Match threshold for clustering. */
   readonly matchThreshold: number;
+  /** Pairwise conditional-dependence extension (see `runPipeline`). */
+  readonly conditionalDependence?: ConditionalDependenceOption;
 }
 
 /**
@@ -265,6 +273,9 @@ export async function linkRecords(
     {
       ...(chanceRows.length >= 2 ? { randomRows: chanceRows } : {}),
       initialMatchRate: Math.min(leftCount, right.length) / candidates.length,
+      ...(config.conditionalDependence === undefined
+        ? {}
+        : { conditionalDependence: config.conditionalDependence }),
     },
   );
   const params = trained?.parameters ?? uniformParameters(config.comparisons);

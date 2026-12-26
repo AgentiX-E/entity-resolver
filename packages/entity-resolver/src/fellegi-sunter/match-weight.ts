@@ -4,6 +4,7 @@
 import type { ComparisonVector } from '../matching/comparison.js';
 import type { FSParameters } from './parameters.js';
 import { validateParameters } from './parameters.js';
+import { interactionWeightAt } from './conditional-dependence.js';
 
 /**
  * Result of match weight calculation for a pair of records.
@@ -13,8 +14,10 @@ export interface MatchWeightResult {
   readonly priorWeight: number;
   /** Per-field match weights { fieldName: weight }. */
   readonly fieldWeights: ReadonlyMap<string, number>;
-  /** Total match weight: prior + sum(fieldWeights). */
+  /** Total match weight: prior + sum(fieldWeights) + interactionWeight. */
   readonly totalWeight: number;
+  /** Sum of pairwise conditional-dependence corrections, in bits. */
+  readonly interactionWeight?: number;
   /** Match probability derived from totalWeight: 2^M / (1 + 2^M). */
   readonly probability: number;
 }
@@ -77,11 +80,13 @@ export function computeAggregateMatchWeight(
 
   const priorWt = priorWeight(params.lambda);
   const fieldWeights = new Map<string, number>();
+  const levels = new Map<string, string>();
   let totalWeight = priorWt;
 
   for (const vector of vectors) {
     const key = `${vector.field}:${vector.level}`;
     const fallbackKey = `${vector.field}:*`;
+    levels.set(vector.field, vector.level);
 
     let m = params.mProbabilities.get(key);
     let u = params.uProbabilities.get(key);
@@ -97,10 +102,15 @@ export function computeAggregateMatchWeight(
     }
   }
 
+  // Pairwise log-linear contrast fitted post-EM for coupled comparisons.
+  const interactionWeight = interactionWeightAt(params.interactions, levels);
+  totalWeight += interactionWeight;
+
   return {
     priorWeight: priorWt,
     fieldWeights,
     totalWeight,
+    interactionWeight,
     probability: weightToProbability(totalWeight),
   };
 }

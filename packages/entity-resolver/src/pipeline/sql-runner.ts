@@ -314,6 +314,9 @@ export async function runPipelineFromSqlSource(
           ? {}
           : { maxIterations: config.options.maxEmIterations }),
         randomRows,
+        ...(config.pipeline.conditionalDependence === undefined
+          ? {}
+          : { conditionalDependence: config.pipeline.conditionalDependence }),
       },
     );
     parameters = trained?.parameters ?? uniformParameters(config.pipeline.comparisons);
@@ -323,6 +326,9 @@ export async function runPipelineFromSqlSource(
     parameters = estimateParameters(pairVectors, {
       maxIterations: config.options?.maxEmIterations ?? 30,
       levelRanks: levelRanksFromSpecs(config.pipeline.comparisons),
+      ...(config.pipeline.conditionalDependence === undefined
+        ? {}
+        : { conditionalDependence: config.pipeline.conditionalDependence }),
     }).parameters;
   }
 
