@@ -578,7 +578,7 @@ the validation split (the paper's protocol for its validation-tuned pipelines).
 | companies | **0.9133** | 0.8873 | 0.8929 | 0.9068 |
 | games     | **0.7387** | 0.6181 | 0.6730 | 0.6315 |
 | music     | **0.9843** | 0.9733 | 0.9484 | 0.9810 |
-| products  | **0.7682** | 0.7568 | 0.8548 | 0.6600 |
+| products  | **0.7776** | 0.7660 | 0.8548 | 0.6600 |
 
 The pinned repository's P2 committee
 (`usecases_synthetic/config/committees/em_matching_committee*.yaml`) has four
@@ -591,9 +591,9 @@ positive-class precision/recall/F1 averaged over pairs and ignores predictions
 outside the labelled universe. On the best-point reading the zero-config stage
 is ahead of both paper arms on companies (0.9133 vs 0.8929 / 0.9068), games
 (0.7387 vs 0.6730 / 0.6315) and music (0.9843 vs 0.9484 / 0.9810), ahead of P3
-on products (0.7682 vs 0.6600) and 0.0866 below P2 there. At the
+on products (0.7776 vs 0.6600) and 0.0772 below P2 there. At the
 validation-chosen cut the reading is companies 0.8873, games 0.6181, music
-0.9733, products 0.7568: ahead of P3 on companies and products, within 0.006
+0.9733, products 0.7660: ahead of P3 on companies and products, within 0.006
 of P2 on companies, ahead of both arms on music, and still below P2 on games
 and products, where values are left un-normalized. Per-pair rows
 (candidates, positives, precision and recall) are in
@@ -658,7 +658,9 @@ when `autoConfigure` sees a non-unique `identifier` column — a keyed catalogue
 needs deeper neighbour lists because generic product words (brand, product
 type, "ssd", "gaming") push the exact model counterpart below the top-20. On
 MaDI-Bench products this reads **0.7500 / 0.7288 / 0.8257 (macro 0.7682,
-val-calibrated 0.7568)**, +0.0148 over 0.7534. The gate is empirical,
+val-calibrated 0.7568)**, +0.0148 over 0.7534 (the same budget with the score
+exposure and sweep fixes below reads 0.7500 / 0.7538 / 0.8288, macro 0.7776,
+val-calibrated 0.7660). The gate is empirical,
 not cosmetic: a flat budget read Abt-Buy 0.6342 -> 0.6272 (k=60), Walmart-
 Amazon 0.6647 -> 0.6624 (k=26) and Dn7 0.5734 -> 0.5704 (k=26), because the
 larger EM candidate pool shrinks precision on identifier-free boards; with the
@@ -666,6 +668,47 @@ identifier gate every classic zero-config board is back to its exact baseline
 (Abt-Buy 0.6342, Amazon-Google 0.5126, Walmart-Amazon 0.6647, Dn7 0.5734,
 iTunes-Amazon 0.8667). Tests: `large-corpus.test.ts` pins the keyed and
 identifier-free branches and the 20/32/40/41 budget points.
+
+**Un-saturated scored-pair weight and full candidate sweep** (new in this run).
+`ScoredPair.weight` — the posterior log-odds in bits, before the probability
+squash — was declared in `types/core.ts` and already consumed by the runner,
+the SQL pipeline, `accuracy.ts` and `benchmarks/lib/metrics.ts` (`rankScore`
+prefers it because the probability maps every weight above ~53 bits to exactly
+1.0), but `linkRecords` and `gazetteerMatch` never populated it: every caller
+saw only the saturated probability, so a 60-bit and a 200-bit pair were
+indistinguishable. Both entry points now emit `weight: mw.totalWeight`, pinned
+by two tests in `linking.test.ts` (finite number, agreement with
+`odds/(1+odds)`). The MaDI board also called `linkRecords` with the default
+`matchThreshold: 0.5`, which truncated `scoredPairs` before
+`bestOperatingPoint` saw it: a true match the engine scored below the default
+cut vanished from the ranking and was counted as a false negative on every
+pair, and the best-point sweep could not recover it. The board now scores the
+whole candidate set (`matchThreshold: 0`), forwards `weight`, and calibrates
+the validation cut with `scoreSplitAtCut` on the same keyed weight ranking —
+the sweep returns its cut in bits, and `computeMetrics` cuts on probabilities,
+so applying one to the other predicted nothing (val-calibrated 0.0000 on
+companies/games/music, 0.5043 on products) until the scale was matched (two
+tests in `benchmarks/__tests__/madi-em.test.ts`). Products reads **0.7500 /
+0.7538 / 0.8288 (macro 0.7776, val-calibrated 0.7660)**, +0.0094 macro over
+0.7682 (+0.0242 over 0.7534): `prod1_prod3` 0.7288 -> 0.7538 and `prod1_prod4`
+0.8257 -> 0.8288, both through true matches below 0.5 that the truncated list
+had dropped. Companies 0.9133, games 0.7387 and music 0.9843 are unchanged
+(val-calibrated 0.8873 / 0.6181 / 0.9733); candidate counts now cover every
+candidate the blocker emitted (39,501 / 33,822; 931,600 / 931,485; 95,260 /
+95,062; 32,480 / 33,292 / 33,292) under the same labelled-universe protocol.
+The classic zero-config boards, re-measured on the rebuilt package, are
+unchanged: Abt-Buy 0.6342, Amazon-Google 0.5126, Walmart-Amazon 0.6647, Dn7
+0.5734, iTunes-Amazon 0.8667 (weight ranking and `matchThreshold: 0` move no
+classic board, which is itself the control that the weight exposure is a
+scale change and not a re-scoring). EM diagnosis on `prod1_prod2` explains the
+remaining products gap: the fit drives the match prior to lambda = 0.232 with
+bimodal posteriors (mean 0.232, p50 0.0029, p90 0.9941, 22.75% above 0.5) and
+PAVA pools every `title`, `description` and `description_digits` level into one
+block at m = 0.2, so classification rests on `storage_gb` (exact +3.11 bits,
+false positives at 0.34 on average), `price`, `model_number` and `brand`;
+false positives are capacity, colour and GPU-suffix variants whose `title`
+weight is high (+7.9 bits median vs +5.0 for true positives) while their
+`storage_gb` weight is negative.
 
 Also measured and rejected this run (products, three pairs, same protocol):
 
@@ -675,9 +718,14 @@ Also measured and rejected this run (products, three pairs, same protocol):
   diagnosis: on this candidate set the EM posteriors saturate and PAVA pools
   the five non-missing `title` levels into one block, giving all of them
   `m = 0.2` and leaving `exact_match` and `strong_match` at the same 10.32
-  bits; a supervised logistic-regression oracle on the same raw comparison
-  vectors reaches best F1 0.8119 / 0.8537 / 0.8980 (AUC 0.815 / 0.852 / 0.838),
-  so the remaining gap is evidence calibration rather than candidate recall.
+  bits. A supervised logistic-regression oracle on the same raw comparison
+  vectors, re-measured this run after a F1-formula defect in the earlier
+  figure (`2tp/(2tp+fp+fn)`; the first version counted the positive class in a
+  running loop and understated the upper bound), reads AUC 0.951 / 0.967 /
+  0.949 and best F1 **0.8571 / 0.8174 / 0.8571** when each held-out pair is
+  scored by a model trained on the other two (leave-one-pair-out, macro
+  0.8439; same-pair validation-to-test 0.8624 / 0.7961 / 0.7692), so the
+  remaining gap is evidence calibration rather than candidate recall.
 - Capping the EM match prior `lambda` inside the M-step at 0.05 / 0.02:
   macro 0.7372 / 0.7256 at k=41 (down from 0.7682); capping at 0.15 was
   neutral at k=20.
@@ -688,6 +736,20 @@ Also measured and rejected this run (products, three pairs, same protocol):
   pair 2) and replacement `title` scorers (`token_set`, `token_sort`,
   `qgram`, `jaro_winkler`, `ensemble`) were neutral, mixed or worse than
   `idf_cosine` + `digit_token_set`.
+- EM calibration experiments on the products pairs this run, all negative or
+  flat: capping the match prior at 0.025 with rank prior initialization (macro
+  0.7274, val 0.7154); rank-prior initialization alone (bit-identical result —
+  lambda still 0.232 and every `title` level still pooled at m = 0.2);
+  renormalizing `m` after PAVA on the fixed-`u` path (bit-identical, because
+  the pooled block means already sum to one); conditional-dependence prior
+  strength 1 / 2 / 5 / 20 (macro 0.7471 / 0.4585 / 0.7024 / 0.7578 against the
+  default 10 at 0.7682). Single-pair field-weight scaling on `prod1_prod2`
+  (base 0.7500) was diagnostic rather than shippable: zeroing `brand` 0.7179,
+  `storage_gb` 0.7107, `model_number` 0.7302, `title_digits` 0.7385,
+  `description_digits` 0.7419, `title` 0.7350, dropping the blocking fields
+  0.7170, halving blocking 0.7368, while zeroing `description` or `vram_gb`
+  tied at 0.7619 — every change is a single-pair fit and none was adopted
+  without a three-pair win.
 
 **Productised two-stage rerank pass** (new in this run). The i109 study now
 ships as an opt-in `rerank` option on a `topk` pass (`{ textFields, pool, rrfK? }`,

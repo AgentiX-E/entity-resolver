@@ -32,7 +32,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { bestOperatingPoint, computeMetrics, pairKey } from '../lib/metrics.js';
+import { bestOperatingPoint, keyedAtThreshold, pairKey, rankScore } from '../lib/metrics.js';
+import type { ClassificationMetrics } from '../lib/types.js';
 import { loadCsvViaPython } from '../lib/csv.js';
 
 /** Pinned MaDI-Bench commit the board's dataset recipe downloads from. */
@@ -327,6 +328,39 @@ function readLabeledSets(
   };
 }
 
+/**
+ * Score one candidate split at a cut produced by {@link bestOperatingPoint}.
+ *
+ * The operating-point sweep ranks on `rankScore` — the un-saturated weight in
+ * bits whenever the engine emits it — and returns its cut in those units.
+ * `computeMetrics` compares probabilities instead, which saturate at 1.0 and
+ * sit on a completely different scale, so feeding the sweep's cut to it
+ * predicts nothing at all. Re-ranking the split on the same keyed weight and
+ * cutting there keeps the validation cut transferable.
+ */
+export function scoreSplitAtCut(
+  pairs: readonly {
+    leftId: number;
+    rightId: number;
+    score: number;
+    probability?: number;
+    weight?: number;
+  }[],
+  positives: Set<string>,
+  leftIds: string[],
+  rightIds: string[],
+  cut: number,
+): ClassificationMetrics {
+  return keyedAtThreshold(
+    pairs.map((p) => ({
+      key: pairKey(leftIds[p.leftId] ?? String(p.leftId), rightIds[p.rightId] ?? String(p.rightId)),
+      score: rankScore(p),
+    })),
+    positives,
+    cut,
+  );
+}
+
 /** Run the zero-config pipeline on the entity-matching stage of every domain. */
 export async function runMadiEntityMatchingBoard(datasetRoot: string): Promise<MadiEmReport> {
   const core = (await import(
@@ -366,6 +400,14 @@ export async function runMadiEntityMatchingBoard(datasetRoot: string): Promise<M
       // Fields are detected over both sides: a target attribute that only one
       // side carries (a rare field in a sparse schema) must still be compared.
       const { config } = core.autoConfigure([...left, ...right]);
+      // Score the whole candidate set. `linkRecords` returns only pairs at or
+      // above `config.matchThreshold` (0.5 by default), and a best-operating-
+      // point sweep over a list truncated at an arbitrary default cut cannot
+      // recover a true match scoring below it: the pair is silently dropped
+      // from the ranked list and counted as a false negative. Every cut the
+      // engine can produce belongs in the sweep, so the board asks for all
+      // candidate pairs and lets `bestOperatingPoint` choose the threshold.
+      config.matchThreshold = 0;
       const result = await core.linkRecords(
         left.map((r) => ({ ...r })),
         right.map((r) => ({ ...r })),
@@ -378,6 +420,7 @@ export async function runMadiEntityMatchingBoard(datasetRoot: string): Promise<M
         readonly rightId: number;
         readonly score: number;
         readonly probability?: number;
+        readonly weight?: number;
       };
       const rawPairs = result.scoredPairs as readonly RawPair[];
       const scored: Array<{
@@ -385,6 +428,7 @@ export async function runMadiEntityMatchingBoard(datasetRoot: string): Promise<M
         rightId: number;
         score: number;
         probability: number | undefined;
+        weight?: number;
       }> = rawPairs
         .filter((p) => p.leftId < left.length && p.rightId >= left.length)
         .map((p) => ({
@@ -392,6 +436,7 @@ export async function runMadiEntityMatchingBoard(datasetRoot: string): Promise<M
           rightId: p.rightId - left.length,
           score: p.score,
           probability: p.probability,
+          ...(p.weight === undefined ? {} : { weight: p.weight }),
         }));
       const leftIds = left.map((r) => r.id ?? '');
       const rightIds = right.map((r) => r.id ?? '');
@@ -411,7 +456,10 @@ export async function runMadiEntityMatchingBoard(datasetRoot: string): Promise<M
         const valBest = bestOperatingPoint(valPairs, valPositives, leftIds, rightIds, 0.5);
         valThreshold = valBest.threshold;
         valF1 = valBest.metrics.f1;
-        const testAtVal = computeMetrics(
+        // The sweep ranks on the un-saturated weight in bits, so its cut is in
+        // bits as well; applying that cut to probabilities compares two
+        // different scales and predicts nothing.
+        const testAtVal = scoreSplitAtCut(
           testPairs,
           testPositives,
           leftIds,

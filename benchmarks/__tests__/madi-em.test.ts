@@ -11,7 +11,9 @@ import {
   parsePairCsv,
   projectToTargetSchema,
   renderMadiEmMarkdown,
+  scoreSplitAtCut,
 } from '../suites/madi-em.js';
+import { bestOperatingPoint } from '../lib/metrics.js';
 import type { MadiEmReport, MadiMappingRow } from '../suites/madi-em.js';
 
 describe('MaDI-Bench board registry', () => {
@@ -154,5 +156,48 @@ describe('renderMadiEmMarkdown', () => {
     expect(table).toContain(
       '| companies | forbes_dbpedia | 63 | 10674 | 0.8673 | 0.8077 | 0.8929 | 0.9068 |',
     );
+  });
+});
+
+describe('scoreSplitAtCut', () => {
+  const leftIds = ['l1', 'l2'];
+  const rightIds = ['r1', 'r2'];
+
+  it('applies a validation cut taken on the weight scale to the test split', () => {
+    const valPairs = [
+      { leftId: 0, rightId: 0, score: 1, probability: 0.999, weight: 10 },
+      { leftId: 1, rightId: 1, score: 0.5, probability: 0.5, weight: 2 },
+    ];
+    const point = bestOperatingPoint(valPairs, new Set(['l1|r1']), leftIds, rightIds, 0.5);
+    expect(point.scale).toBe('weight');
+    expect(point.threshold).toBe(10);
+
+    const testPairs = [
+      { leftId: 0, rightId: 0, score: 1, probability: 0.999, weight: 10 },
+      { leftId: 1, rightId: 1, score: 0.5, probability: 0.5, weight: 2 },
+    ];
+    const atCut = scoreSplitAtCut(
+      testPairs,
+      new Set(['l1|r1']),
+      leftIds,
+      rightIds,
+      point.threshold,
+    );
+    expect(atCut.predictedPairs).toBe(1);
+    expect(atCut.f1).toBe(1);
+    // The probability scale would have compared ~0.999 against a cut of 10
+    // bits and predicted nothing; the cut must stay on the weight scale.
+    expect(atCut.truePositives).toBe(1);
+  });
+
+  it('keeps saturated pairs separable by their raw weight', () => {
+    const testPairs = [
+      { leftId: 0, rightId: 0, score: 1, probability: 1, weight: 60 },
+      { leftId: 1, rightId: 1, score: 1, probability: 1, weight: 200 },
+    ];
+    const atCut = scoreSplitAtCut(testPairs, new Set(['l1|r1']), leftIds, rightIds, 120);
+    expect(atCut.predictedPairs).toBe(1);
+    expect(atCut.truePositives).toBe(0);
+    expect(atCut.falsePositives).toBe(1);
   });
 });

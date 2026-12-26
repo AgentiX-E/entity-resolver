@@ -299,3 +299,43 @@ describe('gazetteerMatch — empty input', () => {
     expect(result.statistics.matchRate).toBe(0);
   });
 });
+
+describe('scored-pair weight contract', () => {
+  it('linkRecords exposes the log-odds weight beside the probability', async () => {
+    const left = [
+      { name: 'Acme Corporation', city: 'Berlin', email: 'info@acme.example' },
+      { name: 'Globex Ltd', city: 'Paris', email: 'contact@globex.example' },
+    ];
+    const right = [
+      { name: 'Acme Corporation', city: 'Berlin', email: 'info@acme.example' },
+      { name: 'Initech GmbH', city: 'Vienna', email: 'sales@initech.example' },
+    ];
+    const { config } = autoConfigure([...left, ...right]);
+    const result = await linkRecords(left, right, { ...config, matchThreshold: 0 });
+
+    expect(result.scoredPairs.length).toBeGreaterThan(0);
+    for (const pair of result.scoredPairs) {
+      expect(typeof pair.weight).toBe('number');
+      expect(Number.isFinite(pair.weight)).toBe(true);
+      // `weight` is the posterior log-odds in bits; the probability is the
+      // same number on the saturated scale, so the two must agree.
+      if (pair.weight! > -50 && pair.weight! < 50) {
+        const odds = 2 ** pair.weight!;
+        expect(pair.probability).toBeCloseTo(odds / (1 + odds), 10);
+      }
+    }
+  });
+
+  it('gazetteerMatch exposes the weight on every scored match', async () => {
+    const queries = [{ name: 'Acme Corporation', city: 'Berlin' }];
+    const index = [{ name: 'Acme Corporation', city: 'Berlin' }];
+    const { config } = autoConfigure([...queries, ...index]);
+    const result = await gazetteerMatch(queries, index, {
+      comparisons: config.comparisons,
+      matchThreshold: 0.5,
+    });
+
+    expect(result.queryToIndexMatches.length).toBeGreaterThan(0);
+    expect(result.queryToIndexMatches.every((p) => typeof p.weight === 'number')).toBe(true);
+  });
+});

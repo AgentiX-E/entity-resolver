@@ -124,6 +124,7 @@ export async function gazetteerMatch(
       rightId: pair.rightId,
       score: mw.probability,
       probability: mw.probability,
+      weight: mw.totalWeight,
     });
   }
 
@@ -304,6 +305,7 @@ export async function linkRecords(
       rightId: pair.rightId,
       score: mw.probability,
       probability: mw.probability,
+      weight: mw.totalWeight,
     });
   }
 
