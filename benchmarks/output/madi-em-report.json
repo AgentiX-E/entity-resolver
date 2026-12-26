@@ -1,0 +1,203 @@
+{
+  "commit": "062058d09c8abd97026e6d4e9908b433753f58d3",
+  "domains": [
+    {
+      "name": "companies",
+      "pairs": [
+        {
+          "name": "forbes_dbpedia",
+          "leftRows": 2000,
+          "rightRows": 10085,
+          "positives": 63,
+          "candidates": 10674,
+          "positivesInCandidates": 63,
+          "bestF1": 0.8672566371681417,
+          "bestPrecision": 0.98,
+          "bestRecall": 0.7777777777777778,
+          "bestThreshold": 0.9957334733094119,
+          "valThreshold": 0.8810937293332617,
+          "valF1": 0.8547008547008548,
+          "testAtValF1": 0.8076923076923077,
+          "testAtValPrecision": 0.6774193548387096,
+          "testAtValRecall": 1,
+          "wallMs": 2167
+        },
+        {
+          "name": "forbes_fullcontact",
+          "leftRows": 2000,
+          "rightRows": 1931,
+          "positives": 113,
+          "candidates": 6547,
+          "positivesInCandidates": 107,
+          "bestF1": 0.8095238095238094,
+          "bestPrecision": 0.7338129496402878,
+          "bestRecall": 0.9026548672566371,
+          "bestThreshold": 0.9895343845993114,
+          "valThreshold": 0.9895343845993114,
+          "valF1": 0.8497854077253219,
+          "testAtValF1": 0.8095238095238095,
+          "testAtValPrecision": 0.7338129496402878,
+          "testAtValRecall": 0.9026548672566371,
+          "wallMs": 1381
+        }
+      ],
+      "macroBestF1": 0.8383902233459756,
+      "macroTestAtValF1": 0.8086080586080586,
+      "publishedP2": 0.8928571428571428,
+      "publishedP3": 0.9068253255500673
+    },
+    {
+      "name": "games",
+      "pairs": [
+        {
+          "name": "dbpedia_metacritic",
+          "leftRows": 46580,
+          "rightRows": 20494,
+          "positives": 106,
+          "candidates": 608834,
+          "positivesInCandidates": 105,
+          "bestF1": 0.8202764976958524,
+          "bestPrecision": 0.8018018018018018,
+          "bestRecall": 0.839622641509434,
+          "bestThreshold": 0.9999703852430106,
+          "valThreshold": 0.9999990147342287,
+          "valF1": 0.7936507936507937,
+          "testAtValF1": 0.6013071895424836,
+          "testAtValPrecision": 0.9787234042553191,
+          "testAtValRecall": 0.4339622641509434,
+          "wallMs": 66107
+        },
+        {
+          "name": "dbpedia_sales",
+          "leftRows": 46580,
+          "rightRows": 7877,
+          "positives": 116,
+          "candidates": 500904,
+          "positivesInCandidates": 116,
+          "bestF1": 0.6571428571428573,
+          "bestPrecision": 0.5609756097560976,
+          "bestRecall": 0.7931034482758621,
+          "bestThreshold": 0.9994638394554104,
+          "valThreshold": 0.9998748444269275,
+          "valF1": 0.782608695652174,
+          "testAtValF1": 0.6349206349206349,
+          "testAtValPrecision": 0.5882352941176471,
+          "testAtValRecall": 0.6896551724137931,
+          "wallMs": 58273
+        }
+      ],
+      "macroBestF1": 0.7387096774193549,
+      "macroTestAtValF1": 0.6181139122315593,
+      "publishedP2": 0.6729661133214433,
+      "publishedP3": 0.6315126050420168
+    },
+    {
+      "name": "music",
+      "pairs": [
+        {
+          "name": "musicbrainz_discogs",
+          "leftRows": 4763,
+          "rightRows": 22627,
+          "positives": 333,
+          "candidates": 27435,
+          "positivesInCandidates": 333,
+          "bestF1": 0.9024045261669024,
+          "bestPrecision": 0.8529411764705882,
+          "bestRecall": 0.9579579579579579,
+          "bestThreshold": 0.9863744002578597,
+          "valThreshold": 0.9987140950901149,
+          "valF1": 0.8072855464159812,
+          "testAtValF1": 0.8938193343898574,
+          "testAtValPrecision": 0.9463087248322147,
+          "testAtValRecall": 0.8468468468468469,
+          "wallMs": 13644
+        },
+        {
+          "name": "musicbrainz_lastfm",
+          "leftRows": 4763,
+          "rightRows": 9865,
+          "positives": 333,
+          "candidates": 38712,
+          "positivesInCandidates": 327,
+          "bestF1": 0.8793103448275863,
+          "bestPrecision": 0.8429752066115702,
+          "bestRecall": 0.918918918918919,
+          "bestThreshold": 0.9781061326887901,
+          "valThreshold": 0.9961929013907467,
+          "valF1": 0.7643784786641928,
+          "testAtValF1": 0.8547854785478548,
+          "testAtValPrecision": 0.9487179487179487,
+          "testAtValRecall": 0.7777777777777778,
+          "wallMs": 7409
+        }
+      ],
+      "macroBestF1": 0.8908574354972443,
+      "macroTestAtValF1": 0.874302406468856,
+      "publishedP2": 0.9483985986030724,
+      "publishedP3": 0.9810318974918211
+    },
+    {
+      "name": "products",
+      "pairs": [
+        {
+          "name": "prod1_prod2",
+          "leftRows": 812,
+          "rightRows": 812,
+          "positives": 50,
+          "candidates": 6764,
+          "positivesInCandidates": 46,
+          "bestF1": 0.71875,
+          "bestPrecision": 0.5897435897435898,
+          "bestRecall": 0.92,
+          "bestThreshold": 0.8986397094806765,
+          "valThreshold": 0.8079508045940023,
+          "valF1": 0.6865671641791046,
+          "testAtValF1": 0.71875,
+          "testAtValPrecision": 0.5897435897435898,
+          "testAtValRecall": 0.92,
+          "wallMs": 7220
+        },
+        {
+          "name": "prod1_prod3",
+          "leftRows": 812,
+          "rightRows": 762,
+          "positives": 50,
+          "candidates": 6012,
+          "positivesInCandidates": 41,
+          "bestF1": 0.6956521739130435,
+          "bestPrecision": 0.6153846153846154,
+          "bestRecall": 0.8,
+          "bestThreshold": 0.9726987101692259,
+          "valThreshold": 0.5836303244089819,
+          "valF1": 0.7627118644067796,
+          "testAtValF1": 0.6890756302521008,
+          "testAtValPrecision": 0.5942028985507246,
+          "testAtValRecall": 0.82,
+          "wallMs": 6804
+        },
+        {
+          "name": "prod1_prod4",
+          "leftRows": 812,
+          "rightRows": 626,
+          "positives": 50,
+          "candidates": 5241,
+          "positivesInCandidates": 45,
+          "bestF1": 0.7927927927927928,
+          "bestPrecision": 0.7213114754098361,
+          "bestRecall": 0.88,
+          "bestThreshold": 0.7325317925360624,
+          "valThreshold": 0.9560398079885487,
+          "valF1": 0.8245614035087719,
+          "testAtValF1": 0.7450980392156863,
+          "testAtValPrecision": 0.7307692307692307,
+          "testAtValRecall": 0.76,
+          "wallMs": 6895
+        }
+      ],
+      "macroBestF1": 0.7357316555686121,
+      "macroTestAtValF1": 0.7176412231559292,
+      "publishedP2": 0.8548248048248048,
+      "publishedP3": 0.659992
+    }
+  ]
+}
