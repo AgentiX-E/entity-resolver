@@ -1,0 +1,26 @@
+{
+  "pairs": 3000,
+  "positives": 2865,
+  "bestF1": 0.9773153675592701,
+  "bestPrecision": 0.9556370913942629,
+  "bestRecall": 1,
+  "bestThresholdBits": -12.518920288517943,
+  "f1AtHalf": 0.9227079874561889,
+  "precisionAtHalf": 0.9784820031298904,
+  "recallAtHalf": 0.8729493891797556,
+  "lambda": 0.8775985683691151,
+  "comparisons": [
+    "name:token_sort",
+    "address:token_sort",
+    "lastName:ensemble",
+    "birthDate:date_diff",
+    "firstName:ensemble",
+    "createdAt:date_diff",
+    "modifiedAt:date_diff",
+    "email:exact",
+    "wikidataId:exact",
+    "description:idf_cosine"
+  ],
+  "wallMs": 3694,
+  "sample": "OpenSanctions Pairs official source_disjoint split (prepared 3000 pairs (2865 positive, 0 skipped) from local file source_disjoint.jsonl; stride 1, limit 0, config sample_1000)"
+}

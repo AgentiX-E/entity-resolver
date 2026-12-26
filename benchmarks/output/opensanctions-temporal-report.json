@@ -1,0 +1,26 @@
+{
+  "pairs": 2000,
+  "positives": 1659,
+  "bestF1": 0.9088907239196257,
+  "bestPrecision": 0.8363728470111449,
+  "bestRecall": 0.995177817962628,
+  "bestThresholdBits": -2.3600569585776876,
+  "f1AtHalf": 0.8934331797235023,
+  "precisionAtHalf": 0.8554881412024269,
+  "recallAtHalf": 0.9349005424954792,
+  "lambda": 0.9059183778667987,
+  "comparisons": [
+    "name:token_sort",
+    "address:token_sort",
+    "incorporationDate:date_diff",
+    "kppCode:exact",
+    "innCode:numeric_diff",
+    "birthDate:date_diff",
+    "permId:exact",
+    "phone:exact",
+    "createdAt:date_diff",
+    "imoNumber:exact"
+  ],
+  "wallMs": 2604,
+  "sample": "OpenSanctions Pairs official temporal split (prepared 2000 pairs (1659 positive, 0 skipped) from local file temporal.jsonl; stride 1, limit 0, config sample_1000)"
+}

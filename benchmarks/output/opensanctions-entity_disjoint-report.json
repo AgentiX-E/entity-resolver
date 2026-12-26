@@ -1,0 +1,26 @@
+{
+  "pairs": 3000,
+  "positives": 1950,
+  "bestF1": 0.8389057750759878,
+  "bestPrecision": 0.770949720670391,
+  "bestRecall": 0.92,
+  "bestThresholdBits": 6.462010210655384,
+  "f1AtHalf": 0.8185448092280391,
+  "precisionAtHalf": 0.7212666145426114,
+  "recallAtHalf": 0.9461538461538461,
+  "lambda": 0.881952212681379,
+  "comparisons": [
+    "name:token_sort",
+    "birthDate:date_diff",
+    "lastName:ensemble",
+    "firstName:ensemble",
+    "phone:exact",
+    "modifiedAt:date_diff",
+    "address:token_sort",
+    "incorporationDate:date_diff",
+    "ogrnCode:numeric_diff",
+    "kppCode:exact"
+  ],
+  "wallMs": 3339,
+  "sample": "OpenSanctions Pairs official entity_disjoint split (prepared 3000 pairs (1950 positive, 0 skipped) from local file entity_disjoint.jsonl; stride 1, limit 0, config sample_1000)"
+}

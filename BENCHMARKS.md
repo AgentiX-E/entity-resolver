@@ -803,6 +803,82 @@ same vector, estimation and scoring chain as `linkRecords` without a blocking
 pass, which is what the OpenSanctions board uses and what pipelines that bring
 their own candidates need.
 
+**Official OpenSanctions splits and the official NCVR archive on the runner**
+(new in this run). Both external boards now run as repeatable GitHub workflows
+rather than sandbox probes, and both datasets are the official releases:
+
+- **OpenSanctions Pairs official frozen splits.** The authors' repository
+  (`chansmi/OSINT_entity_resolution`, commit `c72e721e2110c7b7bb539730faebf9ab43bb5e37`)
+  ships `eval/build_splits.py` and a manifest that pins the corpus sha256 and a
+  split-file sha256 for six label sets. The workflow rebuilds the corpus from
+  the checksum-verified snapshot (`pairs-20251209.json.gz`, sha256
+  `4044cf5f6edb0d2cdccf11326063f905408224c3b2fe261baa0d779d80a0edd1`), runs
+  the authors' script, and fails unless it prints `all splits match
+  data/splits/manifest.json`; the six reconstructed files reproduce the
+  pinned checksums (`common_analyst_judged` n=3000, `common_auto_merge` n=1000,
+  `entity_disjoint` n=3000, `source_disjoint` n=3000, `temporal` n=2000,
+  `script_eval` n=2000). Each split is then scored with the shipped
+  zero-config Fellegi-Sunter stage (no labels, no blocking, zero tokens,
+  deterministic 20,000-pair chance sample for `u`):
+
+  | Split | pairs / positive | Best F1 | P | R | 0.5 cut F1 | λ | ms |
+  | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | common_analyst_judged | 3000 / 1950 | 0.8503 | 0.8335 | 0.8677 | 0.8225 | 0.7862 | 9688 |
+  | analyst + auto_merge | 4000 / 2950 | 0.8888 | 0.8564 | 0.9237 | 0.8709 | 0.8738 | 7275 |
+  | entity_disjoint | 3000 / 1950 | 0.8389 | 0.7709 | 0.9200 | 0.8185 | 0.8820 | 3339 |
+  | source_disjoint | 3000 / 2865 | 0.9773 | 0.9556 | 1.0000 | 0.9227 | 0.8776 | 3694 |
+  | temporal | 2000 / 1659 | 0.9089 | 0.8364 | 0.9952 | 0.8934 | 0.9059 | 2604 |
+  | script_eval | 2000 / 1283 | 0.8608 | 0.8279 | 0.8963 | 0.8358 | 0.7868 | 11229 |
+
+  On the paper's primary 3,000-pair analyst-judged split the zero-config stage
+  reads **0.8503 best F1**, 0.77 point below nomenklatura RegressionV1
+  (0.8580, the published production rule matcher, 0.15 decision threshold) and
+  below every LLM arm (gpt-5-nano 0.8957, deepseek-r1-qwen-14b 0.9427, gpt-4o
+  0.9751, claude-opus-4.5 0.9775, claude-sonnet-4.5 0.9783, gpt-5.2-pro
+  0.9805), at zero tokens and 9.7 s. The earlier 0.9446 / 0.9451 readings came
+  from stride samples of the full corpus (positive ratio 0.77-0.89) and are
+  not comparable to the paper's stratified 0.65-positive analyst split. The
+  gap is traced to field selection: `generateComparisons` keeps the first ten
+  detected fields in record-key order, which on this schema admits
+  `wikidataId`, `description`, `ogrnCode`, `incorporationDate` and gives the
+  multi-valued `name` a `token_sort` comparator, while `birthPlace`,
+  `nationality`, `country`, `gender`, `idNumber`, `passportNumber`, `taxId`
+  and the remaining identifiers never reach the comparison vector; closing it
+  is the next engine task (field ranking by informativeness, name-set scoring,
+  calibrated 0.5 cut).
+  The gated Hugging Face release is now readable by the organisation token:
+  config `sample_1000` (1,000 pairs, 769 positive) reads **0.9048 best F1**
+  (P 0.8835 / R 0.9272, 0.8944 at the 0.5 cut, λ 0.8306, 3.2 s).
+- **NCVR 5-party official archive.** The Leipzig host remains unreachable
+  (connect timeout from the sandbox and from the runner), so the archive was
+  located on a public GitHub mirror of the benchmark datasets
+  (`OlivierBinette/ul-benchmark-datasets-for-entity-resolution-archive`, commit
+  `9f0b9dff95d8a3067c19ca0d53ba5beb5339b2d6`, `Entity Resolution/ncvoters-5Party-ocp20.tar.gz`,
+  74,246,384 bytes, LFS, sha256
+  `4cecc0ddba08793befbc448696268bcf8a26e22e7fd7ff20a3cba327d9e1fd6c`), fetched
+  over the media endpoint with the checksum pinned in the workflow. The archive
+  holds five 1,000,000-row party files (`recid,givenname,surname,suburb,postcode`)
+  that overlap on `recid`; `benchmarks/datasets/ncvr/prepare.py` draws 20,000
+  rows per source (seed 42), builds positive pairs from shared `recid` across
+  parties and negative pairs inside the same `surname[:3]` block with a
+  different `recid` (same-block negatives keep the task from collapsing to
+  trivial surname mismatches), and emits 20,000 pairs (10,000 positive /
+  10,000 negative). Zero-config reads **0.9959 best F1** (P 0.9943 / R 0.9975,
+  λ 0.9744, 2.6 s) with `name:ensemble`, `firstName:ensemble`,
+  `lastName:ensemble`, `address:token_sort`, `postcode:jaro_winkler`; the fixed
+  0.5 probability cut reads 0.6717 because the EM prior saturates at 0.9744
+  with this positive ratio, the same calibration gap already recorded for
+  MaDI.
+- **Workflow and artifacts.** `.github/workflows/external-boards-official.yml`
+  is dispatch-only (`board` = `both` | `opensanctions-official` | `ncvr`,
+  optional `ncvr_url` override) with per-job timeouts, pinned commits and
+  checksums, and uploads every report. Committed readings:
+  `benchmarks/output/opensanctions-{analyst-judged,analyst-plus-automerge,entity_disjoint,source_disjoint,temporal,script_eval}-report.{json,md}`,
+  `benchmarks/output/opensanctions-sample-1000-report.{json,md}`,
+  `benchmarks/output/ncvr-pairwise-report.{json,md}`. Tests:
+  `benchmarks/__tests__/ncvr.test.ts` (3 tests) and
+  `benchmarks/__tests__/opensanctions.test.ts`.
+
 **Productised two-stage rerank pass** (new in this run). The i109 study now
 ships as an opt-in `rerank` option on a `topk` pass (`{ textFields, pool, rrfK? }`,
 with the pipeline's `{ embedding: { provider } }` supply, the same budget guard
