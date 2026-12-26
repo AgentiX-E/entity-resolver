@@ -518,7 +518,7 @@ most ten characters, at least one digit) and was typed `postcode`. A bare-digit
 value is now a phone only up to eleven digits, numeric name patterns
 (`price|amount|cost|...`) apply the same way postcode patterns already did, and
 a column named `price` stays `numeric` whatever its magnitude. Tests:
-`detector-value-order.test.ts` (+4: later-only columns and their null ratio,
+`detector-value-order.test.ts` (6 tests: later-only columns and their null ratio,
 12-digit amounts and 3-digit prices typed numeric with `numeric_diff`,
 bare-digit phone columns kept as phone, `zip` kept as postcode). The classic
 zero-config boards are unchanged (Abt-Buy 0.6342, Amazon-Google 0.5123,
