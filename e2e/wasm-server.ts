@@ -2,7 +2,7 @@
 // Used by Playwright browser tests for real WASM initialization.
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync, statSync, createReadStream } from 'node:fs';
-import { join, dirname, extname, resolve, sep } from 'node:path';
+import { join, dirname, extname, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -18,10 +18,11 @@ const MIME_TYPES: Record<string, string> = {
   '.map': 'application/json',
 };
 
-function safeJoin(root: string, relative: string): string | null {
+function safeJoin(root: string, userPath: string): string | null {
   const base = resolve(root);
-  const candidate = resolve(base, relative);
-  if (candidate !== base && !candidate.startsWith(base + sep)) return null;
+  const candidate = resolve(base, userPath);
+  const rel = relative(base, candidate);
+  if (rel.length === 0 || rel.startsWith('..') || isAbsolute(rel)) return null;
   return candidate;
 }
 

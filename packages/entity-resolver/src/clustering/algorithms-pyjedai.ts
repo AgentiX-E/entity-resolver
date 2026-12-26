@@ -1175,12 +1175,15 @@ export function markovClustering(
   const matrix: number[][] = Array.from({ length: n }, () => new Array<number>(n).fill(0));
 
   for (const p of pairs) {
-    if (!Number.isInteger(p.leftId) || !Number.isInteger(p.rightId)) continue;
-    if (p.leftId < 0 || p.leftId >= n || p.rightId < 0 || p.rightId >= n) continue;
+    const leftIndex = p.leftId;
+    const rightIndex = p.rightId;
+    if (typeof leftIndex !== 'number' || typeof rightIndex !== 'number') continue;
+    if (!Number.isInteger(leftIndex) || !Number.isInteger(rightIndex)) continue;
+    if (leftIndex < 0 || leftIndex >= n || rightIndex < 0 || rightIndex >= n) continue;
     const sim = pairSim(p);
     if (sim > threshold) {
-      matrix[p.leftId]![p.rightId] = sim;
-      matrix[p.rightId]![p.leftId] = sim;
+      matrix[leftIndex]![rightIndex] = sim;
+      matrix[rightIndex]![leftIndex] = sim;
     }
   }
 
@@ -1776,9 +1779,11 @@ export function rowColumnClustering(
   for (const p of pairs) {
     const sim = pairSim(p);
     if (sim <= threshold) continue;
-    const [d1, d2] = p.leftId < p.rightId ? [p.leftId, p.rightId] : [p.rightId, p.leftId];
-    const row = d1;
-    const col = d2;
+    const first = p.leftId;
+    const second = p.rightId;
+    if (typeof first !== 'number' || typeof second !== 'number') continue;
+    const row = first < second ? first : second;
+    const col = first < second ? second : first;
     if (!Number.isInteger(row) || !Number.isInteger(col)) continue;
     if (row < 0 || row >= numD1 || col < 0 || col >= numD2) continue;
     // Convert to cost: lower is better → 1 - similarity
