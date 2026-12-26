@@ -12,8 +12,13 @@ on:
         type: choice
         options: ['both', 'opensanctions', 'ncvr']
         default: 'both'
+      os_source:
+        description: 'OpenSanctions source: auto (HF with token, then direct snapshot), hf, or direct'
+        type: choice
+        options: ['auto', 'hf', 'direct']
+        default: 'auto'
       os_config:
-        description: 'OpenSanctions Pairs config (sample_1000 or default)'
+        description: 'OpenSanctions Pairs config when reading Hugging Face (sample_1000 or default)'
         default: 'sample_1000'
       os_stride:
         description: 'Keep every Nth OpenSanctions row (1 keeps all of the config)'
@@ -21,6 +26,9 @@ on:
       os_limit:
         description: 'Stop after N OpenSanctions rows (0 = no limit)'
         default: '0'
+      ncvr_url:
+        description: 'Optional reachable mirror of 5Party-ocp20.tar.gz (empty tries the two official hosts)'
+        default: ''
 
 permissions:
   contents: read
@@ -55,11 +63,14 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
+          set -euo pipefail
           python3 benchmarks/datasets/opensanctions-pairs/prepare.py \
+            --source="${{ inputs.os_source }}" \
             --config="${{ inputs.os_config }}" \
             --stride="${{ inputs.os_stride }}" \
             --limit="${{ inputs.os_limit }}" \
-            --out=/tmp/opensanctions-pairs.jsonl
+            --out=/tmp/opensanctions-pairs.jsonl | tee /tmp/prepare.log
+          head -1 /tmp/prepare.log > /tmp/prepare-source.txt
 
       - name: Install and build
         run: |
@@ -68,9 +79,10 @@ jobs:
 
       - name: Run zero-config pairwise board
         run: |
+          SOURCE="$(cat /tmp/prepare-source.txt)"
           node --import tsx benchmarks/suites/opensanctions.ts \
             --data=/tmp/opensanctions-pairs.jsonl \
-            --sample="${{ inputs.os_config }} (stride ${{ inputs.os_stride }}, limit ${{ inputs.os_limit }})" \
+            --sample="${SOURCE} (stride ${{ inputs.os_stride }}, limit ${{ inputs.os_limit }})" \
             --out=benchmarks/output/opensanctions-pairs-report
 
       - name: Upload report
@@ -89,12 +101,30 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Download official NCVR 5-source archive
+        env:
+          NCVR_URL: ${{ inputs.ncvr_url }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
           mkdir -p /tmp/ncvr
-          curl -fL --retry 4 --retry-delay 5 --connect-timeout 20 --max-time 900 \
-            -o /tmp/ncvr/5Party-ocp20.tar.gz \
-            https://dbs.uni-leipzig.de/files/datasets/saeedi/5Party-ocp20.tar.gz
+          CANDIDATES=()
+          if [ -n "${NCVR_URL}" ]; then CANDIDATES+=("${NCVR_URL}"); fi
+          CANDIDATES+=("https://dbs.uni-leipzig.de/files/datasets/saeedi/5Party-ocp20.tar.gz")
+          CANDIDATES+=("https://www.informatik.uni-leipzig.de/~saeedi/5Party-ocp20.tar.gz")
+          OK=0
+          for url in "${CANDIDATES[@]}"; do
+            echo "probing ${url}"
+            if curl -fL --connect-timeout 15 --max-time 900 --retry 1 \
+              -o /tmp/ncvr/5Party-ocp20.tar.gz "${url}"; then
+              echo "${url}" > /tmp/ncvr/source-url.txt
+              OK=1
+              break
+            fi
+            echo "unreachable: ${url}"
+          done
+          if [ "${OK}" -ne 1 ]; then
+            echo "all NCVR hosts timed out; the official archive is unreachable from this runner" >&2
+            exit 1
+          fi
           sha256sum /tmp/ncvr/5Party-ocp20.tar.gz | tee /tmp/ncvr/archive.sha256
           ls -l /tmp/ncvr/5Party-ocp20.tar.gz
 

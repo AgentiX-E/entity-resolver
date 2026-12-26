@@ -751,6 +751,58 @@ Also measured and rejected this run (products, three pairs, same protocol):
   tied at 0.7619 — every change is a single-pair fit and none was adopted
   without a three-pair win.
 
+**OpenSanctions Pairs pairwise board and runner-executed external boards** (new
+in this run). OpenSanctions Pairs (Smith, Sesodia, Lindenberg and Schroeder de
+Witt, arXiv:2603.11051, 2026) is a 755,540-pair expert-labelled benchmark over
+293 sanctions/OSINT sources in 45 jurisdictions, released as a gated Hugging
+Face dataset (`sanctions-er-anon/opensanctions_pairs`, revision `v1`) and a
+direct snapshot (`pairs-20251209.json.gz`, sha256
+`4044cf5f6edb0d2cdccf11326063f905408224c3b2fe261baa0d779d80a0edd1`, pinned in
+the authors' split manifest). The published paper (v3, 3,000-pair
+analyst-judged split) reports nomenklatura RegressionV1 85.80 F1, Llama-3.1-8B
+76.53, DeepSeek-R1-Distill-Qwen-14B 94.27, GPT-5.2 Pro 98.05, Claude Sonnet
+4.5 97.83, Claude Opus 4.5 97.75 and GPT-4o 97.51. The board measures the
+shipped zero-config Fellegi-Sunter stage on the labelled pair universe: no
+labels enter estimation, no blocking, no tokens. Entities are projected onto
+the comparison schema (`name` plus `alias` as a bracket-list so the
+multi-valued `token_sort` comparator sees the alias set, each other property
+array joined with ` | `, `caption` backfills a missing name); `autoConfigure`
+selects ten comparisons (`name:token_sort`, `firstName:ensemble`,
+`lastName:ensemble`, `birthDate:date_diff`, `modifiedAt:date_diff`,
+`createdAt:date_diff`, `incorporationDate:date_diff`, `address:token_sort`,
+`title:idf_cosine`, `phone:exact`); `trainFromLevels` runs unlabelled with a
+deterministic 20,000-pair uniform chance sample for `u`. On every 50th row of
+the release stopped at 5,000 pairs (4,453 positive) the board reads **best F1
+0.9446 (P 0.8988 / R 0.9953)** at the optimal weight cut and **0.9080** at a
+fixed 0.5 probability cut (4.5 s): ahead of the production rule matcher
+(+8.66 F1), Llama-3.1-8B and DeepSeek-R1-Distill-Qwen-14B, below GPT-4o
+(97.51) and the frontier arms. The sample's positive ratio is higher than the
+corpus ratio (0.769) and it is not the paper's analyst-judged split, so the
+comparison is directional; the split files are rebuilt by the authors'
+deterministic script and are the next comparability step. The board runs on
+the GitHub runner through the new dispatch-only `External Boards` workflow
+(`.github/workflows/external-boards.yml`): the gated Hugging Face read was
+rejected for the organisation token because the dataset terms were not
+accepted by that account, and the preparation fell back to the
+checksum-verified direct snapshot. The same workflow carries the official NCVR
+5-source probe: both known hosts
+(`dbs.uni-leipzig.de/files/datasets/saeedi/5Party-ocp20.tar.gz` and
+`www.informatik.uni-leipzig.de/~saeedi/5Party-ocp20.tar.gz`) time out from
+the GitHub runner as well (`curl` error 28 after a 20 s connect timeout, four
+retries, ~2 min), so the official NCVR archive is unreachable from cloud
+runners, not only from the local sandbox; the replica board stays the NCVR
+measurement until a reachable mirror URL is supplied. Artifacts:
+`benchmarks/output/opensanctions-pairs-report.{json,md}`; tests in
+`benchmarks/__tests__/opensanctions.test.ts` (7 tests: pinned dataset and
+baselines, entity projection, pair parsing, scoring and rendering).
+
+**Public scoring primitives for explicit pair universes.** `levelRowsFromVectors`
+and `buildCorpusScorer` are now exported beside the already-public
+`trainFromLevels`: a caller with a pre-computed candidate list can run the
+same vector, estimation and scoring chain as `linkRecords` without a blocking
+pass, which is what the OpenSanctions board uses and what pipelines that bring
+their own candidates need.
+
 **Productised two-stage rerank pass** (new in this run). The i109 study now
 ships as an opt-in `rerank` option on a `topk` pass (`{ textFields, pool, rrfK? }`,
 with the pipeline's `{ embedding: { provider } }` supply, the same budget guard

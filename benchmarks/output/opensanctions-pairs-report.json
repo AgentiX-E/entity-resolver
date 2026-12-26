@@ -1,0 +1,26 @@
+{
+  "pairs": 5000,
+  "positives": 4453,
+  "bestF1": 0.9445865302642796,
+  "bestPrecision": 0.8988034881362806,
+  "bestRecall": 0.9952840781495621,
+  "bestThresholdBits": -5.113453107276919,
+  "f1AtHalf": 0.9080004526422994,
+  "precisionAtHalf": 0.9151459854014599,
+  "recallAtHalf": 0.9009656411408039,
+  "lambda": 0.8944429454847966,
+  "comparisons": [
+    "name:token_sort",
+    "birthDate:date_diff",
+    "modifiedAt:date_diff",
+    "firstName:ensemble",
+    "address:token_sort",
+    "lastName:ensemble",
+    "title:idf_cosine",
+    "createdAt:date_diff",
+    "incorporationDate:date_diff",
+    "phone:exact"
+  ],
+  "wallMs": 4460,
+  "sample": "direct snapshot pairs-20251209 (sha256 4044cf5f...), stride 50, limit 5000"
+}
