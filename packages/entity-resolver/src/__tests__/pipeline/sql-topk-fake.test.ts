@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest';
 import type { ISqlBackend, SqlRow } from '../../interfaces/ISqlBackend.js';
 import { runSqlLinkage, runSqlPipeline } from '../../pipeline/sql-pipeline.js';
 import type { PipelineConfig } from '../../pipeline/runner.js';
+import type { IEmbeddingProvider } from '../../interfaces/IEmbeddingProvider.js';
 
 class RecordingBackend implements ISqlBackend {
   readonly execs: string[] = [];
@@ -265,4 +266,150 @@ describe('bm25 topk SQL generation', () => {
     expect(sql).toContain('DISTINCT least(left_id, right_id)');
     expect(sql).toContain('rn <= 3');
   });
+
+  it('renders the RRF fusion of a reranking pass with its vector table join', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(
+      [{ title: 'alpha beta', tag: 'shoe' }],
+      [{ title: 'beta', tag: 'boot' }],
+      {
+        ...BASE,
+        blocking: {
+          passes: [
+            {
+              fields: ['title'],
+              transforms: ['lowercase'],
+              strategy: 'topk',
+              topK: 1,
+              rerank: { textFields: ['title', 'tag'], pool: 3, rrfK: 12 },
+            },
+          ],
+        },
+      },
+      backend,
+      { provider: tinyProvider() },
+    );
+    const sql = backend.blockedSql();
+    expect(sql).toContain('__er_rrk_');
+    expect(sql).toContain('p.lex_rank <= 3');
+    expect(sql).toContain('ORDER BY sim DESC, right_id');
+    expect(sql).toContain('1.0 / (12 + lex_rank) + 1.0 / (12 + sem_rank)');
+    expect(sql).toContain('frn <= 1');
+    expect(sql).toContain('LEFT JOIN __er_rrk_');
+    expect(sql).toContain('lv.side = 0 AND lv.rid = p.left_id');
+    expect(sql).toContain('rv.side = 1 AND rv.rid = p.right_id');
+  });
+
+  it('unions a plain pass with a reranking pass in one candidate query', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(
+      [
+        { title: 'alpha beta', tag: 'shoe', code: 'x' },
+        { title: 'beta', tag: 'boot', code: 'x' },
+      ],
+      {
+        ...BASE,
+        blocking: {
+          passes: [
+            { fields: ['code'], transforms: ['lowercase'], strategy: 'token' },
+            {
+              fields: ['title'],
+              transforms: ['lowercase'],
+              strategy: 'topk',
+              topK: 1,
+              rerank: { textFields: ['tag'], pool: 2 },
+            },
+          ],
+        },
+      },
+      backend,
+      { provider: tinyProvider() },
+    );
+    const sql = backend.blockedSql();
+    expect(sql).toContain('l.k_pass IN (0)');
+    expect(sql).toContain('UNION ALL');
+    expect(sql).toContain('1.0 / (20 + lex_rank) + 1.0 / (20 + sem_rank)');
+  });
+
+  it('keeps both rerank joins on side 0 for a dedupe pool', async () => {
+    const backend = new RecordingBackend();
+    await runSqlPipeline(
+      [
+        { title: 'alpha beta', tag: 'shoe' },
+        { title: 'beta', tag: 'boot' },
+      ],
+      {
+        ...BASE,
+        blocking: {
+          passes: [
+            {
+              fields: ['title'],
+              transforms: ['lowercase'],
+              strategy: 'topk',
+              topK: 1,
+              rerank: { textFields: ['tag'], pool: 2 },
+            },
+          ],
+        },
+      },
+      backend,
+      { provider: tinyProvider() },
+    );
+    const sql = backend.blockedSql();
+    expect(sql).toContain('1.0 / (20 + lex_rank) + 1.0 / (20 + sem_rank)');
+    expect(sql).toContain('lv.side = 0 AND lv.rid = p.left_id');
+    expect(sql).toContain('rv.side = 0 AND rv.rid = p.right_id');
+  });
+
+  it('renders a zero cosine when every rerank text is blank', async () => {
+    const backend = new RecordingBackend();
+    await runSqlLinkage(
+      [{ title: 'alpha beta' }],
+      [{ title: 'beta' }],
+      {
+        ...BASE,
+        blocking: {
+          passes: [
+            {
+              fields: ['title'],
+              transforms: ['lowercase'],
+              strategy: 'topk',
+              topK: 1,
+              rerank: { textFields: ['missing'], pool: 2 },
+            },
+          ],
+        },
+      },
+      backend,
+      { provider: tinyProvider() },
+    );
+    const sql = backend.blockedSql();
+    expect(sql).not.toContain('__er_rrk_');
+    expect(sql).toContain('0.0 AS sim');
+  });
 });
+
+class TinyProvider implements IEmbeddingProvider {
+  readonly name = 'tiny';
+  readonly dimensions = 2;
+  initialize(): Promise<void> {
+    return Promise.resolve();
+  }
+  dispose(): Promise<void> {
+    return Promise.resolve();
+  }
+  embed(texts: readonly string[]): Promise<Float32Array[]> {
+    return Promise.resolve(
+      texts.map((text) => {
+        const values = new Float32Array(2);
+        if (text.includes('shoe')) values[0] = 1;
+        if (text.includes('boot')) values[1] = 1;
+        return values;
+      }),
+    );
+  }
+}
+
+function tinyProvider(): IEmbeddingProvider {
+  return new TinyProvider();
+}

@@ -134,6 +134,12 @@ interface VectorTable {
   readonly norms: Float64Array;
 }
 
+/**
+ * Tables handed out with each prepared handle, read by the SQL backend so it
+ * pushes the same cosine into the engine instead of recomputing vectors.
+ */
+const preparedTables = new WeakMap<PreparedBlockingRerank, Map<string, VectorTable>>();
+
 /** Cosine over one prepared table, clamped to the declared range. */
 class TableVectors implements RerankVectors {
   constructor(private readonly table: VectorTable) {}
@@ -298,7 +304,7 @@ export async function prepareBlockingRerank(
   }
 
   const built = new Map<string, RerankVectors>();
-  return {
+  const handle: PreparedBlockingRerank = {
     stats: {
       fieldSets,
       texts,
@@ -322,6 +328,40 @@ export async function prepareBlockingRerank(
       return vectors;
     },
   };
+  preparedTables.set(handle, tables);
+  return handle;
+}
+
+/** A non-blank record's prepared vector for one rerank text-field list. */
+export interface RerankVectorRow {
+  readonly record: number;
+  readonly vector: Float32Array;
+  readonly norm: number;
+}
+
+/**
+ * Rows of one prepared rerank vector table, in ascending record order.
+ *
+ * @internal
+ */
+export function blockingRerankRows(
+  prepared: PreparedBlockingRerank,
+  fields: readonly string[],
+): RerankVectorRow[] {
+  const table = preparedTables.get(prepared)?.get(rerankFieldKey(fields));
+  if (table === undefined) {
+    throw new ValidationError(
+      `No rerank vectors were prepared for fields [${fields.join(', ')}].`,
+      { operation: 'prepareBlockingRerank', details: { fields: [...fields] } },
+    );
+  }
+  const rows: RerankVectorRow[] = [];
+  for (let record = 0; record < table.vectors.length; record++) {
+    const vector = table.vectors[record];
+    if (vector === undefined) continue;
+    rows.push({ record, vector, norm: table.norms[record]! });
+  }
+  return rows;
 }
 
 /**

@@ -249,7 +249,7 @@ describe('runSqlPipeline — blocking and comparison SQL', () => {
     expect(backend.blockedSql()).toContain('CAST(__row_id AS BIGINT)');
   });
 
-  it('rejects a topk rerank pass instead of silently dropping the second stage', async () => {
+  it('rejects a topk rerank pass without an embedding provider', async () => {
     const backend = withCandidates();
     await expect(
       runSqlPipeline(
@@ -270,7 +270,7 @@ describe('runSqlPipeline — blocking and comparison SQL', () => {
         },
         backend,
       ),
-    ).rejects.toThrow(/rerank/);
+    ).rejects.toThrow(/no embedding provider/i);
   });
 
   it('joins both pools of a linkage without an id offset', async () => {

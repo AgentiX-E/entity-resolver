@@ -13,7 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import { standardBlocking } from '../../blocking/standard.js';
 import { topKDedupePairs, topKLinkagePairs } from '../../blocking/topk.js';
-import { prepareBlockingRerank } from '../../blocking/rerank.js';
+import { blockingRerankRows, prepareBlockingRerank } from '../../blocking/rerank.js';
 import { ValidationError } from '../../errors/hierarchy.js';
 import { runPipeline } from '../../pipeline/runner.js';
 import { linkRecords } from '../../pipeline/linking.js';
@@ -392,5 +392,26 @@ describe('blocking and pipeline integration', () => {
         undefined,
       ),
     ).rejects.toThrow(ValidationError);
+  });
+
+  it('exposes prepared rows for the SQL backend and rejects an unprepared field list', async () => {
+    const provider = new TopicProvider();
+    const prepared = (await prepareBlockingRerank(
+      [{ title: 'shoe' }, { title: '' }, { title: 'shirt' }],
+      [
+        {
+          fields: ['title'],
+          transforms: [],
+          strategy: 'topk',
+          topK: 2,
+          rerank: { textFields: ['title'], pool: 3 },
+        },
+      ],
+      { provider },
+    ))!;
+    const rows = blockingRerankRows(prepared, ['title']);
+    expect(rows.map((row) => row.record)).toStrictEqual([0, 2]);
+    expect(rows[0]!.norm).toBeGreaterThan(0);
+    expect(() => blockingRerankRows(prepared, ['other'])).toThrow(/No rerank vectors/);
   });
 });

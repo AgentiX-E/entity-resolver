@@ -26,7 +26,12 @@ import { runBoundaryGate } from './boundary-gate.js';
 import { pairKey } from '../matching/sql-comparison.js';
 import type { BoundaryGateReport, GatePools } from './boundary-gate.js';
 import type { BlockingConfig, BlockingPass, TokenVocabulary } from '../blocking/types.js';
-import { DEFAULT_BM25_B, DEFAULT_BM25_K1, DEFAULT_TOP_K } from '../blocking/types.js';
+import {
+  DEFAULT_BM25_B,
+  DEFAULT_BM25_K1,
+  DEFAULT_RRF_K,
+  DEFAULT_TOP_K,
+} from '../blocking/types.js';
 import { MISSING_LEVEL, comparisonKey } from '../matching/comparison.js';
 import type { ComparisonLevel, ComparisonSpec } from '../matching/comparison.js';
 import type { ISqlBackend, SqlRow } from '../interfaces/ISqlBackend.js';
@@ -57,6 +62,8 @@ import {
 } from '../fellegi-sunter/level-training.js';
 import { preprocessRecords } from '../preprocessing/cleaner.js';
 import { buildBlockingKeys, buildTokenVocabulary } from '../blocking/standard.js';
+import { blockingRerankRows, prepareBlockingRerank } from '../blocking/rerank.js';
+import type { PreparedBlockingRerank } from '../blocking/rerank.js';
 import {
   fitContinuousTilt,
   resolveContinuousAggregation,
@@ -417,6 +424,28 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
       };
     }
 
+    // A rerank pass needs its vectors before the candidate SQL is rendered; the
+    // preparation validates every spec and checks the text budget before the
+    // first provider call, exactly as the in-memory path does.
+    let rerankByPass: Map<number, SqlRerankPass> | undefined;
+    if (passes.some((pass) => pass.rerank !== undefined)) {
+      const corpus =
+        lineage === 'linkage' ? [...args.leftRecords, ...args.rightRecords] : args.leftRecords;
+      const prepared = await prepareBlockingRerank(corpus, passes, args.embedding);
+      if (prepared !== undefined) {
+        const built = await buildSqlRerankTable({
+          backend,
+          prepared,
+          passes,
+          leftRecords: args.leftRecords,
+          lineage,
+          stamp,
+          tables,
+        });
+        rerankByPass = built.byPass;
+      }
+    }
+
     // ── Stage 1: blocking keys ──
     const t0 = performance.now();
     const vocabularies = buildVocabularies(args.leftRecords, args.rightRecords, passes);
@@ -448,6 +477,7 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
         lineage,
         totalRecords: args.inputRows,
         sidePredicate,
+        ...(rerankByPass === undefined ? {} : { rerankByPass }),
       }),
     );
     const blockedRows = await backend.rowCount(blockedTable);
@@ -761,6 +791,18 @@ ${joins.join('\n')}`,
 
 // ─── Blocking-key materialisation ─────────────────────────────────
 
+/** One pass's resolved second-stage rerank, as the SQL renderer needs it. */
+interface SqlRerankPass {
+  /** Prepared vector table name, or `undefined` when no record has a text. */
+  table: string | undefined;
+  /** Index of the text-field list in the prepared vector tables. */
+  readonly setIndex: number;
+  /** First-stage neighbours kept per left record (>= topK). */
+  readonly pool: number;
+  /** Reciprocal-rank-fusion constant (> 0). */
+  readonly rrfK: number;
+}
+
 interface BlockedPairsArgs {
   readonly keyTable: string;
   readonly blockedTable: string;
@@ -768,6 +810,99 @@ interface BlockedPairsArgs {
   readonly lineage: 'dedupe' | 'linkage';
   readonly totalRecords: number;
   readonly sidePredicate: string;
+  /** Resolved rerank options per pass index, when a pass declares one. */
+  readonly rerankByPass?: ReadonlyMap<number, SqlRerankPass>;
+}
+
+/**
+ * Materialise the per-record vectors every reranking pass reads.
+ *
+ * The provider and budget contract is `prepareBlockingRerank`'s, so the SQL
+ * backend bills exactly the texts the in-memory path would. Rows are keyed by
+ * `(set, side, row)`, where left rows keep their pool index and right rows keep
+ * theirs, because the blocked-pair table keeps the two id spaces separate.
+ */
+async function buildSqlRerankTable(args: {
+  readonly backend: ISqlBackend;
+  readonly prepared: PreparedBlockingRerank;
+  readonly passes: readonly BlockingPass[];
+  readonly leftRecords: readonly Record<string, unknown>[];
+  readonly lineage: 'dedupe' | 'linkage';
+  readonly stamp: string;
+  readonly tables: string[];
+}): Promise<{ table: string | undefined; byPass: Map<number, SqlRerankPass> }> {
+  const { backend, prepared, passes, leftRecords, lineage, stamp, tables } = args;
+  const fieldSets = prepared.stats.fieldSets;
+  const byPass = new Map<number, SqlRerankPass>();
+  const rows: Record<string, unknown>[] = [];
+  const built = new Set<number>();
+  const emitSet = (setIndex: number): void => {
+    if (built.has(setIndex)) return;
+    built.add(setIndex);
+    const fields = fieldSets[setIndex]!;
+    for (const row of blockingRerankRows(prepared, fields)) {
+      if (lineage === 'linkage') {
+        if (row.record < leftRecords.length) {
+          rows.push({
+            s: setIndex,
+            side: SIDE_LEFT,
+            rid: row.record,
+            v: Array.from(row.vector),
+            norm: row.norm,
+          });
+        } else {
+          rows.push({
+            s: setIndex,
+            side: SIDE_RIGHT,
+            rid: row.record - leftRecords.length,
+            v: Array.from(row.vector),
+            norm: row.norm,
+          });
+        }
+      } else {
+        rows.push({
+          s: setIndex,
+          side: SIDE_LEFT,
+          rid: row.record,
+          v: Array.from(row.vector),
+          norm: row.norm,
+        });
+      }
+    }
+  };
+  // `prepareBlockingRerank` prepared every declared field list, so the key
+  // lookup always hits; a miss would be a wiring bug rather than user input.
+  const setByKey = new Map<string, number>();
+  fieldSets.forEach((fields, i) => setByKey.set(fields.join('\u0001'), i));
+  for (let index = 0; index < passes.length; index++) {
+    const pass = passes[index]!;
+    const spec = pass.rerank;
+    if (spec === undefined) continue;
+    const setIndex = setByKey.get(spec.textFields.join('\u0001'))!;
+    const topK = Math.floor(pass.topK ?? DEFAULT_TOP_K);
+    const pool = Math.max(topK, Math.floor(spec.pool));
+    const rrfK = spec.rrfK ?? DEFAULT_RRF_K;
+    byPass.set(index, { table: undefined, setIndex, pool, rrfK });
+    // The built set is read after the table name exists, so only rows are
+    // collected here; the table is filled once for every set.
+    emitSet(setIndex);
+  }
+  if (rows.length === 0) return { table: undefined, byPass };
+  const rawTable = `__er_rrk_raw_${stamp}`;
+  const table = `__er_rrk_${stamp}`;
+  tables.push(rawTable, table);
+  await backend.createTempTable(rows, {
+    name: rawTable,
+    columns: ['s', 'side', 'rid', 'v', 'norm'],
+  });
+  await backend.exec(
+    `CREATE TABLE ${table} AS
+SELECT CAST(s AS INTEGER) AS s, CAST(side AS INTEGER) AS side, CAST(rid AS BIGINT) AS rid,
+       CAST(v AS DOUBLE[]) AS v, CAST(norm AS DOUBLE) AS norm
+FROM ${rawTable}`,
+  );
+  for (const entry of byPass.values()) entry.table = table;
+  return { table, byPass };
 }
 
 /**
@@ -822,7 +957,7 @@ function renderBlockedPairsSql(args: BlockedPairsArgs): string {
 )`,
       );
     }
-    branches.push(renderTopKPassSql(index, limit, args, pass));
+    branches.push(renderTopKPassSql(index, limit, args, pass, args.rerankByPass?.get(index)));
   });
   if (plain.length > 0) {
     branches.push(
@@ -865,6 +1000,7 @@ function renderTopKPassSql(
   limit: number,
   args: BlockedPairsArgs,
   pass: BlockingPass,
+  rerank: SqlRerankPass | undefined,
 ): string {
   const bm25 = pass.scoring === 'bm25';
   const linkage = args.lineage === 'linkage';
@@ -898,14 +1034,65 @@ FROM (${inner}) p
 JOIN recw_${index} la ON la.side = ${SIDE_LEFT} AND la.row_id = p.left_id
 JOIN recw_${index} lb ON lb.side = ${rightSide} AND lb.row_id = p.right_id`;
   }
-  const ranked = `SELECT left_id, right_id FROM (
+  const ranked =
+    rerank === undefined
+      ? `SELECT left_id, right_id FROM (
   SELECT left_id, right_id,
          row_number() OVER (PARTITION BY left_id ORDER BY round(score, 6) DESC, right_id) AS rn
   FROM (${scored}) s
-) r WHERE rn <= ${limit}`;
+) r WHERE rn <= ${limit}`
+      : renderRerankedTopK(limit, rerank, scored, linkage);
   if (linkage) return ranked;
   return `SELECT DISTINCT least(left_id, right_id) AS left_id, greatest(left_id, right_id) AS right_id
 FROM (${ranked}) u`;
+}
+
+/**
+ * Rerank one `topk` branch inside the engine.
+ *
+ * Mirrors `selectReranked`: keep the lexical pool by rounded score then right
+ * id, rank it by embedding cosine (desc, right id) and by lexical rank (desc
+ * order, already known), fuse both by reciprocal rank `1 / (rrfK + rank)` and
+ * keep the best `limit`. The cosine reads the same prepared vectors the
+ * in-memory pass uses; a missing vector scores 0.
+ */
+function renderRerankedTopK(
+  limit: number,
+  rerank: SqlRerankPass,
+  scored: string,
+  linkage: boolean,
+): string {
+  const rightSide = linkage ? SIDE_RIGHT : SIDE_LEFT;
+  const sim = rerank.table === undefined ? '0.0' : embeddingCosineExpression('lv', 'rv');
+  const joins =
+    rerank.table === undefined
+      ? ''
+      : `
+LEFT JOIN ${rerank.table} lv ON lv.s = ${rerank.setIndex} AND lv.side = ${SIDE_LEFT} AND lv.rid = p.left_id
+LEFT JOIN ${rerank.table} rv ON rv.s = ${rerank.setIndex} AND rv.side = ${rightSide} AND rv.rid = p.right_id`;
+  return `SELECT left_id, right_id FROM (
+  SELECT left_id, right_id,
+         row_number() OVER (
+           PARTITION BY left_id
+           ORDER BY 1.0 / (${rerank.rrfK} + lex_rank) + 1.0 / (${rerank.rrfK} + sem_rank) DESC,
+                    right_id) AS frn
+  FROM (
+    SELECT left_id, right_id, lex_rank,
+           row_number() OVER (PARTITION BY left_id ORDER BY sim DESC, right_id) AS sem_rank
+    FROM (
+      SELECT p.left_id AS left_id, p.right_id AS right_id, p.lex_rank AS lex_rank,
+             ${sim} AS sim
+      FROM (
+        SELECT left_id, right_id,
+               row_number() OVER (
+                 PARTITION BY left_id
+                 ORDER BY round(score, 6) DESC, right_id) AS lex_rank
+        FROM (${scored}) rp
+      ) p${joins}
+      WHERE p.lex_rank <= ${rerank.pool}
+    ) sims
+  ) ranked_sim
+) fused WHERE frn <= ${limit}`;
 }
 
 /**
@@ -2003,18 +2190,6 @@ function selectBlockingPasses(
   cols: readonly string[],
 ): readonly BlockingPass[] {
   const declared = blocking?.passes ?? [];
-  // A rerank pass scores a second stage with embedding vectors, which the SQL
-  // key table does not carry. Dropping the rerank silently would give the SQL
-  // backend a different candidate set from the in-memory one, so the mismatch
-  // fails loudly here instead.
-  for (const pass of declared) {
-    if (pass.rerank !== undefined) {
-      throw new Error(
-        `Blocking pass on [${pass.fields.join(', ')}] declares a rerank, which the SQL backend ` +
-          `does not implement. Run the pipeline without a sqlBackend or remove the rerank.`,
-      );
-    }
-  }
   // A pass that names a column neither pool has cannot produce a key. Empty keys
   // mean an empty key table, and an empty table is never created — the next
   // statement then fails with "table does not exist" instead of returning the
