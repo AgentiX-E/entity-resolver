@@ -21,7 +21,13 @@
  * the detector types `token_sort`), and `caption` backfills a missing name.
  */
 import * as fs from 'node:fs';
-import { bestOperatingPoint, computeMetrics, pairKey } from '../lib/metrics.js';
+import {
+  cliFlag as flag,
+  renderPairwiseMarkdown,
+  scorePairwisePairs,
+  type PairwiseBoardReading,
+  type PairwiseInput,
+} from './pairwise-board.js';
 
 /** Hugging Face dataset the board's preparation downloads from. */
 export const OPEN_SANCTIONS_DATASET = 'sanctions-er-anon/opensanctions_pairs';
@@ -138,160 +144,29 @@ export function parseOpenSanctionsPairs(text: string): OsPair[] {
   return pairs;
 }
 
-/** Deterministic 32-bit PRNG for the chance-pair sample. */
-function mulberry32(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export interface OsPairInput {
-  readonly left: Record<string, unknown>;
-  readonly right: Record<string, unknown>;
-  readonly positive: boolean;
-}
-
-export interface OsBoardReading {
-  readonly pairs: number;
-  readonly positives: number;
-  readonly bestF1: number;
-  readonly bestPrecision: number;
-  readonly bestRecall: number;
-  readonly bestThresholdBits: number;
-  readonly f1AtHalf: number;
-  readonly precisionAtHalf: number;
-  readonly recallAtHalf: number;
-  readonly lambda: number;
-  readonly comparisons: readonly string[];
-  readonly wallMs: number;
-}
+export type OsPairInput = PairwiseInput;
+export type OsBoardReading = PairwiseBoardReading;
 
 /**
  * Score a prepared pair sample with the shipped zero-config FS pipeline.
- *
- * The engine's own building blocks are used, in the same order `linkRecords`
- * uses them: auto-config on the projected records, comparison vectors against
- * the corpus scorer, an unlabelled `trainFromLevels` fit with a deterministic
- * uniform chance sample for `u`, then the aggregate match weight per pair.
  */
 export async function scoreOpenSanctionsPairs(
   pairs: readonly OsPairInput[],
   options: { readonly randomPairs?: number; readonly seed?: number } = {},
 ): Promise<OsBoardReading> {
-  const core = (await import(
-    new URL('../../packages/entity-resolver/dist/index.js', import.meta.url).href
-  )) as any;
-  const started = performance.now();
-  const left = pairs.map((pair) => structuredClone(pair.left));
-  const right = pairs.map((pair) => structuredClone(pair.right));
-  core.preprocessRecords(left);
-  core.preprocessRecords(right);
-  const all = [...left, ...right];
-  const { config } = core.autoConfigure(all);
-  const corpus = core.buildCorpusScorer(all, config.comparisons);
-  const vectors = pairs.map((_, i) =>
-    core.generateComparisonVectors(left[i]!, right[i]!, config.comparisons, new Map(), corpus),
-  );
-
-  // Uniform random pairs for the chance-agreement distribution u: the pairs
-  // arrive already paired, so a chance pair draws two independent records
-  // from the two sides rather than reusing a labelled row.
-  const rand = mulberry32(options.seed ?? 20261226);
-  const chanceTarget = Math.min(options.randomPairs ?? 20_000, left.length * right.length);
-  const chanceVectors: unknown[][] = [];
-  for (let i = 0; i < chanceTarget; i++) {
-    const li = Math.floor(rand() * left.length);
-    const ri = Math.floor(rand() * right.length);
-    chanceVectors.push(
-      core.generateComparisonVectors(left[li]!, right[ri]!, config.comparisons, new Map(), corpus),
-    );
-  }
-
-  const rows = core.levelRowsFromVectors(vectors, config.comparisons);
-  const chanceRows =
-    chanceTarget >= 2 ? core.levelRowsFromVectors(chanceVectors, config.comparisons) : [];
-  const trained = core.trainFromLevels(rows, config.comparisons, {
-    ...(chanceRows.length >= 2 ? { randomRows: chanceRows } : {}),
-  });
-  const comparisonKeys = config.comparisons.flatMap(
-    (spec: { field: string; levels: readonly { label: string }[] }) => [
-      ...spec.levels.map((level) => `${spec.field}:${level.label}`),
-      `${spec.field}:*`,
-    ],
-  );
-  const params = trained?.parameters ?? core.createDefaultParameters(comparisonKeys);
-
-  const scored = pairs.map((pair, i) => {
-    const mw = core.computeAggregateMatchWeight(vectors[i]!, params);
-    return {
-      leftId: i,
-      rightId: i,
-      score: mw.probability,
-      probability: mw.probability,
-      weight: mw.totalWeight,
-      positive: pair.positive,
-    };
-  });
-  const ids = pairs.map((_, i) => String(i));
-  const positives = new Set(
-    scored.filter((p) => p.positive).map((p) => pairKey(ids[p.leftId]!, ids[p.rightId]!)),
-  );
-  const best = bestOperatingPoint(scored, positives, ids, ids, 0.5);
-  const atHalf = computeMetrics(scored, positives, ids, ids, 0.5);
-  return {
-    pairs: pairs.length,
-    positives: positives.size,
-    bestF1: best.metrics.f1,
-    bestPrecision: best.metrics.precision,
-    bestRecall: best.metrics.recall,
-    bestThresholdBits: best.threshold,
-    f1AtHalf: atHalf.f1,
-    precisionAtHalf: atHalf.precision,
-    recallAtHalf: atHalf.recall,
-    lambda: params.lambda,
-    comparisons: config.comparisons.map(
-      (c: { field: string; scorerName: string }) => `${c.field}:${c.scorerName}`,
-    ),
-    wallMs: Math.round(performance.now() - started),
-  };
+  return scorePairwisePairs(pairs, options);
 }
 
 /** Render the board report as Markdown. */
 export function renderOpenSanctionsMarkdown(
   reading: OsBoardReading & { readonly sample: string },
 ): string {
-  const lines = [
-    '# OpenSanctions Pairs — zero-config pairwise board',
-    '',
-    `Sample: ${reading.sample}. Pairs: ${reading.pairs} (${reading.positives} positive).`,
-    '',
-    '| Reading | F1 | Precision | Recall |',
-    '| --- | ---: | ---: | ---: |',
-    `| Best operating point (weight bits) | ${reading.bestF1.toFixed(4)} | ${reading.bestPrecision.toFixed(4)} | ${reading.bestRecall.toFixed(4)} |`,
-    `| Fixed 0.5 probability cut | ${reading.f1AtHalf.toFixed(4)} | ${reading.precisionAtHalf.toFixed(4)} | ${reading.recallAtHalf.toFixed(4)} |`,
-    '',
-    `EM prior lambda ${reading.lambda.toFixed(4)}; comparisons: ${reading.comparisons.join(', ')}.`,
-    '',
-    '| Published baseline (paper v3, 3,000-pair split) | F1 | LLM | Stack |',
-    '| --- | ---: | --- | --- |',
-    ...OS_PUBLISHED_BASELINES.map(
-      (row) =>
-        `| ${row.name} | ${row.f1.toFixed(4)} | ${row.usesLLM ? 'yes' : 'no'} | ${row.stack} |`,
-    ),
-    '',
-  ];
-  return lines.join('\n');
-}
-
-function flag(name: string): string | undefined {
-  const prefix = `--${name}=`;
-  const found = process.argv.find((arg) => arg.startsWith(prefix));
-  return found?.slice(prefix.length);
+  return renderPairwiseMarkdown(
+    'OpenSanctions Pairs',
+    reading,
+    OS_PUBLISHED_BASELINES,
+    'Published baseline (paper v3, 3,000-pair split)',
+  );
 }
 
 async function main(): Promise<void> {

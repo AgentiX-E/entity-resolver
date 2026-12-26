@@ -1,0 +1,230 @@
+name: External Boards Official
+
+# Runs the external boards on corpora that need a large download: the frozen
+# OpenSanctions Pairs evaluation splits (rebuilt from the verified corpus and
+# checked against the authors' published checksums) and the official NCVR
+# 5-party archive. Dispatch-only; nothing here runs on a normal push.
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: 'Board: opensanctions-official, ncvr, or both'
+        type: choice
+        options: ['both', 'opensanctions-official', 'ncvr']
+        default: 'both'
+      ncvr_url:
+        description: 'Optional mirror URL for 5Party-ocp20.tar.gz (tried before the built-in mirror)'
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: external-boards-official-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  opensanctions-official:
+    if: github.event.inputs.board == 'both' || github.event.inputs.board == 'opensanctions-official'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OSINT_REPO_COMMIT: c72e721e2110c7b7bb539730faebf9ab43bb5e37
+      CORPUS_SHA256: 4044cf5f6edb0d2cdccf11326063f905408224c3b2fe261baa0d779d80a0edd1
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install split builder dependency
+        run: pip install --quiet pyyaml
+
+      - name: Fetch the authors' evaluation repository at a pinned commit
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/chansmi/OSINT_entity_resolution/archive/${OSINT_REPO_COMMIT}.tar.gz" -o /tmp/osint.tar.gz
+          mkdir -p /tmp/osint
+          tar -xzf /tmp/osint.tar.gz --strip-components=1 -C /tmp/osint
+          test -f /tmp/osint/eval/build_splits.py
+          test -f /tmp/osint/data/splits/manifest.json
+
+      - name: Download the corpus and verify its checksum
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/osint/data/raw
+          curl -fL --retry 3 --connect-timeout 30 --max-time 900 \
+            "https://data.opensanctions.org/contrib/training/pairs-20251209.json.gz" \
+            -o /tmp/osint/data/raw/pairs-20251209.json.gz
+          got="$(sha256sum /tmp/osint/data/raw/pairs-20251209.json.gz | cut -d' ' -f1)"
+          if [ "$got" != "${CORPUS_SHA256}" ]; then
+            echo "corpus checksum mismatch: $got" >&2
+            exit 1
+          fi
+          echo "verified corpus sha256 ${got}"
+
+      - name: Rebuild the frozen splits and verify published checksums
+        run: |
+          set -euo pipefail
+          cd /tmp/osint
+          python3 eval/build_splits.py --config eval/config.yaml | tee /tmp/splits.log
+          grep -q "all splits match data/splits/manifest.json" /tmp/splits.log
+
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Score the official analyst-judged split
+        run: |
+          set -euo pipefail
+          python3 benchmarks/datasets/opensanctions-pairs/prepare.py \
+            --file=/tmp/osint/data/splits/common_analyst_judged.jsonl \
+            --out=/tmp/os-analyst.jsonl | tee /tmp/prep-analyst.log
+          node --import tsx benchmarks/suites/opensanctions.ts \
+            --data=/tmp/os-analyst.jsonl \
+            --sample="OpenSanctions Pairs official common_analyst_judged split (n=3000, seed 42, rebuilt from corpus 4044cf5f; $(grep '^prepared ' /tmp/prep-analyst.log | tail -1))" \
+            --out=benchmarks/output/opensanctions-analyst-judged-report
+
+      - name: Score the combined analyst-judged and auto-merge splits
+        run: |
+          set -euo pipefail
+          cat /tmp/osint/data/splits/common_analyst_judged.jsonl /tmp/osint/data/splits/common_auto_merge.jsonl > /tmp/os-combined.jsonl
+          python3 benchmarks/datasets/opensanctions-pairs/prepare.py \
+            --file=/tmp/os-combined.jsonl \
+            --out=/tmp/os-combined-pairs.jsonl | tee /tmp/prep-combined.log
+          node --import tsx benchmarks/suites/opensanctions.ts \
+            --data=/tmp/os-combined-pairs.jsonl \
+            --sample="OpenSanctions Pairs official analyst-judged + auto-merge combined split ($(grep '^prepared ' /tmp/prep-combined.log | tail -1))" \
+            --out=benchmarks/output/opensanctions-analyst-plus-automerge-report
+
+      - name: Score the robustness splits
+        run: |
+          set -euo pipefail
+          for name in entity_disjoint source_disjoint temporal script_eval; do
+            python3 benchmarks/datasets/opensanctions-pairs/prepare.py \
+              --file="/tmp/osint/data/splits/${name}.jsonl" \
+              --out="/tmp/os-${name}.jsonl" > "/tmp/prep-${name}.log"
+            node --import tsx benchmarks/suites/opensanctions.ts \
+              --data="/tmp/os-${name}.jsonl" \
+              --sample="OpenSanctions Pairs official ${name} split ($(grep '^prepared ' "/tmp/prep-${name}.log" | tail -1))" \
+              --out="benchmarks/output/opensanctions-${name}-report"
+          done
+
+      - name: Upload reports
+        uses: actions/upload-artifact@v5
+        with:
+          name: opensanctions-official-reports
+          path: |
+            benchmarks/output/opensanctions-analyst-judged-report.json
+            benchmarks/output/opensanctions-analyst-judged-report.md
+            benchmarks/output/opensanctions-analyst-plus-automerge-report.json
+            benchmarks/output/opensanctions-analyst-plus-automerge-report.md
+            benchmarks/output/opensanctions-entity_disjoint-report.json
+            benchmarks/output/opensanctions-entity_disjoint-report.md
+            benchmarks/output/opensanctions-source_disjoint-report.json
+            benchmarks/output/opensanctions-source_disjoint-report.md
+            benchmarks/output/opensanctions-temporal-report.json
+            benchmarks/output/opensanctions-temporal-report.md
+            benchmarks/output/opensanctions-script_eval-report.json
+            benchmarks/output/opensanctions-script_eval-report.md
+
+  ncvr:
+    if: github.event.inputs.board == 'both' || github.event.inputs.board == 'ncvr'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NCVR_SHA256: 4cecc0ddba08793befbc448696268bcf8a26e22e7fd7ff20a3cba327d9e1fd6c
+      ARCHIVE_MIRROR_COMMIT: 9f0b9dff95d8a3067c19ca0d53ba5beb5339b2d6
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Download the official NCVR 5-party archive
+        env:
+          NCVR_URL: ${{ inputs.ncvr_url }}
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/ncvr
+          CANDIDATES=()
+          if [ -n "${NCVR_URL}" ]; then CANDIDATES+=("${NCVR_URL}"); fi
+          # GitHub LFS mirror of the Leipzig archive (commit-pinned).
+          CANDIDATES+=("https://media.githubusercontent.com/media/OlivierBinette/ul-benchmark-datasets-for-entity-resolution-archive/${ARCHIVE_MIRROR_COMMIT}/Entity%20Resolution/ncvoters-5Party-ocp20.tar.gz")
+          CANDIDATES+=("https://dbs.uni-leipzig.de/ds/5Party-ocp20.tar.gz")
+          CANDIDATES+=("https://dbs.uni-leipzig.de/files/datasets/saeedi/5Party-ocp20.tar.gz")
+          CANDIDATES+=("https://www.informatik.uni-leipzig.de/~saeedi/5Party-ocp20.tar.gz")
+          OK=0
+          for url in "${CANDIDATES[@]}"; do
+            echo "trying ${url}"
+            if curl -fL --connect-timeout 20 --max-time 600 --retry 1 -o /tmp/ncvr/5Party-ocp20.tar.gz "${url}"; then
+              got="$(sha256sum /tmp/ncvr/5Party-ocp20.tar.gz | cut -d' ' -f1)"
+              if [ "$got" = "${NCVR_SHA256}" ]; then
+                echo "verified archive sha256 ${got} from ${url}"
+                echo "${url}" > /tmp/ncvr/source-url.txt
+                OK=1
+                break
+              fi
+              echo "checksum mismatch from ${url}: ${got}"
+            else
+              echo "download failed (curl exit $?): ${url}"
+            fi
+          done
+          if [ "${OK}" -ne 1 ]; then
+            echo "no source returned the official NCVR archive with the expected checksum" >&2
+            exit 1
+          fi
+
+      - name: Extract the archive
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ncvr/extracted
+          tar -xzf /tmp/ncvr/5Party-ocp20.tar.gz -C /tmp/ncvr/extracted
+          find /tmp/ncvr/extracted -name '*.csv' | sort | wc -l
+
+      - name: Prepare the labelled pair sample
+        run: |
+          set -euo pipefail
+          python3 benchmarks/datasets/ncvr/prepare.py \
+            --dir=/tmp/ncvr/extracted \
+            --out=/tmp/ncvr-pairs.jsonl | tee /tmp/ncvr-prepare.log
+          grep '^prepared ' /tmp/ncvr-prepare.log | tail -1 > /tmp/ncvr-source.txt
+
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run the zero-config pairwise board
+        run: |
+          set -euo pipefail
+          SAMPLE="$(cat /tmp/ncvr-source.txt) from $(cat /tmp/ncvr/source-url.txt)"
+          node --import tsx benchmarks/suites/ncvr.ts \
+            --data=/tmp/ncvr-pairs.jsonl \
+            --sample="${SAMPLE}" \
+            --out=benchmarks/output/ncvr-pairwise-report
+
+      - name: Upload report
+        uses: actions/upload-artifact@v5
+        with:
+          name: ncvr-pairwise-report
+          path: |
+            benchmarks/output/ncvr-pairwise-report.json
+            benchmarks/output/ncvr-pairwise-report.md

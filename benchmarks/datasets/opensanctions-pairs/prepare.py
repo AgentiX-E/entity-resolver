@@ -2,8 +2,10 @@
 Prepare a local sample of OpenSanctions Pairs for the pairwise board.
 
 The corpus is gated on Hugging Face (accept the terms once, approval is
-automatic) and is distributed as parquet shards with the full entity JSON in
-`left_json` / `right_json`. This script streams the requested config and
+automatic) and distributed as raw files: `sample_1000.json` (a JSON document
+with a `pairs` array) and `pairs.json.gz` (JSON Lines for the full 755,540
+pairs). The script reads either the Hugging Face file, the verified direct
+snapshot, or a local JSON/JSONL file (such as an official frozen split) and
 writes one JSON line per labelled pair:
 
     {"left": {...entity...}, "right": {...entity...}, "judgement": "positive"}
@@ -88,13 +90,24 @@ def write_pair(sink, row: dict) -> bool:
     return True
 
 
-def read_hub(config: str, revision: str, token: str | None):
-    from datasets import load_dataset
+HUB_FILES = {"sample_1000": "sample_1000.json", "default": "pairs.json.gz"}
 
-    return load_dataset(
-        "sanctions-er-anon/opensanctions_pairs",
-        config,
-        split="train",
+
+def download_hub_file(config: str, revision: str, token: str | None) -> str:
+    """Fetch the raw file of a Hugging Face config, bypassing the datasets loader.
+
+    The Hub configs are plain files (`sample_1000.json` is a JSON document with a
+    `pairs` array, `pairs.json.gz` is JSON Lines); reading them directly keeps
+    the preparation independent of the datasets builder's row-shaping rules.
+    """
+    if config not in HUB_FILES:
+        raise ValueError(f"unsupported OpenSanctions config {config!r}; expected one of {sorted(HUB_FILES)}")
+    from huggingface_hub import hf_hub_download
+
+    return hf_hub_download(
+        repo_id="sanctions-er-anon/opensanctions_pairs",
+        filename=HUB_FILES[config],
+        repo_type="dataset",
         revision=revision,
         token=token,
     )
@@ -123,6 +136,14 @@ def ensure_direct_cache(path: str) -> None:
 
 
 def read_file(path: str):
+    if path.endswith(".json"):
+        with open(path, "rt", encoding="utf-8") as stream:
+            document = json.load(stream)
+        rows = document["pairs"] if isinstance(document, dict) and "pairs" in document else document
+        if not isinstance(rows, list):
+            raise SystemExit(f"unexpected JSON layout in {path}")
+        yield from (row for row in rows if isinstance(row, dict))
+        return
     opener = gzip.open if path.endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8") as stream:
         for line in stream:
@@ -158,8 +179,9 @@ def main() -> int:
             print("HF_TOKEN is not set; falling back to the direct OpenSanctions snapshot")
         else:
             try:
-                rows = read_hub(args.config, args.revision, token)
-                print(f"reading Hugging Face {args.config} (revision {args.revision})")
+                hub_path = download_hub_file(args.config, args.revision, token)
+                print(f"reading Hugging Face {args.config} (revision {args.revision}) -> {hub_path}")
+                rows = read_file(hub_path)
                 detail = f"Hugging Face {args.config} (revision {args.revision})"
             except Exception as error:
                 if source == "hf":
