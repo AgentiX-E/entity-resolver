@@ -27,7 +27,7 @@ on:
         description: 'Stop after N OpenSanctions rows (0 = no limit)'
         default: '0'
       ncvr_url:
-        description: 'Optional reachable mirror of 5Party-ocp20.tar.gz (empty tries the two official hosts)'
+        description: 'Optional reachable mirror of 5Party-ocp20.tar.gz (empty tries the official hosts)'
         default: ''
 
 permissions:
@@ -108,6 +108,9 @@ jobs:
           mkdir -p /tmp/ncvr
           CANDIDATES=()
           if [ -n "${NCVR_URL}" ]; then CANDIDATES+=("${NCVR_URL}"); fi
+          # The short /ds/ link is the canonical URL used in the published
+          # benchmark notebooks; the long /files/ path is the historical one.
+          CANDIDATES+=("https://dbs.uni-leipzig.de/ds/5Party-ocp20.tar.gz")
           CANDIDATES+=("https://dbs.uni-leipzig.de/files/datasets/saeedi/5Party-ocp20.tar.gz")
           CANDIDATES+=("https://www.informatik.uni-leipzig.de/~saeedi/5Party-ocp20.tar.gz")
           OK=0
@@ -118,11 +121,13 @@ jobs:
               echo "${url}" > /tmp/ncvr/source-url.txt
               OK=1
               break
+            else
+              code=$?
+              echo "failed (curl exit ${code}): ${url}"
             fi
-            echo "unreachable: ${url}"
           done
           if [ "${OK}" -ne 1 ]; then
-            echo "all NCVR hosts timed out; the official archive is unreachable from this runner" >&2
+            echo "no NCVR host answered with the archive (timeout, DNS or HTTP error); pass a reachable mirror in ncvr_url" >&2
             exit 1
           fi
           sha256sum /tmp/ncvr/5Party-ocp20.tar.gz | tee /tmp/ncvr/archive.sha256
