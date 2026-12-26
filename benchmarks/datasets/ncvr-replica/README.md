@@ -105,6 +105,23 @@ and reverted: adding address and city comparisons drew F1 down to 0.8843 on the
 same slice (the FS model's missing/missing outcome and shared-household
 addresses over-weight them), so the existing semantic typing stands.
 
+### Zero-config progression (i108)
+
+The tuned configuration above is the ceiling for this board; the product's
+zero-config path is now measured against it after three detector changes:
+
+| Run (30,000 records) | Blocking | F1 | P / R | Candidate pairs | Wall |
+| --- | --- | ---: | --- | ---: | ---: |
+| after i107 fallback fix | deterministic name/phone/zip passes | 0.8611 | 0.9616 / 0.7796 | 1,910,924 | 58.8 s |
+| i108 | ranked `topk` BM25 k=20 over 13 informative fields + exact category comparisons, no default `tfFields` | **0.9674** | 0.9778 / 0.9572 | 408,392 | 23.2 s |
+
+Blocking recall of the auto pass is 0.9921 (29,763/30,000 true pairs in the
+candidate set), versus 0.8747 for the deterministic passes on the 3,000-record
+slice (`0.9088 -> 0.9795` F1 there). The remaining 0.0032 gap to the tuned
+0.9706 comes from Jaro-Winkler name ladders and omitting the phone comparison,
+not from missing evidence classes. The same change moves synthetic FEBRL-5000
+from 0.9970 to 1.0000 F1 (1,000 candidates, 2.6 s per run).
+
 ## Reproduce
 
 1. Fetch the parquet and check its SHA-256 (`0b24c869...`).

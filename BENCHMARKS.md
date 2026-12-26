@@ -135,7 +135,7 @@ are re-measured by the same harness on every run.
 | FEBRL-3 | 5,000 | 6,538 | **0.9982** ±0.0000 | 0.9982 | 0.9983 | 0.8690 ±0.0001 | 0.9731 | entity-resolver |
 | FEBRL-4 | 10,000 | 5,000 | **0.9996** ±0.0000 | 0.9994 | 0.9998 | 0.8884 ±0.0000 | 0.9911 | entity-resolver |
 | FEBRL-1000 | 1,200 | 200 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | — | — | entity-resolver |
-| FEBRL-5000 | 6,000 | 1,000 | **0.9970** ±0.0000 | 0.9940 | 1.0000 | — | — | entity-resolver |
+| FEBRL-5000 | 6,000 | 1,000 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | — | — | entity-resolver |
 
 **DBLP-Scholar** is the larger Leipzig bibliographic pair: 2,616 DBLP records
 against 64,263 Scholar records. Its own configuration (title `token_set` with
@@ -431,6 +431,27 @@ columns as address/city was tried and reverted: adding those comparisons read
 0.8843 on the slice against 0.9088, so the existing semantic typing stands. The
 gap between zero-config (0.8611) and the tuned config (0.9706) is the next
 auto-config target. ``person-schema.test.ts`` pins the fallback fix.
+
+**Zero-config gap closed on person-registration schemas** (new in this run).
+`autoConfigure` now switches to a ranked blocking pass on corpora with at least
+500 records and three informative columns: one `topk` BM25 pass (`k=20`,
+`digitTokens`) over every column that is not a unique identifier, is not
+constant and is not ≥90% empty; the deterministic composite/Soundex/prefix
+passes stay for smaller corpora. Short low-cardinality text columns (≤1%
+distinct values, ≤16 characters average, mostly observed) are typed `category`
+and compared exact, and the comparison cap rises from six to ten fields. The
+legacy default `tfFields` (surname/company) is no longer set: the EM level
+weights already carry the frequency evidence and the extra bits double-counted
+rare agreements. On the NCVR replica board (30,000 records, 30,000 true pairs)
+zero-config moves from **0.8611 (P 0.9616 / R 0.7796, 1,910,924 candidates,
+58.8 s)** to **0.9674 (P 0.9778 / R 0.9572, 408,392 candidates, 23.2 s)** with
+blocking recall 0.9921, within 0.0032 of the hand-tuned 0.9706; the
+3,000-record slice moves 0.9088 → 0.9795, and synthetic FEBRL-5000 moves
+0.9970 → **1.0000** (1,000 candidates, 2.6 s per run). Contributions on the 30k
+pool: ranked pass 0.8611 → 0.8902 with the old tf layer, dropping it
+0.8902 → 0.9497, adding the category comparisons 0.9497 → 0.9674. Typing
+`res_street_address` / `res_city_desc` as address/city was already measured
+negative in i107 and stands reverted.
 
 **Classic blocking board — Abt-Buy, Amazon-Google and Walmart-Amazon** (new
 in this run). `benchmarks/blocking-classic.ts` measures the shipped token pass,
