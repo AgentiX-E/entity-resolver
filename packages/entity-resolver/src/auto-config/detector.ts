@@ -173,8 +173,16 @@ function detectByValue(values: string[]): { type: SemanticType; ratio: number } 
   if (dateRatio > 0.8) return { type: 'date', ratio: dateRatio };
 
   // Phone detection (digits + common separators, at least 7 chars)
-  // Exclude pure date strings (YYYY-MM-DD) already handled above
-  const phoneRatio = sample.filter((v) => /^[\d\s\-+().]{7,}$/.test(v)).length / sample.length;
+  // Exclude pure date strings (YYYY-MM-DD) already handled above, and a bare
+  // run of more than 11 digits: a thirteen-digit integer amount such as
+  // `3124900000000` matched the loose phone shape (digits only, seven or more
+  // characters) and was typed as a phone with exact comparison. A number with
+  // an explicit separator (`+`, spaces, dashes, parentheses) stays phone-shaped
+  // up to the E.164 length; a telephone column with shorter bare digits also
+  // stays phone.
+  const phoneRatio =
+    sample.filter((v) => /^[\d\s\-+().]{7,}$/.test(v) && (!/^\d+$/.test(v) || v.length <= 11))
+      .length / sample.length;
   if (phoneRatio > 0.8) return { type: 'phone', ratio: phoneRatio };
 
   // Postcode detection — must contain at least one digit (excludes pure-alpha names)
@@ -183,7 +191,9 @@ function detectByValue(values: string[]): { type: SemanticType; ratio: number } 
   if (postcodeRatio > 0.8 && sample[0]!.length <= 10)
     return { type: 'postcode', ratio: postcodeRatio };
 
-  // Numeric detection
+  // Numeric detection — after postcode so a four-digit birth year stays a
+  // postcode-shaped exact column, and after phone so a ten-digit bare phone
+  // number stays a phone.
   const numericRatio = sample.filter((v) => /^\d+(\.\d+)?$/.test(v)).length / sample.length;
   if (numericRatio > 0.9) return { type: 'numeric', ratio: numericRatio };
 
@@ -201,7 +211,16 @@ function detectByValue(values: string[]): { type: SemanticType; ratio: number } 
 export function detectFields(records: readonly RawRecord[]): DetectedField[] {
   if (records.length === 0) return [];
 
-  const fields = Object.keys(records[0]!);
+  // Union of keys across the corpus, not only the first record: sparse or
+  // heterogeneous records (JSON documents with optional fields, or two sources
+  // projected onto different subsets of a shared schema) can omit a field from
+  // the first row, and a field absent from `records[0]` used to vanish from the
+  // generated configuration entirely.
+  const fieldNames = new Set<string>();
+  for (const record of records) {
+    for (const key of Object.keys(record)) fieldNames.add(key);
+  }
+  const fields = [...fieldNames];
   const result: DetectedField[] = [];
 
   for (const field of fields) {
@@ -380,6 +399,10 @@ function isSpecificNameMatch(field: string, type: SemanticType): boolean {
   if (type === 'phone') return PATTERNS.phone.some((p) => p.test(field));
   if (type === 'date') return PATTERNS.date.some((p) => p.test(field));
   if (type === 'postcode') return PATTERNS.postcode.some((p) => p.test(field));
+  // A column explicitly named `price`, `amount`, `count` is a quantity even
+  // when its integer values (a three-digit price) also match the postcode
+  // shape.
+  if (type === 'numeric') return PATTERNS.numeric.some((p) => p.test(field));
   return false;
 }
 
