@@ -249,6 +249,30 @@ describe('runSqlPipeline — blocking and comparison SQL', () => {
     expect(backend.blockedSql()).toContain('CAST(__row_id AS BIGINT)');
   });
 
+  it('rejects a topk rerank pass instead of silently dropping the second stage', async () => {
+    const backend = withCandidates();
+    await expect(
+      runSqlPipeline(
+        records,
+        {
+          ...config,
+          blocking: {
+            passes: [
+              {
+                fields: ['name'],
+                transforms: ['lowercase'],
+                strategy: 'topk',
+                topK: 5,
+                rerank: { textFields: ['name'], pool: 10 },
+              },
+            ],
+          },
+        },
+        backend,
+      ),
+    ).rejects.toThrow(/rerank/);
+  });
+
   it('joins both pools of a linkage without an id offset', async () => {
     const backend = withCandidates();
     await runSqlLinkage([records[0]!], [records[1]!], config, backend);

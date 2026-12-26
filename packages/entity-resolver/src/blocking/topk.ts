@@ -27,11 +27,27 @@ import { DEFAULT_BM25_B, DEFAULT_BM25_K1, DEFAULT_TOP_K } from './types.js';
 /** A record's distinct token keys, in a stable order. */
 type KeyRows = readonly (readonly string[])[];
 
+/**
+ * Second-stage rerank options of a `topk` pass.
+ *
+ * The pass keeps `pool` neighbours per record by its lexical score, then fuses
+ * that ranking with `similarity` by reciprocal rank fusion and keeps `topK`.
+ */
+export interface TopKRerankOptions {
+  /** First-stage neighbours kept per record before the rerank (>= topK). */
+  readonly pool: number;
+  /** Reciprocal-rank-fusion constant (> 0). */
+  readonly rrfK: number;
+  /** Similarity in [-1, 1] between a left and a right pool member. */
+  readonly similarity: (left: number, right: number) => number;
+}
+
 /** Ranking options of a `topk` pass, shared by both candidate rules. */
 export interface TopKRankingOptions {
   readonly scoring?: TopKScoring | undefined;
   readonly k1?: number | undefined;
   readonly b?: number | undefined;
+  readonly rerank?: TopKRerankOptions | undefined;
 }
 
 interface Ranking {
@@ -173,6 +189,40 @@ function selectTopK(items: number[], limit: number, rounded: Float64Array): void
 }
 
 /**
+ * Fuse a wider lexical pool with embedding similarity and keep `limit`.
+ *
+ * Both rankings are total and deterministic (lexical score desc then lower id;
+ * similarity desc then lower id), and reciprocal rank fusion
+ * `1 / (rrfK + rank)` with one-based ranks fuses them without a learned weight
+ * (Cormack, Clarke and Büttcher, 2009). A pair ranked first by either ranking
+ * stays near the top of the fused order, which is exactly what recovers a
+ * paraphrased neighbour the lexical ranking placed just below the cut.
+ */
+function selectReranked(
+  pool: readonly number[],
+  limit: number,
+  rounded: Float64Array,
+  rrfK: number,
+  similarity: (index: number) => number,
+): number[] {
+  const lexical = [...pool].sort((a, b) => rounded[b]! - rounded[a]! || a - b);
+  const lexicalRank = new Map<number, number>();
+  lexical.forEach((index, rank) => lexicalRank.set(index, rank + 1));
+  const semantic = pool
+    .map((index) => ({ index, score: similarity(index) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+  const semanticRank = new Map<number, number>();
+  semantic.forEach((entry, rank) => semanticRank.set(entry.index, rank + 1));
+  const fused = pool
+    .map((index) => ({
+      index,
+      score: 1 / (rrfK + lexicalRank.get(index)!) + 1 / (rrfK + semanticRank.get(index)!),
+    }))
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+  return fused.slice(0, limit).map((entry) => entry.index);
+}
+
+/**
  * Cross-pool top-k blocking: the best `k` right records for each left record.
  *
  * Idf is computed over the combined corpus so a token that is common on one
@@ -219,6 +269,8 @@ export function topKLinkagePairs(
   const seen = new Uint8Array(right.length);
   const touched: number[] = [];
   const pairs: CandidatePair[] = [];
+  const rerank = rankingOptions.rerank;
+  const poolLimit = rerank === undefined ? limit : Math.max(limit, Math.floor(rerank.pool));
 
   left.forEach((keys, i) => {
     touched.length = 0;
@@ -248,9 +300,16 @@ export function topKLinkagePairs(
       }
       rounded[j] = roundScore(scores[j]);
     }
-    selectTopK(touched, limit, rounded);
-    const kept = Math.min(limit, touched.length);
-    for (let n = 0; n < kept; n++) pairs.push({ leftId: i, rightId: touched[n]! });
+    selectTopK(touched, poolLimit, rounded);
+    const kept = Math.min(poolLimit, touched.length);
+    if (rerank !== undefined && kept > limit) {
+      const chosen = selectReranked(touched.slice(0, kept), limit, rounded, rerank.rrfK, (j) =>
+        rerank.similarity(i, j),
+      );
+      for (const j of chosen) pairs.push({ leftId: i, rightId: j });
+    } else {
+      for (let n = 0; n < kept; n++) pairs.push({ leftId: i, rightId: touched[n]! });
+    }
     for (const j of touched) seen[j] = 0;
   });
 
@@ -303,6 +362,8 @@ export function topKDedupePairs(
   const seen = new Uint8Array(total);
   const touched: number[] = [];
   const pairs = new Set<string>();
+  const rerank = rankingOptions.rerank;
+  const poolLimit = rerank === undefined ? limit : Math.max(limit, Math.floor(rerank.pool));
 
   rows.forEach((keys, i) => {
     touched.length = 0;
@@ -332,12 +393,15 @@ export function topKDedupePairs(
       }
       rounded[j] = roundScore(scores[j]);
     }
-    selectTopK(touched, limit, rounded);
-    const kept = Math.min(limit, touched.length);
-    for (let n = 0; n < kept; n++) {
-      const j = touched[n]!;
-      pairs.add(`${Math.min(i, j)}:${Math.max(i, j)}`);
-    }
+    selectTopK(touched, poolLimit, rounded);
+    const kept = Math.min(poolLimit, touched.length);
+    const keptIds =
+      rerank !== undefined && kept > limit
+        ? selectReranked(touched.slice(0, kept), limit, rounded, rerank.rrfK, (j) =>
+            rerank.similarity(i, j),
+          )
+        : touched.slice(0, kept);
+    for (const j of keptIds) pairs.add(`${Math.min(i, j)}:${Math.max(i, j)}`);
     for (const j of touched) seen[j] = 0;
   });
 

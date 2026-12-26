@@ -2003,6 +2003,18 @@ function selectBlockingPasses(
   cols: readonly string[],
 ): readonly BlockingPass[] {
   const declared = blocking?.passes ?? [];
+  // A rerank pass scores a second stage with embedding vectors, which the SQL
+  // key table does not carry. Dropping the rerank silently would give the SQL
+  // backend a different candidate set from the in-memory one, so the mismatch
+  // fails loudly here instead.
+  for (const pass of declared) {
+    if (pass.rerank !== undefined) {
+      throw new Error(
+        `Blocking pass on [${pass.fields.join(', ')}] declares a rerank, which the SQL backend ` +
+          `does not implement. Run the pipeline without a sqlBackend or remove the rerank.`,
+      );
+    }
+  }
   // A pass that names a column neither pool has cannot produce a key. Empty keys
   // mean an empty key table, and an empty table is never created — the next
   // statement then fails with "table does not exist" instead of returning the

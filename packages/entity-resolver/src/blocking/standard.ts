@@ -18,6 +18,8 @@ import {
   splitBlockingTokens,
 } from './types.js';
 import { topKDedupePairs } from './topk.js';
+import { resolveTopKRerank } from './rerank.js';
+import type { PreparedBlockingRerank } from './rerank.js';
 import { getFieldString } from '../types/core.js';
 import { BlockingError } from '../errors/hierarchy.js';
 
@@ -39,9 +41,20 @@ export const MAX_CANDIDATE_PAIRS = 12_000_000;
  * Multiple passes are combined via UNION (a pair is included if
  * it matches ANY pass).
  */
+/** Prepared artefacts a blocking run needs beyond its configuration. */
+export interface BlockingOptions {
+  /**
+   * Vectors for any `topk` pass that declares a rerank. Prepared once from the
+   * run's embedding provider (see `prepareBlockingRerank`); a rerank pass run
+   * without them throws instead of silently dropping the second stage.
+   */
+  readonly rerank?: PreparedBlockingRerank | undefined;
+}
+
 export function standardBlocking(
   records: readonly Record<string, unknown>[],
   config: BlockingConfig,
+  options?: BlockingOptions,
 ): BlockingResult {
   const pairSet = new Set<string>();
   const totalRecords = records.length;
@@ -66,6 +79,7 @@ export function standardBlocking(
         scoring: pass.scoring,
         k1: pass.k1,
         b: pass.b,
+        rerank: resolveTopKRerank(pass, options?.rerank),
       });
       if (pairSet.size + pairs.length > pairCap) {
         throw new BlockingError(

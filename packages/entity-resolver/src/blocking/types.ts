@@ -133,6 +133,38 @@ export interface BlockingPass {
   readonly k1?: number;
   /** Okapi BM25 document-length normalisation in [0, 1]. Default: `DEFAULT_BM25_B`. */
   readonly b?: number;
+  /**
+   * Second-stage rerank of the neighbours a `topk` pass keeps.
+   *
+   * The pass first ranks neighbours with its lexical score (cosine or BM25)
+   * and keeps a wider `pool` per record; a sentence-embedding cosine over the
+   * pool's text is fused with that ranking by reciprocal rank fusion
+   * (Cormack, Clarke and Büttcher, 2009) and the best `topK` survive. This
+   * recovers a neighbour whose title is paraphrased enough that token overlap
+   * alone ranks it just below the cut, at the same final candidate budget.
+   *
+   * Measured on WDC Block large (500 test positives): title BM25 top-50 recall
+   * 0.8540; top-500 pool reranked by RRF (k=20) with the local ONNX title
+   * cosine reads 0.8940 at the same 5M emitted pairs. Requires
+   * `{ embedding: { provider } }` on the pipeline options; only `topk` passes
+   * accept it.
+   */
+  readonly rerank?: BlockingRerank;
+}
+
+/**
+ * Second-stage rerank configuration of a `topk` pass.
+ *
+ * Named as a type of its own so a pass can be composed programmatically, and
+ * validated by `prepareBlockingRerank` before any text is embedded.
+ */
+export interface BlockingRerank {
+  /** Record fields joined in order and embedded (see `embeddingSourceText`). */
+  readonly textFields: readonly string[];
+  /** First-stage neighbours kept per record before the rerank. */
+  readonly pool: number;
+  /** Reciprocal-rank-fusion constant. Default: `DEFAULT_RRF_K`. */
+  readonly rrfK?: number;
 }
 
 /**
@@ -156,6 +188,16 @@ export const DEFAULT_BM25_K1 = 1.2;
 
 /** Default Okapi BM25 document-length normalisation (`b`). */
 export const DEFAULT_BM25_B = 0.75;
+
+/**
+ * Default reciprocal-rank-fusion constant for a `topk` rerank.
+ *
+ * `1 / (k + rank)` with ranks starting at 1. The WDC Block large study read
+ * 0.8900 (k=20) against 0.8840 (k=60) and 0.8860 (k=100) on the top-200 pool,
+ * so the smaller constant that weights the head of both rankings is the
+ * default.
+ */
+export const DEFAULT_RRF_K = 20;
 
 /**
  * Namespace for digit-run tokens inside a `topk` pass (`#16`).

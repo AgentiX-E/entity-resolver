@@ -54,6 +54,7 @@ import {
   requiresCorpus,
 } from '../matching/corpus-stats.js';
 import { prepareEmbeddingScorer } from '../matching/embedding-cosine.js';
+import { prepareBlockingRerank } from '../blocking/rerank.js';
 import type { EmbeddingCosineScorer, EmbeddingRunOptions } from '../matching/embedding-cosine.js';
 import { clusterScoredPairs } from '../clustering/algorithms.js';
 import type { MergePolicy } from '../clustering/algorithms.js';
@@ -276,7 +277,16 @@ export async function runPipeline(
   });
 
   // Stage 2: Blocking
-  const blockingResult = standardBlocking(cleaned, config.blocking);
+  //
+  // A ranked `topk` pass may declare a second-stage embedding rerank; its
+  // vectors are prepared only when such a pass exists, so a run without one
+  // never touches the provider.
+  const preparedRerank = await prepareBlockingRerank(
+    cleaned,
+    config.blocking.passes ?? [],
+    options?.embedding,
+  );
+  const blockingResult = standardBlocking(cleaned, config.blocking, { rerank: preparedRerank });
   let candidates: readonly CandidatePair[] = blockingResult.pairs;
 
   // Cap candidate pairs for performance on large datasets.

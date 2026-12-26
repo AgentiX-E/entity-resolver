@@ -419,6 +419,7 @@ export {
   DEFAULT_TOP_K,
   DEFAULT_BM25_K1,
   DEFAULT_BM25_B,
+  DEFAULT_RRF_K,
   DIGIT_TOKEN_PREFIX,
   splitBlockingTokens,
 } from './blocking/types.js';
@@ -431,8 +432,16 @@ export {
   buildTokenVocabulary,
   trigramTokens,
 } from './blocking/standard.js';
-export type { TopKRankingOptions } from './blocking/topk.js';
+export type { TopKRankingOptions, TopKRerankOptions } from './blocking/topk.js';
 export { topKLinkagePairs, topKDedupePairs } from './blocking/topk.js';
+export type { BlockingRerank } from './blocking/types.js';
+export type { BlockingOptions } from './blocking/standard.js';
+export { prepareBlockingRerank, resolveTopKRerank } from './blocking/rerank.js';
+export type {
+  BlockingRerankStats,
+  PreparedBlockingRerank,
+  RerankVectors,
+} from './blocking/rerank.js';
 export {
   tokenBlocking,
   sortedNeighborhood,

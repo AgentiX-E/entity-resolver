@@ -18,7 +18,9 @@ import {
 import { chanceLevelRows } from './chance-sample.js';
 import { standardBlocking, buildBlockingKeys } from '../blocking/standard.js';
 import { topKLinkagePairs } from '../blocking/topk.js';
+import { prepareBlockingRerank, resolveTopKRerank } from '../blocking/rerank.js';
 import { DEFAULT_TOP_K } from '../blocking/types.js';
+import type { EmbeddingRunOptions } from '../matching/embedding-cosine.js';
 import { connectedComponents } from '../clustering/algorithms.js';
 import type { ConditionalDependenceOption } from '../fellegi-sunter/conditional-dependence.js';
 
@@ -183,6 +185,7 @@ export async function linkRecords(
   leftRecords: RawRecord[],
   rightRecords: RawRecord[],
   config: RecordLinkConfig,
+  options?: { readonly embedding?: EmbeddingRunOptions },
 ): Promise<PipelineResult & { crossPairs: ScoredPair[] }> {
   const startTime = Date.now();
 
@@ -221,13 +224,25 @@ export async function linkRecords(
     // A topk pass is cross-pool by definition: each left record picks its best
     // right neighbours. Running it over the concatenated pool would let
     // same-side records consume the budget and then be filtered away.
+    const preparedRerank = await prepareBlockingRerank(allRecords, passes, options?.embedding);
     for (const pass of topkPasses) {
       const leftKeys = left.map((record) => buildBlockingKeys(record, pass));
       const rightKeys = right.map((record) => buildBlockingKeys(record, pass));
+      const base = resolveTopKRerank(pass, preparedRerank);
+      // The vectors are indexed over the concatenated pool: a right record at
+      // `rj` sits at `leftCount + rj`.
+      const rerank =
+        base === undefined
+          ? undefined
+          : {
+              ...base,
+              similarity: (li: number, rj: number) => base.similarity(li, leftCount + rj),
+            };
       for (const p of topKLinkagePairs(leftKeys, rightKeys, pass.topK ?? DEFAULT_TOP_K, {
         scoring: pass.scoring,
         k1: pass.k1,
         b: pass.b,
+        rerank,
       })) {
         const pair = { leftId: p.leftId, rightId: leftCount + p.rightId };
         crossPairs.set(`${pair.leftId}:${pair.rightId}`, pair);
