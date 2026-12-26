@@ -114,8 +114,62 @@ function roundScore(value: number): number {
   return Math.round(value * SCORE_PRECISION) / SCORE_PRECISION;
 }
 
-function byScoreThenId(a: number, b: number, scores: Float64Array): number {
-  return roundScore(scores[b]!) - roundScore(scores[a]!) || a - b;
+/** True when `a` ranks behind `b`: lower rounded score, or the larger id on a tie. */
+function isWorse(a: number, b: number, rounded: Float64Array): boolean {
+  const sa = rounded[a]!;
+  const sb = rounded[b]!;
+  return sa < sb || (sa === sb && a > b);
+}
+
+/**
+ * Keep the best `limit` entries of `items` in its first `limit` positions.
+ *
+ * A bounded pool keeps the selection linear in the number of touched records
+ * instead of sorting the whole candidate neighbourhood (`O(touched log
+ * touched)` with a comparator that re-rounded both scores on every call),
+ * which is the difference between seconds and tens of minutes when blocking
+ * millions of offers. The kept entries are unordered: both callers consume
+ * them as a set (a pair list sorted at the end, or a pair set), so only the
+ * membership of the top `limit` matters. The heap root is the worst kept
+ * entry, the rounded scores are read once, and the same total order (rounded
+ * score desc, then lower id) decides every boundary as the full sort did.
+ */
+function selectTopK(items: number[], limit: number, rounded: Float64Array): void {
+  const size = items.length;
+  if (limit >= size) {
+    items.sort((a, b) => rounded[b]! - rounded[a]! || a - b);
+    return;
+  }
+  for (let i = 1; i < limit; i++) {
+    let child = i;
+    while (child > 0) {
+      const parent = (child - 1) >> 1;
+      if (!isWorse(items[child]!, items[parent]!, rounded)) break;
+      const parentValue = items[parent]!;
+      items[parent] = items[child]!;
+      items[child] = parentValue;
+      child = parent;
+    }
+  }
+  for (let i = limit; i < size; i++) {
+    const candidate = items[i]!;
+    if (!isWorse(items[0]!, candidate, rounded)) continue;
+    items[i] = items[0]!;
+    items[0] = candidate;
+    let parent = 0;
+    for (;;) {
+      const left = parent * 2 + 1;
+      if (left >= limit) break;
+      const right = left + 1;
+      let worseChild = left;
+      if (right < limit && isWorse(items[right]!, items[left]!, rounded)) worseChild = right;
+      if (!isWorse(items[worseChild]!, items[parent]!, rounded)) break;
+      const parentValue = items[parent]!;
+      items[parent] = items[worseChild]!;
+      items[worseChild] = parentValue;
+      parent = worseChild;
+    }
+  }
 }
 
 /**
@@ -161,6 +215,7 @@ export function topKLinkagePairs(
   const avgdl = averageLength(right);
 
   const scores = new Float64Array(right.length);
+  const rounded = new Float64Array(right.length);
   const seen = new Uint8Array(right.length);
   const touched: number[] = [];
   const pairs: CandidatePair[] = [];
@@ -191,8 +246,9 @@ export function topKLinkagePairs(
           leftNorm > 0 && rightNorm[j]! > 0 ? Math.sqrt(leftNorm * rightNorm[j]!) : 0;
         scores[j] = denominator > 0 ? scores[j]! / denominator : 0;
       }
+      rounded[j] = roundScore(scores[j]);
     }
-    touched.sort((a, b) => byScoreThenId(a, b, scores));
+    selectTopK(touched, limit, rounded);
     const kept = Math.min(limit, touched.length);
     for (let n = 0; n < kept; n++) pairs.push({ leftId: i, rightId: touched[n]! });
     for (const j of touched) seen[j] = 0;
@@ -243,6 +299,7 @@ export function topKDedupePairs(
   const avgdl = averageLength(rows);
 
   const scores = new Float64Array(total);
+  const rounded = new Float64Array(total);
   const seen = new Uint8Array(total);
   const touched: number[] = [];
   const pairs = new Set<string>();
@@ -273,8 +330,9 @@ export function topKDedupePairs(
         const denominator = norm[i]! > 0 && norm[j]! > 0 ? Math.sqrt(norm[i]! * norm[j]!) : 0;
         scores[j] = denominator > 0 ? scores[j]! / denominator : 0;
       }
+      rounded[j] = roundScore(scores[j]);
     }
-    touched.sort((a, b) => byScoreThenId(a, b, scores));
+    selectTopK(touched, limit, rounded);
     const kept = Math.min(limit, touched.length);
     for (let n = 0; n < kept; n++) {
       const j = touched[n]!;
