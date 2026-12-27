@@ -598,10 +598,14 @@ of P2 on companies, ahead of both arms on music, and still below P2 on games
 and products, where values are left un-normalized. Per-pair rows
 (candidates, positives, precision and recall) are in
 `benchmarks/output/madi-em-report.{json,md}`; tests in
-`benchmarks/__tests__/madi-em.test.ts` (10 tests: pinned commit and registry,
+`benchmarks/__tests__/madi-em.test.ts` (12 tests: pinned commit and registry,
 published scores, schema projection with id folding and null handling, the
 products `products_N` mapping alias, pair-file parsing with and without a
-header, direction-free pair keys, Markdown rendering). Five product-side defects found by per-field diagnosis then closed the
+header, direction-free pair keys, Markdown rendering, validation-cut scoring).
+The board runs on the runner through the dispatch-only
+`.github/workflows/madi-board.yml` workflow (`prepare.py` fetches the pinned
+inputs, `pnpm build`, zero tokens): 5 min 53 s on the runner and the same
+0.9133 / 0.7387 / 0.9843 / 0.7776 readings as the local run. Five product-side defects found by per-field diagnosis then closed the
 remaining gaps with generic rules and zero labels or tokens (a rule that only
 named one domain's fields was still rejected):
 
@@ -897,20 +901,29 @@ rather than sandbox probes, and both datasets are the official releases:
   0.9491 at the 0.5 cut, λ 0.7976, 3.4 s), from 0.9048 (token_sort), 0.9213
   (token_set), 0.9234 (alias_set over ensemble) and 0.9503 (alias_set over
   token_set).
-- **Bounded LLM gate on the analyst-judged split** (`--gate=1`, workflow
-  input `gate=true`, `DEEPSEEK_API_KEY` from the org secret; dispatch-only,
-  costs tokens). The shipped fail-open `runBoundaryGate` selects the weakest
-  pairs at or above the fixed 0.5 probability cut — label-free, never the
-  best-F1 cut — and asks DeepSeek `deepseek-chat` for a verdict. On the
-  3,000-pair analyst-judged split the 200,000-token budget stopped at 195 of
-  400 requested pairs: 58 accepted, 137 rejected; 186,624 prompt + 13,801
-  completion tokens = **$0.029992** (about ¥0.22 for the split, $0.010 per
-  1,000 pairs) produced **0.9491 best F1** and **0.9491 at the fixed 0.5
-  cut** (P 0.9288 / R 0.9703), from 0.9432 best / 0.9180 fixed cut without
-  the gate. The fixed-cut repair is the larger effect: rejecting boundary
-  false positives makes the shipped 0.5 probability cut coincide with the
-  best operating point on this split. The gate is opt-in and never runs by
-  default; the zero-config reading stays token-free.
+- **Bounded LLM gate on the official splits** (`--gate=1`, workflow inputs
+  `gate=true`, `gate_split` = `analyst` | `script_eval`, `gate_pairs`,
+  `gate_budget`, `gate_max_tokens`, `gate_model`; `DEEPSEEK_API_KEY` from the
+  org secret; dispatch-only, costs tokens). The shipped fail-open
+  `runBoundaryGate` selects the weakest pairs at or above the fixed 0.5
+  probability cut — label-free, never the best-F1 cut — and asks DeepSeek
+  `deepseek-chat` for a verdict. On the 3,000-pair analyst-judged split the
+  200,000-token budget stopped at 195 of 400 requested pairs: 58 accepted,
+  137 rejected; 186,624 prompt + 13,801 completion tokens = **$0.029992**
+  (about ¥0.22 for the split, $0.010 per 1,000 pairs) produced **0.9491 best
+  F1** and **0.9491 at the fixed 0.5 cut** (P 0.9288 / R 0.9703), from 0.9432
+  best / 0.9180 fixed cut without the gate. The same budget on the 2,000-pair
+  script_eval split stopped at 145 of 400 requested pairs: 28 accepted, 117
+  rejected; 192,965 prompt + 11,334 completion tokens = **$0.030193**
+  produced **0.9495 best F1** and **0.9495 at the fixed 0.5 cut** (P 0.9135 /
+  R 0.9883), from 0.9466 best / 0.9096 fixed cut without the gate. The
+  fixed-cut repair is the larger effect on both splits (analyst +3.11,
+  script_eval +3.99): rejecting boundary false positives makes the shipped 0.5
+  probability cut coincide with the best operating point. The gate is opt-in
+  and never runs by default; the zero-config reading stays token-free.
+  `--gate` is a real switch (`true`/`false`), the pair, budget and per-pair
+  caps must be positive integers, the threshold sits in [0, 1] and a malformed
+  flag fails before a token is spent.
 - **NCVR 5-party official archive.** The Leipzig host remains unreachable
   (connect timeout from the sandbox and from the runner), so the archive was
   located on a public GitHub mirror of the benchmark datasets
@@ -943,18 +956,21 @@ rather than sandbox probes, and both datasets are the official releases:
 - **Workflow and artifacts.** `.github/workflows/external-boards-official.yml`
   is dispatch-only (`board` = `both` | `opensanctions-official` | `ncvr`,
   optional `ncvr_url` override, `gate` = `true` opts into the bounded LLM
-  gate step) with per-job timeouts, pinned commits and checksums, and
-  uploads every report. Committed readings:
+  gate step on `gate_split`, with `gate_pairs`, `gate_budget`,
+  `gate_max_tokens` and `gate_model` inputs) with per-job timeouts, pinned
+  commits and checksums, and uploads every report. Committed readings:
   `benchmarks/output/opensanctions-{analyst-judged,analyst-plus-automerge,entity_disjoint,source_disjoint,temporal,script_eval}-report.{json,md}`,
   `benchmarks/output/opensanctions-analyst-judged-gated-report.{json,md}`,
+  `benchmarks/output/opensanctions-script_eval-gated-report.{json,md}`,
   `benchmarks/output/opensanctions-sample-1000-report.{json,md}`,
   `benchmarks/output/ncvr-pairwise-report.{json,md}` and
   `benchmarks/output/ncvr-random-negative-report.{json,md}`. Tests:
   `benchmarks/__tests__/ncvr.test.ts` (3 tests) and
-  `benchmarks/__tests__/opensanctions.test.ts` (13 tests, including the gate
+  `benchmarks/__tests__/opensanctions.test.ts` (16 tests, including the gate
   path against a local fake provider: rejections removed, acceptances
-  unchanged, missing key refused); the `alias_set` scorer, the SQL UDF
-  registration and the multi-value detection are covered in
+  unchanged, missing key refused, and the gate-flag parser for every
+  malformed value); the `alias_set` scorer, the SQL UDF registration and the
+  multi-value detection are covered in
   `packages/entity-resolver/src/__tests__/` (scorers, auto-config and SQL
   pipeline suites).
 
@@ -1346,6 +1362,8 @@ Three findings, and the first one is a negative result carried forward from the 
 Second, the cost is bounded and local. Title plus composite embedded 5,897 texts across the nine pair-wise cells and 4,440 composite texts in 170 batched provider calls (the multi-class cells hit the same cache for every text and make zero calls); vectors are cached across cells and variants by (provider, field, composed text), and the per-run `maxTexts` ceiling (4,096) is checked before the first model call. On the local ONNX model a cell costs 5.3-21.7 s for the title view and 27.1-85.5 s for the composite view against 2.7-3.9 s for the lexical pipeline, so the semantic view is the slowest arm on the page and the only one that pays a wall-clock price for a near-zero accuracy change.
 
 Third, the provider switch is visible in one number. The multi-class title arm on WDC-Products-Multi reads 0.3621 (was 0.3639) because the previous run read the Transformers.js Hub cache, which is a different quantized artefact from the archive the product ships; the shipped path is what the table now reports.
+
+**Second provider arm — Zhipu Embedding-3 (opt-in, measured on the runner in iteration 121).** `benchmarks/embedding.ts --provider=zhipu` sends the same two semantic views through the shipped `ApiEmbeddingProvider` (OpenAI-compatible adapter, 2,048-d, batches of 64) to `https://open.bigmodel.cn/api/paas/v4/embeddings`; the Benchmark workflow injects `ZHIPU_API_KEY` only for an explicit dispatch with `embedding_provider=zhipu`, and writes `embedding-report-zhipu.{json,md}` so the paid arm never overwrites the local reading. The 18-cell study cost 931,545 input tokens = **CNY 0.4658** at the published CNY 0.5 per million tokens. Pair-wise grid (mean ΔF1 over 9 cells): title **+0.0021** (7/9 cells), composite **+0.0084** (8/9) against local ONNX bge-small (-0.0059 / +0.0062); multi-class: title **+0.0061** (8/9), composite **+0.0115** (8/9) against +0.0057 / +0.0076, with B³ -0.0006 / -0.0026. The larger encoder buys about +0.002 F1 over the local one on the single-field view and no structural change: both leave the shipped lexical pipeline almost untouched. Running a real gateway exposed three provider-fidelity defects, now fixed: the node provider treated any JSON body as success (hiding HTTP 400), streamed its body chunked (Zhipu answers code 1210), and let one text over Embedding-3's 3,072-token ceiling fail the whole batch — it now takes `maxInputChars` (truncating without splitting a surrogate pair) and the Zhipu arm caps texts at 5,000 characters (measured: the densest WDC Products composite text reads 2,626 tokens at 5,000 chars and is rejected at 6,000). Artifacts: `benchmarks/output/embedding-report-zhipu.{json,md}`.
 
 **Multi-class board under the same two semantic views** (re-run in this run). The nine multi-class splits are the same 1,000 offers as their pair-wise counterparts, clustered into 500 products of two and scored with the metric the multi-class board uses: within-cluster pair F1 over the shipped blocking's candidate pairs and the best B-cubed point over the same score ranking.
 
