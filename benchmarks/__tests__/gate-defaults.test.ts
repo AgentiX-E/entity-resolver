@@ -44,8 +44,12 @@ describe('shipped gate defaults agree with the measured optimum', () => {
       expect(text, file).toContain('--gate-beyond=');
       expect(text, file).toContain('--gate-beyond-reject-below=');
       expect(text, file).toContain('--gate-batch=');
+      expect(text, file).toContain('--gate-audit=');
       expect(text, file).toContain("default: '0.5'");
       expect(text, file).toContain("default: '1'");
+      // The audit rides along on any dispatch; it asks for no extra tokens.
+      expect(text, file).toContain('gate_audit:');
+      expect(text, file).toContain("default: 'false'");
     }
   });
 });

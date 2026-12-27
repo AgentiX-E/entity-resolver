@@ -298,6 +298,37 @@ describe('bounded LLM gate on the pairwise board', () => {
     });
   });
 
+  it('attaches the labelled audit only when it is asked for', async () => {
+    await withFakeProvider(0.95, async (baseUrl) => {
+      const optIn = await scoreOpenSanctionsPairs(pairs, {
+        randomPairs: 200,
+        gate: {
+          apiKey: 'test-key',
+          apiBaseUrl: baseUrl,
+          pairsPerRun: 2,
+          threshold: 0.5,
+          audit: true,
+        },
+      });
+      const audit = optIn.gate!.audit!;
+      expect(audit).toBeDefined();
+      expect(audit.rows).toHaveLength(optIn.pairs);
+      const populationPairs = audit.populations.reduce((sum, p) => sum + p.pairs, 0);
+      expect(populationPairs).toBe(optIn.pairs);
+      expect(audit.populations.find((p) => p.population === 'above-accepted')!.pairs).toBe(
+        optIn.gate!.accepted,
+      );
+      const markdown = renderOpenSanctionsMarkdown({ ...optIn, sample: 'synthetic-audit' });
+      expect(markdown).toContain('#### Gate audit (labelled populations)');
+      expect(markdown).toContain('| Gate audit population | Pairs | Positives |');
+      const off = await scoreOpenSanctionsPairs(pairs, {
+        randomPairs: 200,
+        gate: { apiKey: 'test-key', apiBaseUrl: baseUrl, pairsPerRun: 2, threshold: 0.5 },
+      });
+      expect(off.gate!.audit).toBeUndefined();
+    });
+  });
+
   it('promotes a below-cut pair when the model confirms it', async () => {
     // Balanced fixture: four exact copies and four distinct negatives, so the
     // EM prior leaves a real below-0.5 tail for the below half to read.
@@ -510,6 +541,7 @@ describe('gateOptionsFromFlags', () => {
         'gate-beyond': '150',
         'gate-beyond-reject-below': '0.25',
         'gate-batch': '5',
+        'gate-audit': ' true ',
         'gate-budget': '600000',
         'gate-max-tokens': '600',
         'gate-threshold': '0.65',
@@ -526,6 +558,7 @@ describe('gateOptionsFromFlags', () => {
       beyondPairs: 150,
       beyondRejectBelow: 0.25,
       pairsPerPrompt: 5,
+      audit: true,
       tokenBudget: 600000,
       maxTokensPerPair: 600,
       threshold: 0.65,
@@ -540,6 +573,16 @@ describe('gateOptionsFromFlags', () => {
 
   it('leaves omitted limits to the shipped defaults', () => {
     expect(gateOptionsFromFlags(read({ gate: '1' }), env)).toStrictEqual({ apiKey: 'test-key' });
+  });
+
+  it('turns the audit off explicitly and rejects a typo', () => {
+    expect(gateOptionsFromFlags(read({ gate: '1', 'gate-audit': 'no' }), env)).toStrictEqual({
+      apiKey: 'test-key',
+      audit: false,
+    });
+    expect(() => gateOptionsFromFlags(read({ gate: '1', 'gate-audit': 'maybe' }), env)).toThrow(
+      /--gate-audit/,
+    );
   });
 
   it('rejects malformed numeric limits and empty text flags', () => {
@@ -559,6 +602,7 @@ describe('gateOptionsFromFlags', () => {
       ['gate-beyond-reject-below', 'NaN'],
       ['gate-batch', '0'],
       ['gate-batch', '1.5'],
+      ['gate-audit', 'maybe'],
     ] as const) {
       expect(() => gateOptionsFromFlags(read({ gate: '1', [name]: value }), env)).toThrow(
         new RegExp(`--${name}`),

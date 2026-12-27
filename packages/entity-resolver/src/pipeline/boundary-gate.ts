@@ -244,6 +244,15 @@ export interface BoundaryGateReport {
 export interface BoundaryGateOutcome {
   readonly pairs: readonly ScoredPair[];
   readonly report: BoundaryGateReport;
+  /**
+   * Every verdict the run obtained, in read order.
+   *
+   * The report is the tally; this is the evidence behind it. Callers that
+   * audit a run (why a true match was dropped, how verdicts are calibrated by
+   * side) need the per-pair verdict and not only the counts, and a run that
+   * asked a paid provider cannot be replayed for free.
+   */
+  readonly verdicts: readonly GateVerdict[];
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -392,9 +401,9 @@ function promotePair(pair: ScoredPair, gateThreshold: number): ScoredPair {
   };
 }
 
-/** A verdict this module produced, which always knows its own cause. */
+/** A verdict this module produced; neutral ones always carry a cause. */
 interface CountedVerdict extends GateVerdict {
-  readonly cause: NeutralCause;
+  readonly cause?: NeutralCause;
 }
 
 /**
@@ -553,7 +562,7 @@ export async function runBoundaryGate(
       `BoundaryGateConfig.beyondRejectBelow must lie in [0, gateThreshold=${gateThreshold}], got ${beyondRejectBelow}`,
     );
   }
-  if (pairsPerRun <= 0) return { pairs, report: empty };
+  if (pairsPerRun <= 0) return { pairs, report: empty, verdicts: [] };
 
   const selectedAbove = selectBoundaryPairs(pairs, threshold, pairsPerRun);
   const belowRequested = config.belowPairs ?? 0;
@@ -568,7 +577,7 @@ export async function runBoundaryGate(
   // buys precision, then recall, and only then the band where rejections are a
   // coin flip.
   const selected = [...selectedAbove, ...selectedBelow, ...selectedBeyond];
-  if (selected.length === 0) return { pairs, report: empty };
+  if (selected.length === 0) return { pairs, report: empty, verdicts: [] };
   const sideOfKey = new Map<string, 'below' | 'beyond'>();
   for (const pair of selectedBelow) sideOfKey.set(keyOf(pair), 'below');
   for (const pair of selectedBeyond) sideOfKey.set(keyOf(pair), 'beyond');
@@ -630,13 +639,15 @@ export async function runBoundaryGate(
 
     for (const result of results) {
       const key = `${result.leftId}:${result.rightId - offset}`;
+      const neutral = result.llmScore === GATE_THRESHOLD;
       verdicts.push({
         key,
         score: result.llmScore,
         side: sideOfKey.get(key) ?? 'above',
-        // The scorer states the cause; a neutral verdict with no cause is the
-        // model's own answer of 0.5, which is a decline and nothing else.
-        cause: result.neutralCause ?? 'declined',
+        // Only a neutral verdict carries a cause: the scorer states it, and a
+        // parsed 0.5 with no stated cause is the model's own decline. A
+        // deciding verdict has no failure to explain.
+        ...(neutral ? { cause: result.neutralCause ?? 'declined' } : {}),
       });
       if (result.cost !== undefined) {
         promptTokens += result.cost.promptTokens;
@@ -664,7 +675,7 @@ export async function runBoundaryGate(
     stoppedForBudget,
   });
 
-  return { pairs: withVerdicts, report: complete };
+  return { pairs: withVerdicts, report: complete, verdicts };
 }
 
 /** Tally verdicts into the report's decision and failure columns. */

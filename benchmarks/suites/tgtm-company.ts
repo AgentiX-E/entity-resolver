@@ -30,6 +30,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { mulberry32, type PairwiseGateOptions } from './pairwise-board.js';
+import { buildGateAudit, renderGateAuditMarkdown, type GateAudit } from '../lib/gate-audit.js';
 
 /** Published pairs file (pinned by checksum in the dataset recipe). */
 export const TGTM_PAIRS_URL =
@@ -512,6 +513,8 @@ export interface TgtmGateReading {
   readonly gatedAtHalf: TgtmConfusion;
   readonly gatedRecentRenameRecall: number;
   readonly gatedRank: number;
+  /** Present only when the run asked for the audit (`--gate-audit=true`). */
+  readonly audit?: GateAudit;
 }
 
 export interface TgtmBoardReport {
@@ -583,6 +586,14 @@ export function renderTgtmMarkdown(report: TgtmBoardReport): string {
             `$${report.gate.costUSD.toFixed(6)}; stopped for budget: ${report.gate.stoppedForBudget ? 'yes' : 'no'}; ` +
             `gated rank ${report.gate.gatedRank} of ${report.methods.filter((m) => m.ranked).length + 1}.`,
           '',
+          ...(report.gate.audit === undefined
+            ? []
+            : [
+                '### Gate audit (labelled populations)',
+                '',
+                ...renderGateAuditMarkdown(report.gate.audit),
+                '',
+              ]),
         ]),
     '## Published TGTM methods (edition ' + report.edition + ')',
     '',
@@ -737,6 +748,23 @@ export async function runTgtmCompanyBoard(
       gatedAtHalf: gatedSummary.atHalf,
       gatedRecentRenameRecall: gatedSummary.recentRenameRecall,
       gatedRank: publishedRank(gatedSummary.bestAccuracy),
+      ...(gateOptions.audit === true
+        ? {
+            audit: buildGateAudit({
+              base: scored.map((row) => row.probability),
+              positives: scored.map((row) => row.positive),
+              threshold,
+              gateThreshold: core.GATE_THRESHOLD as number,
+              beyondRejectBelow: gateOptions.beyondRejectBelow ?? (core.GATE_THRESHOLD as number),
+              verdicts: outcome.verdicts as readonly {
+                key: string;
+                score: number;
+                side?: 'above' | 'below' | 'beyond';
+                cause?: string;
+              }[],
+            }),
+          }
+        : {}),
     };
   }
   return {

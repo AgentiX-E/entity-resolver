@@ -778,3 +778,60 @@ describe('runBoundaryGate — the beyond band', () => {
     expect(calls).toBe(0);
   });
 });
+
+describe('runBoundaryGate — the verdict trail', () => {
+  it('exposes each verdict with its side and neutral cause for the run audit', async () => {
+    const scores = [0.9, 0.5];
+    let call = 0;
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(scores[call++] ?? 0.5)));
+
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.6), pair(1, 1, 0.4)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1, belowPairs: 1 }),
+      0.5,
+    );
+
+    expect(outcome.verdicts).toStrictEqual([
+      { key: '0:0', score: 0.9, side: 'above' },
+      { key: '1:1', score: 0.5, side: 'below', cause: 'declined' },
+    ]);
+  });
+
+  it('records why an unparseable reply went neutral', async () => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: 'not json' } }],
+            usage: { prompt_tokens: 4, completion_tokens: 2 },
+          }),
+        ),
+      ),
+    );
+
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.6)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1 }),
+      0.5,
+    );
+
+    expect(outcome.verdicts).toStrictEqual([
+      { key: '0:0', score: 0.5, side: 'above', cause: 'unparseable' },
+    ]);
+  });
+
+  it('reports an empty trail when no pair is selected', async () => {
+    const empty = await runBoundaryGate([], { left: RECORDS }, baseConfig(), 0.5);
+    expect(empty.verdicts).toStrictEqual([]);
+
+    const disabled = await runBoundaryGate(
+      [pair(0, 0, 0.6)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 0 }),
+      0.5,
+    );
+    expect(disabled.verdicts).toStrictEqual([]);
+  });
+});

@@ -10,6 +10,7 @@
  * cut.
  */
 import { bestOperatingPoint, computeMetrics, pairKey } from '../lib/metrics.js';
+import { buildGateAudit, renderGateAuditMarkdown, type GateAudit } from '../lib/gate-audit.js';
 
 /** One projected labelled pair. */
 export interface PairwiseInput {
@@ -59,6 +60,8 @@ export interface PairwiseGateOptions {
   readonly beyondRejectBelow?: number;
   /** Pairs per prompt (default 1: one pair per request). */
   readonly pairsPerPrompt?: number;
+  /** Attach the labelled per-pair audit to the reading (default false). */
+  readonly audit?: boolean;
   readonly tokenBudget?: number;
   readonly maxTokensPerPair?: number;
   /** Score threshold the boundary is drawn around (default 0.5, label-free). */
@@ -94,6 +97,8 @@ export interface PairwiseGateReading {
   readonly gatedF1AtHalf: number;
   readonly gatedPrecisionAtHalf: number;
   readonly gatedRecallAtHalf: number;
+  /** Present only when the run asked for the audit (`--gate-audit=true`). */
+  readonly audit?: GateAudit;
 }
 
 /**
@@ -179,6 +184,14 @@ export function gateOptionsFromFlags(
     return value;
   })();
   const pairsPerPrompt = positiveIntegerFlag('gate-batch');
+  const audit = (() => {
+    const raw = readFlag('gate-audit');
+    if (raw === undefined) return undefined;
+    const normalized = raw.trim().toLowerCase();
+    if (normalized === '1' || normalized === 'true' || normalized === 'yes') return true;
+    if (normalized === '0' || normalized === 'false' || normalized === 'no') return false;
+    throw new Error(`--gate-audit must be true/false, got "${raw}"`);
+  })();
   const provider = textFlag('gate-provider');
   const model = textFlag('gate-model');
   const apiBaseUrl = textFlag('gate-base-url');
@@ -192,6 +205,7 @@ export function gateOptionsFromFlags(
     ...(beyondPairs === undefined ? {} : { beyondPairs }),
     ...(beyondRejectBelow === undefined ? {} : { beyondRejectBelow }),
     ...(pairsPerPrompt === undefined ? {} : { pairsPerPrompt }),
+    ...(audit === undefined ? {} : { audit }),
     ...(tokenBudget === undefined ? {} : { tokenBudget }),
     ...(maxTokensPerPair === undefined ? {} : { maxTokensPerPair }),
     ...(threshold === undefined ? {} : { threshold }),
@@ -370,6 +384,23 @@ export async function scorePairwisePairs(
       gatedF1AtHalf: gatedHalf.f1,
       gatedPrecisionAtHalf: gatedHalf.precision,
       gatedRecallAtHalf: gatedHalf.recall,
+      ...(gateOptions.audit === true
+        ? {
+            audit: buildGateAudit({
+              base: scored.map((pair) => pair.probability),
+              positives: scored.map((pair) => pair.positive),
+              threshold,
+              gateThreshold: core.GATE_THRESHOLD as number,
+              beyondRejectBelow: gateOptions.beyondRejectBelow ?? (core.GATE_THRESHOLD as number),
+              verdicts: outcome.verdicts as readonly {
+                key: string;
+                score: number;
+                side?: 'above' | 'below' | 'beyond';
+                cause?: string;
+              }[],
+            }),
+          }
+        : {}),
     };
   }
   return {
@@ -453,6 +484,14 @@ export function renderPairwiseMarkdown(
       '',
       `Gate cost: ${gate.promptTokens} prompt + ${gate.completionTokens} completion tokens = $${gate.costUSD.toFixed(6)} for ${reading.pairs} pairs (${gate.gatedPairs} pairs after the gate).`,
     );
+    if (gate.audit !== undefined) {
+      lines.push(
+        '',
+        '#### Gate audit (labelled populations)',
+        '',
+        ...renderGateAuditMarkdown(gate.audit),
+      );
+    }
   }
   lines.push('');
   return lines.join('\n');

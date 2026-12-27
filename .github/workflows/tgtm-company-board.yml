@@ -33,6 +33,9 @@ on:
       gate_batch:
         description: 'Pairs per prompt in the bounded gate (positive integer; 1 = one request per pair)'
         default: '1'
+      gate_audit:
+        description: 'Attach the labelled per-pair gate audit to the report (true/false; no extra tokens)'
+        default: 'false'
       gate_max_tokens:
         description: 'Completion token cap per gated pair (positive integer)'
         default: '600'
@@ -87,6 +90,7 @@ jobs:
           GATE_BEYOND: ${{ github.event.inputs.gate_beyond || '0' }}
           GATE_BEYOND_REJECT_BELOW: ${{ github.event.inputs.gate_beyond_reject_below || '0.5' }}
           GATE_BATCH: ${{ github.event.inputs.gate_batch || '1' }}
+          GATE_AUDIT: ${{ github.event.inputs.gate_audit || 'false' }}
           GATE_MAX_TOKENS: ${{ github.event.inputs.gate_max_tokens || '600' }}
           GATE_MODEL: ${{ github.event.inputs.gate_model || 'deepseek-chat' }}
         run: |
@@ -95,7 +99,7 @@ jobs:
           node --import tsx benchmarks/tgtm-company.ts \
             --gate=1 --gate-pairs="${GATE_PAIRS}" --gate-below="${GATE_BELOW}" --gate-budget="${GATE_BUDGET}" \
             --gate-beyond="${GATE_BEYOND}" --gate-beyond-reject-below="${GATE_BEYOND_REJECT_BELOW}" \
-            --gate-batch="${GATE_BATCH}" \
+            --gate-batch="${GATE_BATCH}" --gate-audit="${GATE_AUDIT}" \
             --gate-max-tokens="${GATE_MAX_TOKENS}" --gate-model="${GATE_MODEL}"
 
       - name: Upload the TGTM report
