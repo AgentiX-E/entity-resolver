@@ -1,0 +1,54 @@
+name: Zhipu Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Probe the Zhipu embedding endpoint shapes
+        env:
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          key = os.environ["ZHIPU_API_KEY"]
+
+          def probe(label, payload):
+              data = json.dumps(payload).encode("utf-8")
+              req = urllib.request.Request(
+                  "https://open.bigmodel.cn/api/paas/v4/embeddings",
+                  data=data,
+                  headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      obj = json.loads(r.read().decode("utf-8"))
+                      data_list = obj.get("data") or []
+                      dims = len(data_list[0].get("embedding", [])) if data_list else None
+                      print(label, "HTTP", r.status, "n", len(data_list), "dims", dims, "usage", obj.get("usage"))
+              except urllib.error.HTTPError as e:
+                  print(label, "HTTP", e.code, e.read().decode("utf-8")[:300])
+              except Exception as e:
+                  print(label, "ERR", type(e).__name__, str(e)[:200])
+
+          probe("single", {"model": "embedding-3", "input": "hello"})
+          probe("two", {"model": "embedding-3", "input": ["hello", "world"]})
+          probe("dims1024", {"model": "embedding-3", "input": ["hello"], "dimensions": 1024})
+          probe("dims2048", {"model": "embedding-3", "input": ["hello"], "dimensions": 2048})
+          probe("batch64", {"model": "embedding-3", "input": [f"item {i}" for i in range(64)]})
+          probe("batch10", {"model": "embedding-3", "input": [f"item {i}" for i in range(10)]})
+          probe("nonascii", {"model": "embedding-3", "input": ["garmin fēnix 6x pro sapphire"]})
+          probe("quote", {"model": "embedding-3", "input": ['3m - privacy filter 27\\" wides lcd']})
+          probe("empty", {"model": "embedding-3", "input": []})
+          probe("model-embedding-2", {"model": "embedding-2", "input": ["hello"]})
+          PY
