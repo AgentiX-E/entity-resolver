@@ -1,13 +1,13 @@
 # OpenSanctions Pairs — zero-config pairwise board
 
-Sample: OpenSanctions Pairs official script_eval split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=script_eval, pairs=400, budget=200000). Pairs: 2000 (1283 positive).
+Sample: OpenSanctions Pairs official script_eval split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=script_eval, pairs=800, below=800, budget=1600000). Pairs: 2000 (1283 positive).
 
 | Reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
-| Best operating point (weight bits) | 0.9466 | 0.9262 | 0.9680 |
-| Fixed 0.5 probability cut | 0.9096 | 0.8425 | 0.9883 |
+| Best operating point (weight bits) | 0.9470 | 0.9269 | 0.9680 |
+| Fixed 0.5 probability cut | 0.9112 | 0.8453 | 0.9883 |
 
-EM prior lambda 0.7553; comparisons: name:alias_set, firstName:ensemble, lastName:ensemble, birthDate:date_diff, address:token_sort, email:exact, incorporationDate:exact, innCode:numeric_diff, ogrnCode:numeric_diff, phone:exact.
+EM prior lambda 0.7535; comparisons: name:alias_set, firstName:ensemble, lastName:ensemble, birthDate:date_diff, address:token_sort, email:exact, incorporationDate:exact, innCode:numeric_diff, ogrnCode:numeric_diff, phone:exact.
 
 | Published baseline (paper v3, 3,000-pair split) | F1 | LLM | Stack |
 | --- | ---: | --- | --- |
@@ -22,11 +22,22 @@ EM prior lambda 0.7553; comparisons: name:alias_set, firstName:ensemble, lastNam
 
 ### Bounded LLM gate (opt-in, label-free boundary)
 
-Boundary drawn at the fixed 0.5 probability cut; 145 of 400 requested pairs read: 28 accepted, 117 rejected, 0 neutral (0 unparseable, 0 circuit open, 0 failed, 0 declined); stopped at the token budget.
+Boundary drawn at the fixed 0.5 probability cut; 1300 of 1600 requested pairs read: 587 accepted, 713 rejected, 0 neutral (0 unparseable, 0 circuit open, 0 failed, 0 declined); 500 below-cut pairs read and 11 promoted.
 
 | Gated reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
-| Best operating point (weight bits) | 0.9495 | 0.9135 | 0.9883 |
-| Fixed 0.5 probability cut | 0.9495 | 0.9135 | 0.9883 |
+| Best operating point (weight bits) | 0.9836 | 0.9874 | 0.9797 |
+| Fixed 0.5 probability cut | 0.9829 | 0.9814 | 0.9844 |
 
-Gate cost: 192965 prompt + 11334 completion tokens = $0.030193 for 2000 pairs (1883 pairs after the gate).
+Gate cost: 1450651 prompt + 94183 completion tokens = $0.229472 for 2000 pairs (1776 pairs after the gate).
+
+### Named-entity subset (both endpoints have a name caption, not a schema label)
+
+Pairs: 1990 of 2000 (99.5%); 10 pairs touch a placeholder-caption entity (10 of the 1283 positives).
+
+| Reading | F1 | Precision | Recall |
+| --- | ---: | ---: | ---: |
+| Best operating point (weight bits) | 0.9488 | 0.9234 | 0.9756 |
+| Fixed 0.5 probability cut | 0.9178 | 0.8510 | 0.9961 |
+
+EM prior lambda 0.7544; comparisons: name:alias_set, firstName:ensemble, lastName:ensemble, birthDate:date_diff, address:token_sort, email:exact, incorporationDate:exact, innCode:numeric_diff, ogrnCode:numeric_diff, phone:exact.

@@ -1,19 +1,95 @@
-# OpenSanctions Pairs — bounded LLM gate budget sweep
+# OpenSanctions Pairs — bounded LLM gate sweep (one-sided and two-sided)
 
-Same code baseline for all five runs (the first three at `8a6800aeddf03e0a743e47fb496fb446beae6a2b` with `gate-pairs=400`, the fourth at `868207c` with `gate-pairs=800`, the fifth at `9ff3912` with `gate-pairs=1600`), dispatch-only workflow `External Boards Official`, split `common_analyst_judged` (3,000 pairs, 1,950 positive), gate flags `gate=1 gate-max-tokens=600`. The baseline reading is bit-identical in every run: **0.9437 best F1** (P 0.9459 / R 0.9415) and **0.9163 at the fixed 0.5 cut** (P 0.8676 / R 0.9708), EM prior λ 0.730867.
+Every cell was produced by the dispatch-only `External Boards Official` workflow
+on a GitHub runner, split `common_analyst_judged` (3,000 pairs, 1,950 positive)
+unless noted, gate flags `gate=1 gate-max-tokens=600 gate-model=deepseek-chat`.
+The baseline reading is bit-identical in every run: **0.9437 best F1** (P 0.9459 /
+R 0.9415) and **0.9163 at the fixed 0.5 cut** (P 0.8676 / R 0.9708), EM prior
+lambda 0.730867.
 
-| Budget (tokens) | Run | Pairs evaluated | Accepted | Rejected | Prompt + completion tokens | Cost (USD) | Pairs after gate | Gated best F1 | Gated 0.5 cut F1 | P | R |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 50,000 | `52082194608` | 30 | 3 | 27 | 53,760 + 2,464 | $0.008217 | 2,973 | 0.9437 | 0.9223 | 0.9459 / 0.8784 | 0.9415 / 0.9708 |
-| 200,000 | `52083126722` | 195 | 53 | 142 | 188,277 + 14,277 | $0.030362 | 2,858 | 0.9484 | 0.9484 | 0.9275 | 0.9703 |
-| 400,000 | `52082201330` | 340 | 149 | 191 | 378,534 + 24,167 | $0.059761 | 2,809 | 0.9602 | 0.9602 | 0.9503 | 0.9703 |
-| 800,000 | `52084993191` | 800 | 571 | 229 | 582,132 + 50,536 | $0.095661 | 2,771 | **0.9685** | **0.9685** | 0.9677 | 0.9692 |
-| 1,600,000 | `52086783945` | 1,600 | 1,303 | 297 | 1,116,684 + 101,575 | $0.184802 | 2,703 | 0.9669 | 0.9669 | 0.9836 | 0.9508 |
+Two arms are measured against the same baseline:
 
-The first three runs stop at the token budget (`stoppedForBudget: true`); the 800k and 1.6M cells stop on the pair cap (632,668 of 800,000 tokens and 1,218,259 of 1,600,000 tokens spent respectively). `stoppedForBudget` is false for both wider cells. Every run reports zero neutral, unparseable, circuit-open, failed and declined pairs. At the fixed 0.5 cut the gate raises precision (0.8676 → 0.9677) while keeping the base recall (0.9708 → 0.9692), so the gain is almost entirely removal of the base stage's boundary false positives; the 800-pair width removes 229 of them, 38 more than the 400-pair width, while precision rises 0.9503 → 0.9677 and recall moves 0.9703 → 0.9692.
+- **One-sided** (`--gate-below=0`, the shipped default): the `pairsPerRun`
+  weakest pairs at or above the fixed 0.5 cut; a rejected verdict drops the pair.
+- **Two-sided** (`--gate-below=N`): the same above-cut boundary plus the `N`
+  strongest pairs strictly below the cut, read after the above pairs; a
+  confirmed below-cut pair is promoted to one bit (2/3 probability), a rejected
+  or neutral one keeps its lexical score.
 
-The 800k / 800-pair cell is the measured F1 optimum: **0.9685**, clearing the published open-weights deepseek-r1-qwen-14b arm (0.9427) by 2.58 points and sitting 0.66 below gpt-4o (0.9751) — fifth on the published table behind the four frontier API models (gpt-5.2-pro 0.9805, claude-sonnet-4.5 0.9783, claude-opus-4.5 0.9775, gpt-4o 0.9751). Widening to 1,600 pairs lifts precision further (0.9836) but drops recall (0.9508), so F1 falls to 0.9669 while cost doubles to $0.184802 — 800 pairs is the width the shipped default adopts; the ungated zero-token stage (0.9437) is already above the production rule matcher nomenklatura RegressionV1 (0.8580) by 8.57 points.
+## common_analyst_judged (3,000 pairs, 1,950 positive)
 
-Baseline note: the previously committed analyst-judged artifact was produced at `8d77788` and printed 0.9432 / 0.9180; `6995351` then tightened the numeric-field thresholds in `autoConfigure` (numeric `exact 0.98 / strong 0.95 / moderate 0.9 / weak 0.8`), which moves the same split to 0.9437 / 0.9163. The 0.9432 → 0.9437 step is the shipped configuration, not run noise: the three independent runner runs above reproduce every baseline digit, including λ, to full precision.
+| Arm | Budget (tokens) | Pairs cap | Below cap | Run | Evaluated | Accepted | Rejected | Promoted | Prompt + completion tokens | Cost (USD) | Pairs after gate | Gated best F1 | Gated 0.5-cut F1 | P (0.5 cut) | R (0.5 cut) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| one-sided | 50,000 | 400 | 0 | `52082194608` | 30 | 3 | 27 | 0 | 53,760 + 2,464 | $0.008217 | 2,973 | 0.9437 | 0.9223 | 0.8784 | 0.9708 |
+| one-sided | 200,000 | 400 | 0 | `52083126722` | 195 | 53 | 142 | 0 | 188,277 + 14,277 | $0.030362 | 2,858 | 0.9484 | 0.9484 | 0.9275 | 0.9703 |
+| one-sided | 400,000 | 400 | 0 | `52082201330` | 340 | 149 | 191 | 0 | 378,534 + 24,167 | $0.059761 | 2,809 | 0.9602 | 0.9602 | 0.9503 | 0.9703 |
+| one-sided | 800,000 | 800 | 0 | `52084993191` | 800 | 571 | 229 | 0 | 582,132 + 50,536 | $0.095661 | 2,771 | **0.9685** | **0.9685** | 0.9677 | 0.9692 |
+| one-sided | 1,600,000 | 1,600 | 0 | `52086783945` | 1,600 | 1,303 | 297 | 0 | 1,116,684 + 101,575 | $0.184802 | 2,703 | 0.9669 | 0.9669 | 0.9836 | 0.9508 |
+| two-sided | 800,000 | 400 | 400 | `52090717581` | 610 | 208 | 402 | 8 | 760,413 + 44,809 | $0.119006 | 2,800 | 0.9635 | 0.9635 | 0.9538 | 0.9733 |
+| two-sided | 1,600,000 | 800 | 800 | `52089834173` | 1,470 | 600 | 870 | 26 | 1,500,815 + 99,641 | $0.238019 | 2,774 | **0.9730** | **0.9730** | 0.9652 | 0.9810 |
 
-Artifacts: `benchmarks/output/opensanctions-analyst-judged-report.{json,md}` and `benchmarks/output/opensanctions-analyst-judged-gated-report.{json,md}` (the 800k reading; the 1.6M cell is recorded in the sweep table). The 50k, 200k and 400k readings are recorded in this sweep table.
+The 50k / 200k / 400k / 800k / 1.6M one-sided cells are the budget sweep:
+0.9437 -> 0.9484 -> 0.9602 -> 0.9685 -> 0.9669 at $0.0082 / $0.0304 / $0.0598 /
+$0.0957 / $0.1848. 800 pairs under 800k tokens is the one-sided optimum; the
+1.6M cell stops on the 1,600-pair cap with 1,218,259 of 1,600,000 tokens and
+buys precision (0.9836) at a recall cost (0.9508).
+
+The two-sided cells test whether reading the margin **below** the cut recovers
+false negatives the one-sided gate cannot see. At the same 800k budget the
+two-sided 400+400 arm (evaluated 610, 8 promoted) reads 0.9635 (P 0.9538 /
+R 0.9733) against 0.9685 for the one-sided 800-pair arm: under a tight budget
+precision still buys more F1 than recall recovery, which is why the shipped
+default stays one-sided. With a 1.6M ceiling the two-sided 800+800 arm reads
+**0.9730** (P 0.9652 / R 0.9810, 26 below-cut pairs confirmed and promoted of
+670 read; 1470 of 1,600 requested pairs evaluated before the budget stopped it)
+- the best measured reading on the split, 0.21 below gpt-4o (0.9751) and 0.75
+below gpt-5.2-pro (0.9805). Against the one-sided 800-pair arm it adds 23 true
+positives (FN 60 -> 37) and 6 false positives (FP 63 -> 69) at 2.5x the tokens.
+
+## script_eval (2,000 pairs, 1,283 positive)
+
+Baseline at `848f8c2`: **0.9470 best F1** (P 0.9269 / R 0.9680) and **0.9112 at
+the fixed 0.5 cut**.
+
+| Arm | Budget (tokens) | Pairs cap | Below cap | Run | Evaluated | Accepted | Rejected | Promoted | Prompt + completion tokens | Cost (USD) | Pairs after gate | Gated best F1 | Gated 0.5-cut F1 | P (0.5 cut) | R (0.5 cut) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| one-sided | 200,000 | 400 | 0 | `8a6800a` | 145 | 28 | 117 | 0 | 192,965 + 11,334 | $0.030193 | 1,883 | 0.9495 | 0.9495 | 0.9135 | 0.9883 |
+| two-sided | 1,600,000 | 800 | 800 | `52089840820` | 1,300 | 587 | 713 | 11 | 1,450,651 + 94,183 | $0.229472 | 1,776 | **0.9836** | 0.9829 | 0.9814 | 0.9844 |
+
+The two-sided arm exhausts the below tail (all 500 below-cut pairs of the split
+read, 11 promoted, `stoppedForBudget: false`) and reads **0.9836 best / 0.9829
+at the fixed 0.5 cut** (best P 0.9874 / R 0.9797; 0.5-cut P 0.9814 / R 0.9844)
+from 0.9470 / 0.9112 - a +3.66 point gain over the ungated stage and +3.41 over
+the one-sided 200k cell.
+
+## TGTM Directory company matching (1,700 pairs, 1,600 test)
+
+Baseline: **0.8475 accuracy** (P 0.8286 / R 0.8762 / F1 0.8518), 0.7575 at the
+fixed 0.5 probability cut.
+
+| Arm | Budget (tokens) | Pairs cap | Below cap | Run | Evaluated | Accepted | Rejected | Promoted | Prompt + completion tokens | Cost (USD) | Gated best accuracy | Gated best F1 | 0.5-cut accuracy | Rank |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| one-sided | 800,000 | 800 | 0 | `52086787110` | 800 | 384 | 416 | 0 | 100,239 + 38,773 | $0.024904 | 0.9194 | 0.9183 | 0.9113 | 4 / 21 |
+| two-sided | 1,600,000 | 800 | 800 | `52089847503` | 1,242 | 388 | 854 | 1 | 156,907 + 58,333 | $0.038325 | **0.9213** | 0.9204 | 0.9138 | 4 / 21 |
+
+The TGTM corpus has only 500 pairs below the 0.5 cut (442 of them read here) and
+just one of them is a true match the model confirms: the below half buys +0.19
+accuracy points (0.9194 -> 0.9213) for +$0.0134. On this board the recall tail
+is almost empty - a direct measurement of how much below-cut recall is left to
+recover.
+
+## Method notes
+
+- Every run reports zero neutral, unparseable, circuit-open, failed and declined
+  pairs.
+- `stoppedForBudget` is false only for the 800k one-sided cell (632,668 of
+  800,000 tokens), the 1.6M one-sided cell (1,218,259 of 1,600,000), the
+  script_eval two-sided cell (1,544,834 of 1,600,000) and the TGTM cells; the
+  800k two-sided cell and both 1.6M analyst cells stop on the token budget.
+- A promoted pair is lifted to one bit (2/3 probability) and keeps its weight
+  when that weight is higher, so the weight-ranked sweep and the fixed 0.5
+  probability cut both count it as a match.
+- Artifacts: `benchmarks/output/opensanctions-analyst-judged-gated-report.{json,md}`
+  and `benchmarks/output/opensanctions-script_eval-gated-report.{json,md}` (the
+  two-sided 1.6M readings), `benchmarks/output/tgtm-company-report.{json,md}`
+  (the two-sided TGTM reading); the earlier cells are recorded in this table.

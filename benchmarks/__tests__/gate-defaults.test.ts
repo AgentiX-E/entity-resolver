@@ -1,0 +1,45 @@
+/**
+ * Product-side gate defaults and the dispatch-workflow defaults must agree.
+ *
+ * The sweep measured one optimum (800 boundary pairs under an 800,000-token
+ * ceiling) and the shipped pipeline and both dispatch workflows have to adopt
+ * it: a product that silently kept the old 400/200,000 defaults would ship a
+ * configuration the benchmark never validated. This test reads the workflow
+ * files and the built package so a drift fails CI instead of shipping.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_GATE_TOKEN_BUDGET,
+  DEFAULT_PAIRS_PER_RUN,
+  PROMOTED_PROBABILITY,
+  PROMOTED_WEIGHT_BITS,
+} from '../../packages/entity-resolver/dist/index.js';
+
+const root = path.resolve(import.meta.dirname, '../..');
+
+describe('shipped gate defaults agree with the measured optimum', () => {
+  it('adopts the 800-pair / 800k-token optimum', () => {
+    expect(DEFAULT_PAIRS_PER_RUN).toBe(800);
+    expect(DEFAULT_GATE_TOKEN_BUDGET).toBe(800_000);
+  });
+
+  it('keeps the two-sided promotion floor at one bit (2/3 probability)', () => {
+    expect(PROMOTED_WEIGHT_BITS).toBe(1);
+    expect(PROMOTED_PROBABILITY).toBeCloseTo(2 / 3, 12);
+  });
+
+  it('keeps every dispatch workflow on the shipped gate defaults', () => {
+    for (const file of ['external-boards-official.yml', 'tgtm-company-board.yml']) {
+      const text = fs.readFileSync(path.join(root, '.github/workflows', file), 'utf8');
+      expect(text, file).toContain(`default: '${DEFAULT_PAIRS_PER_RUN}'`);
+      expect(text, file).toContain(`default: '${DEFAULT_GATE_TOKEN_BUDGET}'`);
+      expect(text, file).toContain(`|| '${DEFAULT_PAIRS_PER_RUN}'`);
+      expect(text, file).toContain(`|| '${DEFAULT_GATE_TOKEN_BUDGET}'`);
+      // The below-cut arm is opt-in and defaults to the measured one-sided gate.
+      expect(text, file).toContain('--gate-below=');
+      expect(text, file).toContain("default: '0'");
+    }
+  });
+});

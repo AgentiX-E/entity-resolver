@@ -2,7 +2,7 @@
 
 Source: https://thegtmdirectory.com/data/company-matching/company-matching-pairs.json (edition 2026-10, CC0-1.0). Pairs: 1700 (1600 test pairs + 100 recent renames); 800 test positives.
 
-Zero-configuration projection of the four published columns onto the shipped pipeline: comparisons name:org_ensemble, city:levenshtein, city_ensemble:ensemble, region:levenshtein; EM prior lambda 0.7028; 129047 ms.
+Zero-configuration projection of the four published columns onto the shipped pipeline: comparisons name:org_ensemble, city:levenshtein, city_ensemble:ensemble, region:levenshtein; EM prior lambda 0.7028; 205244 ms.
 
 | Reading | Accuracy | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: |
@@ -23,10 +23,10 @@ Recent-rename recall 1.0000; without-alias accuracy 0.8771; published rank 10 of
 
 | Reading | Accuracy | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: |
-| Gated best operating point | 0.9194 | 0.9307 | 0.9063 | 0.9183 |
-| Gated 0.5 probability cut | 0.9113 | 0.9318 | 0.8875 | 0.9091 |
+| Gated best operating point | 0.9213 | 0.9309 | 0.9100 | 0.9204 |
+| Gated 0.5 probability cut | 0.9137 | 0.9321 | 0.8925 | 0.9119 |
 
-Gate: 800 of 800 boundary pairs evaluated (384 accepted, 416 rejected, 0 neutral); 100239 prompt + 38773 completion tokens = $0.024904; stopped for budget: no; gated rank 4 of 21.
+Gate: 1242 of 1600 boundary pairs evaluated (388 accepted, 854 rejected, 0 neutral; 442 below-cut read, 1 promoted); 156907 prompt + 58333 completion tokens = $0.038325; stopped for budget: no; gated rank 4 of 21.
 
 ## Published TGTM methods (edition 2026-10)
 

@@ -856,8 +856,11 @@ rather than sandbox probes, and both datasets are the official releases:
   gate (below) the same split reads **0.9685** at an 800k-token budget over
   800 boundary pairs (571 accepted / 229 rejected of 800 evaluated pairs,
   582,132 + 50,536 tokens = $0.095661), 2.58 above deepseek-r1 and 0.66 below
-  gpt-4o; the budget sweep reads 0.9437 → 0.9484 → 0.9602 → 0.9685 at
-  50k / 200k / 400k / 800k tokens ($0.0082 / $0.0304 / $0.0598 / $0.0957).
+  gpt-4o; a two-sided arm that also reads the margin below the cut reads
+  **0.9730** at 1.6M tokens (800 above + 800 below, 1,470 evaluated, 26
+  promoted, $0.238019), 0.21 below gpt-4o; the one-sided budget sweep reads
+  0.9437 → 0.9484 → 0.9602 → 0.9685 at 50k / 200k / 400k / 800k tokens
+  ($0.0082 / $0.0304 / $0.0598 / $0.0957).
 
   The progression on this split is four measured steps:
   `name:token_sort` 0.8503 → `name:token_set` 0.8735 → `name:alias_set`
@@ -942,6 +945,18 @@ rather than sandbox probes, and both datasets are the official releases:
   but drops recall to 0.9508, so F1 falls to 0.9669 and cost doubles — 800
   pairs is the width the shipped defaults adopt (`DEFAULT_PAIRS_PER_RUN = 800`,
   `DEFAULT_GATE_TOKEN_BUDGET = 800_000`).
+  A two-sided arm (`--gate-below=N`) reads the `N` strongest pairs strictly
+  below the cut after the above pairs and promotes a confirmed pair to one bit
+  (2/3 probability, keeping a higher weight). At the same 800k budget it reads
+  worse than the one-sided arm (400+400: 610 evaluated, 8 promoted, 0.9635,
+  $0.119006, against 0.9685 for the one-sided 800-pair arm), so the shipped
+  default stays one-sided. With a 1.6M ceiling it reads **0.9730** (800+800:
+  1,470 evaluated, 670 below-cut pairs read, 26 promoted, 1,500,815 + 99,641
+  tokens = $0.238019; P 0.9652 / R 0.9810), +23 true positives and +6 false
+  positives over the one-sided 800-pair arm. On script_eval the two-sided 1.6M
+  arm reads **0.9836 best / 0.9829 at the fixed 0.5 cut** (1,300 evaluated,
+  500 below-cut pairs read, 11 promoted, 1,450,651 + 94,183 tokens =
+  $0.229472) from 0.9470 / 0.9112.
   Artifact: `benchmarks/output/opensanctions-gate-budget-sweep.{json,md}`. The same
   200k budget on the 2,000-pair
   script_eval split stopped at 145 of 400 requested pairs: 28 accepted, 117
