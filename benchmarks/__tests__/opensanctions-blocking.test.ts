@@ -10,6 +10,7 @@ import zlib from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   OS_BLOCKING_STRATEGIES,
+  largestBlock,
   renderOpenSanctionsBlockingMarkdown,
   runOpenSanctionsBlockingBoard,
   shareAnyKey,
@@ -119,6 +120,19 @@ describe('corpus blocking strategies', () => {
   });
 });
 
+describe('largest block detection', () => {
+  it('finds the first largest key and handles an empty histogram', () => {
+    expect(largestBlock([3, 1, 2], ['a', 'b', 'c'])).toStrictEqual({
+      index: 0,
+      size: 3,
+      key: 'a',
+    });
+    // A tie keeps the earlier key in corpus insertion order.
+    expect(largestBlock([2, 2], ['x', 'y'])).toStrictEqual({ index: 0, size: 2, key: 'x' });
+    expect(largestBlock([], [])).toStrictEqual({ index: -1, size: 0, key: '' });
+  });
+});
+
 describe('corpus blocking board on a prepared directory', () => {
   it('scores every strategy with positive, negative and cluster readings', async () => {
     const dir = makePreparedDir();
@@ -145,6 +159,8 @@ describe('corpus blocking board on a prepared directory', () => {
       negativePruneRate: 0,
       clusterPairs: 1,
       clusterRecall: 1,
+      largestBlockKey: 'name:al',
+      largestBlockShare: 0.5,
     });
     // A four-character minimum drops "al": only the "smith" pair of the
     // negative pairs survives, and the shared-prefix cluster recall stays 1.
@@ -190,6 +206,8 @@ describe('corpus blocking board on a prepared directory', () => {
     for (const strategy of OS_BLOCKING_STRATEGIES) {
       expect(markdown).toContain(`| ${strategy.name} |`);
     }
+    expect(markdown).toContain('## Largest block');
+    expect(markdown).toContain('**name_tokens**: key `name:al` holds 3 entities');
     expect(markdown).toContain('Total wall time');
   });
 });

@@ -21,10 +21,12 @@
  *   real-world entity, independent of the sampled pair labels).
  * - Readings per strategy: positive recall (share at least one key), negative
  *   prune rate (share none), cluster-pair recall, distinct keys, largest
- *   block, raw block-pair sum and the reduction against the N*(N-1)/2
- *   Cartesian space. Pairs sharing several keys are counted once per shared
- *   key in the raw sum, so it is an upper bound on the unique candidate count;
- *   it is reported as such rather than presented as a deduplicated count.
+ *   block and its key, raw block-pair sum and the reduction against the
+ *   N*(N-1)/2 Cartesian space. Pairs sharing several keys are counted once per
+ *   shared key in the raw sum, so it is an upper bound on the unique candidate
+ *   count; it is reported as such rather than presented as a deduplicated
+ *   count. The largest block's key and its share of the raw sum show whether
+ *   one coarse key dominates the candidate set.
  *
  * Zero labels: blocking keys never read a judgement. Zero tokens.
  */
@@ -113,6 +115,8 @@ export interface OsBlockingStrategyReading {
   readonly rawCandidatePairs: number;
   readonly cartesianPairs: number;
   readonly reductionRatio: number;
+  readonly largestBlockKey: string;
+  readonly largestBlockShare: number;
   readonly labelledPairs: number;
   readonly labelledPositives: number;
   readonly positiveRecall: number;
@@ -188,6 +192,26 @@ export function summariseBlockSizes(
   };
 }
 
+/**
+ * Locate the largest block and its key. Ties keep the first key in insertion
+ * order, which is deterministic because keys are registered in corpus order.
+ */
+export function largestBlock(
+  df: readonly number[],
+  keyNames: readonly string[],
+): { index: number; size: number; key: string } {
+  let index = -1;
+  let size = 0;
+  for (let i = 0; i < df.length; i++) {
+    const count = df[i]!;
+    if (count > size) {
+      size = count;
+      index = i;
+    }
+  }
+  return { index, size, key: index >= 0 ? (keyNames[index] ?? '') : '' };
+}
+
 /** Stream a gzip (or plain) JSON Lines file row by row. */
 async function forEachJsonLine(
   filePath: string,
@@ -210,6 +234,7 @@ interface EntityKeyIndex {
   readonly idToIndex: Map<string, number>;
   readonly offsets: number[];
   readonly flatKeys: number[];
+  readonly keyNames: string[];
   readonly keyCount: number;
   readonly keyedEntities: number;
 }
@@ -223,6 +248,7 @@ async function buildEntityKeyIndex(
   const offsets: number[] = [0];
   const flatKeys: number[] = [];
   const keyIds = new Map<string, number>();
+  const keyNames: string[] = [];
   let keyedEntities = 0;
   await forEachJsonLine(entitiesPath, (row) => {
     const id = String(row['id'] ?? '');
@@ -236,12 +262,13 @@ async function buildEntityKeyIndex(
       if (keyId === undefined) {
         keyId = keyIds.size;
         keyIds.set(key, keyId);
+        keyNames.push(key);
       }
       flatKeys.push(keyId);
     }
     offsets.push(flatKeys.length);
   });
-  return { idToIndex, offsets, flatKeys, keyCount: keyIds.size, keyedEntities };
+  return { idToIndex, offsets, flatKeys, keyNames, keyCount: keyIds.size, keyedEntities };
 }
 
 async function scoreStrategy(
@@ -254,7 +281,12 @@ async function scoreStrategy(
 
   const df = new Int32Array(index.keyCount);
   for (const keyId of index.flatKeys) df[keyId] = (df[keyId] ?? 0) + 1;
-  const blocks = summariseBlockSizes(Array.from(df), index.idToIndex.size);
+  const sizes = Array.from(df);
+  const blocks = summariseBlockSizes(sizes, index.idToIndex.size);
+  const top = largestBlock(sizes, index.keyNames);
+  const topPairs = (top.size * (top.size - 1)) / 2;
+  const largestBlockShare =
+    blocks.rawCandidatePairs === 0 ? 0 : topPairs / blocks.rawCandidatePairs;
 
   let labelledPairs = 0;
   let labelledPositives = 0;
@@ -314,6 +346,8 @@ async function scoreStrategy(
     rawCandidatePairs: blocks.rawCandidatePairs,
     cartesianPairs: blocks.cartesianPairs,
     reductionRatio: blocks.reductionRatio,
+    largestBlockKey: top.key,
+    largestBlockShare,
     labelledPairs,
     labelledPositives,
     positiveRecall: labelledPositives === 0 ? 0 : positiveHits / labelledPositives,
@@ -372,6 +406,17 @@ export function renderOpenSanctionsBlockingMarkdown(report: OsBlockingBoardRepor
     'Raw block-pair sum is `sum over keys of n*(n-1)/2`; a pair sharing several keys is',
     'counted once per shared key, so the sum is an upper bound on the unique candidate',
     'count. `Reduction vs Cartesian` compares it with `N*(N-1)/2`.',
+    '',
+    '## Largest block',
+    '',
+    ...report.strategies.map((s) => {
+      const key = s.largestBlockKey.replace(/`/g, "'");
+      return (
+        `- **${s.name}**: key \`${key}\` holds ${thousands(s.maxBlock)} entities — ` +
+        `C(n,2) = ${thousands((s.maxBlock * (s.maxBlock - 1)) / 2)} pairs, ` +
+        `${(s.largestBlockShare * 100).toFixed(1)}% of the strategy's raw block-pair sum.`
+      );
+    }),
     '',
     ...report.strategies.map((s) => `- **${s.name}**: ${s.description}.`),
     '',
