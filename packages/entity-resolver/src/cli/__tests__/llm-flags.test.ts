@@ -50,8 +50,8 @@ describe('CLI LLM gate flags', () => {
   let bodies: string[];
 
   beforeEach(() => {
-    originalKey = process.env['DEEPSEEK_API_KEY'];
-    delete process.env['DEEPSEEK_API_KEY'];
+    originalKey = process.env.DEEPSEEK_API_KEY;
+    delete process.env.DEEPSEEK_API_KEY;
     logs = [];
     errors = [];
     bodies = [];
@@ -68,8 +68,8 @@ describe('CLI LLM gate flags', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    if (originalKey === undefined) delete process.env['DEEPSEEK_API_KEY'];
-    else process.env['DEEPSEEK_API_KEY'] = originalKey;
+    if (originalKey === undefined) delete process.env.DEEPSEEK_API_KEY;
+    else process.env.DEEPSEEK_API_KEY = originalKey;
     process.exitCode = 0;
     try {
       if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true, force: true });
@@ -105,7 +105,7 @@ describe('CLI LLM gate flags', () => {
   });
 
   it('runs the gate on dedupe with the measured defaults and reports its spend', async () => {
-    process.env['DEEPSEEK_API_KEY'] = 'test-key';
+    process.env.DEEPSEEK_API_KEY = 'test-key';
     const csv = writeTempCsv('dup.csv', DUPLICATES_CSV);
     vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
       bodies.push(String(init?.body ?? ''));
@@ -124,7 +124,7 @@ describe('CLI LLM gate flags', () => {
   });
 
   it('forwards model, batch size and per-pair completion cap', async () => {
-    process.env['DEEPSEEK_API_KEY'] = 'test-key';
+    process.env.DEEPSEEK_API_KEY = 'test-key';
     const csv = writeTempCsv('dup.csv', DUPLICATES_CSV);
     vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
       bodies.push(String(init?.body ?? ''));
@@ -161,7 +161,7 @@ describe('CLI LLM gate flags', () => {
   });
 
   it('runs the gate on match (link) and reports its spend', async () => {
-    process.env['DEEPSEEK_API_KEY'] = 'test-key';
+    process.env.DEEPSEEK_API_KEY = 'test-key';
     const left = writeTempCsv('left.csv', LEFT_CSV);
     const right = writeTempCsv('right.csv', RIGHT_CSV);
     vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
@@ -177,7 +177,7 @@ describe('CLI LLM gate flags', () => {
   });
 
   it('rejects malformed numeric gate limits before any request', async () => {
-    process.env['DEEPSEEK_API_KEY'] = 'test-key';
+    process.env.DEEPSEEK_API_KEY = 'test-key';
     const csv = writeTempCsv('dup.csv', DUPLICATES_CSV);
     vi.stubGlobal('fetch', () => {
       throw new Error('the model must not be called');
