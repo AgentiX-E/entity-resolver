@@ -102,12 +102,16 @@ they were measured, not assumed:
   showed the re-ask alone does not move accuracy: on TGTM it recovers true
   aliases and false look-alikes in equal measure (0.9181-0.9194 against
   0.9194-0.9213 on the same pairs), and on analyst both of its recoveries were
-  false. `secondOpinionBaseFloor` (default: 0, every rejection) restricts the
-  re-ask to rejections whose base posterior is at or above the floor: the
-  audit found the recoverable error is one stratum — on the TGTM board 54 of
-  the 60 rejected pairs at base >= 0.999 are true matches — so the floor both
-  targets the re-read and caps its spend. The measured runner reading is
-  recorded in `BENCHMARKS.md`.
+  false. `secondOpinionBaseFloor` (default: 0.999) restricts the re-ask to
+  rejections whose base posterior is at or above the floor: the audit found
+  the recoverable error is one stratum — on the TGTM board 54 of the 60
+  rejected pairs at base >= 0.999 are true matches — so the floor both
+  targets the re-read and caps its spend (pass 0 to re-ask every rejection,
+  the iteration-131 arm). With the 0.999 floor the runner reads TGTM 0.9194 ->
+  0.92375 accuracy, `script_eval` 0.9844 -> 0.9852 and analyst 0.9728 -> 0.9730
+  at the same budget. `secondOpinion` itself stays off by default: an extra
+  paid read is opt-in. The measured runner reading is recorded in
+  `BENCHMARKS.md`.
 
 ### The report
 
@@ -134,7 +138,7 @@ interface BoundaryGateReport {
   secondOpinionEvaluated: number; // above-cut rejections re-asked (0 when off)
   secondOpinionRecovered: number; //   …and the overruled rejections kept
   secondOpinionThreshold: number; // verdict a second opinion needed to overrule
-  secondOpinionBaseFloor: number; // base a rejection needed to be re-asked (0 = all)
+  secondOpinionBaseFloor: number; // base a rejection needed to be re-asked (default 0.999)
   promptTokens: number;
   completionTokens: number;
   costUSD: number;
@@ -324,7 +328,7 @@ entity-resolver match left.csv right.csv --use-llm \
 | `--gate-promotion-threshold N` | verdict a below-cut pair needs to be promoted (0.5-1)      | 0.9                 |
 | `--gate-second-opinion`        | re-ask above-cut rejections with the conflict prompt       | off                 |
 | `--gate-second-opinion-threshold N` | verdict a second opinion needs to keep a rejected pair (0-1) | `gateThreshold` (0.5) |
-| `--gate-second-opinion-floor N` | only re-ask rejections whose base probability is >= N (0 = all) | 0 |
+| `--gate-second-opinion-floor N` | only re-ask rejections whose base probability is >= N (0 = all) | 0.999 |
 | `--gate-budget N`              | total token ceiling for the run                            | 800000              |
 | `--gate-max-tokens N`          | completion cap per pair                                    | 900                 |
 | `--gate-batch N`               | pairs per prompt                                           | 1                   |

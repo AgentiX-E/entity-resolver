@@ -1026,7 +1026,7 @@ describe('runBoundaryGate — the second opinion', () => {
     const outcome = await runBoundaryGate(
       [pair(0, 0, 0.55), pair(1, 1, 0.6), pair(2, 2, 0.3)],
       { left: NAMED },
-      baseConfig({ pairsPerRun: 2, belowPairs: 1, secondOpinion: true }),
+      baseConfig({ pairsPerRun: 2, belowPairs: 1, secondOpinion: true, secondOpinionBaseFloor: 0 }),
       0.5,
     );
     const conflicts = prompts.filter((p) => p.includes('CONFLICTS, not similarities'));
@@ -1047,7 +1047,7 @@ describe('runBoundaryGate — the second opinion', () => {
     const outcome = await runBoundaryGate(
       [pair(0, 0, 0.55)],
       { left: NAMED },
-      baseConfig({ pairsPerRun: 1, secondOpinion: true }),
+      baseConfig({ pairsPerRun: 1, secondOpinion: true, secondOpinionBaseFloor: 0 }),
       0.5,
     );
     expect(outcome.report.secondOpinionEvaluated).toBe(1);
@@ -1062,7 +1062,12 @@ describe('runBoundaryGate — the second opinion', () => {
     const strict = await runBoundaryGate(
       [pair(0, 0, 0.55)],
       { left: NAMED },
-      baseConfig({ pairsPerRun: 1, secondOpinion: true, secondOpinionThreshold: 0.7 }),
+      baseConfig({
+        pairsPerRun: 1,
+        secondOpinion: true,
+        secondOpinionThreshold: 0.7,
+        secondOpinionBaseFloor: 0,
+      }),
       0.5,
     );
     expect(strict.report.secondOpinionRecovered).toBe(0);
@@ -1072,7 +1077,12 @@ describe('runBoundaryGate — the second opinion', () => {
     const loose = await runBoundaryGate(
       [pair(0, 0, 0.55)],
       { left: NAMED },
-      baseConfig({ pairsPerRun: 1, secondOpinion: true, secondOpinionThreshold: 0.6 }),
+      baseConfig({
+        pairsPerRun: 1,
+        secondOpinion: true,
+        secondOpinionThreshold: 0.6,
+        secondOpinionBaseFloor: 0,
+      }),
       0.5,
     );
     expect(loose.report.secondOpinionRecovered).toBe(1);
@@ -1098,7 +1108,12 @@ describe('runBoundaryGate — the second opinion', () => {
     const outcome = await runBoundaryGate(
       pairs,
       { left: NAMED },
-      baseConfig({ pairsPerRun: 5, secondOpinion: true, tokenBudget: 70 }),
+      baseConfig({
+        pairsPerRun: 5,
+        secondOpinion: true,
+        secondOpinionBaseFloor: 0,
+        tokenBudget: 70,
+      }),
       0.5,
     );
     // The first pass spent the whole 70-token budget on its five rejects.
@@ -1162,7 +1177,7 @@ describe('runBoundaryGate — the second opinion', () => {
     const outcome = await runBoundaryGate(
       [pair(0, 0, 0.6)],
       { left: RECORDS },
-      baseConfig({ pairsPerRun: 1, secondOpinion: true }),
+      baseConfig({ pairsPerRun: 1, secondOpinion: true, secondOpinionBaseFloor: 0 }),
       0.5,
     );
     expect(outcome.report.secondOpinionRecovered).toBe(1);
@@ -1195,6 +1210,21 @@ describe('runBoundaryGate — the second opinion', () => {
     expect(outcome.report.secondOpinionEvaluated).toBe(0);
     expect(outcome.report.secondOpinionRecovered).toBe(0);
     expect(outcome.report.secondOpinionThreshold).toBe(0.5);
-    expect(outcome.report.secondOpinionBaseFloor).toBe(0);
+    expect(outcome.report.secondOpinionBaseFloor).toBe(0.999);
+  });
+
+  it('defaults the base floor to 0.999: a weaker rejection is not re-asked', async () => {
+    const prompts = stubByPrompt(0.9, () => 0.1);
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.6), pair(1, 1, 0.9995)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 2, secondOpinion: true }),
+      0.5,
+    );
+    const conflicts = prompts.filter((p) => p.includes('CONFLICTS, not similarities'));
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]).toContain('Beta');
+    expect(outcome.report.secondOpinionBaseFloor).toBe(0.999);
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([1]);
   });
 });

@@ -470,7 +470,8 @@ LLM options (dedupe, match):
   --gate-second-opinion-threshold N
                         Verdict a second opinion needs to keep a rejected pair (default: 0.5)
   --gate-second-opinion-floor N
-                        Only re-ask rejections whose base probability is >= N (default: 0, all)
+                        Only re-ask rejections whose base probability is >= N (default: 0.999;
+                        0 re-asks every rejection)
 
 TUI Renderers (imported programmatically):
   renderWaterfallTUI    Render match weight waterfall chart

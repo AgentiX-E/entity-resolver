@@ -97,6 +97,21 @@ export const PROMOTED_PROBABILITY = 2 / 3;
 export const DEFAULT_PROMOTION_THRESHOLD = 0.9;
 
 /**
+ * Base posterior an above-margin rejection needs before the conflict-framed
+ * re-ask reads it (0.999).
+ *
+ * Measured, not assumed: the labelled audit of the TGTM company board found 54
+ * of the 60 rejected pairs with a base posterior of at least 0.999 are true
+ * matches, while the same stratum held 2 true pairs of 41 on the OpenSanctions
+ * analyst split. The floor targets that stratum and leaves every weaker
+ * rejection alone, which is what makes the re-ask pay: on the runner it moved
+ * TGTM 0.9194 -> 0.92375 accuracy, `script_eval` 0.9844 -> 0.9852 and analyst
+ * 0.9728 -> 0.9730 at the same budget, while the floorless re-ask (0.999
+ * removed) was negative on analyst.
+ */
+export const DEFAULT_SECOND_OPINION_BASE_FLOOR = 0.999;
+
+/**
  * Room for a reasoning model to think and still emit its JSON.
  *
  * 200 tokens truncated `deepseek-reasoner` in 56% of replies, and a truncated
@@ -216,7 +231,9 @@ export interface BoundaryGateConfig {
    * least 0.999 are true matches, while the same stratum holds 2 true pairs
    * of 41 on the OpenSanctions analyst split. The floor therefore both
    * targets the re-read at the saturated stratum and caps its spend, since
-   * only pairs at or above it are re-asked. Must lie in [0, 1].
+   * only pairs at or above it are re-asked. Defaults to
+   * `DEFAULT_SECOND_OPINION_BASE_FLOOR` (0.999); pass 0 to re-ask every
+   * above-margin rejection. Must lie in [0, 1].
    */
   readonly secondOpinionBaseFloor?: number;
   /**
@@ -621,7 +638,7 @@ function emptyReport(config: BoundaryGateConfig, threshold: number): BoundaryGat
     secondOpinionEvaluated: 0,
     secondOpinionRecovered: 0,
     secondOpinionThreshold: config.secondOpinionThreshold ?? config.gateThreshold ?? GATE_THRESHOLD,
-    secondOpinionBaseFloor: config.secondOpinionBaseFloor ?? 0,
+    secondOpinionBaseFloor: config.secondOpinionBaseFloor ?? DEFAULT_SECOND_OPINION_BASE_FLOOR,
     unparseable: 0,
     circuitOpen: 0,
     requestFailed: 0,
@@ -669,7 +686,7 @@ export async function runBoundaryGate(
     config.promotionThreshold ?? Math.max(gateThreshold, DEFAULT_PROMOTION_THRESHOLD);
   const secondOpinion = config.secondOpinion === true;
   const secondOpinionThreshold = config.secondOpinionThreshold ?? gateThreshold;
-  const secondOpinionBaseFloor = config.secondOpinionBaseFloor ?? 0;
+  const secondOpinionBaseFloor = config.secondOpinionBaseFloor ?? DEFAULT_SECOND_OPINION_BASE_FLOOR;
   const pairsPerRun = config.pairsPerRun ?? DEFAULT_PAIRS_PER_RUN;
   const pairsPerPrompt = config.pairsPerPrompt ?? 1;
   const empty = emptyReport(config, threshold);

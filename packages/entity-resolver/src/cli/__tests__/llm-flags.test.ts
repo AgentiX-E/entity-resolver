@@ -202,6 +202,8 @@ describe('CLI LLM gate flags', () => {
       '--gate-second-opinion',
       '--gate-second-opinion-threshold',
       '0.9',
+      '--gate-second-opinion-floor',
+      '0',
     ]);
 
     expect(process.exitCode).toBe(0);
@@ -287,6 +289,7 @@ describe('CLI LLM gate flags', () => {
     expect(help).toContain('--gate-promotion-threshold');
     expect(help).toContain('--gate-second-opinion');
     expect(help).toContain('--gate-second-opinion-threshold');
+    expect(help).toContain('--gate-second-opinion-floor');
     expect(help).toContain('DEEPSEEK_API_KEY');
   });
 });
