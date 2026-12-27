@@ -18,6 +18,7 @@ import {
   selectBelowBoundaryPairs,
   selectBeyondBoundaryPairs,
   selectBoundaryPairs,
+  DEFAULT_PROMOTION_THRESHOLD,
   GATE_THRESHOLD,
   PROMOTED_PROBABILITY,
   PROMOTED_WEIGHT_BITS,
@@ -604,7 +605,7 @@ describe('runBoundaryGate — the promotion confidence threshold', () => {
     );
   });
 
-  it('reports the confirmation threshold as the promotion threshold when unset', async () => {
+  it('defaults the promotion threshold to the measured 0.9 and reports it', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(answer(0.9)));
     const outcome = await runBoundaryGate(
       [pair(0, 1, 0.7)],
@@ -612,7 +613,33 @@ describe('runBoundaryGate — the promotion confidence threshold', () => {
       baseConfig({ pairsPerRun: 1 }),
       0.5,
     );
-    expect(outcome.report.promotionThreshold).toBe(GATE_THRESHOLD);
+    expect(DEFAULT_PROMOTION_THRESHOLD).toBe(0.9);
+    expect(outcome.report.promotionThreshold).toBe(DEFAULT_PROMOTION_THRESHOLD);
+  });
+
+  it('lifts the promotion floor to a stricter gate threshold when that is higher', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.9)));
+    const outcome = await runBoundaryGate(
+      [pair(0, 3, 0.3)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1, belowPairs: 1, gateThreshold: 0.95 }),
+      0.5,
+    );
+    expect(outcome.report.promotionThreshold).toBe(0.95);
+    expect(outcome.report.promoted).toBe(0);
+  });
+
+  it('does not promote a below-cut confirmation under the default 0.9 threshold', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.7)));
+    const outcome = await runBoundaryGate(
+      [pair(0, 3, 0.3)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1, belowPairs: 1 }),
+      0.5,
+    );
+    expect(outcome.report.accepted).toBe(1);
+    expect(outcome.report.promoted).toBe(0);
+    expect(outcome.pairs[0]?.probability).toBe(0.3);
   });
 
   it('refuses a promotion threshold outside [gateThreshold, 1]', async () => {

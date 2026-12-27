@@ -456,7 +456,7 @@ LLM options (dedupe, match):
   --gate-pairs N        Boundary pairs read per run (default: 800)
   --gate-below N        Strongest pairs below the cut to read as well (default: 0)
   --gate-promotion-threshold N
-                        Verdict needed to promote a below-cut pair (0.5-1, default: 0.5)
+                        Verdict needed to promote a below-cut pair (0.5-1, default: 0.9)
   --gate-budget N       Total token ceiling for the run (default: 800000)
   --gate-max-tokens N   Completion token cap per pair (default: 900)
   --gate-batch N        Pairs per prompt (default: 1)

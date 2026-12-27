@@ -82,6 +82,21 @@ export const PROMOTED_WEIGHT_BITS = 1;
 export const PROMOTED_PROBABILITY = 2 / 3;
 
 /**
+ * Default verdict a below-threshold pair needs to be lifted (0.9).
+ *
+ * The below arm's confirmations were the least reliable decisions the gate
+ * made: auditing the OpenSanctions Pairs runs, 10 of 14 promotions were false
+ * on the `script_eval` split and 3 of 26 on the analyst split, while above-side
+ * acceptances were under 1 % false. Only the top verdict decile (>= 0.9) was
+ * reliably positive. Offline replay moved analyst 0.97304 -> 0.97352 and
+ * `script_eval` 0.98173 -> 0.98441; runner cells at the same 1.6M budget then
+ * read 0.9730 -> 0.9735 and 0.9836 -> 0.9844. The default is the measured
+ * optimum; a config with a stricter `gateThreshold` keeps that threshold as the
+ * floor.
+ */
+export const DEFAULT_PROMOTION_THRESHOLD = 0.9;
+
+/**
  * Room for a reasoning model to think and still emit its JSON.
  *
  * 200 tokens truncated `deepseek-reasoner` in 56% of replies, and a truncated
@@ -148,7 +163,8 @@ export interface BoundaryGateConfig {
    */
   readonly beyondRejectBelow?: number;
   /**
-   * Verdict at or above which a below-threshold pair is lifted (default: gateThreshold).
+   * Verdict at or above which a below-threshold pair is lifted
+   * (default: max(gateThreshold, 0.9)).
    *
    * The below side recovers false negatives, and its confirmations are far less
    * reliable than the margin's: auditing the OpenSanctions Pairs runs, promoted
@@ -156,9 +172,10 @@ export interface BoundaryGateConfig {
    * `script_eval` split, while acceptances on the above side were under 1%
    * false. Requiring a higher verdict to promote keeps only the confident
    * recoveries: offline replay on those audit rows moved the analyst split
-   * 0.97304 -> 0.97352 and `script_eval` 0.98173 -> 0.98441 with 0.9, the same
-   * direction on both splits. Must lie in `[gateThreshold, 1]`; the default
-   * keeps the measured one-sided behaviour and the original below policy.
+   * 0.97304 -> 0.97352 and `script_eval` 0.98173 -> 0.98441 with 0.9 (the
+   * runner then read 0.9730 -> 0.9735 and 0.9836 -> 0.9844 at the same 1.6M
+   * budget), the same direction on both splits. Must lie in
+   * `[gateThreshold, 1]`.
    */
   readonly promotionThreshold?: number;
   /**
@@ -452,7 +469,7 @@ export function applyGate(
   mode: GateMode = 'gate',
   gateThreshold: number = GATE_THRESHOLD,
   beyondRejectBelow: number = gateThreshold,
-  promotionThreshold: number = gateThreshold,
+  promotionThreshold: number = Math.max(gateThreshold, DEFAULT_PROMOTION_THRESHOLD),
 ): ScoredPair[] {
   const byKey = new Map<string, number>();
   const sideOf = new Map<string, 'above' | 'below' | 'beyond' | undefined>();
@@ -513,7 +530,9 @@ function emptyReport(config: BoundaryGateConfig, threshold: number): BoundaryGat
     belowPairs: config.belowPairs ?? 0,
     belowEvaluated: 0,
     promoted: 0,
-    promotionThreshold: config.promotionThreshold ?? config.gateThreshold ?? GATE_THRESHOLD,
+    promotionThreshold:
+      config.promotionThreshold ??
+      Math.max(config.gateThreshold ?? GATE_THRESHOLD, DEFAULT_PROMOTION_THRESHOLD),
     beyondPairs: config.beyondPairs ?? 0,
     beyondEvaluated: 0,
     uncertain: 0,
@@ -561,7 +580,8 @@ export async function runBoundaryGate(
   const mode = config.mode ?? 'gate';
   const gateThreshold = config.gateThreshold ?? GATE_THRESHOLD;
   const beyondRejectBelow = config.beyondRejectBelow ?? gateThreshold;
-  const promotionThreshold = config.promotionThreshold ?? gateThreshold;
+  const promotionThreshold =
+    config.promotionThreshold ?? Math.max(gateThreshold, DEFAULT_PROMOTION_THRESHOLD);
   const pairsPerRun = config.pairsPerRun ?? DEFAULT_PAIRS_PER_RUN;
   const pairsPerPrompt = config.pairsPerPrompt ?? 1;
   const empty = emptyReport(config, threshold);

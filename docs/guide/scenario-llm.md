@@ -77,11 +77,12 @@ measured, not assumed:
 
 - `belowPairs`: read that many strongest pairs strictly **below** the cut after
   the margin; a confirmed below-cut pair is promoted to one bit (2/3
-  probability) instead of dropped. `promotionThreshold` (default: the gate
-  threshold) sets the verdict a below-cut confirmation needs to promote: those
-  confirmations measured far less reliable than the margin's (3/26 and 10/14
-  false on the two OpenSanctions splits), and requiring 0.9 improved both splits
-  on offline replay, so 0.9 is the recommended value when this arm is enabled.
+  probability) instead of dropped. `promotionThreshold` (default: 0.9, floored by
+  `gateThreshold`) sets the verdict a below-cut confirmation needs to promote:
+  those confirmations measured far less reliable than the margin's (3/26 and
+  10/14 false on the two OpenSanctions splits), and 0.9 improved both splits on
+  offline replay and on the runner (0.9730 -> 0.9735 analyst, 0.9836 -> 0.9844
+  `script_eval` at the same 1.6M budget).
 - `beyondPairs` + `beyondRejectBelow`: read that many pairs right after the
   margin, keeping any verdict in `[beyondRejectBelow, 0.5)` unchanged and
   counting it `uncertain`. On OpenSanctions Pairs the beyond-margin rejections

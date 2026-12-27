@@ -410,9 +410,7 @@ export async function scorePairwisePairs(
               threshold,
               gateThreshold: core.GATE_THRESHOLD as number,
               beyondRejectBelow: gateOptions.beyondRejectBelow ?? (core.GATE_THRESHOLD as number),
-              ...(gateOptions.promotionThreshold === undefined
-                ? {}
-                : { promotionThreshold: gateOptions.promotionThreshold }),
+              promotionThreshold: report.promotionThreshold,
               verdicts: outcome.verdicts as readonly {
                 key: string;
                 score: number;

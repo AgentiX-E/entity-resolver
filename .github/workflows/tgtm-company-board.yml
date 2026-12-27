@@ -31,8 +31,8 @@ on:
         description: 'Verdict below which a beyond-margin pair is rejected (0-1; default = the cut)'
         default: '0.5'
       gate_promotion_threshold:
-        description: 'Verdict at or above which a below-cut pair is promoted (0.5-1; 0.5 = every confirmation)'
-        default: '0.5'
+        description: 'Verdict at or above which a below-cut pair is promoted (0.5-1; 0.9 = the measured optimum)'
+        default: '0.9'
       gate_batch:
         description: 'Pairs per prompt in the bounded gate (positive integer; 1 = one request per pair)'
         default: '1'
@@ -92,7 +92,7 @@ jobs:
           GATE_BELOW: ${{ github.event.inputs.gate_below || '0' }}
           GATE_BEYOND: ${{ github.event.inputs.gate_beyond || '0' }}
           GATE_BEYOND_REJECT_BELOW: ${{ github.event.inputs.gate_beyond_reject_below || '0.5' }}
-          GATE_PROMOTION_THRESHOLD: ${{ github.event.inputs.gate_promotion_threshold || '0.5' }}
+          GATE_PROMOTION_THRESHOLD: ${{ github.event.inputs.gate_promotion_threshold || '0.9' }}
           GATE_BATCH: ${{ github.event.inputs.gate_batch || '1' }}
           GATE_AUDIT: ${{ github.event.inputs.gate_audit || 'false' }}
           GATE_MAX_TOKENS: ${{ github.event.inputs.gate_max_tokens || '900' }}
