@@ -145,7 +145,14 @@ they were measured, not assumed:
   verdict; no other provider sees the field. The reviewer never inherits the
   first pass's base URL; `reviewerBaseUrl` or `reviewerModel` selects another
   gateway or a paid GLM model, priced per model id (`glm-4.7-flash` is free,
-  `glm-4.7-flashx` $0.07/$0.40, `glm-4.7` $0.60/$2.20 per 1M tokens).
+  `glm-4.7-flashx` $0.07/$0.40, `glm-4.7` $0.60/$2.20 per 1M tokens). On the
+  runner the arm is refuted at both tiers: GLM-4.7-Flash recovered 73 of 257
+  TGTM reads (4 true) and 25 of 157 analyst reads (none true), dropping TGTM
+  from 0.9363 to 0.8969 accuracy and analyst from 0.9728 to 0.9674 F1;
+  GLM-4.7 recovered 22 of 258 (10 true) on TGTM at 3.1x cost and 2 of 157
+  (none true) on analyst at 1.6x cost, no better than the same-run baseline.
+  `reviewer` therefore stays off by default; the measured reading is
+  recorded in `BENCHMARKS.md`.
 
 ### The report
 

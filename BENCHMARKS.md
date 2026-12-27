@@ -1042,6 +1042,30 @@ rather than sandbox probes, and both datasets are the official releases:
   `script_eval` (zero overrules) read 0.9728 and 0.9844, the iteration-132
   cells within the model's run-to-run spread. Runner spend this iteration:
   $0.566970.
+  An independent cross-vendor reviewer arm (`--gate-reviewer=true`,
+  `--gate-reviewer-model`, `--gate-reviewer-threshold`,
+  `--gate-reviewer-floor`) asks another vendor's model the same
+  conflict-framed question on the above-margin rejections before the
+  same-model second opinion; a rejection it recovers keeps its base score and
+  skips the paid re-ask. It is **refuted at both model tiers**. Zhipu
+  GLM-4.7-Flash (free) reviewed 257 rejections on TGTM and recovered 73, of
+  which only 4 are true (precision 5.5 %, every score in `{0, 0.5, 1}`), which
+  drops TGTM from 0.93625 to **0.896875 accuracy** (P 0.9228 / R 0.86625,
+  rank 5 of 21, 178,845 + 65,638 tokens = $0.038322); on analyst it reviewed
+  157 and recovered 25, none true, dropping F1 from 0.9728 to **0.9674** (P
+  0.9541 / R 0.9810, 1,870,073 + 119,830 tokens = $0.279247). The paid
+  GLM-4.7 model reviewed 258 on TGTM and recovered 22 (10 true, precision
+  45.5 %) for **0.935625 accuracy** (rank 4, P 0.9144 / R 0.96125; 220,715 +
+  77,088 tokens = **$0.117720**, 3.1x the policy cell because the reviewer
+  adds 63,808 prompt + 18,821 completion tokens), and 157 on analyst for 2
+  recoveries (none true), F1 **0.9733** (P 0.9652 / R 0.9815; 1,976,611 +
+  130,224 tokens = **$0.440643**, 1.6x). The `script_eval` Flash arm reviewed
+  169 and returned 0.5 on every one with no added tokens, so its requests
+  failed into the fail-open neutral path and the cell is unmeasured rather
+  than a zero-recovery reading. The reviewer arm stays off by default; no
+  threshold helps because the recoveries that exist sit below the cut where
+  the first pass was right (TGTM GLM-4.7-Flash: all 73 were base 0.939, the
+  0.996+ rejections all read 0.5).
   Artifact: `benchmarks/output/opensanctions-gate-budget-sweep.{json,md}`. The same
   200k budget on the 2,000-pair
   script_eval split stopped at 145 of 400 requested pairs: 28 accepted, 117

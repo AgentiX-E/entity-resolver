@@ -68,10 +68,20 @@ runner it reads **0.93625 accuracy** (P 0.9267 / R 0.9475 / F1 0.93696,
 0.928125 at the fixed 0.5 cut, recent-rename recall 0.99, rank 4 of 21) with
 59 rejections overruled, 0 re-asks and 156,907 + 58,267 tokens = $0.038321 —
 +1.25 points over the 0.9238 floor cell and 7.3 % cheaper.
+An independent cross-vendor reviewer on the above-margin rejections
+(`--gate-reviewer=true`, Zhipu) is refuted at both tiers. GLM-4.7-Flash
+free reviews 257 rejections and recovers 73, only 4 true (every score 0,
+0.5 or 1): accuracy drops to **0.896875** (P 0.9228 / R 0.86625, rank 5 of
+21, 178,845 + 65,638 tokens = $0.038322). Paid GLM-4.7 reviews 258 and
+recovers 22 (10 true) for **0.935625** (P 0.9144 / R 0.96125, rank 4,
+220,715 + 77,088 tokens = $0.117720, 3.1x the policy cell). The arm stays
+off by default.
 `--gate-policy`, `--gate-pairs`, `--gate-below`, `--gate-beyond`, `--gate-beyond-reject-below`,
 `--gate-promotion-threshold`, `--gate-second-opinion`,
 `--gate-second-opinion-threshold`, `--gate-second-opinion-floor`,
 `--gate-batch`, `--gate-audit`,
+`--gate-reviewer`, `--gate-reviewer-model`, `--gate-reviewer-threshold`,
+`--gate-reviewer-floor`,
 `--gate-budget`, `--gate-max-tokens` and `--gate-model` are
 validated before a request is made; the board reports the baseline reading
 unchanged so the gated arm never replaces the token-free headline.
