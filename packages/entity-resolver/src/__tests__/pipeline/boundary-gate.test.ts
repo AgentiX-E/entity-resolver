@@ -1143,6 +1143,33 @@ describe('runBoundaryGate — the second opinion', () => {
     expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([1]);
   });
 
+  it('counts a second opinion without usage as costing no tokens', async () => {
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { messages: { content: string }[] };
+      const prompt = body.messages.map((m) => m.content).join('\n');
+      if (prompt.includes('CONFLICTS, not similarities')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              choices: [{ message: { content: JSON.stringify({ score: 0.9, reasoning: 'ok' }) } }],
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(answer(0.1));
+    });
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.6)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1, secondOpinion: true }),
+      0.5,
+    );
+    expect(outcome.report.secondOpinionRecovered).toBe(1);
+    expect(outcome.report.promptTokens).toBe(11);
+    expect(outcome.report.completionTokens).toBe(3);
+  });
+
   it('refuses a second-opinion base floor outside [0, 1]', async () => {
     for (const bad of [-0.1, 1.1, Number.NaN]) {
       await expect(

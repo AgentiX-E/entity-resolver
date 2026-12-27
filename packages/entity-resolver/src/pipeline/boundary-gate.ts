@@ -849,22 +849,16 @@ export async function runBoundaryGate(
         break;
       }
       const batch = toReview.slice(start, start + REQUESTS_PER_BATCH);
-      let results: LLMScorerResult[];
-      try {
-        results = await scoreWithLLM(
-          batch,
-          promptRecords,
-          { ...scorerConfig, promptStyle: 'conflict' },
-          logger,
-        );
-      } catch (err: unknown) {
-        logger?.warn('Boundary gate second opinion stopped on a provider error', {
-          operation: 'runBoundaryGate',
-          readSoFar: secondOpinions.length,
-          cause: String(err),
-        });
-        break;
-      }
+      // The scorer already neutralises provider failures per request (a failed
+      // re-ask returns a neutral verdict, which leaves the rejection standing)
+      // and a configuration error would have thrown in the first pass, so
+      // there is no separate fail-open path to guard here.
+      const results = await scoreWithLLM(
+        batch,
+        promptRecords,
+        { ...scorerConfig, promptStyle: 'conflict' },
+        logger,
+      );
       for (const result of results) {
         const score = result.llmScore;
         secondOpinions.push({
