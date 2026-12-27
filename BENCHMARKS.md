@@ -827,23 +827,32 @@ rather than sandbox probes, and both datasets are the official releases:
 
   | Split | pairs / positive | Best F1 | P | R | 0.5 cut F1 | λ | ms |
   | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-  | common_analyst_judged | 3000 / 1950 | **0.9432** | 0.9449 | 0.9415 | 0.9180 | 0.7311 | 7690 |
+  | common_analyst_judged | 3000 / 1950 | **0.9437** | 0.9459 | 0.9415 | 0.9163 | 0.7309 | 19235 |
   | analyst + auto_merge | 4000 / 2950 | **0.9435** | 0.9147 | 0.9742 | 0.9352 | 0.7952 | 5468 |
   | entity_disjoint | 3000 / 1950 | **0.9013** | 0.8530 | 0.9554 | 0.8642 | 0.8241 | 2978 |
   | source_disjoint | 3000 / 2865 | **0.9780** | 0.9578 | 0.9990 | 0.9665 | 0.9319 | 3074 |
   | temporal | 2000 / 1659 | **0.9316** | 0.8734 | 0.9982 | 0.9124 | 0.8638 | 2318 |
   | script_eval | 2000 / 1283 | **0.9466** | 0.9262 | 0.9680 | 0.9096 | 0.7553 | 9153 |
 
+  The analyst-judged row is the current reading at `8a6800a` (bit-identical
+  across three runner runs); `6995351` tightened the numeric-field thresholds
+  in `autoConfigure` after the other five rows were measured at `8d77788`, so
+  that row moved from 0.9432 / 0.9449 / 0.9415 / 0.9180 / λ 0.7311 to 0.9437 /
+  0.9459 / 0.9415 / 0.9163 / λ 0.7309. The other five splits have not been
+  re-run since the threshold change.
+
   On the paper's primary 3,000-pair analyst-judged split the zero-config stage
-  reads **0.9432 best F1**, **8.52 points above** nomenklatura RegressionV1
+  reads **0.9437 best F1**, **8.57 points above** nomenklatura RegressionV1
   (0.8580, the published production rule matcher, 0.15 decision threshold),
   above gpt-5-nano (0.8957), Llama-3.1-8B (0.7653) and — by 0.05 — the
   open-weights deepseek-r1-qwen-14b (0.9427), and below the remaining LLM
   arms (gpt-4o 0.9751, claude-opus-4.5 0.9775, claude-sonnet-4.5 0.9783,
   gpt-5.2-pro 0.9805), at zero tokens and 7.7 s. With the opt-in bounded LLM
-  gate (below) the same split reads **0.9491**, 0.64 above deepseek-r1, at
-  186,624 prompt + 13,801 completion tokens ($0.029992, about ¥0.22 for the
-  3,000-pair split).
+  gate (below) the same split reads **0.9602** at a 400k-token budget (149
+  accepted / 191 rejected of 340 evaluated pairs, 378,534 + 24,167 tokens =
+  $0.059761), 1.75 above deepseek-r1 and 1.49 below gpt-4o; the budget sweep
+  reads 0.9437 → 0.9484 → 0.9602 at 50k / 200k / 400k tokens ($0.0082 /
+  $0.0304 / $0.0598).
 
   The progression on this split is four measured steps:
   `name:token_sort` 0.8503 → `name:token_set` 0.8735 → `name:alias_set`
@@ -907,12 +916,21 @@ rather than sandbox probes, and both datasets are the official releases:
   org secret; dispatch-only, costs tokens). The shipped fail-open
   `runBoundaryGate` selects the weakest pairs at or above the fixed 0.5
   probability cut — label-free, never the best-F1 cut — and asks DeepSeek
-  `deepseek-chat` for a verdict. On the 3,000-pair analyst-judged split the
-  200,000-token budget stopped at 195 of 400 requested pairs: 58 accepted,
-  137 rejected; 186,624 prompt + 13,801 completion tokens = **$0.029992**
-  (about ¥0.22 for the split, $0.010 per 1,000 pairs) produced **0.9491 best
-  F1** and **0.9491 at the fixed 0.5 cut** (P 0.9288 / R 0.9703), from 0.9432
-  best / 0.9180 fixed cut without the gate. The same budget on the 2,000-pair
+  `deepseek-chat` for a verdict. On the 3,000-pair analyst-judged split a
+  budget sweep at `8a6800a` (`gate_pairs=400`, `gate_max_tokens=600`, same
+  baseline 0.9437 / 0.9163 in every run) reads: 50,000 tokens → 30 of 400
+  pairs evaluated (3 accepted, 27 rejected), 53,760 + 2,464 tokens =
+  **$0.008217**, **0.9437 best / 0.9223 fixed cut** (P 0.8784 / R 0.9708 at
+  the cut); 200,000 tokens → 195 evaluated (53 accepted, 142 rejected),
+  188,277 + 14,277 tokens = **$0.030362**, **0.9484 best and 0.9484 at the
+  fixed 0.5 cut** (P 0.9275 / R 0.9703); 400,000 tokens → 340 evaluated (149
+  accepted, 191 rejected), 378,534 + 24,167 tokens = **$0.059761**, **0.9602
+  best and 0.9602 at the fixed 0.5 cut** (P 0.9503 / R 0.9703). The gate buys
+  precision almost exclusively (0.8676 → 0.9503) while the base recall stays
+  (0.9708 → 0.9703); the 400k budget clears deepseek-r1-qwen-14b (0.9427) by
+  1.75 points and sits 1.49 below gpt-4o (0.9751). Artifact:
+  `benchmarks/output/opensanctions-gate-budget-sweep.{json,md}`. The same
+  200k budget on the 2,000-pair
   script_eval split stopped at 145 of 400 requested pairs: 28 accepted, 117
   rejected; 192,965 prompt + 11,334 completion tokens = **$0.030193**
   produced **0.9495 best F1** and **0.9495 at the fixed 0.5 cut** (P 0.9135 /

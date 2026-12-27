@@ -1,0 +1,77 @@
+{
+  "dataset": "OpenSanctions Pairs",
+  "split": "common_analyst_judged",
+  "pairs": 3000,
+  "positives": 1950,
+  "commit": "8a6800aeddf03e0a743e47fb496fb446beae6a2b",
+  "workflow": "External Boards Official",
+  "gateFlags": {
+    "gate": 1,
+    "gatePairs": 400,
+    "gateMaxTokens": 600,
+    "gateThreshold": 0.5
+  },
+  "baseline": {
+    "bestF1": 0.943716268311488,
+    "bestPrecision": 0.9459041731066461,
+    "bestRecall": 0.9415384615384615,
+    "f1AtHalf": 0.9162633107454018,
+    "precisionAtHalf": 0.8675527039413382,
+    "recallAtHalf": 0.9707692307692307,
+    "lambda": 0.7308674710989103
+  },
+  "budgets": [
+    {
+      "budgetTokens": 50000,
+      "runId": 52082194608,
+      "evaluated": 30,
+      "accepted": 3,
+      "rejected": 27,
+      "promptTokens": 53760,
+      "completionTokens": 2464,
+      "costUSD": 0.008217,
+      "gatedPairs": 2973,
+      "gatedBestF1": 0.943716268311488,
+      "gatedF1AtHalf": 0.9222898903775884,
+      "gatedBestPrecision": 0.9459041731066461,
+      "gatedBestRecall": 0.9415384615384615,
+      "gatedPrecisionAtHalf": 0.8784222737819025,
+      "gatedRecallAtHalf": 0.9707692307692307
+    },
+    {
+      "budgetTokens": 200000,
+      "runId": 52083126722,
+      "evaluated": 195,
+      "accepted": 53,
+      "rejected": 142,
+      "promptTokens": 188277,
+      "completionTokens": 14277,
+      "costUSD": 0.030362,
+      "gatedPairs": 2858,
+      "gatedBestF1": 0.9483709273182958,
+      "gatedF1AtHalf": 0.9483709273182958,
+      "gatedBestPrecision": 0.9274509803921569,
+      "gatedBestRecall": 0.9702564102564103,
+      "gatedPrecisionAtHalf": 0.9274509803921569,
+      "gatedRecallAtHalf": 0.9702564102564103
+    },
+    {
+      "budgetTokens": 400000,
+      "runId": 52082201330,
+      "evaluated": 340,
+      "accepted": 149,
+      "rejected": 191,
+      "promptTokens": 378534,
+      "completionTokens": 24167,
+      "costUSD": 0.059761,
+      "gatedPairs": 2809,
+      "gatedBestF1": 0.9601623953311341,
+      "gatedF1AtHalf": 0.9601623953311342,
+      "gatedBestPrecision": 0.9502762430939227,
+      "gatedBestRecall": 0.9702564102564103,
+      "gatedPrecisionAtHalf": 0.9502762430939227,
+      "gatedRecallAtHalf": 0.9702564102564103
+    }
+  ],
+  "note": "All runs stopped at the token budget. Baseline reading repeats bit-identically across the three runs; the earlier 0.9432/0.9180 artifact predates commit 6995351 (tightened numeric thresholds)."
+}
