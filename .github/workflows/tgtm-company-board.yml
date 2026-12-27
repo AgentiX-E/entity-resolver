@@ -1,0 +1,55 @@
+name: TGTM Company-Matching Board
+
+# Runs the TGTM Directory company-matching board on a GitHub runner so the
+# reading is reproducible outside a development sandbox. The pinned CC0-1.0
+# pairs file is fetched and checksum-verified by
+# `benchmarks/datasets/tgtm-company/prepare.py`; the board is zero-config and
+# spends zero model tokens. Dispatch-only: a normal push does not re-download
+# the corpus.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgtm-company-board-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tgtm-company:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Download the pinned TGTM company-matching pairs
+        run: python3 benchmarks/datasets/tgtm-company/prepare.py
+
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run the TGTM company-matching board
+        run: node --import tsx benchmarks/tgtm-company.ts
+
+      - name: Upload the TGTM report
+        uses: actions/upload-artifact@v7
+        with:
+          name: tgtm-company-report
+          path: |
+            benchmarks/output/tgtm-company-report.json
+            benchmarks/output/tgtm-company-report.md
+          retention-days: 7

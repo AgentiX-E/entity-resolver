@@ -1,0 +1,239 @@
+{
+  "datasetUrl": "https://thegtmdirectory.com/data/company-matching/company-matching-pairs.json",
+  "edition": "2026-10",
+  "pairs": 1700,
+  "testPairs": 1600,
+  "recentRenamePairs": 100,
+  "positives": 800,
+  "summary": {
+    "bestAccuracy": 0.8475,
+    "bestPrecision": 0.8286052009456265,
+    "bestRecall": 0.87625,
+    "bestF1": 0.8517618469015796,
+    "atHalf": {
+      "accuracy": 0.7575,
+      "precision": 0.6778929188255614,
+      "recall": 0.98125,
+      "f1": 0.8018386108273748,
+      "truePositives": 785,
+      "falsePositives": 373,
+      "falseNegatives": 15,
+      "trueNegatives": 427
+    },
+    "recentRenameRecall": 1,
+    "withoutAliasAccuracy": 0.8770833333333333,
+    "groupAccuracy": {
+      "brand vs legal name": 0.92,
+      "renamed company": 1,
+      "alias": 0.58125,
+      "look-alike name": 0.7897058823529411,
+      "random pair": 0.9833333333333333
+    },
+    "groupPairs": {
+      "brand vs legal name": 400,
+      "renamed company": 240,
+      "alias": 160,
+      "look-alike name": 680,
+      "random pair": 120
+    }
+  },
+  "comparisons": [
+    "name:org_ensemble",
+    "city:levenshtein",
+    "city_ensemble:ensemble",
+    "region:levenshtein"
+  ],
+  "lambda": 0.7027785243572297,
+  "wallMs": 954,
+  "methods": [
+    {
+      "name": "GPT-6.1 Sol",
+      "family": "Frontier LLM",
+      "accuracy": 0.9637,
+      "precision": 0.9934,
+      "recall": 0.9337,
+      "costPer1000USD": 0.326049,
+      "ranked": true
+    },
+    {
+      "name": "Gemini 4 Argon",
+      "family": "Frontier LLM",
+      "accuracy": 0.9569,
+      "precision": 0.9946,
+      "recall": 0.9187,
+      "costPer1000USD": 0.252004,
+      "ranked": true
+    },
+    {
+      "name": "Claude Opus 5.5",
+      "family": "Frontier LLM",
+      "accuracy": 0.9413,
+      "precision": 0.9986,
+      "recall": 0.8838,
+      "costPer1000USD": 1.038302,
+      "ranked": true
+    },
+    {
+      "name": "GPT-6 Luna",
+      "family": "Small LLM",
+      "accuracy": 0.9012,
+      "precision": 0.9938,
+      "recall": 0.8075,
+      "costPer1000USD": 0.028975,
+      "ranked": true
+    },
+    {
+      "name": "Grok 4.7",
+      "family": "Frontier LLM",
+      "accuracy": 0.8875,
+      "precision": 0.9984,
+      "recall": 0.7762,
+      "costPer1000USD": 1.133176,
+      "ranked": true
+    },
+    {
+      "name": "Claude Haiku 5.5",
+      "family": "Small LLM",
+      "accuracy": 0.8706,
+      "precision": 0.9917,
+      "recall": 0.7475,
+      "costPer1000USD": 0.034109,
+      "ranked": true
+    },
+    {
+      "name": "Voyage rerank-3-lite",
+      "family": "Reranker",
+      "accuracy": 0.8681,
+      "precision": 0.8436,
+      "recall": 0.9038,
+      "costPer1000USD": 0.000376,
+      "ranked": true
+    },
+    {
+      "name": "Gemini 3.5 Flash-Lite",
+      "family": "Small LLM",
+      "accuracy": 0.865,
+      "precision": 0.9983,
+      "recall": 0.7312,
+      "costPer1000USD": 0.051474,
+      "ranked": true
+    },
+    {
+      "name": "Voyage rerank-3",
+      "family": "Reranker",
+      "accuracy": 0.8644,
+      "precision": 0.8851,
+      "recall": 0.8375,
+      "costPer1000USD": 0.000939,
+      "ranked": true
+    },
+    {
+      "name": "Jev 1.14",
+      "family": "Jev",
+      "accuracy": 0.8475,
+      "precision": 0.929,
+      "recall": 0.7525,
+      "costPer1000USD": 0.014388,
+      "ranked": true
+    },
+    {
+      "name": "Logistic regression",
+      "family": "Classic ML",
+      "accuracy": 0.8469,
+      "precision": 0.8675,
+      "recall": 0.8187,
+      "costPer1000USD": 0,
+      "ranked": true
+    },
+    {
+      "name": "DeepSeek V4.1 Flash",
+      "family": "Open model",
+      "accuracy": 0.8462,
+      "precision": 0.9014,
+      "recall": 0.7775,
+      "costPer1000USD": 0.127489,
+      "ranked": false
+    },
+    {
+      "name": "Voyage 4",
+      "family": "Embedding",
+      "accuracy": 0.8375,
+      "precision": 0.823,
+      "recall": 0.86,
+      "costPer1000USD": 0.000432,
+      "ranked": true
+    },
+    {
+      "name": "gemini-embedding-2",
+      "family": "Embedding",
+      "accuracy": 0.8206,
+      "precision": 0.7931,
+      "recall": 0.8675,
+      "costPer1000USD": 0.001372,
+      "ranked": true
+    },
+    {
+      "name": "OpenAI text-embedding-3-large",
+      "family": "Embedding",
+      "accuracy": 0.8125,
+      "precision": 0.7914,
+      "recall": 0.8488,
+      "costPer1000USD": 0.000935,
+      "ranked": true
+    },
+    {
+      "name": "Voyage 4 lite",
+      "family": "Embedding",
+      "accuracy": 0.8031,
+      "precision": 0.8005,
+      "recall": 0.8075,
+      "costPer1000USD": 0.000144,
+      "ranked": true
+    },
+    {
+      "name": "OpenAI text-embedding-3-small",
+      "family": "Embedding",
+      "accuracy": 0.7881,
+      "precision": 0.7921,
+      "recall": 0.7812,
+      "costPer1000USD": 0.000144,
+      "ranked": true
+    },
+    {
+      "name": "Token-set similarity",
+      "family": "String similarity",
+      "accuracy": 0.7725,
+      "precision": 0.9192,
+      "recall": 0.5975,
+      "costPer1000USD": 0,
+      "ranked": true
+    },
+    {
+      "name": "Jaro-Winkler similarity",
+      "family": "String similarity",
+      "accuracy": 0.7094,
+      "precision": 0.8798,
+      "recall": 0.485,
+      "costPer1000USD": 0,
+      "ranked": true
+    },
+    {
+      "name": "Exact name match",
+      "family": "Rule",
+      "accuracy": 0.7006,
+      "precision": 0.9938,
+      "recall": 0.4037,
+      "costPer1000USD": 0,
+      "ranked": true
+    },
+    {
+      "name": "Domain match",
+      "family": "Rule",
+      "accuracy": 0.6544,
+      "precision": 0.9524,
+      "recall": 0.325,
+      "costPer1000USD": 0,
+      "ranked": true
+    }
+  ]
+}
