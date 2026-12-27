@@ -69,6 +69,9 @@ on:
       gate_policy_rule:
         description: 'Acceptance rule of the calibrated policy: risk (default) or floor (precision floor)'
         default: ''
+      gate_policy_correction:
+        description: 'Simultaneous correction of the calibrated policy: bonferroni (default) or holm (step-down)'
+        default: ''
       gate_max_tokens:
         description: 'Completion token cap per gated pair (positive integer)'
         default: '900'
@@ -136,6 +139,7 @@ jobs:
           GATE_AUDIT: ${{ github.event.inputs.gate_audit || 'false' }}
           GATE_POLICY: ${{ github.event.inputs.gate_policy || '' }}
           GATE_POLICY_RULE: ${{ github.event.inputs.gate_policy_rule || '' }}
+          GATE_POLICY_CORRECTION: ${{ github.event.inputs.gate_policy_correction || '' }}
           GATE_MAX_TOKENS: ${{ github.event.inputs.gate_max_tokens || '900' }}
           GATE_MODEL: ${{ github.event.inputs.gate_model || 'deepseek-chat' }}
         run: |
@@ -145,6 +149,7 @@ jobs:
           POLICY_FLAG=""
           if [ -n "${GATE_POLICY}" ]; then POLICY_FLAG="--gate-policy=${GATE_POLICY}"; fi
           if [ -n "${GATE_POLICY_RULE}" ]; then POLICY_FLAG="${POLICY_FLAG} --gate-policy-rule=${GATE_POLICY_RULE}"; fi
+          if [ -n "${GATE_POLICY_CORRECTION}" ]; then POLICY_FLAG="${POLICY_FLAG} --gate-policy-correction=${GATE_POLICY_CORRECTION}"; fi
           node --import tsx benchmarks/tgtm-company.ts \
             --gate=1 --gate-pairs="${GATE_PAIRS}" --gate-below="${GATE_BELOW}" --gate-budget="${GATE_BUDGET}" \
             --gate-beyond="${GATE_BEYOND}" --gate-beyond-reject-below="${GATE_BEYOND_REJECT_BELOW}" \

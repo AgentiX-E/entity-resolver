@@ -581,6 +581,7 @@ export {
   DEFAULT_ACCEPTANCE_EDGES,
   DEFAULT_POLICY_CONFIDENCE,
   DEFAULT_POLICY_JOINT,
+  DEFAULT_POLICY_CORRECTION,
   DEFAULT_POLICY_RISK_TOLERANCE,
   DEFAULT_POLICY_MIN_SUPPORT,
   DEFAULT_POLICY_ACCEPTANCE_RULE,
@@ -588,6 +589,7 @@ export {
 export type {
   GatePolicy,
   GatePolicyAcceptanceRule,
+  GatePolicyCorrection,
   GatePolicyBin,
   GatePolicyOptions,
   GatePolicyRow,

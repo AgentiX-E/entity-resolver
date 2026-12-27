@@ -140,7 +140,16 @@ they were measured, not assumed:
   (`--gate-policy-rule=floor` on the benchmark side). On the runner the floor
   rule reads analyst 0.9744 F1 (against 0.9728), `script_eval` 0.9840
   (against 0.9844) and leaves TGTM unchanged at 0.9375 accuracy because every
-  TGTM acceptance bin is certified; the default stays `'risk'`. An overruled rejection is
+  TGTM acceptance bin is certified; the default stays `'risk'`. `correction`
+  chooses how the joint certificate is corrected: `'bonferroni'` (default)
+  tests every stratum at `1 - (1 - confidence) / strata`, while `'holm'`
+  (`--gate-policy-correction=holm` on the benchmark side) runs Holm's
+  step-down over the exact one-sided binomial p-values of the same family
+  (the i-th smallest p-value faces `(1 - confidence) / (strata - i + 1)`),
+  which certifies everything Bonferroni does and can certify more; each bin
+  carries its exact `pValue` either way. On the three committed audits Holm
+  decides every bin exactly as Bonferroni does (the p-values fall far from
+  the thresholds), so the default stays `'bonferroni'`. An overruled rejection is
   kept at its base score and is **not** re-asked: there is nothing left to
   ask. In production the table is applied by comparison — no label and no
   token — and is built by the caller from its own audit, e.g.

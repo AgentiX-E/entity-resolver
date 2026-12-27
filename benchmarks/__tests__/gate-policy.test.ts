@@ -113,6 +113,57 @@ describe('gateOptionsFromFlags — the calibrated policy flag', () => {
     expect(floor?.policy?.acceptance.find((bin) => bin.lo === 0.7)?.overrule).toBe(true);
   });
 
+  it('passes --gate-policy-correction=holm to the calibration', () => {
+    // Under the floor rule, three strong strata (p = 2^-100, 2^-50, 2^-40)
+    // precede a perfect 7/7 bin (p = 0.0078125): Bonferroni drops the 7/7 bin,
+    // Holm certifies it and keeps it.
+    const strong = (count: number, verdict: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        index: i,
+        base: verdict < 0.5 ? 0.9995 : 0.8,
+        verdict,
+        side: 'above',
+        positive: true,
+      }));
+    const audit = [
+      ...strong(40, 0.05),
+      ...strong(100, 0.995),
+      ...strong(50, 0.95),
+      ...strong(7, 0.75),
+    ];
+    const file = tempReport({ gate: { audit: { rows: audit } } });
+    const bon = gateOptionsFromFlags(
+      read({ gate: '1', 'gate-policy': file, 'gate-policy-rule': 'floor' }),
+      env,
+    );
+    expect(bon?.policy?.correction).toBe('bonferroni');
+    expect(bon?.policy?.acceptance.find((bin) => bin.lo === 0.7)?.overrule).toBe(true);
+    const holm = gateOptionsFromFlags(
+      read({
+        gate: '1',
+        'gate-policy': file,
+        'gate-policy-rule': 'floor',
+        'gate-policy-correction': 'holm',
+      }),
+      env,
+    );
+    expect(holm?.policy?.correction).toBe('holm');
+    expect(holm?.policy?.acceptance.find((bin) => bin.lo === 0.7)?.overrule).toBe(false);
+  });
+
+  it('refuses an unknown correction or a correction without a policy', () => {
+    const file = tempReport({ gate: { audit: { rows: [] } } });
+    expect(() =>
+      gateOptionsFromFlags(
+        read({ gate: '1', 'gate-policy': file, 'gate-policy-correction': 'sidak' }),
+        env,
+      ),
+    ).toThrow(/--gate-policy-correction must be/);
+    expect(() =>
+      gateOptionsFromFlags(read({ gate: '1', 'gate-policy-correction': 'holm' }), env),
+    ).toThrow(/requires --gate-policy/);
+  });
+
   it('refuses an unknown rule or a rule without a policy', () => {
     const file = tempReport({ gate: { audit: { rows: [] } } });
     expect(() =>

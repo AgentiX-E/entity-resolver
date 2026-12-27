@@ -63,6 +63,18 @@
  *
  * Both rules are label-free at inference time and leave the scores of kept
  * pairs untouched; the choice only changes which accepted pairs survive.
+ *
+ * `correction` selects how the simultaneous certificate is corrected over the
+ * family of strata. `'bonferroni'` (default) tests every stratum at
+ * `1 - (1 - confidence) / strata` and is what every reading reported so far
+ * was measured with. `'holm'` runs Holm's step-down procedure over the exact
+ * one-sided binomial p-values of the same pre-registered family: strata are
+ * ordered by p-value and the i-th smallest test is compared with
+ * `(1 - confidence) / (strata - i + 1)`, so once stronger strata have been
+ * certified the later ones are tested at a less severe level while the
+ * family-wise confidence stays `confidence`. Holm is uniformly at least as
+ * powerful as Bonferroni under arbitrary dependence, requires no labels and
+ * no tokens beyond the same bin counts.
  */
 
 import { ValidationError } from '../errors/hierarchy.js';
@@ -118,6 +130,21 @@ export type GatePolicyAcceptanceRule = 'risk' | 'floor';
 /** Default acceptance rule: overrule only a bin certified more likely wrong. */
 export const DEFAULT_POLICY_ACCEPTANCE_RULE: GatePolicyAcceptanceRule = 'risk';
 
+/**
+ * How the simultaneous certificate is corrected over the strata family.
+ *
+ * `'bonferroni'` (default) is the per-stratum level every measured policy so
+ * far used; `'holm'` is Holm's step-down procedure over the exact one-sided
+ * binomial p-values of the same family: it certifies every stratum Bonferroni
+ * certifies and can certify more because a stratum tested after stronger ones
+ * faces `(1 - confidence) / (strata - rank + 1)` instead of
+ * `(1 - confidence) / strata`.
+ */
+export type GatePolicyCorrection = 'bonferroni' | 'holm';
+
+/** Default correction: the Bonferroni level every measured policy used. */
+export const DEFAULT_POLICY_CORRECTION: GatePolicyCorrection = 'bonferroni';
+
 /** The part of one labelled audit row the calibration reads. */
 export interface GatePolicyRow {
   /** Base posterior score of the pair, in [0, 1]. */
@@ -151,6 +178,15 @@ export interface GatePolicyBin {
    * errs when the pair is positive).
    */
   readonly risk: number;
+  /**
+   * Exact one-sided binomial p-value of the bin's decision test at
+   * `riskTolerance`: evidence that the true rate beats the threshold that
+   * makes acting right — `P(Bin(n, 1 - riskTolerance) >= positives)` for the
+   * rejection table and the floor acceptance rule (the lower bound acts), and
+   * `P(Bin(n, riskTolerance) <= positives)` for the upper-bound acceptance
+   * rule. 1 for an empty bin.
+   */
+  readonly pValue: number;
   /** True when the gate overrules the model's decision in this bin. */
   readonly overrule: boolean;
 }
@@ -161,6 +197,8 @@ export interface GatePolicy {
   readonly confidence: number;
   /** True when the bounds are corrected over the whole bin family (Bonferroni). */
   readonly joint: boolean;
+  /** How the joint certificate is corrected over the family (`'bonferroni'` or `'holm'`). */
+  readonly correction: GatePolicyCorrection;
   /** Number of candidate bins the simultaneous bound is corrected over. */
   readonly strata: number;
   /** Selective-risk tolerance an overruled bin's bound must strictly beat. */
@@ -183,6 +221,11 @@ export interface GatePolicyOptions {
   readonly confidence?: number;
   /** Apply the Bonferroni correction over all candidate bins (default true). */
   readonly joint?: boolean;
+  /**
+   * Simultaneous correction (default `'bonferroni'`): `'holm'` runs Holm's
+   * step-down over the same strata family and needs `joint: true`.
+   */
+  readonly correction?: GatePolicyCorrection;
   /** Selective-risk tolerance, in (0, 1) (default 0.5). */
   readonly riskTolerance?: number;
   /** Minimum support per bin (default 5). */
@@ -339,6 +382,26 @@ export function clopperPearsonUpperBound(k: number, n: number, confidence: numbe
   return 1 - clopperPearsonLowerBound(n - k, n, confidence);
 }
 
+/**
+ * Exact binomial tail probabilities behind the bin decision tests.
+ *
+ * `P(Bin(n, p) >= k) = I_p(k, n - k + 1)` and
+ * `P(Bin(n, p) <= k) = P(Bin(n, 1 - p) >= n - k) = I_{1 - p}(n - k, k + 1)`;
+ * both go straight to the regularized incomplete beta instead of subtracting
+ * from one, so a tail that underflows keeps its relative accuracy. Callers
+ * pass a non-empty bin, so `0 <= k <= n` holds and only the two closed ends
+ * need a branch.
+ */
+function binomialUpperTail(successes: number, trials: number, probability: number): number {
+  if (successes <= 0) return 1;
+  return regularizedIncompleteBeta(successes, trials - successes + 1, probability);
+}
+
+function binomialLowerTail(successes: number, trials: number, probability: number): number {
+  if (successes >= trials) return 1;
+  return regularizedIncompleteBeta(trials - successes, successes + 1, 1 - probability);
+}
+
 // ═══════════════════════════════════════════════════════════════
 // Fitting the table
 // ═══════════════════════════════════════════════════════════════
@@ -399,14 +462,46 @@ function finalizeBins(
     const lower = pairs === 0 ? 0 : clopperPearsonLowerBound(positives, pairs, confidence);
     const upper = pairs === 0 ? 1 : clopperPearsonUpperBound(positives, pairs, confidence);
     const risk = direction === 'reject' ? 1 - lower : upper;
+    // A rejection bin and a floor-rule acceptance act on the lower bound, so
+    // their test asks for evidence that the true rate exceeds 1 - tolerance;
+    // the upper-bound acceptance rule asks for evidence that it falls below
+    // the tolerance.
+    const lowerBoundActs = direction === 'reject' || acceptanceRule === 'floor';
+    const testThreshold = lowerBoundActs ? 1 - riskTolerance : riskTolerance;
+    const pValue =
+      pairs === 0
+        ? 1
+        : lowerBoundActs
+          ? binomialUpperTail(positives, pairs, testThreshold)
+          : binomialLowerTail(positives, pairs, testThreshold);
     const overrule =
       pairs < minSupport
         ? false
         : direction === 'reject' || acceptanceRule === 'risk'
           ? risk < riskTolerance
           : lower < 1 - riskTolerance;
-    return { lo: edges.lo, hi: edges.hi, pairs, positives, lower, upper, risk, overrule };
+    return { lo: edges.lo, hi: edges.hi, pairs, positives, lower, upper, risk, pValue, overrule };
   });
+}
+
+/**
+ * Holm's step-down certification over the exact binomial p-values.
+ *
+ * The i-th smallest p-value (1-based) is compared with
+ * `alpha / (strata - i + 1)` while every smaller one is certified; once a test
+ * fails the procedure stops and no remaining stratum is certified. The
+ * family-wise error rate stays at `1 - confidence` under any dependence
+ * between strata.
+ */
+function holmCertified(pValues: readonly number[], confidence: number): boolean[] {
+  const alpha = 1 - confidence;
+  const order = pValues.map((p, index) => ({ p, index })).sort((a, b) => a.p - b.p);
+  const certified = pValues.map(() => false);
+  for (let rank = 0; rank < order.length; rank++) {
+    if (order[rank]!.p <= alpha / (order.length - rank)) certified[order[rank]!.index] = true;
+    else break;
+  }
+  return certified;
 }
 
 /**
@@ -433,6 +528,18 @@ export function calibrateGatePolicy(
     );
   }
   const acceptanceRule: GatePolicyAcceptanceRule = requestedRule;
+  const requestedCorrection: unknown = options.correction ?? DEFAULT_POLICY_CORRECTION;
+  if (requestedCorrection !== 'bonferroni' && requestedCorrection !== 'holm') {
+    throw new ValidationError(
+      `GatePolicyOptions.correction must be "bonferroni" or "holm", got ${String(requestedCorrection)}`,
+    );
+  }
+  const correction: GatePolicyCorrection = requestedCorrection;
+  if (!joint && correction === 'holm') {
+    throw new ValidationError(
+      'GatePolicyOptions.correction "holm" needs joint: true: a step-down family has nothing to correct when the table is marginal',
+    );
+  }
   if (!Number.isFinite(confidence) || confidence <= 0 || confidence >= 1) {
     throw new ValidationError(`GatePolicyOptions.confidence must lie in (0, 1), got ${confidence}`);
   }
@@ -482,32 +589,71 @@ export function calibrateGatePolicy(
     }
   }
 
+  const rejection = finalizeBins(
+    rejectionLayout,
+    rejectionTallies,
+    localConfidence,
+    minSupport,
+    'reject',
+    riskTolerance,
+    acceptanceRule,
+  );
+  const acceptance = finalizeBins(
+    acceptanceLayout,
+    acceptanceTallies,
+    localConfidence,
+    minSupport,
+    'accept',
+    riskTolerance,
+    acceptanceRule,
+  );
+  const decided =
+    correction === 'holm'
+      ? applyHolmCorrection(rejection, acceptance, confidence, minSupport, acceptanceRule)
+      : { rejection, acceptance };
+
   return {
     confidence,
     joint,
+    correction,
     strata,
     riskTolerance,
     minSupport,
     acceptanceRule,
     gateThreshold,
-    rejection: finalizeBins(
-      rejectionLayout,
-      rejectionTallies,
-      localConfidence,
-      minSupport,
-      'reject',
-      riskTolerance,
-      acceptanceRule,
-    ),
-    acceptance: finalizeBins(
-      acceptanceLayout,
-      acceptanceTallies,
-      localConfidence,
-      minSupport,
-      'accept',
-      riskTolerance,
-      acceptanceRule,
-    ),
+    rejection: decided.rejection,
+    acceptance: decided.acceptance,
+  };
+}
+
+/**
+ * Replace the per-bin decisions with Holm step-down decisions.
+ *
+ * The bounds on the bins stay the conservative Bonferroni ones; only
+ * `overrule` follows the step-down certification. A rejection bin and a
+ * `'risk'` acceptance act when certified, a `'floor'` acceptance is kept when
+ * certified and dropped otherwise; a bin below `minSupport` never acts.
+ */
+function applyHolmCorrection(
+  rejection: readonly GatePolicyBin[],
+  acceptance: readonly GatePolicyBin[],
+  confidence: number,
+  minSupport: number,
+  acceptanceRule: GatePolicyAcceptanceRule,
+): { rejection: GatePolicyBin[]; acceptance: GatePolicyBin[] } {
+  const certified = holmCertified(
+    [...rejection, ...acceptance].map((bin) => bin.pValue),
+    confidence,
+  );
+  const decide = (bins: readonly GatePolicyBin[], offset: number, direction: 'reject' | 'accept') =>
+    bins.map((bin, i) => {
+      if (bin.pairs < minSupport) return bin;
+      const acts = direction === 'reject' || acceptanceRule === 'risk';
+      return { ...bin, overrule: acts ? certified[offset + i]! : !certified[offset + i]! };
+    });
+  return {
+    rejection: decide(rejection, 0, 'reject'),
+    acceptance: decide(acceptance, rejection.length, 'accept'),
   };
 }
 

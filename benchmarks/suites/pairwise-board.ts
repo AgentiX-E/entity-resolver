@@ -344,19 +344,32 @@ export function gateOptionsFromFlags(
   const apiBaseUrl = textFlag('gate-base-url');
   const policyPath = textFlag('gate-policy');
   const policyRule = textFlag('gate-policy-rule');
+  const policyCorrection = textFlag('gate-policy-correction');
   if (policyRule !== undefined && policyPath === undefined) {
     throw new Error('--gate-policy-rule requires --gate-policy=<report>');
+  }
+  if (policyCorrection !== undefined && policyPath === undefined) {
+    throw new Error('--gate-policy-correction requires --gate-policy=<report>');
   }
   if (policyRule !== undefined && policyRule !== 'risk' && policyRule !== 'floor') {
     throw new Error(`--gate-policy-rule must be "risk" or "floor", got "${policyRule}"`);
   }
+  if (
+    policyCorrection !== undefined &&
+    policyCorrection !== 'bonferroni' &&
+    policyCorrection !== 'holm'
+  ) {
+    throw new Error(
+      `--gate-policy-correction must be "bonferroni" or "holm", got "${policyCorrection}"`,
+    );
+  }
   const policy =
     policyPath === undefined
       ? undefined
-      : loadGatePolicyFromAudit(
-          policyPath,
-          policyRule === undefined ? {} : { acceptanceRule: policyRule },
-        );
+      : loadGatePolicyFromAudit(policyPath, {
+          ...(policyRule === undefined ? {} : { acceptanceRule: policyRule }),
+          ...(policyCorrection === undefined ? {} : { correction: policyCorrection }),
+        });
   return {
     apiKey,
     ...(provider === undefined ? {} : { provider }),

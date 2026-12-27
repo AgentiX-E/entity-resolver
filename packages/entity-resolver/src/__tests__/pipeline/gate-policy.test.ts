@@ -16,11 +16,13 @@ import {
   DEFAULT_ACCEPTANCE_EDGES,
   DEFAULT_POLICY_ACCEPTANCE_RULE,
   DEFAULT_POLICY_CONFIDENCE,
+  DEFAULT_POLICY_CORRECTION,
   DEFAULT_POLICY_JOINT,
   DEFAULT_POLICY_MIN_SUPPORT,
   DEFAULT_POLICY_RISK_TOLERANCE,
   DEFAULT_REJECTION_EDGES,
   type GatePolicyAcceptanceRule,
+  type GatePolicyCorrection,
   type GatePolicyRow,
 } from '../../pipeline/gate-policy.js';
 
@@ -124,6 +126,8 @@ describe('calibrateGatePolicy', () => {
     expect(policy.minSupport).toBe(DEFAULT_POLICY_MIN_SUPPORT);
     expect(policy.acceptanceRule).toBe(DEFAULT_POLICY_ACCEPTANCE_RULE);
     expect(DEFAULT_POLICY_ACCEPTANCE_RULE).toBe('risk');
+    expect(policy.correction).toBe(DEFAULT_POLICY_CORRECTION);
+    expect(DEFAULT_POLICY_CORRECTION).toBe('bonferroni');
     expect(policy.gateThreshold).toBe(0.5);
     expect(policy.rejection.map((b) => [b.lo, b.hi])).toStrictEqual([
       [0, 0.9],
@@ -405,6 +409,105 @@ describe('calibrateGatePolicy', () => {
       riskTolerance: 0.85,
     });
     expect(loose.acceptance.find((b) => b.lo === 0.7)!.overrule).toBe(false);
+  });
+
+  it('reports the exact binomial p-value of each bin decision test', () => {
+    // 9 of 20 acceptances at verdict 0.8: the upper-bound (risk) test reads
+    // P(Bin(20, 0.5) <= 9) = 0.411901474; the floor test asks for the
+    // opposite tail P(Bin(20, 0.5) >= 9) = 0.748277664. The rejection stratum
+    // 34 of 40 reads P(Bin(40, 0.5) >= 34) = 4.182292e-6, and an empty bin
+    // carries p = 1 rather than 0.
+    const risk = calibrateGatePolicy(rows(20, 9, 0.8, 0.8));
+    expect(risk.acceptance.find((b) => b.lo === 0.7)!.pValue).toBeCloseTo(0.41190147399902344, 12);
+    expect(risk.rejection.every((b) => b.pValue === 1)).toBe(true);
+    const floor = calibrateGatePolicy(rows(20, 9, 0.8, 0.8), { acceptanceRule: 'floor' });
+    expect(floor.acceptance.find((b) => b.lo === 0.7)!.pValue).toBeCloseTo(0.7482776641845703, 12);
+    const rejected = calibrateGatePolicy(rows(40, 34, 0.9995, 0.05));
+    expect(rejected.rejection.at(-1)!.pValue / 4.182292286714073e-6).toBeCloseTo(1, 9);
+  });
+
+  it('defaults to the Bonferroni correction and refuses malformed corrections', () => {
+    expect(calibrateGatePolicy([]).correction).toBe(DEFAULT_POLICY_CORRECTION);
+    expect(DEFAULT_POLICY_CORRECTION).toBe('bonferroni');
+    expect(() =>
+      calibrateGatePolicy([], { correction: 'sidak' as unknown as GatePolicyCorrection }),
+    ).toThrow(ValidationError);
+    // Holm is a step-down family: on a marginal table there is nothing to
+    // correct over, so the combination is refused instead of silently ignored.
+    expect(() => calibrateGatePolicy([], { joint: false, correction: 'holm' })).toThrow(
+      ValidationError,
+    );
+  });
+
+  it('certifies with Holm a small perfect bin Bonferroni cannot reach', () => {
+    // The upper-bound (risk) rule: three strata with p = 2^-100, 2^-50 and
+    // 2^-40 precede a perfect 0/7 acceptance bin (p = 2^-7 = 0.0078125).
+    // Bonferroni tests every stratum at 0.05/8 = 0.00625 and misses the 0/7
+    // bin; Holm reaches rank four with 0.05/5 = 0.01 and certifies it.
+    const riskSample = [
+      ...rows(40, 40, 0.9995, 0.05), // rejection [0.999, 1): p = 2^-40
+      ...rows(100, 0, 0.8, 0.95), // acceptance [0.9, 0.99): p = 2^-100
+      ...rows(50, 0, 0.8, 0.995), // acceptance [0.99, 1): p = 2^-50
+      ...rows(7, 0, 0.8, 0.75), // acceptance [0.7, 0.9): p = 0.0078125
+    ];
+    const bonferroni = calibrateGatePolicy(riskSample);
+    expect(bonferroni.correction).toBe('bonferroni');
+    expect(bonferroni.acceptance.find((b) => b.lo === 0.7)!.pValue).toBeCloseTo(0.0078125, 12);
+    expect(bonferroni.acceptance.find((b) => b.lo === 0.7)!.overrule).toBe(false);
+
+    const holm = calibrateGatePolicy(riskSample, { correction: 'holm' });
+    expect(holm.correction).toBe('holm');
+    expect(holm.strata).toBe(8);
+    expect(holm.acceptance.find((b) => b.lo === 0.7)!.overrule).toBe(true);
+    expect(acceptancePolicyOverrules(holm, 0.75)).toBe(true);
+    // The bounds stay the conservative Bonferroni ones; only the decision
+    // moves, and Holm never certifies less than Bonferroni did.
+    expect(holm.acceptance.find((b) => b.lo === 0.7)!.upper).toBeCloseTo(
+      bonferroni.acceptance.find((b) => b.lo === 0.7)!.upper,
+      12,
+    );
+    const decisions = (p: typeof bonferroni) =>
+      [...p.rejection, ...p.acceptance].map((b) => b.overrule);
+    decisions(bonferroni).forEach((overrule, i) => {
+      if (overrule) expect(decisions(holm)[i]).toBe(true);
+    });
+
+    // The lower-bound (floor) rule is the mirror image: a perfect 7/7 bin
+    // (p = 0.0078125) is dropped by Bonferroni and kept by Holm, because a
+    // certified bin is kept. The three leading p-values are 2^-100, 2^-50 and
+    // 2^-40 again.
+    const floorSample = [
+      ...rows(40, 40, 0.9995, 0.05),
+      ...rows(100, 100, 0.8, 0.995),
+      ...rows(50, 50, 0.8, 0.95),
+      ...rows(7, 7, 0.8, 0.75),
+    ];
+    const floorBon = calibrateGatePolicy(floorSample, { acceptanceRule: 'floor' });
+    const floorHolm = calibrateGatePolicy(floorSample, {
+      acceptanceRule: 'floor',
+      correction: 'holm',
+    });
+    expect(floorBon.acceptance.find((b) => b.lo === 0.7)!.pValue).toBeCloseTo(0.0078125, 12);
+    expect(floorBon.acceptance.find((b) => b.lo === 0.7)!.overrule).toBe(true);
+    expect(floorHolm.acceptance.find((b) => b.lo === 0.7)!.overrule).toBe(false);
+    decisions(floorHolm).forEach((overrule, i) => {
+      if (overrule) expect(decisions(floorBon)[i]).toBe(true);
+    });
+    // The rejection decision is unchanged in both corrections.
+    expect(rejectionPolicyOverrules(floorHolm, 0.9995)).toBe(true);
+  });
+
+  it('keeps the minimum support floor under the Holm correction', () => {
+    // 4 of 4 at verdict 0.95 has p = 2^-4 = 0.0625: not certified, so the
+    // floor rule would drop the bin if the support guard did not keep it.
+    const small = calibrateGatePolicy(rows(4, 4, 0.8, 0.95), {
+      acceptanceRule: 'floor',
+      correction: 'holm',
+    });
+    const bin = small.acceptance.find((b) => b.lo === 0.9)!;
+    expect(bin.pairs).toBe(4);
+    expect(bin.pValue).toBeCloseTo(0.0625, 12);
+    expect(bin.overrule).toBe(false);
   });
 
   it('refuses malformed rows and options', () => {

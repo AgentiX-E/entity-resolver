@@ -1078,6 +1078,28 @@ rather than sandbox probes, and both datasets are the official releases:
   points of `script_eval` for the 0.16-point analyst reading; a deployment
   whose own audit certifies every acceptance bin (TGTM) is unaffected either
   way.
+  A simultaneous-correction option (`correction`, default `'bonferroni'`)
+  adds Holm's step-down procedure over the exact one-sided binomial p-values
+  of the same eight pre-registered strata: every bin now carries its exact
+  `pValue` at the policy threshold (`P(Bin(n, 1 - riskTolerance) >= positives)`
+  for the rejection table and the floor rule, `P(Bin(n, riskTolerance) <=
+  positives)` for the upper-bound acceptance rule), and under `'holm'` the
+  i-th smallest p-value is compared with `(1 - confidence) / (strata - i + 1)`
+  while every previous test passed, so a stratum certified after stronger
+  ones faces a less severe level and the family-wise confidence stays 0.95.
+  Holm certifies every stratum Bonferroni certifies; on the three committed
+  audits it decides every bin identically (analyst floor: 409/413 p 5.7e-116,
+  130/136 p 9.5e-32, then the mixed 9/20 bin stops the ladder at p 0.748;
+  script_eval floor: 481/483 p 4.7e-141 and 80/84 p 1.0e-19, 5/9 stops at
+  0.5; TGTM floor: 289/289 p 1.0e-87, 65/65 p 2.7e-20, rejection 54/60
+  p 4.9e-11, 20/20 p 9.5e-7 and 10/10 p 9.8e-4 all clear 0.05/8 = 0.00625),
+  because every certified bin also clears the Bonferroni level; a perfect
+  7-of-7 bin (p 0.0078125) that Bonferroni misses is certified by Holm at
+  rank four (0.05/5 = 0.01), which the unit tests pin for both acceptance
+  rules. No runner arm was needed: the calibration is a pure function of the
+  audit rows, and the replayed decisions on all six board × rule combinations
+  are identical to the measured Bonferroni arms, so no reading changes and
+  the default stays `'bonferroni'`.
   An independent cross-vendor reviewer arm (`--gate-reviewer=true`,
   `--gate-reviewer-model`, `--gate-reviewer-threshold`,
   `--gate-reviewer-floor`) asks another vendor's model the same
