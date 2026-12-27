@@ -27,12 +27,16 @@ recall and without-alias accuracy as secondary readings. See
 published leaderboard snapshot.
 
 The zero-config reading is 0.8475 accuracy (rank 10 of 21). An opt-in bounded LLM gate on the same runs through the
-shipped boundary gate: it reads the 400 weakest pairs at or above the fixed
+shipped boundary gate: it reads the weakest pairs at or above the fixed
 0.5 probability cut (label-free, `--gate=1` with `DEEPSEEK_API_KEY` in the
-environment) and lifts the board to **0.9169 accuracy** (P 0.8855 / R 0.9575
-/ F1 0.9201, rank **4 of 21**) and 0.9087 accuracy at the fixed 0.5 cut
-(0.7575 ungated), for 50,073 prompt + 19,002 completion tokens = $0.012336
-($0.0073 per 1,000 pairs). `--gate-pairs`, `--gate-budget`, `--gate-max-tokens`
-and `--gate-model` are validated before a request is made; the board reports
-the baseline reading unchanged so the gated arm never replaces the token-free
-headline.
+environment). With the shipped default width (800 pairs) it lifts the board
+to **0.9194 accuracy** (P 0.9307 / R 0.9063 / F1 0.9183, rank **4 of 21**,
+recent-rename recall 0.80) and 0.9113 accuracy at the fixed 0.5 cut (0.7575
+ungated), for 100,239 prompt + 38,773 completion tokens = $0.024904. A
+400-pair cell reads 0.9169 accuracy (P 0.8855 / R 0.9575 / F1 0.9201, rank 4,
+recent-rename recall 1.00) and 0.9087 at the fixed 0.5 cut for 50,073 + 19,002
+tokens = $0.012336; the wider cell buys precision at some recall, the same
+trade-off the OpenSanctions sweep shows. `--gate-pairs`, `--gate-budget`,
+`--gate-max-tokens` and `--gate-model` are validated before a request is made;
+the board reports the baseline reading unchanged so the gated arm never
+replaces the token-free headline.

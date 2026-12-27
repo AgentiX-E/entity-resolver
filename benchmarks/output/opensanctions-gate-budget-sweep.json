@@ -92,7 +92,25 @@
       "gatedBestRecall": 0.9692307692307692,
       "gatedPrecisionAtHalf": 0.967741935483871,
       "gatedRecallAtHalf": 0.9692307692307692
+    },
+    {
+      "budgetTokens": 1600000,
+      "runId": 52086783945,
+      "pairsPerRun": 1600,
+      "evaluated": 1600,
+      "accepted": 1303,
+      "rejected": 297,
+      "promptTokens": 1116684,
+      "completionTokens": 101575,
+      "costUSD": 0.184802,
+      "gatedPairs": 2703,
+      "gatedBestF1": 0.966883963494133,
+      "gatedF1AtHalf": 0.966883963494133,
+      "gatedBestPrecision": 0.983554376657825,
+      "gatedBestRecall": 0.9507692307692308,
+      "gatedPrecisionAtHalf": 0.983554376657825,
+      "gatedRecallAtHalf": 0.9507692307692308
     }
   ],
-  "note": "Runs at 8a6800a for the first three cells (pairsPerRun 400) and at 868207c for the 800,000-token cell (pairsPerRun 800); the baseline reading is bit-identical across all four runs. The first three stop at the token budget; the 800k cell evaluates all 800 requested pairs and stops on the pair cap with 632,668 of 800,000 tokens spent."
+  "note": "Runs at 8a6800a for the 50k/200k/400k cells, at 868207c for the 800k cell and at 9ff3912 for the 1.6M cell; the baseline reading is bit-identical across all five runs. Every cell stops on the pair cap except the three lowest budgets, which stop at the token budget. 800 pairs is the measured F1 optimum: the 1600-pair cell lifts precision to 0.9836 but drops recall to 0.9508."
 }

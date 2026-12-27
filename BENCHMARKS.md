@@ -935,9 +935,13 @@ rather than sandbox probes, and both datasets are the official releases:
   582,132 + 50,536 tokens = **$0.095661**, **0.9685 best and 0.9685 at the
   fixed 0.5 cut** (P 0.9677 / R 0.9692). The gate buys precision almost
   exclusively (0.8676 → 0.9677) while the base recall stays (0.9708 → 0.9692);
-  the 800k budget clears deepseek-r1-qwen-14b (0.9427) by 2.58 points and sits
-  0.66 below gpt-4o (0.9751). The shipped defaults follow the measured width
-  (`DEFAULT_PAIRS_PER_RUN = 800`, `DEFAULT_GATE_TOKEN_BUDGET = 800_000`).
+  the 800k / 800-pair cell is the measured F1 optimum: it clears
+  deepseek-r1-qwen-14b (0.9427) by 2.58 points and sits 0.66 below gpt-4o
+  (0.9751). A 1,600-pair cell (1,600,000 tokens, 1,303 accepted / 297
+  rejected, 1,116,684 + 101,575 tokens = $0.184802) lifts precision to 0.9836
+  but drops recall to 0.9508, so F1 falls to 0.9669 and cost doubles — 800
+  pairs is the width the shipped defaults adopt (`DEFAULT_PAIRS_PER_RUN = 800`,
+  `DEFAULT_GATE_TOKEN_BUDGET = 800_000`).
   Artifact: `benchmarks/output/opensanctions-gate-budget-sweep.{json,md}`. The same
   200k budget on the 2,000-pair
   script_eval split stopped at 145 of 400 requested pairs: 28 accepted, 117
