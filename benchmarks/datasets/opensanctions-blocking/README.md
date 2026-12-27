@@ -34,3 +34,14 @@ also counts the named positives that share no key and keeps a bounded sample
 of them (entity ids and primary names) so the residual blocking gap can be
 inspected. The workflow `.github/workflows/opensanctions-blocking.yml` runs
 both steps on a runner and uploads the report artifact.
+
+`benchmarks/suites/opensanctions-blocking.ts` evaluates eight key families over the same
+prepared corpus: `name_tokens` (shipped word tokens), `name_tokens_vocab` (corpus-wide
+frequency ceiling), `name_trigrams`, `name_tokens_min4`, `primary_prefix3`,
+`primary_prefix4`, `primary_exact` and `name_tokens_translit` (word tokens after the
+deterministic `transliterate` transform bridging Cyrillic, Greek, Arabic and Hebrew to
+Latin). The transliterated family is the best-scoring pass on the named-entity subset
+(0.9920 recall, 2,556 uncovered named positives vs 5,924 for plain word tokens; the
+remaining gap is word-boundary, translation and Hanzi↔pinyin pairs). The bounded
+uncovered-example sample contains real names and therefore stays in the workflow
+artifact rather than in the repository.

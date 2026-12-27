@@ -1,4 +1,4 @@
-# MaDI-Bench entity-matching stage (base tasks, zero-config, no normalization)
+# MaDI-Bench entity-matching stage (base tasks, zero-config; products normalisation arm)
 
 Pinned commit: `062058d09c8abd97026e6d4e9908b433753f58d3`.
 
@@ -13,3 +13,12 @@ Pinned commit: `062058d09c8abd97026e6d4e9908b433753f58d3`.
 | products | prod1_prod2 | 50 | 32480 | 0.7500 | 0.7500 | 0.8548 | 0.6600 |
 | products | prod1_prod3 | 50 | 33292 | 0.7538 | 0.7302 | 0.8548 | 0.6600 |
 | products | prod1_prod4 | 50 | 33292 | 0.8364 | 0.8257 | 0.8548 | 0.6600 |
+
+## Products normalised arm (bench-side unit/text canonicalisation)
+
+| Source pair | Baseline best F1 | Normalised best F1 | Δ | Normalised val-calibrated F1 |
+| --- | ---: | ---: | ---: | ---: |
+| prod1_prod2 | 0.7500 | 0.7442 | -0.0058 | 0.7442 |
+| prod1_prod3 | 0.7538 | 0.7541 | +0.0003 | 0.7360 |
+| prod1_prod4 | 0.8364 | 0.8333 | -0.0030 | 0.8214 |
+| **macro** | 0.7801 | 0.7772 | -0.0029 | 0.7672 |

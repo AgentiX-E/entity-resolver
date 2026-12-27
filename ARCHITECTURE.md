@@ -194,7 +194,7 @@ number.
 two values (product model codes: `T111.417.37.441.05` vs `.06` scores 4/6, an
 exact code 1.0, a value without a two-digit run 0).
 
-Blocking transforms include `cjk_fold` and `cjk_romanize`.
+Blocking transforms include `cjk_fold`, `cjk_romanize` and `transliterate` (Cyrillic, Greek, Arabic and Hebrew to lower-case Latin, punctuation and word boundaries preserved).
 
 `idf_cosine` is a comparison available to configurations, resolved from corpus
 statistics rather than the registry (above). All token-level scorers share
