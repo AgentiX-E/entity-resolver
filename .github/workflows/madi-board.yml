@@ -36,6 +36,11 @@ jobs:
       - name: Download the pinned MaDI-Bench inputs
         run: python3 benchmarks/datasets/madi-em/prepare.py
 
+      # The CSV source tables (companies, games, music) are read through the
+      # shared pandas reader in benchmarks/lib/csv.ts; products is JSON.
+      - name: Install the CSV reader
+        run: pip install --quiet pandas
+
       - name: Install and build
         run: |
           pnpm install --frozen-lockfile

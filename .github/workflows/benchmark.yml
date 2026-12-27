@@ -10,12 +10,16 @@ on:
     # one. Everything the benchmark reads is code or data, never markdown; the
     # recorded report artifacts under benchmarks/output are outputs of these
     # same jobs and never an input, so committing them does not re-run them.
+    # Workflow definitions are not read by the measured pipeline either: a
+    # dispatch-input or job-schedule edit is verified by dispatching it, never
+    # by paying for a full standing run of code the commit did not touch.
     paths-ignore:
       - '**.md'
       - 'docs/**'
       - 'benchmarks/output/**'
       - 'LICENSE'
       - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/**'
   workflow_dispatch:
     inputs:
       scale:
