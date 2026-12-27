@@ -385,6 +385,7 @@ async function gateConfigFromArgs(args: string[]): Promise<BoundaryGateConfig | 
   const promotionThreshold = parseFractionFlag(args, '--gate-promotion-threshold');
   const secondOpinion = parseSwitchFlag(args, '--gate-second-opinion');
   const secondOpinionThreshold = parseFractionFlag(args, '--gate-second-opinion-threshold');
+  const secondOpinionBaseFloor = parseFractionFlag(args, '--gate-second-opinion-floor');
   return {
     apiKey,
     provider: 'deepseek',
@@ -397,6 +398,7 @@ async function gateConfigFromArgs(args: string[]): Promise<BoundaryGateConfig | 
     ...(pairsPerPrompt === undefined ? {} : { pairsPerPrompt }),
     ...(secondOpinion ? { secondOpinion: true } : {}),
     ...(secondOpinionThreshold === undefined ? {} : { secondOpinionThreshold }),
+    ...(secondOpinionBaseFloor === undefined ? {} : { secondOpinionBaseFloor }),
   };
 }
 
@@ -467,6 +469,8 @@ LLM options (dedupe, match):
   --gate-second-opinion Re-ask above-cut rejections with the conflict prompt (default: off)
   --gate-second-opinion-threshold N
                         Verdict a second opinion needs to keep a rejected pair (default: 0.5)
+  --gate-second-opinion-floor N
+                        Only re-ask rejections whose base probability is >= N (default: 0, all)
 
 TUI Renderers (imported programmatically):
   renderWaterfallTUI    Render match weight waterfall chart

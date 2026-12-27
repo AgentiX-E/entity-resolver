@@ -208,6 +208,18 @@ export interface BoundaryGateConfig {
    */
   readonly secondOpinionThreshold?: number;
   /**
+   * Only re-ask above-margin rejections whose base posterior is at or above
+   * this floor (default: 0, every rejection).
+   *
+   * The labelled audit put the recoverable error in one stratum: on the TGTM
+   * company board 54 of the 60 rejected pairs with a base posterior of at
+   * least 0.999 are true matches, while the same stratum holds 2 true pairs
+   * of 41 on the OpenSanctions analyst split. The floor therefore both
+   * targets the re-read at the saturated stratum and caps its spend, since
+   * only pairs at or above it are re-asked. Must lie in [0, 1].
+   */
+  readonly secondOpinionBaseFloor?: number;
+  /**
    * Pairs per prompt (default: 1).
    *
    * Forwarded to the scorer. One pair per request repeats the instruction for
@@ -297,6 +309,8 @@ export interface BoundaryGateReport {
   readonly secondOpinionRecovered: number;
   /** Score a second opinion needed to overrule a rejection. */
   readonly secondOpinionThreshold: number;
+  /** Base posterior an above-margin rejection needed to be re-asked. */
+  readonly secondOpinionBaseFloor: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
   readonly requestFailed: number;
@@ -607,6 +621,7 @@ function emptyReport(config: BoundaryGateConfig, threshold: number): BoundaryGat
     secondOpinionEvaluated: 0,
     secondOpinionRecovered: 0,
     secondOpinionThreshold: config.secondOpinionThreshold ?? config.gateThreshold ?? GATE_THRESHOLD,
+    secondOpinionBaseFloor: config.secondOpinionBaseFloor ?? 0,
     unparseable: 0,
     circuitOpen: 0,
     requestFailed: 0,
@@ -654,6 +669,7 @@ export async function runBoundaryGate(
     config.promotionThreshold ?? Math.max(gateThreshold, DEFAULT_PROMOTION_THRESHOLD);
   const secondOpinion = config.secondOpinion === true;
   const secondOpinionThreshold = config.secondOpinionThreshold ?? gateThreshold;
+  const secondOpinionBaseFloor = config.secondOpinionBaseFloor ?? 0;
   const pairsPerRun = config.pairsPerRun ?? DEFAULT_PAIRS_PER_RUN;
   const pairsPerPrompt = config.pairsPerPrompt ?? 1;
   const empty = emptyReport(config, threshold);
@@ -699,6 +715,17 @@ export async function runBoundaryGate(
   ) {
     throw new LLMError(
       `BoundaryGateConfig.secondOpinionThreshold must lie in [0, 1], got ${secondOpinionThreshold}`,
+    );
+  }
+  // A floor outside [0, 1] would either skip every rejection or re-ask pairs
+  // outside the above side: reject the typo rather than clamp it.
+  if (
+    !Number.isFinite(secondOpinionBaseFloor) ||
+    secondOpinionBaseFloor < 0 ||
+    secondOpinionBaseFloor > 1
+  ) {
+    throw new LLMError(
+      `BoundaryGateConfig.secondOpinionBaseFloor must lie in [0, 1], got ${secondOpinionBaseFloor}`,
     );
   }
   if (pairsPerRun <= 0) return { pairs, report: empty, verdicts: [], secondOpinions: [] };
@@ -810,7 +837,9 @@ export async function runBoundaryGate(
         .map((v) => v.key),
     );
     const reviewKey = (pair: ScoredPair): string => `${pair.leftId}:${pair.rightId - offset}`;
-    const toReview = promptPairs.filter((pair) => rejectedAbove.has(reviewKey(pair)));
+    const toReview = promptPairs.filter(
+      (pair) => rejectedAbove.has(reviewKey(pair)) && pairScore(pair) >= secondOpinionBaseFloor,
+    );
     for (let start = 0; start < toReview.length; start += REQUESTS_PER_BATCH) {
       if (
         config.tokenBudget !== undefined &&
@@ -880,6 +909,7 @@ export async function runBoundaryGate(
     neutral: complete.neutral,
     secondOpinionEvaluated: complete.secondOpinionEvaluated,
     secondOpinionRecovered: complete.secondOpinionRecovered,
+    secondOpinionBaseFloor: complete.secondOpinionBaseFloor,
     promptTokens: complete.promptTokens,
     completionTokens: complete.completionTokens,
     stoppedForBudget,

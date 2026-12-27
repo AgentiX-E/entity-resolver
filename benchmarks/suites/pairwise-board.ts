@@ -66,6 +66,8 @@ export interface PairwiseGateOptions {
   readonly secondOpinion?: boolean;
   /** Score a second opinion needs to overrule a rejection (0-1; default the cut). */
   readonly secondOpinionThreshold?: number;
+  /** Only re-ask rejections whose base score is at or above this floor (0-1; default 0). */
+  readonly secondOpinionBaseFloor?: number;
   /** Attach the labelled per-pair audit to the reading (default false). */
   readonly audit?: boolean;
   readonly tokenBudget?: number;
@@ -94,6 +96,8 @@ export interface PairwiseGateReading {
   readonly secondOpinionRecovered: number;
   /** Score a second opinion needed to overrule an above-margin rejection. */
   readonly secondOpinionThreshold: number;
+  /** Base score an above-margin rejection needed to be re-asked. */
+  readonly secondOpinionBaseFloor: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
   readonly requestFailed: number;
@@ -224,6 +228,15 @@ export function gateOptionsFromFlags(
     }
     return value;
   })();
+  const secondOpinionBaseFloor = (() => {
+    const raw = readFlag('gate-second-opinion-floor');
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new Error(`--gate-second-opinion-floor must be a number between 0 and 1, got "${raw}"`);
+    }
+    return value;
+  })();
   const audit = (() => {
     const raw = readFlag('gate-audit');
     if (raw === undefined) return undefined;
@@ -248,6 +261,7 @@ export function gateOptionsFromFlags(
     ...(pairsPerPrompt === undefined ? {} : { pairsPerPrompt }),
     ...(secondOpinion === undefined ? {} : { secondOpinion }),
     ...(secondOpinionThreshold === undefined ? {} : { secondOpinionThreshold }),
+    ...(secondOpinionBaseFloor === undefined ? {} : { secondOpinionBaseFloor }),
     ...(audit === undefined ? {} : { audit }),
     ...(tokenBudget === undefined ? {} : { tokenBudget }),
     ...(maxTokensPerPair === undefined ? {} : { maxTokensPerPair }),
@@ -375,6 +389,9 @@ export async function scorePairwisePairs(
         ...(gateOptions.secondOpinionThreshold === undefined
           ? {}
           : { secondOpinionThreshold: gateOptions.secondOpinionThreshold }),
+        ...(gateOptions.secondOpinionBaseFloor === undefined
+          ? {}
+          : { secondOpinionBaseFloor: gateOptions.secondOpinionBaseFloor }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
           ? {}
@@ -425,6 +442,7 @@ export async function scorePairwisePairs(
       secondOpinionEvaluated: report.secondOpinionEvaluated,
       secondOpinionRecovered: report.secondOpinionRecovered,
       secondOpinionThreshold: report.secondOpinionThreshold,
+      secondOpinionBaseFloor: report.secondOpinionBaseFloor,
       unparseable: report.unparseable,
       circuitOpen: report.circuitOpen,
       requestFailed: report.requestFailed,

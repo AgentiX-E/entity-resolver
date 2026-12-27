@@ -1122,6 +1122,40 @@ describe('runBoundaryGate — the second opinion', () => {
     }
   });
 
+  it('re-asks only rejections at or above the configured base floor', async () => {
+    const prompts = stubByPrompt(0.9, () => 0.1);
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.6), pair(1, 1, 0.9995), pair(2, 2, 0.55)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 3, secondOpinion: true, secondOpinionBaseFloor: 0.999 }),
+      0.5,
+    );
+    const conflicts = prompts.filter((p) => p.includes('CONFLICTS, not similarities'));
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]).toContain('Beta');
+    expect(conflicts[0]).not.toContain('Alpha');
+    expect(conflicts[0]).not.toContain('Gamma');
+    // Only the floor-clearing rejection is recovered; the other two stay cut.
+    expect(outcome.secondOpinions).toStrictEqual([{ key: '1:1', score: 0.9, recovered: true }]);
+    expect(outcome.report.secondOpinionEvaluated).toBe(1);
+    expect(outcome.report.secondOpinionRecovered).toBe(1);
+    expect(outcome.report.secondOpinionBaseFloor).toBe(0.999);
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([1]);
+  });
+
+  it('refuses a second-opinion base floor outside [0, 1]', async () => {
+    for (const bad of [-0.1, 1.1, Number.NaN]) {
+      await expect(
+        runBoundaryGate(
+          [pair(0, 0, 0.6)],
+          { left: RECORDS },
+          baseConfig({ secondOpinion: true, secondOpinionBaseFloor: bad }),
+          0.5,
+        ),
+      ).rejects.toThrow(/secondOpinionBaseFloor/);
+    }
+  });
+
   it('reports the second-opinion fields as off by default', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(answer(0.1)));
     const outcome = await runBoundaryGate(
@@ -1134,5 +1168,6 @@ describe('runBoundaryGate — the second opinion', () => {
     expect(outcome.report.secondOpinionEvaluated).toBe(0);
     expect(outcome.report.secondOpinionRecovered).toBe(0);
     expect(outcome.report.secondOpinionThreshold).toBe(0.5);
+    expect(outcome.report.secondOpinionBaseFloor).toBe(0);
   });
 });

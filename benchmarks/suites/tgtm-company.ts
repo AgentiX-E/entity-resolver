@@ -503,6 +503,8 @@ export interface TgtmGateReading {
   readonly secondOpinionRecovered: number;
   /** Score a second opinion needed to overrule an above-margin rejection. */
   readonly secondOpinionThreshold: number;
+  /** Base score an above-margin rejection needed to be re-asked. */
+  readonly secondOpinionBaseFloor: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
   readonly requestFailed: number;
@@ -716,6 +718,9 @@ export async function runTgtmCompanyBoard(
         ...(gateOptions.secondOpinionThreshold === undefined
           ? {}
           : { secondOpinionThreshold: gateOptions.secondOpinionThreshold }),
+        ...(gateOptions.secondOpinionBaseFloor === undefined
+          ? {}
+          : { secondOpinionBaseFloor: gateOptions.secondOpinionBaseFloor }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
           ? {}
@@ -754,6 +759,7 @@ export async function runTgtmCompanyBoard(
       secondOpinionEvaluated: report.secondOpinionEvaluated,
       secondOpinionRecovered: report.secondOpinionRecovered,
       secondOpinionThreshold: report.secondOpinionThreshold,
+      secondOpinionBaseFloor: report.secondOpinionBaseFloor,
       unparseable: report.unparseable,
       circuitOpen: report.circuitOpen,
       requestFailed: report.requestFailed,

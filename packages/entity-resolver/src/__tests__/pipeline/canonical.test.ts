@@ -254,6 +254,7 @@ describe('toCanonicalResult', () => {
       secondOpinionEvaluated: 0,
       secondOpinionRecovered: 0,
       secondOpinionThreshold: 0.5,
+      secondOpinionBaseFloor: 0,
       unparseable: 0,
       circuitOpen: 0,
       requestFailed: 0,

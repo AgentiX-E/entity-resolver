@@ -258,6 +258,16 @@ describe('CLI LLM gate flags', () => {
         'abc',
         '--gate-second-opinion-threshold must be a number between 0 and 1',
       ],
+      [
+        '--gate-second-opinion-floor',
+        '1.5',
+        '--gate-second-opinion-floor must be a number between 0 and 1',
+      ],
+      [
+        '--gate-second-opinion-floor',
+        'abc',
+        '--gate-second-opinion-floor must be a number between 0 and 1',
+      ],
     ] as const) {
       process.exitCode = 0;
       errors = [];
