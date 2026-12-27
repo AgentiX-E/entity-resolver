@@ -160,6 +160,25 @@ describe('CLI LLM gate flags', () => {
     expect(request.messages[1]!.content).toContain('Pair 2:');
   });
 
+  it('refuses to promote a below-cut pair whose verdict is under --gate-promotion-threshold', async () => {
+    process.env.DEEPSEEK_API_KEY = 'test-key';
+    const csv = writeTempCsv('dup.csv', DUPLICATES_CSV);
+    vi.stubGlobal('fetch', () => Promise.resolve(verdictResponse(0.7)));
+
+    await main([
+      'dedupe',
+      csv,
+      '--use-llm',
+      '--gate-below',
+      '4',
+      '--gate-promotion-threshold',
+      '0.9',
+    ]);
+
+    expect(process.exitCode).toBe(0);
+    expect(logs.join('\n')).toContain('0 promoted');
+  });
+
   it('runs the gate on match (link) and reports its spend', async () => {
     process.env.DEEPSEEK_API_KEY = 'test-key';
     const left = writeTempCsv('left.csv', LEFT_CSV);
@@ -189,6 +208,16 @@ describe('CLI LLM gate flags', () => {
       ['--gate-max-tokens', '1.5', '--gate-max-tokens must be a positive integer'],
       ['--gate-batch', '-1', '--gate-batch must be a positive integer'],
       ['--gate-below', '-1', '--gate-below must be a non-negative integer'],
+      [
+        '--gate-promotion-threshold',
+        '1.5',
+        '--gate-promotion-threshold must be a number between 0 and 1',
+      ],
+      [
+        '--gate-promotion-threshold',
+        'abc',
+        '--gate-promotion-threshold must be a number between 0 and 1',
+      ],
     ] as const) {
       process.exitCode = 0;
       errors = [];
@@ -205,6 +234,7 @@ describe('CLI LLM gate flags', () => {
     expect(help).toContain('--gate-pairs');
     expect(help).toContain('--gate-below');
     expect(help).toContain('--gate-budget');
+    expect(help).toContain('--gate-promotion-threshold');
     expect(help).toContain('DEEPSEEK_API_KEY');
   });
 });

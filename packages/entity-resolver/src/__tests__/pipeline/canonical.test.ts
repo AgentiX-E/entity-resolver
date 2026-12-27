@@ -246,6 +246,7 @@ describe('toCanonicalResult', () => {
       belowPairs: 0,
       belowEvaluated: 0,
       promoted: 0,
+      promotionThreshold: 0.5,
       beyondPairs: 0,
       beyondEvaluated: 0,
       uncertain: 0,

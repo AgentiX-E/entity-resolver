@@ -382,6 +382,7 @@ async function gateConfigFromArgs(args: string[]): Promise<BoundaryGateConfig | 
   const tokenBudget = parsePositiveIntFlag(args, '--gate-budget');
   const maxTokensPerPair = parsePositiveIntFlag(args, '--gate-max-tokens');
   const pairsPerPrompt = parsePositiveIntFlag(args, '--gate-batch');
+  const promotionThreshold = parseFractionFlag(args, '--gate-promotion-threshold');
   return {
     apiKey,
     provider: 'deepseek',
@@ -390,6 +391,7 @@ async function gateConfigFromArgs(args: string[]): Promise<BoundaryGateConfig | 
     tokenBudget: tokenBudget ?? DEFAULT_GATE_TOKEN_BUDGET,
     ...(model === undefined ? {} : { model }),
     ...(belowPairs === undefined ? {} : { belowPairs }),
+    ...(promotionThreshold === undefined ? {} : { promotionThreshold }),
     ...(pairsPerPrompt === undefined ? {} : { pairsPerPrompt }),
   };
 }
@@ -400,6 +402,17 @@ function parseStringFlag(args: string[], flag: string): string | undefined {
     return args[idx + 1];
   }
   return undefined;
+}
+
+/** Read a flag in [0, 1], failing loudly on anything else. */
+function parseFractionFlag(args: string[], flag: string): number | undefined {
+  const raw = parseStringFlag(args, flag);
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0 || value > 1) {
+    throw new Error(`${flag} must be a number between 0 and 1, got "${raw}"`);
+  }
+  return value;
 }
 
 function parseFloatFlag(args: string[], flag: string): number | undefined {
@@ -442,6 +455,8 @@ LLM options (dedupe, match):
   --llm-model <id>      Model id for the gate (default: the provider's chat model)
   --gate-pairs N        Boundary pairs read per run (default: 800)
   --gate-below N        Strongest pairs below the cut to read as well (default: 0)
+  --gate-promotion-threshold N
+                        Verdict needed to promote a below-cut pair (0.5-1, default: 0.5)
   --gate-budget N       Total token ceiling for the run (default: 800000)
   --gate-max-tokens N   Completion token cap per pair (default: 900)
   --gate-batch N        Pairs per prompt (default: 1)

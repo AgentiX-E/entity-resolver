@@ -148,6 +148,20 @@ export interface BoundaryGateConfig {
    */
   readonly beyondRejectBelow?: number;
   /**
+   * Verdict at or above which a below-threshold pair is lifted (default: gateThreshold).
+   *
+   * The below side recovers false negatives, and its confirmations are far less
+   * reliable than the margin's: auditing the OpenSanctions Pairs runs, promoted
+   * pairs were 3/26 false on the analyst split and 10/14 false on the
+   * `script_eval` split, while acceptances on the above side were under 1%
+   * false. Requiring a higher verdict to promote keeps only the confident
+   * recoveries: offline replay on those audit rows moved the analyst split
+   * 0.97304 -> 0.97352 and `script_eval` 0.98173 -> 0.98441 with 0.9, the same
+   * direction on both splits. Must lie in `[gateThreshold, 1]`; the default
+   * keeps the measured one-sided behaviour and the original below policy.
+   */
+  readonly promotionThreshold?: number;
+  /**
    * Pairs per prompt (default: 1).
    *
    * Forwarded to the scorer. One pair per request repeats the instruction for
@@ -211,7 +225,7 @@ export interface BoundaryGateReport {
   readonly pairsPerRun: number;
   /** Pairs actually sent to the model. */
   readonly evaluated: number;
-  /** Verdicts confirming a pair. */
+  /** Verdict confirming a pair. */
   readonly accepted: number;
   /** Verdicts rejecting a pair — the only source of precision here. */
   readonly rejected: number;
@@ -219,8 +233,10 @@ export interface BoundaryGateReport {
   readonly belowPairs: number;
   /** Below-threshold pairs actually sent to the model. */
   readonly belowEvaluated: number;
-  /** Below-threshold pairs the model confirmed and lifted over the cut. */
+  /** Below-threshold pairs the model confirmed at least at `promotionThreshold` and lifted over the cut. */
   readonly promoted: number;
+  /** Verdict a below-threshold pair needed to be lifted (mirrors the config). */
+  readonly promotionThreshold: number;
   /** Beyond-margin pairs requested with `beyondPairs` (0 when not requested). */
   readonly beyondPairs: number;
   /** Beyond-margin pairs actually sent to the model. */
@@ -425,6 +441,10 @@ interface CountedVerdict extends GateVerdict {
  * A beyond-margin pair is dropped only when its verdict is below
  * `beyondRejectBelow`; a verdict in `[beyondRejectBelow, gateThreshold)` is a
  * rejection the model was not sure of, and the pair is kept as scored.
+ *
+ * A below-threshold pair is lifted only when its verdict reaches
+ * `promotionThreshold`; a confirmation in `[gateThreshold, promotionThreshold)`
+ * leaves it cut, because those confirmations measured mostly false.
  */
 export function applyGate(
   pairs: readonly ScoredPair[],
@@ -432,6 +452,7 @@ export function applyGate(
   mode: GateMode = 'gate',
   gateThreshold: number = GATE_THRESHOLD,
   beyondRejectBelow: number = gateThreshold,
+  promotionThreshold: number = gateThreshold,
 ): ScoredPair[] {
   const byKey = new Map<string, number>();
   const sideOf = new Map<string, 'above' | 'below' | 'beyond' | undefined>();
@@ -454,8 +475,9 @@ export function applyGate(
     const side = sideOf.get(keyOf(pair));
     if (side === 'below') {
       // The below half of the boundary: the pair is already cut, so only a
-      // confirmation changes anything — it lifts the pair over the boundary.
-      if (verdict >= gateThreshold && verdict !== GATE_THRESHOLD) {
+      // confident confirmation changes anything — it lifts the pair over the
+      // boundary.
+      if (verdict >= promotionThreshold && verdict !== GATE_THRESHOLD) {
         out.push(promotePair(pair, gateThreshold));
       } else {
         out.push(pair);
@@ -491,6 +513,7 @@ function emptyReport(config: BoundaryGateConfig, threshold: number): BoundaryGat
     belowPairs: config.belowPairs ?? 0,
     belowEvaluated: 0,
     promoted: 0,
+    promotionThreshold: config.promotionThreshold ?? config.gateThreshold ?? GATE_THRESHOLD,
     beyondPairs: config.beyondPairs ?? 0,
     beyondEvaluated: 0,
     uncertain: 0,
@@ -538,6 +561,7 @@ export async function runBoundaryGate(
   const mode = config.mode ?? 'gate';
   const gateThreshold = config.gateThreshold ?? GATE_THRESHOLD;
   const beyondRejectBelow = config.beyondRejectBelow ?? gateThreshold;
+  const promotionThreshold = config.promotionThreshold ?? gateThreshold;
   const pairsPerRun = config.pairsPerRun ?? DEFAULT_PAIRS_PER_RUN;
   const pairsPerPrompt = config.pairsPerPrompt ?? 1;
   const empty = emptyReport(config, threshold);
@@ -560,6 +584,18 @@ export async function runBoundaryGate(
   ) {
     throw new LLMError(
       `BoundaryGateConfig.beyondRejectBelow must lie in [0, gateThreshold=${gateThreshold}], got ${beyondRejectBelow}`,
+    );
+  }
+  // A promotion threshold below the confirmation threshold would lift pairs the
+  // gate itself rejects, and above 1 would lift nothing: reject both rather
+  // than clamp, for the same reason as `beyondRejectBelow`.
+  if (
+    !Number.isFinite(promotionThreshold) ||
+    promotionThreshold < gateThreshold ||
+    promotionThreshold > 1
+  ) {
+    throw new LLMError(
+      `BoundaryGateConfig.promotionThreshold must lie in [gateThreshold=${gateThreshold}, 1], got ${promotionThreshold}`,
     );
   }
   if (pairsPerRun <= 0) return { pairs, report: empty, verdicts: [] };
@@ -659,8 +695,15 @@ export async function runBoundaryGate(
   }
 
   const report = { ...empty, evaluated, promptTokens, completionTokens, costUSD, stoppedForBudget };
-  const withVerdicts = applyGate(pairs, verdicts, mode, gateThreshold, beyondRejectBelow);
-  const counts = countVerdicts(verdicts, gateThreshold, beyondRejectBelow);
+  const withVerdicts = applyGate(
+    pairs,
+    verdicts,
+    mode,
+    gateThreshold,
+    beyondRejectBelow,
+    promotionThreshold,
+  );
+  const counts = countVerdicts(verdicts, gateThreshold, beyondRejectBelow, promotionThreshold);
   const complete: BoundaryGateReport = { ...report, ...counts };
 
   logger?.info('Boundary gate complete', {
@@ -683,6 +726,7 @@ function countVerdicts(
   verdicts: readonly CountedVerdict[],
   gateThreshold: number,
   beyondRejectBelow: number,
+  promotionThreshold: number,
 ): Pick<
   BoundaryGateReport,
   | 'accepted'
@@ -721,7 +765,10 @@ function countVerdicts(
       else declined++;
     } else if (verdict.score >= gateThreshold) {
       accepted++;
-      if (verdict.side === 'below') promoted++;
+      // Only a below-side confirmation that reached the promotion threshold
+      // was lifted: the tally must mirror `applyGate`, not the confidence of
+      // a promotion that did not happen.
+      if (verdict.side === 'below' && verdict.score >= promotionThreshold) promoted++;
     } else if (verdict.side === 'beyond' && verdict.score >= beyondRejectBelow) {
       // A rejection beyond the margin the model was not sure of: the pair was
       // kept, so it is neither a rejection nor a confirmation.

@@ -17,6 +17,7 @@ export const GATE_AUDIT_POPULATIONS = [
   'above-neutral',
   'above-unread',
   'below-promoted',
+  'below-unpromoted',
   'below-rejected',
   'below-neutral',
   'below-unread',
@@ -47,6 +48,8 @@ export interface GateAuditInput {
   readonly gateThreshold: number;
   /** Verdict below which a beyond-margin pair is rejected. */
   readonly beyondRejectBelow: number;
+  /** Verdict at or above which a below-threshold pair is lifted (default: gateThreshold). */
+  readonly promotionThreshold?: number;
   /** Verdicts returned by `runBoundaryGate`. */
   readonly verdicts: readonly GateAuditVerdict[];
 }
@@ -78,6 +81,7 @@ export interface GateAudit {
   readonly threshold: number;
   readonly gateThreshold: number;
   readonly beyondRejectBelow: number;
+  readonly promotionThreshold: number;
   readonly populations: readonly GateAuditPopulation[];
   readonly bins: readonly GateAuditBin[];
   readonly rows: readonly GateAuditRow[];
@@ -91,11 +95,15 @@ function populationOf(
   threshold: number,
   gateThreshold: number,
   beyondRejectBelow: number,
+  promotionThreshold: number,
 ): GateAuditPopulationName {
   if (verdict === null) return base >= threshold ? 'above-unread' : 'below-unread';
   if (verdict === gateThreshold) return `${side}-neutral`;
   if (side === 'above') return verdict >= gateThreshold ? 'above-accepted' : 'above-rejected';
-  if (side === 'below') return verdict >= gateThreshold ? 'below-promoted' : 'below-rejected';
+  if (side === 'below') {
+    if (verdict >= promotionThreshold) return 'below-promoted';
+    return verdict >= gateThreshold ? 'below-unpromoted' : 'below-rejected';
+  }
   if (verdict >= gateThreshold) return 'beyond-accepted';
   return verdict >= beyondRejectBelow ? 'beyond-uncertain' : 'beyond-rejected';
 }
@@ -144,6 +152,7 @@ export function buildGateAudit(input: GateAuditInput): GateAudit {
     });
   }
 
+  const promotionThreshold = input.promotionThreshold ?? input.gateThreshold;
   const populations = new Map<GateAuditPopulationName, { pairs: number; positives: number }>(
     GATE_AUDIT_POPULATIONS.map((name) => [name, { pairs: 0, positives: 0 }]),
   );
@@ -166,6 +175,7 @@ export function buildGateAudit(input: GateAuditInput): GateAudit {
         input.threshold,
         input.gateThreshold,
         input.beyondRejectBelow,
+        promotionThreshold,
       );
       const cell = populations.get(population)!;
       cell.pairs++;
@@ -180,6 +190,7 @@ export function buildGateAudit(input: GateAuditInput): GateAudit {
       input.threshold,
       input.gateThreshold,
       input.beyondRejectBelow,
+      promotionThreshold,
     );
     const cell = populations.get(population)!;
     cell.pairs++;
@@ -202,6 +213,7 @@ export function buildGateAudit(input: GateAuditInput): GateAudit {
     threshold: input.threshold,
     gateThreshold: input.gateThreshold,
     beyondRejectBelow: input.beyondRejectBelow,
+    promotionThreshold,
     populations: GATE_AUDIT_POPULATIONS.map((name) => ({
       population: name,
       pairs: populations.get(name)!.pairs,

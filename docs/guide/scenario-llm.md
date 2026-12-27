@@ -77,7 +77,11 @@ measured, not assumed:
 
 - `belowPairs`: read that many strongest pairs strictly **below** the cut after
   the margin; a confirmed below-cut pair is promoted to one bit (2/3
-  probability) instead of dropped.
+  probability) instead of dropped. `promotionThreshold` (default: the gate
+  threshold) sets the verdict a below-cut confirmation needs to promote: those
+  confirmations measured far less reliable than the margin's (3/26 and 10/14
+  false on the two OpenSanctions splits), and requiring 0.9 improved both splits
+  on offline replay, so 0.9 is the recommended value when this arm is enabled.
 - `beyondPairs` + `beyondRejectBelow`: read that many pairs right after the
   margin, keeping any verdict in `[beyondRejectBelow, 0.5)` unchanged and
   counting it `uncertain`. On OpenSanctions Pairs the beyond-margin rejections
@@ -102,6 +106,7 @@ interface BoundaryGateReport {
   belowPairs: number; // below-cut pairs requested (0 when one-sided)
   belowEvaluated: number; //   …and actually read
   promoted: number; // confirmed below-cut pairs lifted to one bit
+  promotionThreshold: number; // verdict a below-cut pair needed to be lifted
   beyondPairs: number; // beyond-margin pairs requested (0 when off)
   beyondEvaluated: number; //   …and actually read
   uncertain: number; // beyond verdicts kept on an unsure rejection
@@ -279,18 +284,19 @@ the shipped, measured value, so the CLI cannot drift from the library:
 export DEEPSEEK_API_KEY=sk-...
 entity-resolver dedupe people.csv --use-llm
 entity-resolver match left.csv right.csv --use-llm \
-  --gate-pairs 800 --gate-below 800 --gate-budget 1600000
+  --gate-pairs 800 --gate-below 800 --gate-promotion-threshold 0.9 --gate-budget 1600000
 ```
 
-| Flag                  | Meaning                                                    | Default             |
-| --------------------- | ---------------------------------------------------------- | ------------------- |
-| `--use-llm`           | turn the boundary gate on (`--use-llm=false` keeps it off) | off                 |
-| `--llm-model <id>`    | model id                                                   | provider chat model |
-| `--gate-pairs N`      | boundary pairs read per run                                | 800                 |
-| `--gate-below N`      | strongest pairs below the cut to read too                  | 0                   |
-| `--gate-budget N`     | total token ceiling for the run                            | 800000              |
-| `--gate-max-tokens N` | completion cap per pair                                    | 900                 |
-| `--gate-batch N`      | pairs per prompt                                           | 1                   |
+| Flag                           | Meaning                                                    | Default             |
+| ------------------------------ | ---------------------------------------------------------- | ------------------- |
+| `--use-llm`                    | turn the boundary gate on (`--use-llm=false` keeps it off) | off                 |
+| `--llm-model <id>`             | model id                                                   | provider chat model |
+| `--gate-pairs N`               | boundary pairs read per run                                | 800                 |
+| `--gate-below N`               | strongest pairs below the cut to read too                  | 0                   |
+| `--gate-promotion-threshold N` | verdict a below-cut pair needs to be promoted (0.5-1)      | 0.5                 |
+| `--gate-budget N`              | total token ceiling for the run                            | 800000              |
+| `--gate-max-tokens N`          | completion cap per pair                                    | 900                 |
+| `--gate-batch N`               | pairs per prompt                                           | 1                   |
 
 ## Operational notes
 

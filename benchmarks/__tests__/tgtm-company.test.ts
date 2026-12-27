@@ -265,6 +265,7 @@ describe('renderTgtmMarkdown', () => {
         belowPairs: 4,
         belowEvaluated: 2,
         promoted: 1,
+        promotionThreshold: 0.5,
         beyondPairs: 0,
         beyondEvaluated: 0,
         uncertain: 0,

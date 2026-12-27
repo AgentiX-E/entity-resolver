@@ -493,6 +493,8 @@ export interface TgtmGateReading {
   readonly belowPairs: number;
   readonly belowEvaluated: number;
   readonly promoted: number;
+  /** Verdict a below-threshold pair needed to be lifted. */
+  readonly promotionThreshold: number;
   readonly beyondPairs: number;
   readonly beyondEvaluated: number;
   readonly uncertain: number;
@@ -695,6 +697,9 @@ export async function runTgtmCompanyBoard(
         ...(gateOptions.beyondRejectBelow === undefined
           ? {}
           : { beyondRejectBelow: gateOptions.beyondRejectBelow }),
+        ...(gateOptions.promotionThreshold === undefined
+          ? {}
+          : { promotionThreshold: gateOptions.promotionThreshold }),
         ...(gateOptions.pairsPerPrompt === undefined
           ? {}
           : { pairsPerPrompt: gateOptions.pairsPerPrompt }),
@@ -728,6 +733,7 @@ export async function runTgtmCompanyBoard(
       belowPairs: report.belowPairs,
       belowEvaluated: report.belowEvaluated,
       promoted: report.promoted,
+      promotionThreshold: report.promotionThreshold,
       beyondPairs: report.beyondPairs,
       beyondEvaluated: report.beyondEvaluated,
       uncertain: report.uncertain,
@@ -756,6 +762,9 @@ export async function runTgtmCompanyBoard(
               threshold,
               gateThreshold: core.GATE_THRESHOLD as number,
               beyondRejectBelow: gateOptions.beyondRejectBelow ?? (core.GATE_THRESHOLD as number),
+              ...(gateOptions.promotionThreshold === undefined
+                ? {}
+                : { promotionThreshold: gateOptions.promotionThreshold }),
               verdicts: outcome.verdicts as readonly {
                 key: string;
                 score: number;

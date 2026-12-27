@@ -478,6 +478,47 @@ describe('applyGate — the below half of the boundary', () => {
   });
 });
 
+describe('applyGate — the promotion confidence threshold', () => {
+  const below = [{ leftId: 0, rightId: 1, score: 0.3, probability: 0.3, weight: -1.2 }];
+
+  it('leaves a below-cut pair cut when its confirmation is under the promotion threshold', () => {
+    const gated = applyGate(
+      below,
+      [{ key: '0:1', score: 0.7, side: 'below' }],
+      'gate',
+      0.5,
+      0.5,
+      0.9,
+    );
+    expect(gated[0]?.probability).toBe(0.3);
+    expect(gated[0]?.weight).toBe(-1.2);
+  });
+
+  it('lifts a below-cut pair confirmed at the promotion threshold or above', () => {
+    const gated = applyGate(
+      below,
+      [{ key: '0:1', score: 0.9, side: 'below' }],
+      'gate',
+      0.5,
+      0.5,
+      0.9,
+    );
+    expect(gated[0]?.probability).toBeCloseTo(PROMOTED_PROBABILITY, 10);
+  });
+
+  it('never promotes a neutral below-cut verdict, whatever the threshold', () => {
+    const gated = applyGate(
+      below,
+      [{ key: '0:1', score: GATE_THRESHOLD, side: 'below' }],
+      'gate',
+      0.5,
+      0.5,
+      0.5,
+    );
+    expect(gated[0]?.probability).toBe(0.3);
+  });
+});
+
 describe('runBoundaryGate — the two-sided boundary', () => {
   it('reads the below cut after the above cut and promotes a confirmed pair', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(answer(0.9)));
@@ -529,6 +570,76 @@ describe('runBoundaryGate — the two-sided boundary', () => {
     expect(outcome.report.evaluated).toBe(5);
     expect(outcome.report.belowEvaluated).toBe(0);
     expect(outcome.report.promoted).toBe(0);
+  });
+});
+
+describe('runBoundaryGate — the promotion confidence threshold', () => {
+  it('counts a confirmation under the threshold as accepted but does not promote it', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.7)));
+    const outcome = await runBoundaryGate(
+      [pair(0, 1, 0.7), pair(2, 3, 0.3)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1, belowPairs: 1, promotionThreshold: 0.9 }),
+      0.5,
+    );
+    expect(outcome.report.accepted).toBe(2);
+    expect(outcome.report.promoted).toBe(0);
+    expect(outcome.report.promotionThreshold).toBe(0.9);
+    expect(outcome.pairs.find((p) => p.rightId === 3)?.probability).toBe(0.3);
+    expect(outcome.verdicts.find((v) => v.key === '2:3')?.score).toBe(0.7);
+  });
+
+  it('promotes a below-cut pair confirmed at or above the threshold', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.95)));
+    const outcome = await runBoundaryGate(
+      [pair(0, 1, 0.7), pair(2, 3, 0.3)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1, belowPairs: 1, promotionThreshold: 0.9 }),
+      0.5,
+    );
+    expect(outcome.report.promoted).toBe(1);
+    expect(outcome.pairs.find((p) => p.rightId === 3)?.probability).toBeCloseTo(
+      PROMOTED_PROBABILITY,
+      10,
+    );
+  });
+
+  it('reports the confirmation threshold as the promotion threshold when unset', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.9)));
+    const outcome = await runBoundaryGate(
+      [pair(0, 1, 0.7)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1 }),
+      0.5,
+    );
+    expect(outcome.report.promotionThreshold).toBe(GATE_THRESHOLD);
+  });
+
+  it('refuses a promotion threshold outside [gateThreshold, 1]', async () => {
+    await expect(
+      runBoundaryGate(
+        [pair(0, 0, 0.6)],
+        { left: RECORDS },
+        baseConfig({ belowPairs: 1, promotionThreshold: 0.4 }),
+        0.5,
+      ),
+    ).rejects.toThrow(/promotionThreshold/);
+    await expect(
+      runBoundaryGate(
+        [pair(0, 0, 0.6)],
+        { left: RECORDS },
+        baseConfig({ belowPairs: 1, promotionThreshold: 1.2 }),
+        0.5,
+      ),
+    ).rejects.toThrow(/promotionThreshold/);
+    await expect(
+      runBoundaryGate(
+        [pair(0, 0, 0.6)],
+        { left: RECORDS },
+        baseConfig({ belowPairs: 1, promotionThreshold: Number.NaN }),
+        0.5,
+      ),
+    ).rejects.toThrow(/promotionThreshold/);
   });
 });
 

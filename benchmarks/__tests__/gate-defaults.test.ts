@@ -12,6 +12,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_GATE_TOKEN_BUDGET,
+  DEFAULT_MAX_TOKENS_PER_PAIR,
   DEFAULT_PAIRS_PER_RUN,
   PROMOTED_PROBABILITY,
   PROMOTED_WEIGHT_BITS,
@@ -23,6 +24,7 @@ describe('shipped gate defaults agree with the measured optimum', () => {
   it('adopts the 800-pair / 800k-token optimum', () => {
     expect(DEFAULT_PAIRS_PER_RUN).toBe(800);
     expect(DEFAULT_GATE_TOKEN_BUDGET).toBe(800_000);
+    expect(DEFAULT_MAX_TOKENS_PER_PAIR).toBe(900);
   });
 
   it('keeps the two-sided promotion floor at one bit (2/3 probability)', () => {
@@ -43,6 +45,10 @@ describe('shipped gate defaults agree with the measured optimum', () => {
       // The beyond band and batching are measured arms, off unless asked for.
       expect(text, file).toContain('--gate-beyond=');
       expect(text, file).toContain('--gate-beyond-reject-below=');
+      expect(text, file).toContain('--gate-promotion-threshold=');
+      expect(text, file).toContain('gate_promotion_threshold:');
+      expect(text, file).toContain(`--gate-max-tokens="\${GATE_MAX_TOKENS}"`);
+      expect(text, file).toContain("default: '900'");
       expect(text, file).toContain('--gate-batch=');
       expect(text, file).toContain('--gate-audit=');
       expect(text, file).toContain("default: '0.5'");

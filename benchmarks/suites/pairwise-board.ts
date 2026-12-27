@@ -58,6 +58,8 @@ export interface PairwiseGateOptions {
   readonly beyondPairs?: number;
   /** Rejection confidence below which a beyond-margin pair is rejected (default: threshold). */
   readonly beyondRejectBelow?: number;
+  /** Verdict at or above which a below-threshold pair is lifted (default: the gate threshold). */
+  readonly promotionThreshold?: number;
   /** Pairs per prompt (default 1: one pair per request). */
   readonly pairsPerPrompt?: number;
   /** Attach the labelled per-pair audit to the reading (default false). */
@@ -78,6 +80,8 @@ export interface PairwiseGateReading {
   readonly belowPairs: number;
   readonly belowEvaluated: number;
   readonly promoted: number;
+  /** Verdict a below-threshold pair needed to be lifted. */
+  readonly promotionThreshold: number;
   readonly beyondPairs: number;
   readonly beyondEvaluated: number;
   readonly uncertain: number;
@@ -183,6 +187,15 @@ export function gateOptionsFromFlags(
     }
     return value;
   })();
+  const promotionThreshold = (() => {
+    const raw = readFlag('gate-promotion-threshold');
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new Error(`--gate-promotion-threshold must be a number between 0 and 1, got "${raw}"`);
+    }
+    return value;
+  })();
   const pairsPerPrompt = positiveIntegerFlag('gate-batch');
   const audit = (() => {
     const raw = readFlag('gate-audit');
@@ -204,6 +217,7 @@ export function gateOptionsFromFlags(
     ...(belowPairs === undefined ? {} : { belowPairs }),
     ...(beyondPairs === undefined ? {} : { beyondPairs }),
     ...(beyondRejectBelow === undefined ? {} : { beyondRejectBelow }),
+    ...(promotionThreshold === undefined ? {} : { promotionThreshold }),
     ...(pairsPerPrompt === undefined ? {} : { pairsPerPrompt }),
     ...(audit === undefined ? {} : { audit }),
     ...(tokenBudget === undefined ? {} : { tokenBudget }),
@@ -320,6 +334,9 @@ export async function scorePairwisePairs(
         ...(gateOptions.beyondRejectBelow === undefined
           ? {}
           : { beyondRejectBelow: gateOptions.beyondRejectBelow }),
+        ...(gateOptions.promotionThreshold === undefined
+          ? {}
+          : { promotionThreshold: gateOptions.promotionThreshold }),
         ...(gateOptions.pairsPerPrompt === undefined
           ? {}
           : { pairsPerPrompt: gateOptions.pairsPerPrompt }),
@@ -365,6 +382,7 @@ export async function scorePairwisePairs(
       belowPairs: report.belowPairs,
       belowEvaluated: report.belowEvaluated,
       promoted: report.promoted,
+      promotionThreshold: report.promotionThreshold,
       beyondPairs: report.beyondPairs,
       beyondEvaluated: report.beyondEvaluated,
       uncertain: report.uncertain,
@@ -392,6 +410,9 @@ export async function scorePairwisePairs(
               threshold,
               gateThreshold: core.GATE_THRESHOLD as number,
               beyondRejectBelow: gateOptions.beyondRejectBelow ?? (core.GATE_THRESHOLD as number),
+              ...(gateOptions.promotionThreshold === undefined
+                ? {}
+                : { promotionThreshold: gateOptions.promotionThreshold }),
               verdicts: outcome.verdicts as readonly {
                 key: string;
                 score: number;
@@ -465,7 +486,7 @@ export function renderPairwiseMarkdown(
     const requested = gate.pairsPerRun + gate.belowPairs + gate.beyondPairs;
     const belowNote =
       gate.belowPairs > 0
-        ? `; ${gate.belowEvaluated} below-cut pairs read and ${gate.promoted} promoted`
+        ? `; ${gate.belowEvaluated} below-cut pairs read and ${gate.promoted} promoted at verdict >= ${gate.promotionThreshold}`
         : '';
     const beyondNote =
       gate.beyondPairs > 0

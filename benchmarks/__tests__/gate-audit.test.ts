@@ -80,6 +80,30 @@ describe('buildGateAudit', () => {
     expect(audit.threshold).toBe(0.5);
     expect(audit.gateThreshold).toBe(0.5);
     expect(audit.beyondRejectBelow).toBe(0.2);
+    expect(audit.promotionThreshold).toBe(0.5);
+  });
+
+  it('separates a below confirmation under the promotion threshold from a promotion', () => {
+    const audit = buildGateAudit({
+      base: [0.3, 0.3, 0.3],
+      positives: [true, true, false],
+      threshold: 0.5,
+      gateThreshold: 0.5,
+      beyondRejectBelow: 0.5,
+      promotionThreshold: 0.9,
+      verdicts: [
+        { key: '0:0', score: 0.7, side: 'below' },
+        { key: '1:1', score: 0.9, side: 'below' },
+        { key: '2:2', score: 0.4, side: 'below' },
+      ],
+    });
+    const counts = Object.fromEntries(
+      audit.populations.map((p) => [p.population, [p.pairs, p.positives]]),
+    );
+    expect(audit.promotionThreshold).toBe(0.9);
+    expect(counts['below-unpromoted']).toStrictEqual([1, 1]);
+    expect(counts['below-promoted']).toStrictEqual([1, 1]);
+    expect(counts['below-rejected']).toStrictEqual([1, 0]);
   });
 
   it('keeps a replayable row per pair, including unread ones', () => {
