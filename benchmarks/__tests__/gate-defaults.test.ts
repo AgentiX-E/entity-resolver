@@ -68,6 +68,9 @@ describe('shipped gate defaults agree with the measured optimum', () => {
       // The audit rides along on any dispatch; it asks for no extra tokens.
       expect(text, file).toContain('gate_audit:');
       expect(text, file).toContain("default: 'false'");
+      // The calibrated policy arm is opt-in and takes a labelled audit path.
+      expect(text, file).toContain('gate_policy:');
+      expect(text, file).toContain('--gate-policy=');
     }
   });
 });

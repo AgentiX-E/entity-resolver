@@ -112,6 +112,24 @@ they were measured, not assumed:
   at the same budget. `secondOpinion` itself stays off by default: an extra
   paid read is opt-in. The measured runner reading is recorded in
   `BENCHMARKS.md`.
+- `policy`: a **calibrated gate policy** (`calibrateGatePolicy`, exported),
+  fitted from labelled audit rows of an earlier gated run. Miscalibration is
+  not one global property: on the TGTM board 54 of the 60 above-margin
+  rejections at base >= 0.999 were true matches, on the OpenSanctions analyst
+  split only 2 of 41 were — so a single global "never reject a saturated pair"
+  rule gains on one board and loses on the other. The policy learns the
+  answer per stratum with exact finite-sample bounds: a rejection bin (over
+  the base posterior, default edges `[0.9, 0.99, 0.999]`) is overruled when
+  the one-sided Clopper-Pearson lower bound on `P(true match | rejected)` at
+  `confidence` (default 0.95) exceeds 0.5, and an acceptance bin (over the
+  verdict, default edges `[0.7, 0.9, 0.99]`) is overruled when the upper bound
+  falls below 0.5. A bin needs `minSupport` pairs (default 5) before it may
+  act. An overruled rejection is kept at its base score and is **not**
+  re-asked: there is nothing left to ask. In production the table is applied
+  by comparison — no label and no token — and is built by the caller from its
+  own audit, e.g. `calibrateGatePolicy(auditRows)`; the benchmark side fits
+  it from a report's `gate.audit.rows` via `--gate-policy=<report>`. The
+  report adds `policyOverruledRejections` and `policyOverruledAcceptances`.
 
 ### The report
 
@@ -139,6 +157,8 @@ interface BoundaryGateReport {
   secondOpinionRecovered: number; //   …and the overruled rejections kept
   secondOpinionThreshold: number; // verdict a second opinion needed to overrule
   secondOpinionBaseFloor: number; // base a rejection needed to be re-asked (default 0.999)
+  policyOverruledRejections: number; // above-margin rejections a calibrated policy kept
+  policyOverruledAcceptances: number; // acceptances a calibrated policy dropped
   promptTokens: number;
   completionTokens: number;
   costUSD: number;

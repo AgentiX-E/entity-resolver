@@ -33,6 +33,11 @@ import { LLMError } from '../errors/hierarchy.js';
 import { pairKey } from '../matching/sql-comparison.js';
 import { scoreWithLLM } from '../llm/scorer.js';
 import type { LLMProviderKind, LLMScorerResult, NeutralCause } from '../llm/scorer.js';
+import {
+  acceptancePolicyOverrules,
+  rejectionPolicyOverrules,
+  type GatePolicy,
+} from './gate-policy.js';
 
 // ═══════════════════════════════════════════════════════════════
 // Configuration
@@ -237,6 +242,18 @@ export interface BoundaryGateConfig {
    */
   readonly secondOpinionBaseFloor?: number;
   /**
+   * Calibrated decision policy (default: none).
+   *
+   * A table fitted by `calibrateGatePolicy` from labelled audit rows: in each
+   * base-posterior stratum it says whether an above-margin rejection is more
+   * often wrong than right (the pair is kept instead, and the paid second
+   * opinion is not spent on it), and in each verdict stratum whether an
+   * acceptance is more often wrong than right (the pair is dropped). The
+   * policy is a lookup at inference time: no label and no token is read. See
+   * `gate-policy.ts` for the finite-sample bound behind each stratum.
+   */
+  readonly policy?: GatePolicy;
+  /**
    * Pairs per prompt (default: 1).
    *
    * Forwarded to the scorer. One pair per request repeats the instruction for
@@ -328,6 +345,10 @@ export interface BoundaryGateReport {
   readonly secondOpinionThreshold: number;
   /** Base posterior an above-margin rejection needed to be re-asked. */
   readonly secondOpinionBaseFloor: number;
+  /** Above-margin rejections overruled by the calibrated policy (0 when none). */
+  readonly policyOverruledRejections: number;
+  /** Above-margin acceptances overruled by the calibrated policy (0 when none). */
+  readonly policyOverruledAcceptances: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
   readonly requestFailed: number;
@@ -549,6 +570,11 @@ interface CountedVerdict extends GateVerdict {
  * An above-margin rejection a second opinion recovered is kept at its base
  * score: the conflict-framed re-ask overruled the first verdict, and the gate
  * never rewrites a survivor's score.
+ *
+ * A calibrated policy can overrule either side: a rejection whose base lies in
+ * a stratum the audit does not trust is kept exactly as scored, and an
+ * acceptance whose verdict lies in a stratum the audit does not trust is
+ * dropped like a rejection. The policy is a lookup — no score changes.
  */
 export function applyGate(
   pairs: readonly ScoredPair[],
@@ -558,6 +584,7 @@ export function applyGate(
   beyondRejectBelow: number = gateThreshold,
   promotionThreshold: number = Math.max(gateThreshold, DEFAULT_PROMOTION_THRESHOLD),
   secondOpinions: readonly GateSecondOpinion[] = [],
+  policy?: GatePolicy,
 ): ScoredPair[] {
   const byKey = new Map<string, number>();
   const sideOf = new Map<string, 'above' | 'below' | 'beyond' | undefined>();
@@ -593,13 +620,26 @@ export function applyGate(
       }
       continue;
     }
-    if (verdict >= gateThreshold || verdict === GATE_THRESHOLD) {
+    if (verdict === GATE_THRESHOLD) {
+      out.push(pair);
+      continue;
+    }
+    if (verdict >= gateThreshold) {
+      // A calibrated policy may overrule an acceptance the audit does not
+      // trust; the pair is then dropped like a rejection.
+      if (acceptancePolicyOverrules(policy, verdict)) continue;
       out.push(pair);
       continue;
     }
     // A second opinion that overruled an above-margin rejection keeps the
     // pair; the gate leaves the survivor's score as the base scorer ranked it.
     if (side !== 'beyond' && recovered.has(keyOf(pair))) {
+      out.push(pair);
+      continue;
+    }
+    // A calibrated policy that does not trust rejections in this base stratum
+    // keeps the pair as the base scorer ranked it.
+    if (side !== 'beyond' && rejectionPolicyOverrules(policy, pairScore(pair))) {
       out.push(pair);
       continue;
     }
@@ -639,6 +679,8 @@ function emptyReport(config: BoundaryGateConfig, threshold: number): BoundaryGat
     secondOpinionRecovered: 0,
     secondOpinionThreshold: config.secondOpinionThreshold ?? config.gateThreshold ?? GATE_THRESHOLD,
     secondOpinionBaseFloor: config.secondOpinionBaseFloor ?? DEFAULT_SECOND_OPINION_BASE_FLOOR,
+    policyOverruledRejections: 0,
+    policyOverruledAcceptances: 0,
     unparseable: 0,
     circuitOpen: 0,
     requestFailed: 0,
@@ -841,6 +883,30 @@ export async function runBoundaryGate(
     evaluated += results.length;
   }
 
+  // Calibrated policy: a table fitted from labelled audit rows says whether
+  // the model's decision in a stratum is more often wrong than right. The
+  // tally walks the pairs the run actually read (a pair left unread by the
+  // budget has no decision to overrule), and `applyGate` decides with the same
+  // table.
+  const policy = config.policy;
+  let policyOverruledRejections = 0;
+  let policyOverruledAcceptances = 0;
+  if (policy !== undefined) {
+    const verdictByKey = new Map(verdicts.map((verdict) => [verdict.key, verdict]));
+    for (const pair of promptPairs) {
+      // `promptPairs` carry right ids shifted into the appended pool; the
+      // verdict keys are in the caller's id space.
+      const verdict = verdictByKey.get(`${pair.leftId}:${pair.rightId - offset}`);
+      if (verdict === undefined) continue;
+      if (verdict.side !== 'above' || verdict.score === GATE_THRESHOLD) continue;
+      if (verdict.score < gateThreshold) {
+        if (rejectionPolicyOverrules(policy, pairScore(pair))) policyOverruledRejections++;
+      } else if (acceptancePolicyOverrules(policy, verdict.score)) {
+        policyOverruledAcceptances++;
+      }
+    }
+  }
+
   // Second opinion: re-ask only the above-margin rejections, with the
   // conflict-framed prompt. It reads a different question, not more of the
   // same one: the audit put the remaining error in confident rejections of
@@ -855,7 +921,10 @@ export async function runBoundaryGate(
     );
     const reviewKey = (pair: ScoredPair): string => `${pair.leftId}:${pair.rightId - offset}`;
     const toReview = promptPairs.filter(
-      (pair) => rejectedAbove.has(reviewKey(pair)) && pairScore(pair) >= secondOpinionBaseFloor,
+      (pair) =>
+        rejectedAbove.has(reviewKey(pair)) &&
+        !rejectionPolicyOverrules(policy, pairScore(pair)) &&
+        pairScore(pair) >= secondOpinionBaseFloor,
     );
     for (let start = 0; start < toReview.length; start += REQUESTS_PER_BATCH) {
       if (
@@ -902,6 +971,7 @@ export async function runBoundaryGate(
     beyondRejectBelow,
     promotionThreshold,
     secondOpinions,
+    policy,
   );
   const counts = countVerdicts(verdicts, gateThreshold, beyondRejectBelow, promotionThreshold);
   const complete: BoundaryGateReport = {
@@ -909,6 +979,8 @@ export async function runBoundaryGate(
     ...counts,
     secondOpinionEvaluated: secondOpinions.length,
     secondOpinionRecovered: secondOpinions.filter((o) => o.recovered).length,
+    policyOverruledRejections,
+    policyOverruledAcceptances,
   };
 
   logger?.info('Boundary gate complete', {
@@ -921,6 +993,8 @@ export async function runBoundaryGate(
     secondOpinionEvaluated: complete.secondOpinionEvaluated,
     secondOpinionRecovered: complete.secondOpinionRecovered,
     secondOpinionBaseFloor: complete.secondOpinionBaseFloor,
+    policyOverruledRejections: complete.policyOverruledRejections,
+    policyOverruledAcceptances: complete.policyOverruledAcceptances,
     promptTokens: complete.promptTokens,
     completionTokens: complete.completionTokens,
     stoppedForBudget,

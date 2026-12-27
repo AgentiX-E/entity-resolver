@@ -48,6 +48,9 @@ on:
       gate_audit:
         description: 'Attach the labelled per-pair gate audit to the report (true/false; no extra tokens)'
         default: 'false'
+      gate_policy:
+        description: 'Path to a labelled audit report whose rows calibrate the gate policy (empty = no policy)'
+        default: ''
       gate_max_tokens:
         description: 'Completion token cap per gated pair (positive integer)'
         default: '900'
@@ -107,11 +110,14 @@ jobs:
           GATE_SECOND_OPINION_FLOOR: ${{ github.event.inputs.gate_second_opinion_floor || '0.999' }}
           GATE_BATCH: ${{ github.event.inputs.gate_batch || '1' }}
           GATE_AUDIT: ${{ github.event.inputs.gate_audit || 'false' }}
+          GATE_POLICY: ${{ github.event.inputs.gate_policy || '' }}
           GATE_MAX_TOKENS: ${{ github.event.inputs.gate_max_tokens || '900' }}
           GATE_MODEL: ${{ github.event.inputs.gate_model || 'deepseek-chat' }}
         run: |
           set -euo pipefail
           test -n "${DEEPSEEK_API_KEY}"
+          POLICY_FLAG=""
+          if [ -n "${GATE_POLICY}" ]; then POLICY_FLAG="--gate-policy=${GATE_POLICY}"; fi
           node --import tsx benchmarks/tgtm-company.ts \
             --gate=1 --gate-pairs="${GATE_PAIRS}" --gate-below="${GATE_BELOW}" --gate-budget="${GATE_BUDGET}" \
             --gate-beyond="${GATE_BEYOND}" --gate-beyond-reject-below="${GATE_BEYOND_REJECT_BELOW}" \
@@ -120,7 +126,8 @@ jobs:
             --gate-second-opinion-threshold="${GATE_SECOND_OPINION_THRESHOLD}" \
             --gate-second-opinion-floor="${GATE_SECOND_OPINION_FLOOR}" \
             --gate-batch="${GATE_BATCH}" --gate-audit="${GATE_AUDIT}" \
-            --gate-max-tokens="${GATE_MAX_TOKENS}" --gate-model="${GATE_MODEL}"
+            --gate-max-tokens="${GATE_MAX_TOKENS}" --gate-model="${GATE_MODEL}" \
+            ${POLICY_FLAG}
 
       - name: Upload the TGTM report
         uses: actions/upload-artifact@v7

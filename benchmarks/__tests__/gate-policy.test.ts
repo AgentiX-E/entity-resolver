@@ -1,0 +1,93 @@
+/**
+ * Bench-side calibration loader: a labelled audit report turns into the gate
+ * policy the boundary gate applies without labels at inference time.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { loadGatePolicyFromAudit } from '../lib/gate-policy.js';
+import { gateOptionsFromFlags } from '../suites/pairwise-board.js';
+
+const tempDirs: string[] = [];
+
+function tempReport(content: unknown): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-policy-'));
+  tempDirs.push(dir);
+  const file = path.join(dir, 'report.json');
+  fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content), 'utf-8');
+  return file;
+}
+
+/** 40 above-side rejections at base 0.9995, 34 of them true matches (TGTM). */
+function saturatedRows(): unknown[] {
+  return Array.from({ length: 40 }, (_, i) => ({
+    index: i,
+    base: 0.9995,
+    verdict: 0.05,
+    side: 'above',
+    positive: i < 34,
+  }));
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe('loadGatePolicyFromAudit', () => {
+  it('fits the table from the gate audit of a gated report', () => {
+    const file = tempReport({ gate: { audit: { rows: saturatedRows() } } });
+    const policy = loadGatePolicyFromAudit(file);
+    const saturated = policy.rejection.at(-1)!;
+    expect(saturated.pairs).toBe(40);
+    expect(saturated.positives).toBe(34);
+    expect(saturated.overrule).toBe(true);
+    // The same audit says every acceptance stratum is right: no acceptance acts.
+    expect(policy.acceptance.every((bin) => !bin.overrule)).toBe(true);
+  });
+
+  it('accepts a bare rows array and a rows object', () => {
+    const rows = saturatedRows();
+    const bare = loadGatePolicyFromAudit(tempReport(rows));
+    const wrapped = loadGatePolicyFromAudit(tempReport({ rows }));
+    expect(bare.rejection.at(-1)!.overrule).toBe(true);
+    expect(wrapped.rejection.at(-1)!.pairs).toBe(40);
+  });
+
+  it('drops unread rows, which carry no verdict', () => {
+    const rows = [
+      ...saturatedRows(),
+      { index: 40, base: 0.9995, verdict: null, side: 'unread', positive: true },
+    ];
+    const policy = loadGatePolicyFromAudit(tempReport({ rows }));
+    expect(policy.rejection.at(-1)!.pairs).toBe(40);
+  });
+
+  it('reports a missing, unreadable or row-less source', () => {
+    expect(() => loadGatePolicyFromAudit('/nonexistent/gate-report.json')).toThrow(
+      /--gate-policy: cannot read a JSON report/,
+    );
+    expect(() => loadGatePolicyFromAudit(tempReport('{not json'))).toThrow(/--gate-policy/);
+    expect(() => loadGatePolicyFromAudit(tempReport({ gate: {} }))).toThrow(
+      /--gate-policy: .* has no gate audit rows/,
+    );
+    expect(() => loadGatePolicyFromAudit(tempReport(42))).toThrow(/--gate-policy/);
+  });
+});
+
+describe('gateOptionsFromFlags — the calibrated policy flag', () => {
+  const read = (values: Record<string, string>) => (name: string) => values[name];
+  const env = { DEEPSEEK_API_KEY: 'test-key' };
+
+  it('loads the policy from --gate-policy=<report>', () => {
+    const file = tempReport({ gate: { audit: { rows: saturatedRows() } } });
+    const options = gateOptionsFromFlags(read({ gate: '1', 'gate-policy': file }), env);
+    expect(options?.policy?.rejection.at(-1)?.overrule).toBe(true);
+  });
+
+  it('rejects an empty path', () => {
+    expect(() => gateOptionsFromFlags(read({ gate: '1', 'gate-policy': '  ' }), env)).toThrow(
+      /--gate-policy/,
+    );
+  });
+});

@@ -1,0 +1,403 @@
+/**
+ * Calibrated gate policy: the labelled audit decides which model decisions to
+ * trust.
+ *
+ * The gate's remaining error is not spread evenly. In the iteration-132 audit
+ * the same model, on the same question, was wrong about 90 % of the time it
+ * rejected a saturated pair on one board (TGTM company names: 53 of 59
+ * rejections with base >= 0.999 are true matches) and right about 95 % of the
+ * time on another (OpenSanctions analyst: 2 true matches of 40 rejections in
+ * the same stratum). No single global threshold serves both: `baseGuard`
+ * (never reject a saturated pair) gained 1.3 points of accuracy on the first
+ * and cost 1.4 F1 on the second, which is why it was rejected in iteration
+ * 131. The lesson is the same one the conformal-prediction literature reports
+ * for LLM extraction (arXiv:2603.00924): miscalibration is not a global model
+ * property, so the threshold has to be fitted per stratum from labelled data
+ * and carry a finite-sample bound.
+ *
+ * This module fits that table. Two symmetric tables come out of the same
+ * audit rows:
+ *
+ * - `rejection` bins the base posterior. In a bin where the one-sided exact
+ *   Clopper-Pearson lower bound on P(true match | rejected) still exceeds one
+ *   half, the rejection is more often wrong than right and the gate keeps the
+ *   pair instead (the paid second opinion is not spent there: there is nothing
+ *   left to ask).
+ * - `acceptance` bins the model's verdict. In a bin where the one-sided exact
+ *   Clopper-Pearson upper bound on P(true match | accepted) is below one half,
+ *   the acceptance is more often wrong than right and the gate drops the pair.
+ *
+ * Both rules act against the model only when the bound says the evidence is
+ * clear, and neither needs a label or a token at inference time: the table is
+ * fitted once on a labelled sample and then applied by comparison.
+ *
+ * The bounds are exact (Clopper-Pearson) rather than normal approximations so
+ * the guarantee is a finite-sample one: with confidence `1 - alpha` the bound
+ * holds for a binomial proportion at any sample size.
+ */
+
+import { ValidationError } from '../errors/hierarchy.js';
+
+/**
+ * The scorer's abstention score: a verdict of exactly 0.5 answered nothing and
+ * is neither a rejection nor an acceptance. Mirrors `GATE_THRESHOLD`; kept
+ * local so the module does not import the gate it is applied by.
+ */
+const NEUTRAL_VERDICT = 0.5;
+
+/** Default base-score bin edges for the rejection table. */
+export const DEFAULT_REJECTION_EDGES = [0.9, 0.99, 0.999] as const;
+
+/** Default verdict bin edges for the acceptance table. */
+export const DEFAULT_ACCEPTANCE_EDGES = [0.7, 0.9, 0.99] as const;
+
+/** Default confidence level of the Clopper-Pearson bounds (0.95). */
+export const DEFAULT_POLICY_CONFIDENCE = 0.95;
+
+/**
+ * Default minimum number of pairs a bin needs before the policy acts on it.
+ *
+ * A bound computed from four observations is a statement about four
+ * observations; the 1-6 verdict bin is dropped and kept as the model scored
+ * it rather than turned into a rule.
+ */
+export const DEFAULT_POLICY_MIN_SUPPORT = 5;
+
+/** The part of one labelled audit row the calibration reads. */
+export interface GatePolicyRow {
+  /** Base posterior score of the pair, in [0, 1]. */
+  readonly base: number;
+  /** Model verdict, or null when the pair was not read. */
+  readonly verdict: number | null;
+  /** Side of the cut the verdict answers for (default: `above`). */
+  readonly side?: 'above' | 'below' | 'beyond';
+  /** Gold label: true when the two records are the same entity. */
+  readonly positive: boolean;
+}
+
+/** One calibrated stratum, with the counts and the bound behind its decision. */
+export interface GatePolicyBin {
+  /** Inclusive lower edge. */
+  readonly lo: number;
+  /** Exclusive upper edge, except on the last bin which includes 1. */
+  readonly hi: number;
+  /** Pairs that fell in this bin. */
+  readonly pairs: number;
+  /** Of those, the true matches. */
+  readonly positives: number;
+  /** One-sided exact lower bound on P(positive | bin) at `confidence`; 0 with no positives. */
+  readonly lower: number;
+  /** One-sided exact upper bound on P(positive | bin) at `confidence`; 1 with no negatives. */
+  readonly upper: number;
+  /** True when the gate overrules the model's decision in this bin. */
+  readonly overrule: boolean;
+}
+
+/** The calibrated table: which rejections and acceptances the audit supports. */
+export interface GatePolicy {
+  /** Confidence level of the Clopper-Pearson bounds. */
+  readonly confidence: number;
+  /** Pairs a bin needs before the policy may act on it. */
+  readonly minSupport: number;
+  /** Verdict at or above which an above-side pair counted as accepted. */
+  readonly gateThreshold: number;
+  /** Strata of the base posterior for rejections (sorted by `lo`). */
+  readonly rejection: readonly GatePolicyBin[];
+  /** Strata of the model verdict for acceptances (sorted by `lo`). */
+  readonly acceptance: readonly GatePolicyBin[];
+}
+
+/** Options of {@link calibrateGatePolicy}. */
+export interface GatePolicyOptions {
+  /** Confidence level of the bounds, in (0, 1) (default 0.95). */
+  readonly confidence?: number;
+  /** Minimum support per bin (default 5). */
+  readonly minSupport?: number;
+  /** Base-score bin edges, strictly increasing inside (0, 1) (default [0.9, 0.99, 0.999]). */
+  readonly rejectionEdges?: readonly number[];
+  /** Verdict bin edges, strictly increasing inside (0, 1) (default [0.7, 0.9, 0.99]). */
+  readonly acceptanceEdges?: readonly number[];
+  /** Verdict at or above which an above-side pair counts as accepted (default 0.5). */
+  readonly gateThreshold?: number;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Exact binomial bounds
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * Lanczos approximation of log Γ(z).
+ *
+ * Every call is `logGamma(a + b)`, `logGamma(a)` or `logGamma(b)` with counts
+ * a >= 1 and b >= 1 (a binomial bound never asks for a smaller parameter), so
+ * the reflection formula for small z is not needed and has no branch here.
+ */
+function logGamma(z: number): number {
+  const coefficients = [
+    676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059,
+    12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
+  ];
+  const shifted = z - 1;
+  let x = 0.99999999999980993;
+  for (let i = 0; i < coefficients.length; i++) {
+    x += coefficients[i]! / (shifted + i + 1);
+  }
+  const t = shifted + coefficients.length - 0.5;
+  return 0.5 * Math.log(2 * Math.PI) + (shifted + 0.5) * Math.log(t) - t + Math.log(x);
+}
+
+const CF_MAX_ITERATIONS = 300;
+const CF_EPSILON = 3e-14;
+const CF_TINY = 1e-300;
+
+/** Keep a continued-fraction term away from underflow before dividing by it. */
+function clamped(value: number): number {
+  return Math.abs(value) < CF_TINY ? CF_TINY : value;
+}
+
+/**
+ * Continued fraction for the incomplete beta function (Lentz's method).
+ *
+ * Shared by both branches of {@link regularizedIncompleteBeta}; the series is
+ * evaluated exactly as in Numerical Recipes and converges in a handful of
+ * terms for the parameters a binomial proportion produces.
+ */
+function betaContinuedFraction(a: number, b: number, x: number): number {
+  const qab = a + b;
+  const qap = a + 1;
+  const qam = a - 1;
+  let c = 1;
+  let d = 1 / clamped(1 - (qab * x) / qap);
+  let h = d;
+  for (let m = 1; m <= CF_MAX_ITERATIONS; m++) {
+    const m2 = 2 * m;
+    let numerator = (m * (b - m) * x) / ((qam + m2) * (a + m2));
+    d = 1 / clamped(1 + numerator * d);
+    c = clamped(1 + numerator / c);
+    h *= d * c;
+    numerator = (-(a + m) * (qab + m) * x) / ((a + m2) * (qap + m2));
+    d = 1 / clamped(1 + numerator * d);
+    c = clamped(1 + numerator / c);
+    const delta = d * c;
+    h *= delta;
+    if (Math.abs(delta - 1) < CF_EPSILON) break;
+  }
+  return h;
+}
+
+/**
+ * Regularized incomplete beta function I_x(a, b).
+ *
+ * Bisection only calls this with 0 < x < 1 (midpoints of [0, 1]), so the
+ * degenerate endpoints have no branch here.
+ */
+function regularizedIncompleteBeta(a: number, b: number, x: number): number {
+  const logBeta = logGamma(a + b) - logGamma(a) - logGamma(b);
+  if (x < (a + 1) / (a + b + 2)) {
+    const front = Math.exp(logBeta + a * Math.log(x) + b * Math.log(1 - x));
+    return (front * betaContinuedFraction(a, b, x)) / a;
+  }
+  const front = Math.exp(logBeta + b * Math.log(1 - x) + a * Math.log(x));
+  return 1 - (front * betaContinuedFraction(b, a, 1 - x)) / b;
+}
+
+/** x in [0, 1] with I_x(a, b) = target, by bisection; I_x is increasing in x. */
+function inverseRegularizedIncompleteBeta(a: number, b: number, target: number): number {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 100; i++) {
+    const mid = (lo + hi) / 2;
+    if (regularizedIncompleteBeta(a, b, mid) < target) lo = mid;
+    else hi = mid;
+    if (hi - lo < 1e-12) break;
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * One-sided exact (Clopper-Pearson) lower bound on a binomial proportion.
+ *
+ * With `k` successes in `n` trials, returns the largest p whose probability of
+ * observing at least `k` successes is `1 - confidence`; the lower bound of the
+ * exact interval. `k = 0` returns 0.
+ */
+export function clopperPearsonLowerBound(k: number, n: number, confidence: number): number {
+  if (!Number.isInteger(k) || !Number.isInteger(n) || n <= 0 || k < 0 || k > n) {
+    throw new ValidationError(
+      `clopperPearsonLowerBound needs 0 <= k <= n with n > 0, got ${k}/${n}`,
+    );
+  }
+  if (!Number.isFinite(confidence) || confidence <= 0 || confidence >= 1) {
+    throw new ValidationError(
+      `clopperPearsonLowerBound confidence must lie in (0, 1), got ${confidence}`,
+    );
+  }
+  if (k === 0) return 0;
+  return inverseRegularizedIncompleteBeta(k, n - k + 1, 1 - confidence);
+}
+
+/**
+ * One-sided exact (Clopper-Pearson) upper bound on a binomial proportion.
+ *
+ * The mirror of {@link clopperPearsonLowerBound}: the upper bound of `k`
+ * successes in `n` trials is one minus the lower bound of the `n - k`
+ * failures. `k = n` returns 1.
+ */
+export function clopperPearsonUpperBound(k: number, n: number, confidence: number): number {
+  if (!Number.isInteger(k) || !Number.isInteger(n) || n <= 0 || k < 0 || k > n) {
+    throw new ValidationError(
+      `clopperPearsonUpperBound needs 0 <= k <= n with n > 0, got ${k}/${n}`,
+    );
+  }
+  if (!Number.isFinite(confidence) || confidence <= 0 || confidence >= 1) {
+    throw new ValidationError(
+      `clopperPearsonUpperBound confidence must lie in (0, 1), got ${confidence}`,
+    );
+  }
+  if (k === n) return 1;
+  return 1 - clopperPearsonLowerBound(n - k, n, confidence);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Fitting the table
+// ═══════════════════════════════════════════════════════════════
+
+/** Validate bin edges: strictly increasing and inside (0, 1). */
+function validatedEdges(edges: readonly number[], name: string): number[] {
+  let previous = 0;
+  for (const edge of edges) {
+    if (!Number.isFinite(edge) || edge <= previous || edge >= 1) {
+      throw new ValidationError(
+        `GatePolicyOptions.${name} must be strictly increasing inside (0, 1), got [${edges.join(', ')}]`,
+      );
+    }
+    previous = edge;
+  }
+  return [...edges];
+}
+
+/** Bin layout: [0, e1), [e1, e2), ..., [ek, 1]. */
+function binLayout(edges: readonly number[]): { lo: number; hi: number }[] {
+  const layout: { lo: number; hi: number }[] = [];
+  let lo = 0;
+  for (const hi of edges) {
+    layout.push({ lo, hi });
+    lo = hi;
+  }
+  layout.push({ lo, hi: 1 });
+  return layout;
+}
+
+/** Index of the bin holding `value`; the last bin also holds 1. */
+function binIndex(layout: readonly { lo: number; hi: number }[], value: number): number {
+  for (let i = 0; i < layout.length - 1; i++) {
+    if (value < layout[i]!.hi) return i;
+  }
+  return layout.length - 1;
+}
+
+/** One row's contribution to a bin: counts only. */
+interface BinTally {
+  pairs: number;
+  positives: number;
+}
+
+/** Turn tallies into bins with bounds and the decision each bound supports. */
+function finalizeBins(
+  layout: readonly { lo: number; hi: number }[],
+  tallies: readonly BinTally[],
+  confidence: number,
+  minSupport: number,
+  direction: 'reject' | 'accept',
+): GatePolicyBin[] {
+  return layout.map((edges, i) => {
+    const { pairs, positives } = tallies[i]!;
+    // An empty bin has no evidence either way: no bound to act on.
+    const lower = pairs === 0 ? 0 : clopperPearsonLowerBound(positives, pairs, confidence);
+    const upper = pairs === 0 ? 1 : clopperPearsonUpperBound(positives, pairs, confidence);
+    const overrule = pairs >= minSupport && (direction === 'reject' ? lower > 0.5 : upper < 0.5);
+    return { lo: edges.lo, hi: edges.hi, pairs, positives, lower, upper, overrule };
+  });
+}
+
+/**
+ * Fit a calibrated gate policy from labelled audit rows.
+ *
+ * Only above-side rows with a verdict take part: a rejection is a row whose
+ * verdict fell below `gateThreshold` (and was not the neutral 0.5), an
+ * acceptance one that reached it. Rows on the other sides of the cut, unread
+ * rows and neutral verdicts answer different questions and are ignored.
+ */
+export function calibrateGatePolicy(
+  rows: readonly GatePolicyRow[],
+  options: GatePolicyOptions = {},
+): GatePolicy {
+  const confidence = options.confidence ?? DEFAULT_POLICY_CONFIDENCE;
+  const minSupport = options.minSupport ?? DEFAULT_POLICY_MIN_SUPPORT;
+  const gateThreshold = options.gateThreshold ?? 0.5;
+  if (!Number.isFinite(confidence) || confidence <= 0 || confidence >= 1) {
+    throw new ValidationError(`GatePolicyOptions.confidence must lie in (0, 1), got ${confidence}`);
+  }
+  if (!Number.isInteger(minSupport) || minSupport < 1) {
+    throw new ValidationError(
+      `GatePolicyOptions.minSupport must be a positive integer, got ${minSupport}`,
+    );
+  }
+  const rejectionLayout = binLayout(
+    validatedEdges(options.rejectionEdges ?? DEFAULT_REJECTION_EDGES, 'rejectionEdges'),
+  );
+  const acceptanceLayout = binLayout(
+    validatedEdges(options.acceptanceEdges ?? DEFAULT_ACCEPTANCE_EDGES, 'acceptanceEdges'),
+  );
+  const rejectionTallies: BinTally[] = rejectionLayout.map(() => ({ pairs: 0, positives: 0 }));
+  const acceptanceTallies: BinTally[] = acceptanceLayout.map(() => ({ pairs: 0, positives: 0 }));
+
+  for (const row of rows) {
+    if (!Number.isFinite(row.base) || row.base < 0 || row.base > 1) {
+      throw new ValidationError(`gate policy rows need a base in [0, 1], got ${row.base}`);
+    }
+    if ((row.side ?? 'above') !== 'above') continue;
+    if (row.verdict === null) continue;
+    const verdict = row.verdict;
+    if (!Number.isFinite(verdict) || verdict < 0 || verdict > 1) {
+      throw new ValidationError(`gate policy rows need a verdict in [0, 1], got ${verdict}`);
+    }
+    if (verdict === NEUTRAL_VERDICT) continue;
+    if (verdict < gateThreshold) {
+      const cell = rejectionTallies[binIndex(rejectionLayout, row.base)]!;
+      cell.pairs++;
+      if (row.positive) cell.positives++;
+    } else {
+      const cell = acceptanceTallies[binIndex(acceptanceLayout, verdict)]!;
+      cell.pairs++;
+      if (row.positive) cell.positives++;
+    }
+  }
+
+  return {
+    confidence,
+    minSupport,
+    gateThreshold,
+    rejection: finalizeBins(rejectionLayout, rejectionTallies, confidence, minSupport, 'reject'),
+    acceptance: finalizeBins(acceptanceLayout, acceptanceTallies, confidence, minSupport, 'accept'),
+  };
+}
+
+/** True when the policy overrules a rejection of a pair with this base score. */
+export function rejectionPolicyOverrules(policy: GatePolicy | undefined, base: number): boolean {
+  if (policy === undefined) return false;
+  const layout = policy.rejection;
+  if (layout.length === 0) return false;
+  return layout[binIndex(layout, base)]!.overrule;
+}
+
+/** True when the policy overrules an acceptance with this verdict. */
+export function acceptancePolicyOverrules(
+  policy: GatePolicy | undefined,
+  verdict: number,
+): boolean {
+  if (policy === undefined) return false;
+  const layout = policy.acceptance;
+  if (layout.length === 0) return false;
+  return layout[binIndex(layout, verdict)]!.overrule;
+}

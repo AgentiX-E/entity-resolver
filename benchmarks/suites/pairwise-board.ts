@@ -11,6 +11,8 @@
  */
 import { bestOperatingPoint, computeMetrics, pairKey } from '../lib/metrics.js';
 import { buildGateAudit, renderGateAuditMarkdown, type GateAudit } from '../lib/gate-audit.js';
+import { loadGatePolicyFromAudit } from '../lib/gate-policy.js';
+import type { GatePolicy } from '../../packages/entity-resolver/dist/index.js';
 
 /** One projected labelled pair. */
 export interface PairwiseInput {
@@ -70,6 +72,8 @@ export interface PairwiseGateOptions {
   readonly secondOpinionBaseFloor?: number;
   /** Attach the labelled per-pair audit to the reading (default false). */
   readonly audit?: boolean;
+  /** Calibrated policy fitted from a labelled audit (default none). */
+  readonly policy?: GatePolicy;
   readonly tokenBudget?: number;
   readonly maxTokensPerPair?: number;
   /** Score threshold the boundary is drawn around (default 0.5, label-free). */
@@ -98,6 +102,10 @@ export interface PairwiseGateReading {
   readonly secondOpinionThreshold: number;
   /** Base score an above-margin rejection needed to be re-asked. */
   readonly secondOpinionBaseFloor: number;
+  /** Above-margin rejections the calibrated policy kept instead. */
+  readonly policyOverruledRejections: number;
+  /** Acceptances the calibrated policy dropped instead. */
+  readonly policyOverruledAcceptances: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
   readonly requestFailed: number;
@@ -248,6 +256,8 @@ export function gateOptionsFromFlags(
   const provider = textFlag('gate-provider');
   const model = textFlag('gate-model');
   const apiBaseUrl = textFlag('gate-base-url');
+  const policyPath = textFlag('gate-policy');
+  const policy = policyPath === undefined ? undefined : loadGatePolicyFromAudit(policyPath);
   return {
     apiKey,
     ...(provider === undefined ? {} : { provider }),
@@ -263,6 +273,7 @@ export function gateOptionsFromFlags(
     ...(secondOpinionThreshold === undefined ? {} : { secondOpinionThreshold }),
     ...(secondOpinionBaseFloor === undefined ? {} : { secondOpinionBaseFloor }),
     ...(audit === undefined ? {} : { audit }),
+    ...(policy === undefined ? {} : { policy }),
     ...(tokenBudget === undefined ? {} : { tokenBudget }),
     ...(maxTokensPerPair === undefined ? {} : { maxTokensPerPair }),
     ...(threshold === undefined ? {} : { threshold }),
@@ -392,6 +403,7 @@ export async function scorePairwisePairs(
         ...(gateOptions.secondOpinionBaseFloor === undefined
           ? {}
           : { secondOpinionBaseFloor: gateOptions.secondOpinionBaseFloor }),
+        ...(gateOptions.policy === undefined ? {} : { policy: gateOptions.policy }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
           ? {}
@@ -443,6 +455,8 @@ export async function scorePairwisePairs(
       secondOpinionRecovered: report.secondOpinionRecovered,
       secondOpinionThreshold: report.secondOpinionThreshold,
       secondOpinionBaseFloor: report.secondOpinionBaseFloor,
+      policyOverruledRejections: report.policyOverruledRejections,
+      policyOverruledAcceptances: report.policyOverruledAcceptances,
       unparseable: report.unparseable,
       circuitOpen: report.circuitOpen,
       requestFailed: report.requestFailed,
@@ -556,11 +570,15 @@ export function renderPairwiseMarkdown(
       gate.secondOpinionEvaluated > 0
         ? `; ${gate.secondOpinionEvaluated} rejected above-cut pairs re-asked with the conflict prompt and ${gate.secondOpinionRecovered} recovered at verdict >= ${gate.secondOpinionThreshold}`
         : '';
+    const policyNote =
+      gate.policyOverruledRejections > 0 || gate.policyOverruledAcceptances > 0
+        ? `; the calibrated policy overruled ${gate.policyOverruledRejections} rejection(s) and ${gate.policyOverruledAcceptances} acceptance(s)`
+        : '';
     lines.push(
       '',
       '### Bounded LLM gate (opt-in, label-free boundary)',
       '',
-      `Boundary drawn at the fixed ${gate.threshold} probability cut; ${gate.evaluated} of ${requested} requested pairs read: ${gate.accepted} accepted, ${gate.rejected} rejected, ${gate.neutral} neutral (${gate.unparseable} unparseable, ${gate.circuitOpen} circuit open, ${gate.requestFailed} failed, ${gate.declined} declined)${belowNote}${beyondNote}${secondOpinionNote}${gate.stoppedForBudget ? '; stopped at the token budget' : ''}.`,
+      `Boundary drawn at the fixed ${gate.threshold} probability cut; ${gate.evaluated} of ${requested} requested pairs read: ${gate.accepted} accepted, ${gate.rejected} rejected, ${gate.neutral} neutral (${gate.unparseable} unparseable, ${gate.circuitOpen} circuit open, ${gate.requestFailed} failed, ${gate.declined} declined)${belowNote}${beyondNote}${secondOpinionNote}${policyNote}${gate.stoppedForBudget ? '; stopped at the token budget' : ''}.`,
       '',
       '| Gated reading | F1 | Precision | Recall |',
       '| --- | ---: | ---: | ---: |',

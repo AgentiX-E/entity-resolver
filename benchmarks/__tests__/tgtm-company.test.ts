@@ -274,6 +274,8 @@ describe('renderTgtmMarkdown', () => {
         secondOpinionRecovered: 0,
         secondOpinionThreshold: 0.5,
         secondOpinionBaseFloor: 0,
+        policyOverruledRejections: 0,
+        policyOverruledAcceptances: 0,
         unparseable: 0,
         circuitOpen: 0,
         requestFailed: 0,
@@ -322,5 +324,16 @@ describe('renderTgtmMarkdown', () => {
     expect(withBeyond).toContain('2 of 403 boundary pairs evaluated');
     expect(withBeyond).toContain('3 beyond-margin read, 2 kept on an unsure rejection');
     expect(withBeyond).not.toContain('below-cut read');
+    const withPolicy = renderTgtmMarkdown({
+      ...report,
+      gate: {
+        ...report.gate!,
+        policyOverruledRejections: 3,
+        policyOverruledAcceptances: 1,
+      },
+    });
+    expect(withPolicy).toContain(
+      'the calibrated policy overruled 3 rejection(s) and 1 acceptance(s)',
+    );
   });
 });

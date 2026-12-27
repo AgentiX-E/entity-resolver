@@ -5,6 +5,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
+import { calibrateGatePolicy } from '../../packages/entity-resolver/dist/index.js';
 import {
   OPEN_SANCTIONS_DATASET,
   OS_PUBLISHED_BASELINES,
@@ -280,6 +281,38 @@ describe('bounded LLM gate on the pairwise board', () => {
       const markdown = renderOpenSanctionsMarkdown({ ...reading, sample: 'synthetic-gate' });
       expect(markdown).toContain('Bounded LLM gate');
       expect(markdown).toContain('Gate cost:');
+    });
+  });
+
+  it('keeps rejections the calibrated policy overrules and counts them', async () => {
+    // One rejection stratum covering every above-cut base: 34 of 40 audit
+    // rejections are true matches, so the policy keeps the boundary rejects.
+    const policy = calibrateGatePolicy(
+      Array.from({ length: 40 }, (_, i) => ({ base: 0.8, verdict: 0.1, positive: i < 34 })),
+      { rejectionEdges: [0.5] },
+    );
+    await withFakeProvider(0.1, async (baseUrl) => {
+      const reading = await scoreOpenSanctionsPairs(pairs, {
+        randomPairs: 200,
+        gate: {
+          apiKey: 'test-key',
+          apiBaseUrl: baseUrl,
+          pairsPerRun: 2,
+          threshold: 0.5,
+          secondOpinion: true,
+          policy,
+        },
+      });
+      const gate = reading.gate!;
+      expect(gate.evaluated).toBeGreaterThan(0);
+      expect(gate.policyOverruledRejections).toBe(gate.evaluated);
+      expect(gate.policyOverruledAcceptances).toBe(0);
+      expect(gate.gatedPairs).toBe(reading.pairs);
+      expect(gate.secondOpinionEvaluated).toBe(0);
+      const markdown = renderOpenSanctionsMarkdown({ ...reading, sample: 'synthetic-policy' });
+      expect(markdown).toContain(
+        `the calibrated policy overruled ${gate.evaluated} rejection(s) and 0 acceptance(s)`,
+      );
     });
   });
 

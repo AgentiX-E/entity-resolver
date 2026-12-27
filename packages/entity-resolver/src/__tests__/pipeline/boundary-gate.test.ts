@@ -25,6 +25,7 @@ import {
 } from '../../pipeline/boundary-gate.js';
 import type { BoundaryGateConfig } from '../../pipeline/boundary-gate.js';
 import { resetCircuitBreaker } from '../../llm/scorer.js';
+import { calibrateGatePolicy } from '../../pipeline/gate-policy.js';
 import type { ScoredPair } from '../../types/core.js';
 
 /** A pair with both scores set, which is what the pipeline produces. */
@@ -1017,6 +1018,244 @@ describe('applyGate — the second opinion', () => {
       { key: '1:1', score: 0.95, recovered: true },
     ]);
     expect(kept).toStrictEqual([pairs[0]]);
+  });
+});
+
+describe('runBoundaryGate — the calibrated policy', () => {
+  /** A policy whose rejection table overrules the saturated bin and nothing else. */
+  const rejectionPolicy = () =>
+    calibrateGatePolicy([
+      ...Array.from({ length: 40 }, (_, i) => ({
+        base: 0.9995,
+        verdict: 0.05,
+        positive: i < 34,
+      })),
+    ]);
+  /** A policy whose acceptance table refuses a low-verdict acceptance. */
+  const acceptancePolicy = () =>
+    calibrateGatePolicy([
+      ...Array.from({ length: 10 }, (_, i) => ({ base: 0.8, verdict: 0.75, positive: i < 1 })),
+    ]);
+
+  it('keeps a rejection the policy overrules, at its base score, and counts it', async () => {
+    stubByPrompt(0.05, () => 0.05);
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.9995), pair(1, 1, 0.6)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 2, policy: rejectionPolicy() }),
+      0.5,
+    );
+    // The saturated rejection is kept; the unsupported one still stands.
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([0]);
+    expect(outcome.pairs[0]?.probability).toBe(0.9995);
+    expect(outcome.report.policyOverruledRejections).toBe(1);
+    expect(outcome.report.policyOverruledAcceptances).toBe(0);
+  });
+
+  it('does not spend the second opinion on a rejection the policy already overruled', async () => {
+    const prompts = stubByPrompt(0.9, () => 0.05);
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.9995)],
+      { left: NAMED },
+      baseConfig({
+        pairsPerRun: 1,
+        secondOpinion: true,
+        secondOpinionBaseFloor: 0.999,
+        policy: rejectionPolicy(),
+      }),
+      0.5,
+    );
+    expect(prompts).toHaveLength(1);
+    expect(outcome.secondOpinions).toStrictEqual([]);
+    expect(outcome.report.secondOpinionEvaluated).toBe(0);
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([0]);
+  });
+
+  it('still re-asks a rejection the policy trusts', async () => {
+    const prompts = stubByPrompt(0.9, () => 0.05);
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.6)],
+      { left: NAMED },
+      baseConfig({
+        pairsPerRun: 1,
+        secondOpinion: true,
+        secondOpinionBaseFloor: 0,
+        policy: rejectionPolicy(),
+      }),
+      0.5,
+    );
+    expect(prompts).toHaveLength(2);
+    expect(outcome.report.secondOpinionRecovered).toBe(1);
+    expect(outcome.report.policyOverruledRejections).toBe(0);
+  });
+
+  it('drops an acceptance the policy overrules and counts it', async () => {
+    stubByPrompt(0.75, () => 0.75);
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.8)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 1, policy: acceptancePolicy() }),
+      0.5,
+    );
+    expect(outcome.pairs).toStrictEqual([]);
+    expect(outcome.report.accepted).toBe(1);
+    expect(outcome.report.policyOverruledAcceptances).toBe(1);
+    expect(outcome.report.policyOverruledRejections).toBe(0);
+  });
+
+  it('keeps an acceptance the policy does not overrule', async () => {
+    stubByPrompt(0.75, () => 0.75);
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.8)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 1, policy: rejectionPolicy() }),
+      0.5,
+    );
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([0]);
+    expect(outcome.report.policyOverruledAcceptances).toBe(0);
+  });
+
+  it('counts only margin decisions: below-side and neutral verdicts are never overruled', async () => {
+    stubByPrompt(0.05, () => 0.05);
+    const belowOutcome = await runBoundaryGate(
+      [pair(0, 0, 0.9995), pair(1, 1, 0.3)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 1, belowPairs: 1, policy: rejectionPolicy() }),
+      0.5,
+    );
+    expect(belowOutcome.report.policyOverruledRejections).toBe(1);
+    expect(belowOutcome.report.policyOverruledAcceptances).toBe(0);
+    expect(belowOutcome.report.belowEvaluated).toBe(1);
+    expect(belowOutcome.report.promoted).toBe(0);
+    expect(belowOutcome.pairs.map((p) => p.rightId)).toStrictEqual([0, 1]);
+
+    stubByPrompt(0.5, () => 0.5);
+    const neutralOutcome = await runBoundaryGate(
+      [pair(0, 0, 0.9995)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 1, policy: rejectionPolicy() }),
+      0.5,
+    );
+    expect(neutralOutcome.report.neutral).toBe(1);
+    expect(neutralOutcome.report.policyOverruledRejections).toBe(0);
+    expect(neutralOutcome.pairs.map((p) => p.rightId)).toStrictEqual([0]);
+  });
+
+  it('does not count an unread pair when the budget stops the run', async () => {
+    stubByPrompt(0.05, () => 0.05);
+    const pairs = Array.from({ length: 6 }, (_, i) => pair(i, i, 0.9995));
+    const outcome = await runBoundaryGate(
+      pairs,
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 6, tokenBudget: 30, policy: rejectionPolicy() }),
+      0.5,
+    );
+    expect(outcome.report.stoppedForBudget).toBe(true);
+    expect(outcome.report.evaluated).toBe(5);
+    expect(outcome.report.policyOverruledRejections).toBe(5);
+    // The unread pair is kept untouched, and every overruled rejection too.
+    expect(outcome.pairs).toHaveLength(6);
+  });
+
+  it('counts an overruled rejection across a separate right-hand pool', async () => {
+    // With a separate right pool the prompt right id is shifted by the left
+    // pool size; the tally must undo that shift like the verdict keys do.
+    stubByPrompt(0.1, () => 0.1);
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.9995)],
+      { left: [{ name: 'Acme Widget' }], right: [{ name: 'Zenith Bracket' }] },
+      baseConfig({ pairsPerRun: 1, policy: rejectionPolicy() }),
+      0.5,
+    );
+    expect(outcome.report.policyOverruledRejections).toBe(1);
+    expect(outcome.pairs.map((p) => `${p.leftId}:${p.rightId}`)).toStrictEqual(['0:0']);
+  });
+
+  it('leaves the decision untouched when no policy is configured', async () => {
+    stubByPrompt(0.05, () => 0.05);
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.9995)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 1 }),
+      0.5,
+    );
+    expect(outcome.pairs).toStrictEqual([]);
+    expect(outcome.report.policyOverruledRejections).toBe(0);
+    expect(outcome.report.policyOverruledAcceptances).toBe(0);
+  });
+});
+
+describe('applyGate — the calibrated policy', () => {
+  const policy = calibrateGatePolicy([
+    ...Array.from({ length: 40 }, (_, i) => ({ base: 0.9995, verdict: 0.05, positive: i < 34 })),
+  ]);
+
+  it('keeps an overruled rejection at its base score', () => {
+    const pairs = [pair(0, 0, 0.9995)];
+    const kept = applyGate(
+      pairs,
+      [{ key: '0:0', score: 0.05, side: 'above' }],
+      'gate',
+      0.5,
+      0.5,
+      0.9,
+      [],
+      policy,
+    );
+    expect(kept).toStrictEqual(pairs);
+  });
+
+  it('never overrules a beyond-band rejection', () => {
+    const pairs = [pair(0, 0, 0.9995)];
+    const kept = applyGate(
+      pairs,
+      [{ key: '0:0', score: 0.05, side: 'beyond' }],
+      'gate',
+      0.5,
+      0.25,
+      0.9,
+      [],
+      policy,
+    );
+    expect(kept).toStrictEqual([]);
+  });
+
+  it('leaves a below-cut pair to the promotion rule', () => {
+    const below = pair(0, 0, 0.4);
+    const kept = applyGate(
+      [below],
+      [{ key: '0:0', score: 0.05, side: 'below' }],
+      'gate',
+      0.5,
+      0.5,
+      0.9,
+      [],
+      policy,
+    );
+    // A below-side rejection stays cut: the rejection table only answers the
+    // margin, and the pair is not lifted.
+    expect(kept).toStrictEqual([below]);
+  });
+
+  it('drops an acceptance the policy overrules and keeps a neutral verdict', () => {
+    const refuse = calibrateGatePolicy([
+      ...Array.from({ length: 10 }, (_, i) => ({ base: 0.8, verdict: 0.75, positive: i < 1 })),
+    ]);
+    const pairs = [pair(0, 0, 0.8), pair(1, 1, 0.8)];
+    const kept = applyGate(
+      pairs,
+      [
+        { key: '0:0', score: 0.75, side: 'above' },
+        { key: '1:1', score: 0.5, side: 'above' },
+      ],
+      'gate',
+      0.5,
+      0.5,
+      0.9,
+      [],
+      refuse,
+    );
+    expect(kept.map((p) => p.rightId)).toStrictEqual([1]);
   });
 });
 

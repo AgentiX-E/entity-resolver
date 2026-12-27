@@ -569,6 +569,23 @@ export type {
   GateSecondOpinion,
   GateVerdict,
 } from './pipeline/boundary-gate.js';
+export {
+  calibrateGatePolicy,
+  clopperPearsonLowerBound,
+  clopperPearsonUpperBound,
+  rejectionPolicyOverrules,
+  acceptancePolicyOverrules,
+  DEFAULT_REJECTION_EDGES,
+  DEFAULT_ACCEPTANCE_EDGES,
+  DEFAULT_POLICY_CONFIDENCE,
+  DEFAULT_POLICY_MIN_SUPPORT,
+} from './pipeline/gate-policy.js';
+export type {
+  GatePolicy,
+  GatePolicyBin,
+  GatePolicyOptions,
+  GatePolicyRow,
+} from './pipeline/gate-policy.js';
 export { toCanonicalResult } from './pipeline/canonical.js';
 export type {
   CanonicalCluster,

@@ -505,6 +505,10 @@ export interface TgtmGateReading {
   readonly secondOpinionThreshold: number;
   /** Base score an above-margin rejection needed to be re-asked. */
   readonly secondOpinionBaseFloor: number;
+  /** Above-margin rejections the calibrated policy kept instead. */
+  readonly policyOverruledRejections: number;
+  /** Acceptances the calibrated policy dropped instead. */
+  readonly policyOverruledAcceptances: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
   readonly requestFailed: number;
@@ -591,6 +595,9 @@ export function renderTgtmMarkdown(report: TgtmBoardReport): string {
               : '') +
             (report.gate.secondOpinionEvaluated > 0
               ? `; ${report.gate.secondOpinionEvaluated} rejected above-cut pairs re-asked with the conflict prompt, ${report.gate.secondOpinionRecovered} recovered at verdict >= ${report.gate.secondOpinionThreshold}`
+              : '') +
+            (report.gate.policyOverruledRejections > 0 || report.gate.policyOverruledAcceptances > 0
+              ? `; the calibrated policy overruled ${report.gate.policyOverruledRejections} rejection(s) and ${report.gate.policyOverruledAcceptances} acceptance(s)`
               : '') +
             `); ` +
             `${report.gate.promptTokens} prompt + ${report.gate.completionTokens} completion tokens = ` +
@@ -721,6 +728,7 @@ export async function runTgtmCompanyBoard(
         ...(gateOptions.secondOpinionBaseFloor === undefined
           ? {}
           : { secondOpinionBaseFloor: gateOptions.secondOpinionBaseFloor }),
+        ...(gateOptions.policy === undefined ? {} : { policy: gateOptions.policy }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
           ? {}
@@ -760,6 +768,8 @@ export async function runTgtmCompanyBoard(
       secondOpinionRecovered: report.secondOpinionRecovered,
       secondOpinionThreshold: report.secondOpinionThreshold,
       secondOpinionBaseFloor: report.secondOpinionBaseFloor,
+      policyOverruledRejections: report.policyOverruledRejections,
+      policyOverruledAcceptances: report.policyOverruledAcceptances,
       unparseable: report.unparseable,
       circuitOpen: report.circuitOpen,
       requestFailed: report.requestFailed,
