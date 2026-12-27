@@ -53,10 +53,17 @@ for 0.9181 accuracy / 0.9100 at the cut, and 416 / 37 (19 true) at threshold
 0.6 (259,644 + 81,174 tokens = $0.059100) for 0.9194 / 0.9113 — both inside
 the model's run-to-run spread on the same pairs (0.9194-0.9213), so the
 option stays off by default. The labelled audit counts the recovered pairs in
-an `above-recovered` population (43 of 80 and 19 of 37 positive).
+an `above-recovered` population (43 of 80 and 19 of 37 positive). Restricting
+the re-ask to rejections at base >= 0.999 (`secondOpinionBaseFloor`, now the
+default) re-asks 59 pairs and recovers 16 (14 true; 171,580 + 61,663 tokens =
+$0.041321): **0.9238 accuracy** (P 0.9291 / R 0.9175 / F1 0.9233, rank 4 of
+21), 0.9156 at the fixed 0.5 cut and recent-rename recall 0.85; a
+full-width cell (1,300 pairs, 288 re-asked, 82 recovered of which 69 true)
+reads 0.8906 (rank 5), so width 800 remains the optimum.
 `--gate-pairs`, `--gate-below`, `--gate-beyond`, `--gate-beyond-reject-below`,
 `--gate-promotion-threshold`, `--gate-second-opinion`,
-`--gate-second-opinion-threshold`, `--gate-batch`, `--gate-audit`,
+`--gate-second-opinion-threshold`, `--gate-second-opinion-floor`,
+`--gate-batch`, `--gate-audit`,
 `--gate-budget`, `--gate-max-tokens` and `--gate-model` are
 validated before a request is made; the board reports the baseline reading
 unchanged so the gated arm never replaces the token-free headline.

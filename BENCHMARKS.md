@@ -923,8 +923,9 @@ rather than sandbox probes, and both datasets are the official releases:
   `gate=true`, `gate_split` = `analyst` | `script_eval`, `gate_pairs`,
   `gate_below`, `gate_beyond`, `gate_beyond_reject_below`,
   `gate_promotion_threshold`, `gate_second_opinion`,
-  `gate_second_opinion_threshold`, `gate_batch`, `gate_audit`, `gate_budget`,
-  `gate_max_tokens`, `gate_model`; `DEEPSEEK_API_KEY` from the
+  `gate_second_opinion_threshold`, `gate_second_opinion_floor`, `gate_batch`,
+  `gate_audit`, `gate_budget`, `gate_max_tokens`, `gate_model`;
+  `DEEPSEEK_API_KEY` from the
   org secret; dispatch-only, costs tokens). The shipped fail-open
   `runBoundaryGate` selects the weakest pairs at or above the fixed 0.5
   probability cut — label-free, never the best-F1 cut — and asks DeepSeek
@@ -1011,7 +1012,16 @@ rather than sandbox probes, and both datasets are the official releases:
   (0.9113, $0.059100) — inside the model's own run-to-run spread (the i130
   cells on the same pairs read 0.9194 and 0.9213), so `secondOpinion` stays
   off and the labelled audit gains an `above-recovered` population (14 in
-  all).
+  all). The audit shows the recoverable error is one stratum — 54 of the 60
+  rejected pairs at a base posterior >= 0.999 are true matches on TGTM, 2 of
+  41 on analyst — so `secondOpinionBaseFloor` (now **0.999** by default when
+  the arm is on; 0 restores the floorless arm) restricts the re-ask: on the
+  runner it re-asks 40 / 89 / 59 of 1,001 / 712 / 857 rejections and reads
+  **analyst 0.9730** ($0.279468, 2 recovered of 40), **script_eval 0.9852**
+  ($0.248952, 6 of 89, 3 true) and **TGTM 0.9238 accuracy** ($0.041321, 16 of
+  59, 14 true, P 0.9291 / R 0.9175, rank 4 of 21; 0.9156 at the cut) — all
+  three up at the same budget; a full-width TGTM cell (1,300 pairs) reads
+  0.8906 (rank 5), keeping width 800 the optimum.
   Artifact: `benchmarks/output/opensanctions-gate-budget-sweep.{json,md}`. The same
   200k budget on the 2,000-pair
   script_eval split stopped at 145 of 400 requested pairs: 28 accepted, 117

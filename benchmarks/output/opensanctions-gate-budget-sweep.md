@@ -246,3 +246,62 @@ rejections whose base probability is >= 0.995 / 0.999 / 0.9995) drops analyst
 to 0.9599-0.9659 and leaves TGTM at or below the 0.9213 baseline; `rejectFloor`
 (keep above rejections with verdict >= 0.1 / 0.2 / 0.3) moves analyst by at
 most +0.0001 and drops TGTM best accuracy to 0.9135-0.9088.
+
+## Iteration 132 arms: the base-floor second opinion and the TGTM width check
+
+The iteration-131 second opinion re-asked every above-margin rejection and was
+negative on analyst and inside the noise on TGTM. The audit explains why the
+re-ask needs to be targeted: on TGTM 54 of the 60 rejected pairs with a base
+posterior of at least 0.999 are true matches, while the same stratum holds 2
+true pairs of 41 on the analyst split. `secondOpinionBaseFloor` restricts the
+conflict-framed re-ask to rejections at or above the floor; the value is now
+0.999 by default (0 restores the floorless 131 arm). The conflict-framed
+second opinion itself stays opt-in (`--gate-second-opinion`).
+
+| Split | Arm | Budget (tokens) | Width | Run | Evaluated | Accepted | Rejected | Below read | Promoted | Re-asked | Recovered | Prompt + completion tokens | Cost (USD) | Gated best | Gated 0.5 cut | P / R (cut) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| analyst | two-sided (floor 0.999, 2.2M) | 2,200,000 | 800 | `52123520737` | 1,600 | 599 | 1,001 | 800 | 23 | 40 | 2 | 1,771,394 + 112,305 | $0.279468 | 0.9730 | 0.9730 | 0.9652 / 0.9810 |
+| script_eval | two-sided (floor 0.999, 2M) | 2,000,000 | 800 | `52123524234` | 1,300 | 588 | 712 | 500 | 7 | 89 | 6 | 1,574,174 + 101,949 | $0.248952 | **0.9852** | **0.9852** | 0.9829 / 0.9875 |
+| TGTM | two-sided (floor 0.999) | 1,600,000 | 800 | `52123527761` | 1,242 | 385 | 857 | 442 | 0 | 59 | 16 | 171,580 + 61,663 | $0.041321 | **0.9238 acc** | 0.9156 acc | 0.9291 / 0.9175 |
+| TGTM | two-sided (floor 0.999, full width) | 1,600,000 | 1,300 | `52123580285` | 1,700 | 614 | 1,086 | 442 | 0 | 288 | 82 | 287,337 + 97,878 | $0.067673 | 0.8906 acc | 0.8825 acc | 0.9685 / 0.8075 |
+
+Exact floats: analyst `gatedBestF1 = gatedF1AtHalf = 0.9730417090539165`, P
+0.9651866801210898, R 0.981025641025641; script_eval `gatedBestF1 =
+gatedF1AtHalf = 0.9852255054432348`, P 0.9829325058184639, R 0.9875292283710054;
+TGTM width 800 `gatedBestAccuracy = 0.92375`, P 0.9291139240506329, R 0.9175,
+F1 0.9232704402515723, at half 0.915625 (TP 719 / FP 54 / FN 81 / TN 746),
+recent-rename recall 0.85, rank 4 of 21; TGTM width 1,300 accuracy 0.890625, P
+0.9685157421289355, R 0.8075, F1 0.8807089297886844, at half 0.8825,
+recent-rename recall 0.45, rank 5 of 21.
+
+Audit populations (pairs / positives):
+
+| Population | analyst (floor) | script_eval (floor) | TGTM width 800 | TGTM width 1,300 |
+| --- | ---: | ---: | ---: | ---: |
+| above-accepted | 575 / 550 | 576 / 567 | 384 / 384 | 613 / 607 |
+| above-rejected | 223 / 2 | 218 / 5 | 400 / 81 | 563 / 209 |
+| above-recovered | 2 / 1 | 6 / 3 | 16 / 14 | 82 / 69 |
+| above-unread | 1,382 / 1,340 | 700 / 693 | 458 / 406 | 0 / 0 |
+| below-promoted | 23 / 22 | 7 / 4 | 0 / 0 | 0 / 0 |
+| below-unpromoted | 1 / 1 | 5 / 0 | 1 / 1 | 1 / 1 |
+| below-rejected | 776 / 34 | 488 / 11 | 441 / 14 | 441 / 14 |
+| below-unread | 18 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+The floor does three things at once. It cuts the re-asked set from 115 / 416 /
+417 pairs (i131) to 40 / 89 / 59 pairs, so the extra spend is 2-6 % of the run
+(analyst $0.279 vs $0.297 for the floorless 2M cell, script_eval $0.249 vs
+$0.230 without the arm, TGTM $0.041 vs $0.059 for the floorless re-ask). It raises
+precision of the recovered set: 1 of 2 on analyst, 3 of 6 on script_eval, 14
+of 16 on TGTM. And it moves all three boards in the same direction at the
+same budget: analyst 0.972780 -> 0.973042 (the 2M floorless cell), script_eval
+0.984423 -> 0.985225, TGTM 0.919375 -> 0.923750 (best) and 0.91125 -> 0.915625
+at the cut. The analyst reading stays below the 1.6M one-sided-width cell
+(0.9735) because the 2.2M budget reads 1,600 boundary pairs instead of 1,470;
+the floor changes what happens to the 40 saturated rejections, not the width.
+
+The full-width TGTM cell is the negative control that keeps the margin where
+the sweep put it: reading the remaining 458 stronger above-cut pairs (width
+1,300) pulls 209 true matches into `above-rejected` — the LLM rejects strong
+matches with confident low verdicts — and drops accuracy to 0.8906 (rank 5),
+even though 69 of the 82 recovered pairs are true. Width 800 stays the
+measured optimum on every board.

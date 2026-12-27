@@ -11,8 +11,9 @@
     "gateThreshold": 0.5,
     "gatePromotionThreshold": 0.9,
     "gateMaxTokensNote": "600 in the 8a6800a..i128 cells, 900 from i130 (shipped default)",
-    "gateSecondOpinion": "opt-in arm (default off); measured in iteration 131 on analyst and TGTM",
-    "gateSecondOpinionNote": "the conflict-framed re-ask of above-margin rejections shares the run budget; at the 1.6M analyst arm the first pass spends it, so the 2M cell is the one that reads it"
+    "gateSecondOpinion": "opt-in arm (default off); 0.999-floor arm measured on analyst, script_eval and TGTM in iteration 132",
+    "gateSecondOpinionNote": "the conflict-framed re-ask of above-margin rejections shares the run budget; at the 1.6M analyst arm the first pass spends it, so the 2M cell is the one that reads it",
+    "gateSecondOpinionFloor": "secondOpinionBaseFloor defaults to 0.999 since i132 (0 = re-ask every rejection, the i131 arm)"
   },
   "baseline": {
     "bestF1": 0.943716268311488,
@@ -430,6 +431,69 @@
           0
         ]
       }
+    },
+    {
+      "arm": "two-sided (second opinion, floor 0.999, 2.2M)",
+      "budgetTokens": 2200000,
+      "pairsPerRun": 800,
+      "belowPairs": 800,
+      "promotionThreshold": 0.9,
+      "secondOpinion": true,
+      "secondOpinionThreshold": 0.5,
+      "secondOpinionBaseFloor": 0.999,
+      "runId": 52123520737,
+      "evaluated": 1600,
+      "accepted": 599,
+      "rejected": 1001,
+      "belowEvaluated": 800,
+      "promoted": 23,
+      "secondOpinionEvaluated": 40,
+      "secondOpinionRecovered": 2,
+      "promptTokens": 1771394,
+      "completionTokens": 112305,
+      "costUSD": 0.27946800000000016,
+      "gatedPairs": 2777,
+      "stoppedForBudget": false,
+      "gatedBestF1": 0.9730417090539165,
+      "gatedF1AtHalf": 0.9730417090539166,
+      "gatedBestPrecision": 0.9651866801210898,
+      "gatedBestRecall": 0.981025641025641,
+      "gatedPrecisionAtHalf": 0.9651866801210898,
+      "gatedRecallAtHalf": 0.981025641025641,
+      "auditPopulations": {
+        "above-accepted": [
+          575,
+          550
+        ],
+        "above-rejected": [
+          223,
+          2
+        ],
+        "above-recovered": [
+          2,
+          1
+        ],
+        "above-unread": [
+          1382,
+          1340
+        ],
+        "below-promoted": [
+          23,
+          22
+        ],
+        "below-unpromoted": [
+          1,
+          1
+        ],
+        "below-rejected": [
+          776,
+          34
+        ],
+        "below-unread": [
+          18,
+          0
+        ]
+      }
     }
   ],
   "scriptEval": {
@@ -587,6 +651,65 @@
           "below-neutral": [
             1,
             0
+          ]
+        }
+      },
+      {
+        "arm": "two-sided (second opinion, floor 0.999, 2M)",
+        "budgetTokens": 2000000,
+        "pairsPerRun": 800,
+        "belowPairs": 800,
+        "promotionThreshold": 0.9,
+        "secondOpinion": true,
+        "secondOpinionThreshold": 0.5,
+        "secondOpinionBaseFloor": 0.999,
+        "runId": 52123524234,
+        "evaluated": 1300,
+        "accepted": 588,
+        "rejected": 712,
+        "belowEvaluated": 500,
+        "promoted": 7,
+        "secondOpinionEvaluated": 89,
+        "secondOpinionRecovered": 6,
+        "promptTokens": 1574174,
+        "completionTokens": 101949,
+        "costUSD": 0.24895199999999995,
+        "gatedPairs": 1782,
+        "stoppedForBudget": false,
+        "gatedBestF1": 0.9852255054432348,
+        "gatedF1AtHalf": 0.9852255054432348,
+        "gatedBestPrecision": 0.9829325058184639,
+        "gatedBestRecall": 0.9875292283710054,
+        "gatedPrecisionAtHalf": 0.9829325058184639,
+        "gatedRecallAtHalf": 0.9875292283710054,
+        "auditPopulations": {
+          "above-accepted": [
+            576,
+            567
+          ],
+          "above-rejected": [
+            218,
+            5
+          ],
+          "above-recovered": [
+            6,
+            3
+          ],
+          "above-unread": [
+            700,
+            693
+          ],
+          "below-promoted": [
+            7,
+            4
+          ],
+          "below-unpromoted": [
+            5,
+            0
+          ],
+          "below-rejected": [
+            488,
+            11
           ]
         }
       }
@@ -782,6 +905,110 @@
           "above-unread": [
             458,
             406
+          ],
+          "below-unpromoted": [
+            1,
+            1
+          ],
+          "below-rejected": [
+            441,
+            14
+          ]
+        }
+      },
+      {
+        "arm": "two-sided (second opinion, floor 0.999, width 800)",
+        "budgetTokens": 1600000,
+        "pairsPerRun": 800,
+        "belowPairs": 800,
+        "secondOpinion": true,
+        "secondOpinionThreshold": 0.5,
+        "secondOpinionBaseFloor": 0.999,
+        "runId": 52123527761,
+        "evaluated": 1242,
+        "accepted": 385,
+        "rejected": 857,
+        "belowEvaluated": 442,
+        "promoted": 0,
+        "secondOpinionEvaluated": 59,
+        "secondOpinionRecovered": 16,
+        "promptTokens": 171580,
+        "completionTokens": 61663,
+        "costUSD": 0.04132100000000026,
+        "stoppedForBudget": false,
+        "gatedBestAccuracy": 0.92375,
+        "gatedBestPrecision": 0.9291139240506329,
+        "gatedBestRecall": 0.9175,
+        "gatedBestF1": 0.9232704402515723,
+        "gatedAtHalfAccuracy": 0.915625,
+        "gatedRecentRenameRecall": 0.85,
+        "gatedRank": 4,
+        "auditPopulations": {
+          "above-accepted": [
+            384,
+            384
+          ],
+          "above-rejected": [
+            400,
+            81
+          ],
+          "above-recovered": [
+            16,
+            14
+          ],
+          "above-unread": [
+            458,
+            406
+          ],
+          "below-unpromoted": [
+            1,
+            1
+          ],
+          "below-rejected": [
+            441,
+            14
+          ]
+        }
+      },
+      {
+        "arm": "two-sided (second opinion, floor 0.999, width 1300)",
+        "budgetTokens": 1600000,
+        "pairsPerRun": 1300,
+        "belowPairs": 800,
+        "secondOpinion": true,
+        "secondOpinionThreshold": 0.5,
+        "secondOpinionBaseFloor": 0.999,
+        "runId": 52123580285,
+        "evaluated": 1700,
+        "accepted": 614,
+        "rejected": 1086,
+        "belowEvaluated": 442,
+        "promoted": 0,
+        "secondOpinionEvaluated": 288,
+        "secondOpinionRecovered": 82,
+        "promptTokens": 287337,
+        "completionTokens": 97878,
+        "costUSD": 0.06767300000000051,
+        "stoppedForBudget": false,
+        "gatedBestAccuracy": 0.890625,
+        "gatedBestPrecision": 0.9685157421289355,
+        "gatedBestRecall": 0.8075,
+        "gatedBestF1": 0.8807089297886844,
+        "gatedAtHalfAccuracy": 0.8825,
+        "gatedRecentRenameRecall": 0.45,
+        "gatedRank": 5,
+        "auditPopulations": {
+          "above-accepted": [
+            613,
+            607
+          ],
+          "above-rejected": [
+            563,
+            209
+          ],
+          "above-recovered": [
+            82,
+            69
           ],
           "below-unpromoted": [
             1,
