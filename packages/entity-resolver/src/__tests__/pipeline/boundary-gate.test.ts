@@ -717,8 +717,10 @@ describe('runBoundaryGate — the beyond band', () => {
 
   it('batches the gate prompts when pairsPerPrompt is set', async () => {
     let calls = 0;
-    vi.stubGlobal('fetch', () => {
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
       calls++;
+      bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
       return Promise.resolve(
         new Response(
           JSON.stringify({
@@ -741,7 +743,7 @@ describe('runBoundaryGate — the beyond band', () => {
     const outcome = await runBoundaryGate(
       [pair(0, 0, 0.6), pair(1, 1, 0.62)],
       { left: RECORDS },
-      baseConfig({ pairsPerRun: 2, pairsPerPrompt: 2 }),
+      baseConfig({ pairsPerRun: 2, pairsPerPrompt: 2, maxTokensPerPair: 400 }),
       0.5,
     );
 
@@ -752,5 +754,27 @@ describe('runBoundaryGate — the beyond band', () => {
     expect(outcome.report.promptTokens).toBe(30);
     expect(outcome.report.completionTokens).toBe(6);
     expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([0]);
+    // The completion cap is per pair: a two-pair prompt may write two entries.
+    expect(bodies[0]?.max_tokens).toBe(800);
+  });
+
+  it('refuses a non-positive or fractional pairsPerPrompt before calling the provider', async () => {
+    let calls = 0;
+    vi.stubGlobal('fetch', () => {
+      calls++;
+      return Promise.resolve(answer(0.9));
+    });
+
+    for (const pairsPerPrompt of [0, -1, 1.5]) {
+      await expect(
+        runBoundaryGate(
+          [pair(0, 0, 0.6)],
+          { left: RECORDS },
+          baseConfig({ pairsPerRun: 1, pairsPerPrompt }),
+          0.5,
+        ),
+      ).rejects.toThrow('pairsPerPrompt must be a positive integer');
+    }
+    expect(calls).toBe(0);
   });
 });

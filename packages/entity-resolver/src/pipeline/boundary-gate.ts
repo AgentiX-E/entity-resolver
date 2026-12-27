@@ -165,7 +165,13 @@ export interface BoundaryGateConfig {
    * optimum. Pair it with `tokenBudget` when the provider bill must be bounded.
    */
   readonly pairsPerRun?: number;
-  /** Token ceiling per request (default: 900). */
+  /**
+   * Completion token ceiling per pair (default: 900).
+   *
+   * A single-pair request gets exactly this cap; a batched prompt carrying
+   * `pairsPerPrompt` pairs gets one cap per pair so a group cannot truncate
+   * its JSON array down to a single-pair budget.
+   */
   readonly maxTokensPerPair?: number;
   /**
    * Hard ceiling on total tokens (prompt + completion) for the whole run.
@@ -524,10 +530,16 @@ export async function runBoundaryGate(
   const gateThreshold = config.gateThreshold ?? GATE_THRESHOLD;
   const beyondRejectBelow = config.beyondRejectBelow ?? gateThreshold;
   const pairsPerRun = config.pairsPerRun ?? DEFAULT_PAIRS_PER_RUN;
+  const pairsPerPrompt = config.pairsPerPrompt ?? 1;
   const empty = emptyReport(config, threshold);
 
   if (!config.apiKey) {
     throw new LLMError('BoundaryGateConfig.apiKey is required for boundary gating');
+  }
+  if (!Number.isInteger(pairsPerPrompt) || pairsPerPrompt < 1) {
+    throw new LLMError(
+      `BoundaryGateConfig.pairsPerPrompt must be a positive integer, got ${pairsPerPrompt}`,
+    );
   }
   // A rejection confidence above the confirmation threshold would reject pairs
   // the gate accepts, so the value is rejected rather than clamped: a typo
@@ -578,7 +590,10 @@ export async function runBoundaryGate(
 
   const scorerConfig = {
     apiKey: config.apiKey,
-    maxTokens: config.maxTokensPerPair ?? DEFAULT_MAX_TOKENS_PER_PAIR,
+    // The cap is per pair: a prompt carrying several pairs may write one
+    // entry per pair, so its ceiling scales with the group size instead of
+    // truncating a batched JSON array back to a single-pair budget.
+    maxTokens: (config.maxTokensPerPair ?? DEFAULT_MAX_TOKENS_PER_PAIR) * pairsPerPrompt,
     ...(config.provider === undefined ? {} : { provider: config.provider }),
     ...(config.model === undefined ? {} : { model: config.model }),
     ...(config.apiBaseUrl === undefined ? {} : { apiBaseUrl: config.apiBaseUrl }),
