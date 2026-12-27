@@ -919,15 +919,38 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
             { label: 'weak_match', threshold: thresholds.weak },
           ],
         };
-        if (f.semanticType !== 'product' || f.modelCoded !== true) return [base];
+        const extra: ComparisonSpec[] = [];
+        // A place-name column gets a second comparison over the same values.
+        // `levenshtein` is an unforgiving edit distance on multi-word or
+        // abbreviated city names ("ST LOUIS" vs "SAINT LOUIS" is one edit away
+        // from a near miss on a short string), while `ensemble` keeps the best
+        // of Jaro-Winkler, token-sort and a weighted Soundex match. Measuring
+        // both as separate pieces of evidence lets the model weight how much a
+        // place-name agreement is worth on the corpus at hand. Two-character
+        // subdivision codes (state/province abbreviations) stay on the single
+        // edit distance: a phonetic or prefix credit on a two-letter code is
+        // noise. Measured zero-config on the TGTM company-matching board:
+        // accuracy 0.8269 -> 0.8481, best F1 0.8346 -> 0.8523.
+        if (f.semanticType === 'city' && f.avgLength >= 3) {
+          extra.push({
+            field: f.name,
+            name: `${f.name}_ensemble`,
+            scorerName: 'ensemble',
+            levels: [
+              { label: 'exact_match', threshold: thresholds.exact },
+              { label: 'strong_match', threshold: thresholds.strong },
+              { label: 'moderate_match', threshold: thresholds.moderate },
+              { label: 'weak_match', threshold: thresholds.weak },
+            ],
+          });
+        }
         // A model-number-heavy title gets a second comparison over the digit
         // runs alone. The word cosine averages a shared long title over the one
         // mismatched model number ("Weber ... 841001" vs "... 848001" reads as
         // near-identical), while digit-token overlap separates it. Measured
         // zero-config on Abt-Buy: 0.5236 → 0.6500 F1.
-        return [
-          base,
-          {
+        if (f.semanticType === 'product' && f.modelCoded === true) {
+          extra.push({
             field: f.name,
             name: `${f.name}_digits`,
             scorerName: 'digit_token_set',
@@ -937,8 +960,9 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
               { label: 'some_shared_codes', threshold: 0.5 },
               { label: 'one_shared_code', threshold: 0.25 },
             ],
-          },
-        ];
+          });
+        }
+        return extra.length === 0 ? [base] : [base, ...extra];
       })
   );
 }
