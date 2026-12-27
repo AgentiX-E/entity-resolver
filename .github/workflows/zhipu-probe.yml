@@ -42,13 +42,92 @@ jobs:
                   print(label, "ERR", type(e).__name__, str(e)[:200])
 
           probe("single", {"model": "embedding-3", "input": "hello"})
-          probe("two", {"model": "embedding-3", "input": ["hello", "world"]})
-          probe("dims1024", {"model": "embedding-3", "input": ["hello"], "dimensions": 1024})
-          probe("dims2048", {"model": "embedding-3", "input": ["hello"], "dimensions": 2048})
           probe("batch64", {"model": "embedding-3", "input": [f"item {i}" for i in range(64)]})
-          probe("batch10", {"model": "embedding-3", "input": [f"item {i}" for i in range(10)]})
-          probe("nonascii", {"model": "embedding-3", "input": ["garmin fēnix 6x pro sapphire"]})
-          probe("quote", {"model": "embedding-3", "input": ['3m - privacy filter 27\\" wides lcd']})
           probe("empty", {"model": "embedding-3", "input": []})
-          probe("model-embedding-2", {"model": "embedding-2", "input": ["hello"]})
           PY
+
+  wire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pip install --quiet pandas
+      - name: Probe the shipped provider wire format
+        env:
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+        run: |
+          cat > probe-wire.mts <<'EOF'
+          import { STANDARD_DATASETS } from './benchmarks/configs/standard.js';
+          import { loadCsvViaPython } from './benchmarks/lib/csv.js';
+          import { openAICompatibleAdapter } from './packages/entity-resolver/dist/index.js';
+          import { ApiEmbeddingProvider } from './packages/entity-resolver/dist/node/index.js';
+
+          const key = process.env['ZHIPU_API_KEY'] ?? '';
+          const adapter = openAICompatibleAdapter('embedding-3');
+          const make = () =>
+            new ApiEmbeddingProvider({
+              name: 'zhipu:embedding-3',
+              dimensions: 2048,
+              endpoint: 'https://open.bigmodel.cn/api/paas/v4/embeddings',
+              headers: { Authorization: `Bearer ${key}` },
+              buildRequest: adapter.buildRequest,
+              parseResponse: adapter.parseResponse,
+              maxBatchSize: 64,
+              timeoutMs: 60000,
+            });
+
+          const tiny = make();
+          try {
+            const r = await tiny.embed(['hello']);
+            console.log('TINY OK', r.length, r[0]!.length);
+          } catch (e) {
+            console.log('TINY FAIL', (e as Error).message.slice(0, 300));
+          }
+
+          const ds = STANDARD_DATASETS.find((d: any) => d.name === 'WDC-Products')!;
+          const left = loadCsvViaPython(ds.leftPath, ds.encoding);
+          const right = loadCsvViaPython(ds.rightPath, ds.encoding, ds.renameColumns);
+          const seen = new Set<string>();
+          const texts: string[] = [];
+          for (const rec of [...left, ...right]) {
+            const t = String((rec as any).title ?? '').trim();
+            if (t !== '' && !seen.has(t)) {
+              seen.add(t);
+              texts.push(t);
+            }
+          }
+          const batch = texts.slice(0, 64);
+          const body = JSON.stringify({ model: 'embedding-3', input: batch });
+          console.log('BATCH', batch.length, 'bytes', Buffer.byteLength(body));
+
+          const real = make();
+          try {
+            const r = await real.embed(batch);
+            console.log('BATCH VIA PROVIDER OK', r.length, r[0]!.length);
+          } catch (e) {
+            console.log('BATCH VIA PROVIDER FAIL', (e as Error).message.slice(0, 300));
+          }
+
+          try {
+            const res = await fetch('https://open.bigmodel.cn/api/paas/v4/embeddings', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+              body,
+            });
+            console.log('BATCH VIA FETCH', res.status, (await res.text()).slice(0, 200));
+          } catch (e) {
+            console.log('FETCH ERR', (e as Error).message);
+          }
+          EOF
+          node --import tsx probe-wire.mts
