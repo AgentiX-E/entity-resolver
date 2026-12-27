@@ -6,7 +6,11 @@
  */
 import type { IEmbeddingProvider } from '../../index.js';
 import type { ApiEmbeddingConfig } from '../../index.js';
-import { readEmbeddingUsage } from '../../embedding/adapters.js';
+import {
+  normalizeMaxInputChars,
+  readEmbeddingUsage,
+  truncateEmbeddingInput,
+} from '../../embedding/adapters.js';
 
 export type { ApiEmbeddingConfig };
 export { openAICompatibleAdapter, vertexAIAdapter } from '../../index.js';
@@ -15,12 +19,14 @@ export class BrowserApiEmbeddingProvider implements IEmbeddingProvider {
   readonly name: string;
   readonly dimensions: number;
   private _cfg: ApiEmbeddingConfig;
+  private _maxInputChars: number | undefined;
   private _ok = false;
 
   constructor(cfg: ApiEmbeddingConfig) {
     this.name = cfg.name;
     this.dimensions = cfg.dimensions;
     this._cfg = cfg;
+    this._maxInputChars = normalizeMaxInputChars(cfg.maxInputChars);
   }
 
   initialize(): Promise<void> {
@@ -36,7 +42,11 @@ export class BrowserApiEmbeddingProvider implements IEmbeddingProvider {
 
     for (let i = 0; i < texts.length; i += maxBatch) {
       const batch = texts.slice(i, i + maxBatch);
-      const body = JSON.stringify(this._cfg.buildRequest(batch));
+      const bounded =
+        this._maxInputChars === undefined
+          ? batch
+          : batch.map((text) => truncateEmbeddingInput(text, this._maxInputChars!));
+      const body = JSON.stringify(this._cfg.buildRequest(bounded));
 
       const controller = new AbortController();
       const timer = setTimeout(() => {

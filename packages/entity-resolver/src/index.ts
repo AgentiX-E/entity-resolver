@@ -717,9 +717,11 @@ export type {
   ApiEmbeddingConfig,
 } from './embedding/adapters.js';
 export {
+  normalizeMaxInputChars,
   openAICompatibleAdapter,
-  vertexAIAdapter,
   readEmbeddingUsage,
+  truncateEmbeddingInput,
+  vertexAIAdapter,
 } from './embedding/adapters.js';
 
 // LLM Adapter — model-agnostic review pipeline

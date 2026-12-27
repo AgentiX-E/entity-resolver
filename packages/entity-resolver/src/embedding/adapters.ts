@@ -20,11 +20,39 @@ export interface ApiEmbeddingConfig {
   readonly maxBatchSize?: number;
   readonly timeoutMs?: number;
   /**
+   * Maximum characters per input text when the endpoint enforces an input
+   * ceiling. Over-long texts are truncated to this many characters before the
+   * request: the local ONNX encoder truncates at its own 512-token context,
+   * while an API rejects the whole batch when one text exceeds its limit.
+   * Default: no truncation.
+   */
+  readonly maxInputChars?: number;
+  /**
    * Called with the provider-reported token usage after each successful
    * embedding request. A response without a valid usage block reports nothing
    * rather than an invented zero.
    */
   readonly onUsage?: (usage: EmbeddingUsage) => void;
+}
+
+/** Validate an optional per-text character ceiling; `undefined` means none. */
+export function normalizeMaxInputChars(value: number | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`maxInputChars must be a positive integer, got ${String(value)}`);
+  }
+  return value;
+}
+
+/**
+ * Truncate one input text to `maxChars` characters without splitting a UTF-16
+ * surrogate pair, which the JSON encoder would emit as a lone surrogate.
+ */
+export function truncateEmbeddingInput(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const cut = text.slice(0, maxChars);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
 /**

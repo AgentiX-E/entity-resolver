@@ -109,6 +109,17 @@ export const ZHIPU_EMBEDDING_DIMENSIONS = 2048;
 export const ZHIPU_EMBEDDING_ENDPOINT = 'https://open.bigmodel.cn/api/paas/v4';
 /** Official Zhipu Embedding-3 price: CNY 0.5 per million input tokens. */
 export const ZHIPU_EMBEDDING_CNY_PER_MILLION_TOKENS = 0.5;
+/**
+ * Per-text character ceiling handed to the API provider.
+ *
+ * Embedding-3 accepts at most 3,072 tokens of one text and answers HTTP 400
+ * code 1210 ("parameter error") when a single text crosses it. Measured on
+ * the longest WDC Products composite text (9,318 chars): 7,000 chars read
+ * 3,010 tokens and passed, 8,000 chars failed, so the token density reaches
+ * 0.43 tokens per character. 6,000 characters stays under the ceiling at that
+ * density while keeping almost all of a product description.
+ */
+export const ZHIPU_MAX_INPUT_CHARS = 6000;
 const ZHIPU_MAX_BATCH_SIZE = 64;
 const PROVIDER_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 
@@ -224,6 +235,7 @@ export async function createEmbeddingStudyProvider(
       readonly parseResponse: ReturnType<typeof openAICompatibleAdapter>['parseResponse'];
       readonly maxBatchSize?: number;
       readonly timeoutMs?: number;
+      readonly maxInputChars?: number;
       readonly onUsage?: (usage: { readonly promptTokens: number }) => void;
     }) => CountingProvider['inner'];
   };
@@ -238,6 +250,7 @@ export async function createEmbeddingStudyProvider(
     parseResponse: adapter.parseResponse,
     maxBatchSize: ZHIPU_MAX_BATCH_SIZE,
     timeoutMs: 60_000,
+    maxInputChars: ZHIPU_MAX_INPUT_CHARS,
     onUsage: (usage) => {
       tokens += usage.promptTokens;
     },
@@ -693,7 +706,7 @@ export function renderEmbeddingMarkdown(rows: readonly EmbeddingRow[]): string {
   const totals = embeddingStudyTotals(rows);
   const providerDetail =
     totals.provider === 'api'
-      ? `Zhipu API); measured provider input tokens ${totals.tokens} (CNY ${totals.costCny.toFixed(4)})`
+      ? `Zhipu API, texts capped at ${ZHIPU_MAX_INPUT_CHARS} chars); measured provider input tokens ${totals.tokens} (CNY ${totals.costCny.toFixed(4)})`
       : 'quantized, local ONNX); zero provider tokens';
   lines.push(
     `Mean ΔF1 title ${titleMean >= 0 ? '+' : ''}${titleMean.toFixed(4)} (${titleWins}/${rows.length} cells); ` +

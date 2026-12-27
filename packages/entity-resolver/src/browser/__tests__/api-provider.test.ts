@@ -113,6 +113,17 @@ describe('BrowserApiEmbeddingProvider', () => {
     expect(batches).toStrictEqual([100, 50]);
   });
 
+  it('truncates an over-long input to the configured character ceiling', async () => {
+    const bodies: string[] = [];
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+      bodies.push(String(init.body));
+      return Promise.resolve(echoEmbeddings(['x']));
+    });
+    const provider = new BrowserApiEmbeddingProvider(config({ maxInputChars: 3 }));
+    await provider.embed(['abcdef']);
+    expect(JSON.parse(bodies[0]!)).toStrictEqual({ model: 'test-embed', input: ['abc'] });
+  });
+
   it('surfaces the status and body of a failed request', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('quota exhausted', { status: 429 })));
     const provider = new BrowserApiEmbeddingProvider(config());

@@ -349,6 +349,41 @@ describe('ApiEmbeddingProvider', () => {
     );
   });
 
+  it('truncates an over-long input to the configured character ceiling', async () => {
+    const server = await startServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ embedding: [1] }] }));
+    });
+    servers.push(server);
+
+    const provider = new ApiEmbeddingProvider({
+      name: 'test-embed',
+      dimensions: 1,
+      endpoint: server.url,
+      headers: {},
+      maxInputChars: 4,
+      ...openAiStyle(),
+    });
+
+    await provider.embed(['abcdefgh']);
+
+    expect(JSON.parse(server.requests[0]!.body)).toStrictEqual({ input: ['abcd'] });
+  });
+
+  it('rejects a non-positive input ceiling at construction', () => {
+    expect(
+      () =>
+        new ApiEmbeddingProvider({
+          name: 'test-embed',
+          dimensions: 1,
+          endpoint: 'http://127.0.0.1:1/v1/embeddings',
+          headers: {},
+          maxInputChars: 0,
+          ...openAiStyle(),
+        }),
+    ).toThrow(/maxInputChars/);
+  });
+
   it('rejects a non-2xx response with its status and body before parsing', async () => {
     const server = await startServer((_req, res) => {
       res.writeHead(429, { 'Content-Type': 'application/json' });

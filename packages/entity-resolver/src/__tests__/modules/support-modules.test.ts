@@ -11,8 +11,10 @@ import {
   jsDice,
 } from '../../matching/scorers/native-js.js';
 import {
+  normalizeMaxInputChars,
   openAICompatibleAdapter,
   readEmbeddingUsage,
+  truncateEmbeddingInput,
   vertexAIAdapter,
 } from '../../embedding/adapters.js';
 import {
@@ -177,6 +179,21 @@ describe('embedding adapters', () => {
     );
     expect(() => adapter.parseResponse({ error: { message: '' } })).toThrow(/Missing data/);
     expect(() => adapter.parseResponse({ error: { code: '1214' } })).toThrow(/Missing data/);
+  });
+
+  it('bounds an input text without splitting a surrogate pair', () => {
+    expect(truncateEmbeddingInput('abcdef', 10)).toBe('abcdef');
+    expect(truncateEmbeddingInput('abcdef', 3)).toBe('abc');
+    // U+1F600 is a surrogate pair: cutting between its halves drops the pair.
+    expect(truncateEmbeddingInput('ab\u{1F600}', 3)).toBe('ab');
+    expect(truncateEmbeddingInput('ab\u{1F600}', 4)).toBe('ab\u{1F600}');
+  });
+
+  it('validates the optional per-text character ceiling', () => {
+    expect(normalizeMaxInputChars(undefined)).toBeUndefined();
+    expect(normalizeMaxInputChars(6000)).toBe(6000);
+    expect(() => normalizeMaxInputChars(0)).toThrow(/positive integer/);
+    expect(() => normalizeMaxInputChars(1.5)).toThrow(/positive integer/);
   });
 
   it('builds and parses a Vertex AI payload', () => {

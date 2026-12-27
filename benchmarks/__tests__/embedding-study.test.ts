@@ -214,7 +214,7 @@ describe('embeddingStudyTotals and report summary', () => {
       6,
     );
     const markdown = renderEmbeddingMarkdown(rows);
-    expect(markdown).toContain('embedding-3 (2048-d, Zhipu API)');
+    expect(markdown).toContain('embedding-3 (2048-d, Zhipu API, texts capped at 6000 chars)');
     expect(markdown).toContain('measured provider input tokens 1000001');
     expect(markdown).toContain('CNY 0.5000');
   });
