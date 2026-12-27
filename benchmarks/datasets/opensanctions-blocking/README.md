@@ -35,13 +35,18 @@ of them (entity ids and primary names) so the residual blocking gap can be
 inspected. The workflow `.github/workflows/opensanctions-blocking.yml` runs
 both steps on a runner and uploads the report artifact.
 
-`benchmarks/suites/opensanctions-blocking.ts` evaluates eight key families over the same
+`benchmarks/suites/opensanctions-blocking.ts` evaluates ten key families over the same
 prepared corpus: `name_tokens` (shipped word tokens), `name_tokens_vocab` (corpus-wide
 frequency ceiling), `name_trigrams`, `name_tokens_min4`, `primary_prefix3`,
-`primary_prefix4`, `primary_exact` and `name_tokens_translit` (word tokens after the
+`primary_prefix4`, `primary_exact`, `name_tokens_translit` (word tokens after the
 deterministic `transliterate` transform bridging Cyrillic, Greek, Arabic and Hebrew to
-Latin). The transliterated family is the best-scoring pass on the named-entity subset
-(0.9920 recall, 2,556 uncovered named positives vs 5,924 for plain word tokens; the
-remaining gap is word-boundary, translation and Hanzi↔pinyin pairs). The bounded
-uncovered-example sample contains real names and therefore stays in the workflow
-artifact rather than in the repository.
+Latin), `name_tokens_pinyin` (word tokens after the `pinyin` transform: Hanzi runs to
+pinyin syllables plus a concatenated syllable token) and `name_tokens_boundary_free`
+(word tokens after `compact_boundaries`: compact concatenations of digit-bearing
+two/three-word windows). The transliterated family is the best-scoring pass on the
+named-entity subset (0.9920 recall, 2,556 uncovered named positives vs 5,924 for plain
+word tokens); pinyin covers 2 and compact boundaries 11 more of the plain word-token
+residual at negligible candidate cost (reduction 0.807561 and 0.808070 respectively);
+the remaining gap is translation and other-script pairs. The bounded uncovered-example
+sample contains real names and therefore stays in the workflow artifact rather than in
+the repository.

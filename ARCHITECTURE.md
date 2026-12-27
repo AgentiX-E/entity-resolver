@@ -194,7 +194,7 @@ number.
 two values (product model codes: `T111.417.37.441.05` vs `.06` scores 4/6, an
 exact code 1.0, a value without a two-digit run 0).
 
-Blocking transforms include `cjk_fold`, `cjk_romanize` and `transliterate` (Cyrillic, Greek, Arabic and Hebrew to lower-case Latin, punctuation and word boundaries preserved).
+Blocking transforms include `cjk_fold`, `cjk_romanize`, `transliterate` (Cyrillic, Greek, Arabic and Hebrew to lower-case Latin, punctuation and word boundaries preserved), `pinyin` (Hanzi runs to pinyin syllables plus a concatenated syllable token) and `compact_boundaries` (compact concatenations of digit-bearing two/three-word windows).
 
 `idf_cosine` is a comparison available to configurations, resolved from corpus
 statistics rather than the registry (above). All token-level scorers share
