@@ -62,11 +62,11 @@ full-width cell (1,300 pairs, 288 re-asked, 82 recovered of which 69 true)
 reads 0.8906 (rank 5), so width 800 remains the optimum.
 A calibrated gate policy fitted from a prior audit's labelled rows
 (`--gate-policy=<report>`, `calibrateGatePolicy`) overrules the saturated
-above-margin rejection stratum (60 pairs / 54 true) and keeps those pairs at
+above-margin rejection stratum (59 pairs / 53 true) and keeps those pairs at
 their base score without re-asking. The shipped table is a joint
 selective-risk certificate (Bonferroni over the eight strata, local
 confidence 0.99375, selective risk 1 - lower / upper against
-`riskTolerance` 0.5; the bin's risk is 0.340). On the runner it reads
+`riskTolerance` 0.5; the bin's risk is 0.240). On the runner it reads
 **0.93625 accuracy** (P 0.9267 / R 0.9475 / F1 0.93696, 0.928125 at the
 fixed 0.5 cut, recent-rename recall 0.99, rank 4 of 21) with 59 rejections
 overruled, 0 re-asks and 156,907 + 58,267 tokens = $0.038321 — +1.25 points

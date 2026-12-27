@@ -1034,11 +1034,12 @@ rather than sandbox probes, and both datasets are the official releases:
   each bin's selective risk `1 - lower` for rejection bins and `upper` for
   acceptance bins, a bin overrules only when support >= 5 and `risk <
   riskTolerance` = 0.5; `joint: false` returns the marginal table). Calibrated
-  from the iteration-132 audits under the joint table, only the TGTM
-  saturated rejection bin overrules (60 pairs / 54 true, risk 0.340; analyst
-  2/41 risk 0.997 and `script_eval` 8/88 risk 0.954 overrule nothing, and
-  every acceptance bin stays trusted; five-fold refits make the same decision
-  in every fold). On the runner the policy arm reads **TGTM 0.9363 accuracy**
+  from the committed TGTM audit under the joint table, only the saturated
+  rejection bin overrules (59 pairs / 53 true, risk 0.240; analyst 2/41 risk
+  0.997 and `script_eval` 8/88 risk 0.969 overrule nothing, and every
+  acceptance bin stays trusted; five-fold refits overrule that bin in every
+  fold, risk 0.214-0.296, with zero overrules elsewhere). On the runner the
+  policy arm reads **TGTM 0.9363 accuracy**
   (P 0.9267 / R 0.9475 / F1 0.9370, 0.9281 at the fixed 0.5 cut, TP 743 / FP
   58 / FN 57 / TN 742, recent-rename recall 0.99, rank 4 of 21; 59 rejections
   overruled, 0 re-asks, 156,907 + 58,267 tokens = **$0.038321**) — +1.25
