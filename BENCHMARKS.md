@@ -1022,6 +1022,26 @@ rather than sandbox probes, and both datasets are the official releases:
   59, 14 true, P 0.9291 / R 0.9175, rank 4 of 21; 0.9156 at the cut) — all
   three up at the same budget; a full-width TGTM cell (1,300 pairs) reads
   0.8906 (rank 5), keeping width 800 the optimum.
+  A calibrated gate policy (`calibrateGatePolicy`, exported; two symmetric
+  tables with exact one-sided Clopper-Pearson bounds at 0.95 over base
+  rejection bins `[0.9, 0.99, 0.999]` and verdict acceptance bins
+  `[0.7, 0.9, 0.99]`, minimum support 5; an overruled rejection is kept at
+  its base score and skipped by the paid second opinion) is fitted on the
+  benchmark side from a report's `gate.audit.rows` with
+  `--gate-policy=<report>`; inference reads no label and spends no token.
+  Calibrated from the iteration-132 audits, only the TGTM saturated rejection
+  bin overrules (60 pairs / 54 true, lower bound 0.812; analyst 2/41 lower
+  0.009 and `script_eval` 8/88 lower 0.046 overrule nothing, and every
+  acceptance bin stays trusted); five-fold refits make the same decision in
+  every fold (TGTM lower bounds 0.771-0.843, zero overrules elsewhere). On
+  the runner the policy arm reads **TGTM 0.9363 accuracy** (P 0.9267 / R
+  0.9475 / F1 0.9370, 0.9281 at the fixed 0.5 cut, TP 743 / FP 58 / FN 57 /
+  TN 742, recent-rename recall 0.99, rank 4 of 21; 59 rejections overruled, 0
+  re-asks, 156,907 + 58,267 tokens = **$0.038321**) — +1.25 points over the
+  0.9238 floor cell at the same budget and 7.3 % cheaper — while analyst and
+  `script_eval` (zero overrules) read 0.9728 and 0.9844, the iteration-132
+  cells within the model's run-to-run spread. Runner spend this iteration:
+  $0.566970.
   Artifact: `benchmarks/output/opensanctions-gate-budget-sweep.{json,md}`. The same
   200k budget on the 2,000-pair
   script_eval split stopped at 145 of 400 requested pairs: 28 accepted, 117

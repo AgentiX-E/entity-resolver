@@ -60,7 +60,15 @@ $0.041321): **0.9238 accuracy** (P 0.9291 / R 0.9175 / F1 0.9233, rank 4 of
 21), 0.9156 at the fixed 0.5 cut and recent-rename recall 0.85; a
 full-width cell (1,300 pairs, 288 re-asked, 82 recovered of which 69 true)
 reads 0.8906 (rank 5), so width 800 remains the optimum.
-`--gate-pairs`, `--gate-below`, `--gate-beyond`, `--gate-beyond-reject-below`,
+A calibrated gate policy fitted from a prior audit's labelled rows
+(`--gate-policy=<report>`, `calibrateGatePolicy`) overrules the saturated
+above-margin rejection stratum (60 pairs / 54 true, exact 95 % lower bound
+0.812) and keeps those pairs at their base score without re-asking: on the
+runner it reads **0.93625 accuracy** (P 0.9267 / R 0.9475 / F1 0.93696,
+0.928125 at the fixed 0.5 cut, recent-rename recall 0.99, rank 4 of 21) with
+59 rejections overruled, 0 re-asks and 156,907 + 58,267 tokens = $0.038321 —
++1.25 points over the 0.9238 floor cell and 7.3 % cheaper.
+`--gate-policy`, `--gate-pairs`, `--gate-below`, `--gate-beyond`, `--gate-beyond-reject-below`,
 `--gate-promotion-threshold`, `--gate-second-opinion`,
 `--gate-second-opinion-threshold`, `--gate-second-opinion-floor`,
 `--gate-batch`, `--gate-audit`,

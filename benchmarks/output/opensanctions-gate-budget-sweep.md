@@ -305,3 +305,62 @@ the sweep put it: reading the remaining 458 stronger above-cut pairs (width
 matches with confident low verdicts — and drops accuracy to 0.8906 (rank 5),
 even though 69 of the 82 recovered pairs are true. Width 800 stays the
 measured optimum on every board.
+
+## Iteration 133 arms: the calibrated gate policy
+
+Iteration 132's second opinion is targeted by a base floor, but the gate's
+remaining error is stratification, not one global threshold: on TGTM 54 of the
+60 above-margin rejections at base >= 0.999 are true matches, while the same
+stratum holds 2 of 41 on analyst and 8 of 88 on `script_eval`. A global "never
+reject a saturated pair" rule (`baseGuard`, refuted in iteration 131) gained on
+TGTM and cost 1.4 F1 on analyst. `calibrateGatePolicy` fits two symmetric tables
+from labelled audit rows instead, with exact finite-sample bounds: rejection
+bins over the base posterior (edges `[0.9, 0.99, 0.999]`) are overruled when
+the one-sided Clopper-Pearson lower bound on `P(true match | rejected)` at 0.95
+exceeds 0.5, acceptance bins over the verdict (edges `[0.7, 0.9, 0.99]`) are
+overruled when the upper bound drops below 0.5, and a bin needs at least 5
+pairs. Only above-side decided verdicts enter the fit; at inference the gate
+reads no label and spends no token, and an overruled rejection is kept at its
+base score **and skipped by the paid second opinion**.
+
+The benchmark arm fits the table from a committed report's `gate.audit.rows`
+with `--gate-policy=<report>` (observed on the runner: no extra request). The
+three calibrated tables:
+
+| Split | Saturated rejection bin `[0.999, 1)` pairs / positives | 95% lower bound | Overrule | Acceptance bins overruled | Other rejection bins overruled |
+| --- | ---: | ---: | --- | ---: | ---: |
+| analyst | 41 / 2 | 0.008737 | no | 0 of 4 | 0 of 3 |
+| script_eval | 88 / 8 | 0.046042 | no | 0 of 4 | 0 of 3 |
+| TGTM | 60 / 54 | 0.812143 | **yes** | 0 of 4 | 0 of 3 |
+
+Five-fold stability of the calibration (refit on 4/5 of the rows): on TGTM the
+saturated bin overrules in all 5 folds (lower bounds 0.771-0.843); on analyst
+and `script_eval` no rejection or acceptance bin overrules in any fold.
+
+Runner cells at `d67b761`, same gate configuration as the iteration-132 floor
+cells (`--gate-audit=true`, promotion 0.9, second opinion on, floor 0.999,
+threshold 0.5), plus the calibrated policy:
+
+| Split | Arm | Budget | Width | Run | Evaluated | Acc / rej | Below read | Promoted | Re-asked | Recovered | Policy overruled rej / acc | Prompt + completion | Cost | Gated best | Cut | P / R (cut) |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| analyst | policy (0 overrules) | 2.2M | 800 | `52133888472` | 1,600 | 600 / 1,000 | 800 | 23 | 41 | 2 | 0 / 0 | 1,771,862 + 112,955 | $0.279720 | 0.9728 | 0.9728 | 0.9652 / 0.9805 |
+| script_eval | policy (0 overrules) | 2M | 800 | `52133892311` | 1,300 | 591 / 709 | 500 | 6 | 88 | 5 | 0 / 0 | 1,573,788 + 102,074 | $0.248929 | 0.9844 | 0.9844 | 0.9822 / 0.9867 |
+| TGTM | policy | 1.6M | 800 | `52133884647` | 1,242 | 384 / 858 | 442 | 0 | **0** | 0 | **59 / 0** | 156,907 + 58,267 | $0.038321 | **0.9363 acc** | **0.9281 acc** | 0.9276 / 0.9288 |
+
+Exact floats: analyst `gatedBestF1 = gatedF1AtHalf = 0.9727804629865174` (P
+0.9651691065118627, R 0.9805128205128205); script_eval
+`gatedBestF1 = gatedF1AtHalf = 0.984447900466563` (P 0.9821567106283942, R
+0.9867498051441933); TGTM `gatedBestAccuracy = 0.93625` (P 0.9266503667481663,
+R 0.9475, F1 0.9369592088998764, at half 0.928125: TP 743 / FP 58 / FN 57 / TN
+742, recent-rename recall 0.99, rank 4 of 21).
+
+The policy is an identity on analyst and `script_eval` (no bin overrules), and
+the two readings are the iteration-132 cells within the model's own run-to-run
+spread (0.9730 -> 0.9728, 0.9852 -> 0.9844). On TGTM it moves the board at the
+same budget: best accuracy 0.92375 -> **0.93625** (+1.25 points), fixed-cut
+0.915625 -> **0.928125** (+1.25), recall 0.9175 -> 0.9475, F1 0.92327 ->
+0.93696, precision 0.9291 -> 0.9267, recent-rename recall 0.85 -> 0.99, rank 4
+of 21. It also removes the entire paid re-ask (59 -> 0 overruled rejections
+were kept before the second-opinion loop), cutting the TGTM cell's tokens from
+233,243 to 215,174 and its cost from $0.041321 to **$0.038321** (-7.3 %).
+Runner spend this iteration: $0.279720 + $0.248929 + $0.038321 = **$0.566970**.

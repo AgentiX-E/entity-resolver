@@ -1022,5 +1022,121 @@
       }
     ]
   },
-  "note": "All cells run on the dispatch workflow on the runner; the analyst baseline is bit-identical across every run (0.943716268311488 / 0.9162633107454018). One-sided cells cap boundary pairs above the fixed 0.5 cut; two-sided cells add belowPairs read just under the cut, closest first, after the above pairs, and promote a confirmed pair to 1 bit (2/3 probability). At the 800k budget the one-sided 800-pair arm (0.9685, $0.0957) beats the two-sided 400+400 arm (0.9635, $0.1190): under a tight budget precision still buys more F1 than recall recovery. The two-sided 800+800 arm under 1.6M tokens is the best measured reading (0.9730 analyst, 0.9836 script_eval); the shipped default stays the one-sided 800-pair / 800k optimum. i130: the two-sided cells were audited per pair with labelled populations, and the below-cut promotion threshold was raised to 0.9 (the shipped default). Analyst: 3.2M / below 1600 finished the below tail (818 read, 26 promoted) with no further gain (0.9730); promotion >= 0.9 at the same 1.6M budget reads 0.9735 (P 0.9666 / R 0.9805, 22 promoted all true). script_eval: promotion >= 0.9 reads 0.9844 (P 0.9837 / R 0.9852, 7 promoted, 4 true) against 0.9836 with every confirmation promoted. TGTM: the audit re-run reads 0.9194 (385 accepted / 857 rejected); 95 of the 416 above-rejected pairs are true matches."
+  "note": "All cells run on the dispatch workflow on the runner; the analyst baseline is bit-identical across every run (0.943716268311488 / 0.9162633107454018). One-sided cells cap boundary pairs above the fixed 0.5 cut; two-sided cells add belowPairs read just under the cut, closest first, after the above pairs, and promote a confirmed pair to 1 bit (2/3 probability). At the 800k budget the one-sided 800-pair arm (0.9685, $0.0957) beats the two-sided 400+400 arm (0.9635, $0.1190): under a tight budget precision still buys more F1 than recall recovery. The two-sided 800+800 arm under 1.6M tokens is the best measured reading (0.9730 analyst, 0.9836 script_eval); the shipped default stays the one-sided 800-pair / 800k optimum. i130: the two-sided cells were audited per pair with labelled populations, and the below-cut promotion threshold was raised to 0.9 (the shipped default). Analyst: 3.2M / below 1600 finished the below tail (818 read, 26 promoted) with no further gain (0.9730); promotion >= 0.9 at the same 1.6M budget reads 0.9735 (P 0.9666 / R 0.9805, 22 promoted all true). script_eval: promotion >= 0.9 reads 0.9844 (P 0.9837 / R 0.9852, 7 promoted, 4 true) against 0.9836 with every confirmation promoted. TGTM: the audit re-run reads 0.9194 (385 accepted / 857 rejected); 95 of the 416 above-rejected pairs are true matches.",
+  "iteration133Policy": {
+    "note": "calibrated gate policy (calibrateGatePolicy) fitted from each committed report gate.audit.rows via --gate-policy=<report>; exact one-sided Clopper-Pearson bounds at 0.95, minSupport 5",
+    "calibration": {
+      "analyst": {
+        "saturatedRejectionBin": {
+          "lo": 0.999,
+          "hi": 1,
+          "pairs": 41,
+          "positives": 2,
+          "lower": 0.008737,
+          "overrule": false
+        },
+        "acceptanceOverrules": 0
+      },
+      "script_eval": {
+        "saturatedRejectionBin": {
+          "lo": 0.999,
+          "hi": 1,
+          "pairs": 88,
+          "positives": 8,
+          "lower": 0.046042,
+          "overrule": false
+        },
+        "acceptanceOverrules": 0
+      },
+      "tgtm": {
+        "saturatedRejectionBin": {
+          "lo": 0.999,
+          "hi": 1,
+          "pairs": 60,
+          "positives": 54,
+          "lower": 0.812143,
+          "overrule": true
+        },
+        "acceptanceOverrules": 0
+      }
+    },
+    "arms": [
+      {
+        "split": "analyst",
+        "run": 52133888472,
+        "budget": 2200000,
+        "width": 800,
+        "evaluated": 1600,
+        "accepted": 600,
+        "rejected": 1000,
+        "belowEvaluated": 800,
+        "promoted": 23,
+        "secondOpinionEvaluated": 41,
+        "secondOpinionRecovered": 2,
+        "policyOverruledRejections": 0,
+        "policyOverruledAcceptances": 0,
+        "promptTokens": 1771862,
+        "completionTokens": 112955,
+        "costUSD": 0.2797200000000002,
+        "gatedBestF1": 0.9727804629865174,
+        "gatedF1AtHalf": 0.9727804629865174,
+        "gatedPrecisionAtHalf": 0.9651691065118627,
+        "gatedRecallAtHalf": 0.9805128205128205
+      },
+      {
+        "split": "script_eval",
+        "run": 52133892311,
+        "budget": 2000000,
+        "width": 800,
+        "evaluated": 1300,
+        "accepted": 591,
+        "rejected": 709,
+        "belowEvaluated": 500,
+        "promoted": 6,
+        "secondOpinionEvaluated": 88,
+        "secondOpinionRecovered": 5,
+        "policyOverruledRejections": 0,
+        "policyOverruledAcceptances": 0,
+        "promptTokens": 1573788,
+        "completionTokens": 102074,
+        "costUSD": 0.24892899999999998,
+        "gatedBestF1": 0.984447900466563,
+        "gatedF1AtHalf": 0.9844479004665629,
+        "gatedPrecisionAtHalf": 0.9821567106283942,
+        "gatedRecallAtHalf": 0.9867498051441933
+      },
+      {
+        "split": "tgtm",
+        "run": 52133884647,
+        "budget": 1600000,
+        "width": 800,
+        "evaluated": 1242,
+        "accepted": 384,
+        "rejected": 858,
+        "belowEvaluated": 442,
+        "promoted": 0,
+        "secondOpinionEvaluated": 0,
+        "secondOpinionRecovered": 0,
+        "policyOverruledRejections": 59,
+        "policyOverruledAcceptances": 0,
+        "promptTokens": 156907,
+        "completionTokens": 58267,
+        "costUSD": 0.038321000000000195,
+        "gatedBestAccuracy": 0.93625,
+        "gatedAtHalfAccuracy": 0.928125,
+        "gatedBestPrecision": 0.9266503667481663,
+        "gatedBestRecall": 0.9475,
+        "gatedBestF1": 0.9369592088998764,
+        "gatedAtHalf": {
+          "truePositives": 743,
+          "falsePositives": 58,
+          "falseNegatives": 57,
+          "trueNegatives": 742
+        },
+        "gatedRank": 4,
+        "gatedRecentRenameRecall": 0.99
+      }
+    ],
+    "spendUSD": 0.5669700000000002
+  }
 }

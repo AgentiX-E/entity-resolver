@@ -1,6 +1,6 @@
 # OpenSanctions Pairs — zero-config pairwise board
 
-Sample: OpenSanctions Pairs official script_eval split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=script_eval, pairs=800, below=800, beyond=0, rejectBelow=0.5, batch=1, audit=true, budget=1600000). Pairs: 2000 (1283 positive).
+Sample: OpenSanctions Pairs official script_eval split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=script_eval, pairs=800, below=800, beyond=0, rejectBelow=0.5, secondOpinion=true, batch=1, audit=true, budget=2000000). Pairs: 2000 (1283 positive).
 
 | Reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
@@ -22,26 +22,26 @@ EM prior lambda 0.7535; comparisons: name:alias_set, firstName:ensemble, lastNam
 
 ### Bounded LLM gate (opt-in, label-free boundary)
 
-Boundary drawn at the fixed 0.5 probability cut; 1300 of 1600 requested pairs read: 589 accepted, 710 rejected, 1 neutral (1 unparseable, 0 circuit open, 0 failed, 0 declined); 500 below-cut pairs read and 7 promoted at verdict >= 0.9.
+Boundary drawn at the fixed 0.5 probability cut; 1300 of 1600 requested pairs read: 591 accepted, 709 rejected, 0 neutral (0 unparseable, 0 circuit open, 0 failed, 0 declined); 500 below-cut pairs read and 6 promoted at verdict >= 0.9; 88 rejected above-cut pairs re-asked with the conflict prompt and 5 recovered at verdict >= 0.5.
 
 | Gated reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
-| Best operating point (weight bits) | 0.9844 | 0.9837 | 0.9852 |
-| Fixed 0.5 probability cut | 0.9844 | 0.9837 | 0.9852 |
+| Best operating point (weight bits) | 0.9844 | 0.9822 | 0.9867 |
+| Fixed 0.5 probability cut | 0.9844 | 0.9822 | 0.9867 |
 
-Gate cost: 1450651 prompt + 94510 completion tokens = $0.229572 for 2000 pairs (1778 pairs after the gate).
+Gate cost: 1573788 prompt + 102074 completion tokens = $0.248929 for 2000 pairs (1783 pairs after the gate).
 
 #### Gate audit (labelled populations)
 
 | Gate audit population | Pairs | Positives |
 | --- | ---: | ---: |
 | above-accepted | 578 | 567 |
-| above-rejected | 222 | 8 |
+| above-rejected | 217 | 6 |
+| above-recovered | 5 | 2 |
 | above-unread | 700 | 693 |
-| below-promoted | 7 | 4 |
-| below-unpromoted | 4 | 0 |
-| below-rejected | 488 | 11 |
-| below-neutral | 1 | 0 |
+| below-promoted | 6 | 4 |
+| below-unpromoted | 7 | 0 |
+| below-rejected | 487 | 11 |
 
 ### Named-entity subset (both endpoints have a name caption, not a schema label)
 
