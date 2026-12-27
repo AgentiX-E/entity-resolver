@@ -69,10 +69,11 @@ afterEach(() => {
 });
 
 describe('corpus blocking strategies', () => {
-  it('evaluates six key families through the shipped key builders', () => {
+  it('evaluates seven key families through the shipped key builders', () => {
     expect(OS_BLOCKING_STRATEGIES.map((s) => s.name)).toStrictEqual([
       'name_tokens',
       'name_tokens_vocab',
+      'name_trigrams',
       'name_tokens_min4',
       'primary_prefix3',
       'primary_prefix4',
@@ -87,9 +88,11 @@ describe('corpus blocking strategies', () => {
     const vocab = OS_BLOCKING_STRATEGIES[1]!;
     expect(vocab.vocabulary).toBe(true);
     expect(vocab.pass.strategy).toBe('token');
-    const min4 = OS_BLOCKING_STRATEGIES[2]!;
+    const trigrams = OS_BLOCKING_STRATEGIES[2]!;
+    expect(trigrams.pass.tokenization).toBe('trigram');
+    const min4 = OS_BLOCKING_STRATEGIES[3]!;
     expect(min4.pass.minTokenLength).toBe(4);
-    const prefix3 = OS_BLOCKING_STRATEGIES[3]!;
+    const prefix3 = OS_BLOCKING_STRATEGIES[4]!;
     expect(prefix3.pass.transforms).toStrictEqual(['strip', 'lowercase', 'substring:0:3']);
     expect(prefix3.pass.strategy).toBe('composite');
   });
@@ -144,7 +147,7 @@ describe('corpus blocking board on a prepared directory', () => {
     const dir = makePreparedDir();
     const report = await runOpenSanctionsBlockingBoard(dir);
     expect(report.meta.entities).toBe(4);
-    expect(report.strategies).toHaveLength(6);
+    expect(report.strategies).toHaveLength(7);
     const byName = Object.fromEntries(report.strategies.map((s) => [s.name, s]));
     for (const reading of report.strategies) {
       expect(reading.entities).toBe(4);

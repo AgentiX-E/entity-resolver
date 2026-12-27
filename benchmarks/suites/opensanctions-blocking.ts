@@ -11,10 +11,11 @@
  * Protocol:
  * - Corpus: every entity of the release with its names (primary name, aliases
  *   and caption joined) — the attributes the shipped blocking passes read.
- * - Key families: the shipped `buildBlockingKeys` for six passes — word
+ * - Key families: the shipped `buildBlockingKeys` for seven passes — word
  *   tokens over all names (raw key set), the same with the shipped corpus-wide
  *   frequency ceiling (`buildTokenVocabulary`, default ceiling
- *   max(32, 1% of records)), the same with a four-character minimum token,
+ *   max(32, 1% of records)), character tri-grams of the word tokens (the
+ *   shipped `trigram` tokenisation), word tokens with a four-character minimum,
  *   three- and four-character prefixes of the primary name, and the exact
  *   primary name. No key is built by this board: every strategy calls the
  *   product's own key builders.
@@ -56,12 +57,13 @@ export interface OsBlockingStrategy {
     readonly transforms: readonly string[];
     readonly strategy: 'token' | 'composite';
     readonly minTokenLength?: number;
+    readonly tokenization?: 'word' | 'trigram';
   };
   /** Build the shipped token vocabulary over the corpus and keep its tokens. */
   readonly vocabulary?: boolean;
 }
 
-/** The six key families evaluated on the corpus. */
+/** The seven key families evaluated on the corpus. */
 export const OS_BLOCKING_STRATEGIES: readonly OsBlockingStrategy[] = [
   {
     name: 'name_tokens',
@@ -74,6 +76,16 @@ export const OS_BLOCKING_STRATEGIES: readonly OsBlockingStrategy[] = [
       'the same tokens after the shipped corpus-wide frequency ceiling (max(32, 1% of records))',
     pass: { fields: ['name'], transforms: ['lowercase'], strategy: 'token' },
     vocabulary: true,
+  },
+  {
+    name: 'name_trigrams',
+    description: 'character tri-grams of every word token (absorbs spacing and spelling shifts)',
+    pass: {
+      fields: ['name'],
+      transforms: ['lowercase'],
+      strategy: 'token',
+      tokenization: 'trigram',
+    },
   },
   {
     name: 'name_tokens_min4',
