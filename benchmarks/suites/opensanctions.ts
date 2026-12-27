@@ -22,6 +22,12 @@
  * {@link projectOpenSanctionsEntity}: every property array is joined into one
  * value, `name` plus `alias` becomes a bracket-list (the multi-valued shape
  * the detector types `token_sort`), and `caption` backfills a missing name.
+ *
+ * A named-entity subset reading re-scores the pairs whose two endpoints both
+ * carry a name caption: the release also contains relationship entities
+ * (Occupancy, Succession, ...) whose caption is their schema label, and two of
+ * them agree on every name comparison by construction. The subset reading is
+ * token-free and reports how much of the sample's quality is such pairs.
  */
 import * as fs from 'node:fs';
 import {
@@ -40,6 +46,7 @@ export const OPEN_SANCTIONS_REVISION = 'v1';
 /** One OpenSanctions entity as it appears inside a pair row. */
 export interface OsEntity {
   readonly id?: string;
+  readonly schema?: string;
   readonly caption?: string;
   readonly properties?: Readonly<Record<string, unknown>>;
 }
@@ -134,6 +141,40 @@ export function projectOpenSanctionsEntity(entity: OsEntity): Record<string, str
   return record;
 }
 
+/**
+ * True when an entity is a relationship node whose caption is its schema label.
+ *
+ * The release contains relationship entities (Occupancy, Succession, Ownership,
+ * Family, ...) whose `caption` equals their `schema` name rather than a name.
+ * Two such entities agree on every name comparison by construction, so a pair
+ * touching one is not evidence about name matching quality. The predicate reads
+ * only the entity's own caption and schema and never inspects a judgement.
+ */
+export function isPlaceholderEntity(entity: OsEntity): boolean {
+  const caption = asStrings(entity.caption)[0]?.trim().toLowerCase() ?? '';
+  const schema = String(entity.schema ?? '')
+    .trim()
+    .toLowerCase();
+  return caption !== '' && schema !== '' && caption === schema;
+}
+
+/**
+ * Split a sample into pairs whose two endpoints both carry a name caption and
+ * the pairs that touch at least one schema-label placeholder entity.
+ */
+export function partitionNamedPairs(pairs: readonly OsPair[]): {
+  named: OsPair[];
+  excluded: number;
+} {
+  const named: OsPair[] = [];
+  let excluded = 0;
+  for (const pair of pairs) {
+    if (isPlaceholderEntity(pair.left) || isPlaceholderEntity(pair.right)) excluded++;
+    else named.push(pair);
+  }
+  return { named, excluded };
+}
+
 /** Parse the prepared JSONL file written by `prepare.py`. */
 export function parseOpenSanctionsPairs(text: string): OsPair[] {
   const pairs: OsPair[] = [];
@@ -150,6 +191,14 @@ export function parseOpenSanctionsPairs(text: string): OsPair[] {
 
 export type OsPairInput = PairwiseInput;
 export type OsBoardReading = PairwiseBoardReading;
+
+/** Token-free reading over the named-entity subset of the same sample. */
+export interface OsNamedSubsetReading extends PairwiseBoardReading {
+  /** Pairs in the full sample that touch a placeholder-caption entity. */
+  readonly excludedPairs: number;
+  /** Positives among those excluded pairs. */
+  readonly excludedPositives: number;
+}
 
 /**
  * Score a prepared pair sample with the shipped zero-config FS pipeline.
@@ -237,14 +286,37 @@ export function gateOptionsFromFlags(
 
 /** Render the board report as Markdown. */
 export function renderOpenSanctionsMarkdown(
-  reading: OsBoardReading & { readonly sample: string },
+  reading: OsBoardReading & {
+    readonly sample: string;
+    readonly namedSubset?: OsNamedSubsetReading;
+  },
 ): string {
-  return renderPairwiseMarkdown(
+  const base = renderPairwiseMarkdown(
     'OpenSanctions Pairs',
     reading,
     OS_PUBLISHED_BASELINES,
     'Published baseline (paper v3, 3,000-pair split)',
   );
+  const named = reading.namedSubset;
+  if (named === undefined) return base;
+  const share = reading.pairs === 0 ? 0 : named.pairs / reading.pairs;
+  return [
+    base.trimEnd(),
+    '',
+    '### Named-entity subset (both endpoints have a name caption, not a schema label)',
+    '',
+    `Pairs: ${named.pairs} of ${reading.pairs} (${(share * 100).toFixed(1)}%); ` +
+      `${named.excludedPairs} pairs touch a placeholder-caption entity ` +
+      `(${named.excludedPositives} of the ${reading.positives} positives).`,
+    '',
+    '| Reading | F1 | Precision | Recall |',
+    '| --- | ---: | ---: | ---: |',
+    `| Best operating point (weight bits) | ${named.bestF1.toFixed(4)} | ${named.bestPrecision.toFixed(4)} | ${named.bestRecall.toFixed(4)} |`,
+    `| Fixed 0.5 probability cut | ${named.f1AtHalf.toFixed(4)} | ${named.precisionAtHalf.toFixed(4)} | ${named.recallAtHalf.toFixed(4)} |`,
+    '',
+    `EM prior lambda ${named.lambda.toFixed(4)}; comparisons: ${named.comparisons.join(', ')}.`,
+    '',
+  ].join('\n');
 }
 
 async function main(): Promise<void> {
@@ -258,12 +330,39 @@ async function main(): Promise<void> {
     positive: pair.judgement === 'positive',
   }));
   const gate = gateOptionsFromFlags();
+  const randomPairs = flag('random-pairs') === undefined ? undefined : Number(flag('random-pairs'));
   const reading = await scoreOpenSanctionsPairs(inputs, {
-    randomPairs: flag('random-pairs') === undefined ? undefined : Number(flag('random-pairs')),
+    ...(randomPairs === undefined ? {} : { randomPairs }),
     ...(gate === undefined ? {} : { gate }),
   });
+  // Named-entity subset: the release contains relationship entities whose
+  // caption is their schema label, and two of them agree on every name
+  // comparison by construction. Re-score the pairs that touch none so the
+  // board reports name-matching quality separately from that composition. The
+  // subset reading is token-free even when the gate runs on the full sample:
+  // the gate spends tokens around the full sample's boundary, and re-running
+  // it here would pay twice for a diagnostic.
+  let namedSubset: OsNamedSubsetReading | undefined;
+  if (flag('named-subset') !== '0') {
+    const { named, excluded } = partitionNamedPairs(pairs);
+    if (named.length > 0 && excluded > 0) {
+      const namedInputs: OsPairInput[] = named.map((pair) => ({
+        left: projectOpenSanctionsEntity(pair.left),
+        right: projectOpenSanctionsEntity(pair.right),
+        positive: pair.judgement === 'positive',
+      }));
+      const namedReading = await scoreOpenSanctionsPairs(namedInputs, {
+        ...(randomPairs === undefined ? {} : { randomPairs }),
+      });
+      namedSubset = {
+        ...namedReading,
+        excludedPairs: excluded,
+        excludedPositives: reading.positives - namedReading.positives,
+      };
+    }
+  }
   const sample = flag('sample') ?? `${pairs.length} pairs`;
-  const report = { ...reading, sample };
+  const report = { ...reading, sample, ...(namedSubset === undefined ? {} : { namedSubset }) };
   const out = flag('out');
   const markdown = renderOpenSanctionsMarkdown(report);
   if (out !== undefined) {

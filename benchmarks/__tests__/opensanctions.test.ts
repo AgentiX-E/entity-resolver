@@ -9,7 +9,9 @@ import {
   OPEN_SANCTIONS_DATASET,
   OS_PUBLISHED_BASELINES,
   gateOptionsFromFlags,
+  isPlaceholderEntity,
   parseOpenSanctionsPairs,
+  partitionNamedPairs,
   projectOpenSanctionsEntity,
   renderOpenSanctionsMarkdown,
   scoreOpenSanctionsPairs,
@@ -139,6 +141,68 @@ describe('scoreOpenSanctionsPairs', () => {
     expect(markdown).toContain('| Best operating point (weight bits) |');
     expect(markdown).toContain('gpt-5.2-pro');
     expect(markdown).toContain('nomenklatura RegressionV1');
+    expect(markdown).not.toContain('Bounded LLM gate');
+  });
+});
+
+describe('named-entity subset', () => {
+  it('flags only an entity whose caption equals its schema label', () => {
+    expect(isPlaceholderEntity({ schema: 'Occupancy', caption: 'Occupancy' })).toBe(true);
+    expect(isPlaceholderEntity({ schema: 'occupancy', caption: ' OCCUPANCY ' })).toBe(true);
+    expect(isPlaceholderEntity({ schema: 'Person', caption: 'John Smith' })).toBe(false);
+    expect(isPlaceholderEntity({ caption: 'Occupancy' })).toBe(false);
+    expect(isPlaceholderEntity({ schema: 'Occupancy' })).toBe(false);
+    expect(isPlaceholderEntity({ schema: 'Person', caption: '' })).toBe(false);
+  });
+
+  it('partitions pairs that touch a placeholder from named pairs', () => {
+    const pairs = [
+      {
+        left: { schema: 'Occupancy', caption: 'Occupancy' },
+        right: { schema: 'Occupancy', caption: 'Occupancy' },
+        judgement: 'positive',
+      },
+      {
+        left: { schema: 'Person', caption: 'Al Smith', properties: { name: ['Al Smith'] } },
+        right: { schema: 'Person', caption: 'Al Smith', properties: { name: ['Al Smith'] } },
+        judgement: 'positive',
+      },
+      {
+        left: { schema: 'Person', caption: 'Al Smith', properties: { name: ['Al Smith'] } },
+        right: { schema: 'Occupancy', caption: 'Occupancy' },
+        judgement: 'negative',
+      },
+    ];
+    const { named, excluded } = partitionNamedPairs(pairs);
+    expect(named).toHaveLength(1);
+    expect(excluded).toBe(2);
+    expect(excluded).toBe(pairs.length - named.length);
+  });
+
+  it('renders the named subset section with the exclusion counts', async () => {
+    const pairs = [
+      {
+        left: { name: "['John Smith']", birthDate: '1970-01-02' },
+        right: { name: "['John Smith']", birthDate: '1970-01-02' },
+        positive: true,
+      },
+      {
+        left: { name: "['Mary Jones']", birthDate: '1981-03-04' },
+        right: { name: "['Mary Jones']", birthDate: '1981-03-04' },
+        positive: false,
+      },
+    ];
+    const reading = await scoreOpenSanctionsPairs(pairs, { randomPairs: 200 });
+    const markdown = renderOpenSanctionsMarkdown({
+      ...reading,
+      sample: 'synthetic-named',
+      namedSubset: { ...reading, excludedPairs: 12, excludedPositives: 5 },
+    });
+    expect(markdown).toContain('### Named-entity subset');
+    expect(markdown).toContain(
+      '12 pairs touch a placeholder-caption entity (5 of the 1 positives)',
+    );
+    expect(markdown).toContain('| Best operating point (weight bits) |');
     expect(markdown).not.toContain('Bounded LLM gate');
   });
 });
