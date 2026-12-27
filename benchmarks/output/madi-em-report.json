@@ -14,13 +14,13 @@
           "bestF1": 0.9516129032258064,
           "bestPrecision": 0.9672131147540983,
           "bestRecall": 0.9365079365079365,
-          "bestThreshold": 7.98754394892573,
-          "valThreshold": 7.98754394892573,
-          "valF1": 0.8854166666666666,
+          "bestThreshold": 7.7749243548322875,
+          "valThreshold": 7.7749243548322875,
+          "valF1": 0.8947368421052632,
           "testAtValF1": 0.9516129032258064,
           "testAtValPrecision": 0.9672131147540983,
           "testAtValRecall": 0.9365079365079365,
-          "wallMs": 2960
+          "wallMs": 3138
         },
         {
           "name": "forbes_fullcontact",
@@ -32,13 +32,13 @@
           "bestF1": 0.875,
           "bestPrecision": 0.9578947368421052,
           "bestRecall": 0.8053097345132744,
-          "bestThreshold": 9.617577012991937,
-          "valThreshold": 6.447652011549621,
+          "bestThreshold": 9.618027124294503,
+          "valThreshold": 6.4481021228521875,
           "valF1": 0.8565488565488565,
           "testAtValF1": 0.8230769230769232,
           "testAtValPrecision": 0.7278911564625851,
           "testAtValRecall": 0.9469026548672567,
-          "wallMs": 2591
+          "wallMs": 2602
         }
       ],
       "macroBestF1": 0.9133064516129032,
@@ -59,13 +59,13 @@
           "bestF1": 0.8202764976958524,
           "bestPrecision": 0.8018018018018018,
           "bestRecall": 0.839622641509434,
-          "bestThreshold": 15.043281500935274,
-          "valThreshold": 19.95298230484192,
+          "bestThreshold": 15.043281500922083,
+          "valThreshold": 19.95298230482873,
           "valF1": 0.7936507936507937,
           "testAtValF1": 0.6013071895424836,
           "testAtValPrecision": 0.9787234042553191,
           "testAtValRecall": 0.4339622641509434,
-          "wallMs": 57908
+          "wallMs": 55286
         },
         {
           "name": "dbpedia_sales",
@@ -77,13 +77,13 @@
           "bestF1": 0.6571428571428573,
           "bestPrecision": 0.5609756097560976,
           "bestRecall": 0.7931034482758621,
-          "bestThreshold": 10.86427359888305,
-          "valThreshold": 12.963809272433965,
+          "bestThreshold": 10.864273598920358,
+          "valThreshold": 12.963809272471272,
           "valF1": 0.782608695652174,
           "testAtValF1": 0.6349206349206349,
           "testAtValPrecision": 0.5882352941176471,
           "testAtValRecall": 0.6896551724137931,
-          "wallMs": 43400
+          "wallMs": 41926
         }
       ],
       "macroBestF1": 0.7387096774193549,
@@ -104,13 +104,13 @@
           "bestF1": 0.9865871833084949,
           "bestPrecision": 0.9792899408284024,
           "bestRecall": 0.993993993993994,
-          "bestThreshold": 18.96120708384875,
-          "valThreshold": 24.864230751861875,
-          "valF1": 0.8831011508176863,
-          "testAtValF1": 0.9645608628659476,
-          "testAtValPrecision": 0.990506329113924,
-          "testAtValRecall": 0.93993993993994,
-          "wallMs": 37772
+          "bestThreshold": 18.66619063038396,
+          "valThreshold": 23.549870722618376,
+          "valF1": 0.8841099163679809,
+          "testAtValF1": 0.9787878787878789,
+          "testAtValPrecision": 0.9877675840978594,
+          "testAtValRecall": 0.96996996996997,
+          "wallMs": 31035
         },
         {
           "name": "musicbrainz_lastfm",
@@ -122,17 +122,17 @@
           "bestF1": 0.982089552238806,
           "bestPrecision": 0.9762611275964391,
           "bestRecall": 0.987987987987988,
-          "bestThreshold": 9.528998689245658,
-          "valThreshold": 9.986550331586445,
-          "valF1": 0.9489311163895487,
-          "testAtValF1": 0.9820359281437127,
-          "testAtValPrecision": 0.9791044776119403,
-          "testAtValRecall": 0.984984984984985,
-          "wallMs": 22866
+          "bestThreshold": 9.513065266875042,
+          "valThreshold": 13.893224534398312,
+          "valF1": 0.9463955637707948,
+          "testAtValF1": 0.9709035222052068,
+          "testAtValPrecision": 0.990625,
+          "testAtValRecall": 0.9519519519519519,
+          "wallMs": 21028
         }
       ],
       "macroBestF1": 0.9843383677736505,
-      "macroTestAtValF1": 0.9732983955048301,
+      "macroTestAtValF1": 0.9748457004965428,
       "publishedP2": 0.9483985986030724,
       "publishedP3": 0.9810318974918211
     },
@@ -149,13 +149,13 @@
           "bestF1": 0.7500000000000001,
           "bestPrecision": 0.6153846153846154,
           "bestRecall": 0.96,
-          "bestThreshold": 1.2483720203958844,
-          "valThreshold": 1.0107614821887392,
-          "valF1": 0.681159420289855,
+          "bestThreshold": 1.4269023713940923,
+          "valThreshold": 0.8199754518722374,
+          "valF1": 0.6911764705882352,
           "testAtValF1": 0.7500000000000001,
           "testAtValPrecision": 0.6153846153846154,
           "testAtValRecall": 0.96,
-          "wallMs": 9572
+          "wallMs": 9296
         },
         {
           "name": "prod1_prod3",
@@ -167,13 +167,13 @@
           "bestF1": 0.7538461538461539,
           "bestPrecision": 0.6125,
           "bestRecall": 0.98,
-          "bestThreshold": -10.76529880856439,
-          "valThreshold": -6.273217100637714,
+          "bestThreshold": -10.605248346942991,
+          "valThreshold": -5.849758628779127,
           "valF1": 0.7580645161290321,
-          "testAtValF1": 0.7441860465116279,
-          "testAtValPrecision": 0.6075949367088608,
-          "testAtValRecall": 0.96,
-          "wallMs": 8714
+          "testAtValF1": 0.7301587301587301,
+          "testAtValPrecision": 0.6052631578947368,
+          "testAtValRecall": 0.92,
+          "wallMs": 8382
         },
         {
           "name": "prod1_prod4",
@@ -182,20 +182,20 @@
           "positives": 50,
           "candidates": 33292,
           "positivesInCandidates": 50,
-          "bestF1": 0.8288288288288288,
-          "bestPrecision": 0.7540983606557377,
+          "bestF1": 0.8363636363636363,
+          "bestPrecision": 0.7666666666666667,
           "bestRecall": 0.92,
-          "bestThreshold": -0.4611616641356312,
-          "valThreshold": 0.7712555929926833,
+          "bestThreshold": -0.32461668474593575,
+          "valThreshold": -0.26993701696741423,
           "valF1": 0.8347826086956522,
-          "testAtValF1": 0.8037383177570094,
-          "testAtValPrecision": 0.7543859649122807,
-          "testAtValRecall": 0.86,
-          "wallMs": 8616
+          "testAtValF1": 0.8256880733944953,
+          "testAtValPrecision": 0.7627118644067796,
+          "testAtValRecall": 0.9,
+          "wallMs": 8072
         }
       ],
-      "macroBestF1": 0.7775583275583277,
-      "macroTestAtValF1": 0.7659747880895459,
+      "macroBestF1": 0.7800699300699301,
+      "macroTestAtValF1": 0.7686156011844085,
       "publishedP2": 0.8548248048248048,
       "publishedP3": 0.659992
     }
