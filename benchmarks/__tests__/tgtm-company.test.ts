@@ -12,6 +12,7 @@ import {
   TGTM_PUBLISHED_METHODS,
   TGTM_RECENT_GROUP,
   bestTgtmCut,
+  gateTgtmScoredRows,
   publishedRank,
   renderTgtmMarkdown,
   summariseTgtmScoring,
@@ -145,6 +146,27 @@ describe('TGTM accuracy accounting', () => {
   });
 });
 
+describe('gateTgtmScoredRows', () => {
+  it('marks rejected rows gated out and keeps them in the universe as negatives', () => {
+    const rows: TgtmScoredPair[] = [
+      { weight: 6, probability: 0.985, positive: true, group: 'brand vs legal name' },
+      { weight: 2, probability: 0.8, positive: false, group: 'look-alike name' },
+      { weight: 1, probability: 0.7, positive: true, group: 'recent rename' },
+    ];
+    const gated = gateTgtmScoredRows(rows, new Set([0]));
+    expect(gated[0]!.gatedOut).toBeUndefined();
+    expect(gated[1]!.gatedOut).toBe(true);
+    expect(gated[2]!.gatedOut).toBe(true);
+    const cut = bestTgtmCut(gated);
+    const summary = summariseTgtmScoring(gated, cut);
+    // The gated-out false positive no longer counts as a positive prediction.
+    expect(summary.bestAccuracy).toBeCloseTo(1, 6);
+    expect(summary.atHalf.accuracy).toBeCloseTo(1, 6);
+    // The gated-out recent rename is a miss at the cut.
+    expect(summary.recentRenameRecall).toBe(0);
+  });
+});
+
 describe('publishedRank', () => {
   it('ranks above the methods it beats and shares the rank on a tie', () => {
     // 0.8475 ties Jev 1.14 (10th): nine ranked methods are strictly higher.
@@ -182,5 +204,59 @@ describe('renderTgtmMarkdown', () => {
     expect(md).toContain('GPT-6.1 Sol');
     expect(md).toContain('Logistic regression');
     expect(md).toContain('name:org_ensemble');
+    expect(md).not.toContain('Bounded LLM gate');
+  });
+
+  it('renders the gated reading section when the gate ran', () => {
+    const scored: TgtmScoredPair[] = [
+      { weight: 9, probability: 0.998, positive: true, group: 'brand vs legal name' },
+      { weight: -3, probability: 0.1, positive: false, group: 'look-alike name' },
+    ];
+    const cut = bestTgtmCut(scored);
+    const gateSummary = summariseTgtmScoring(gateTgtmScoredRows(scored, new Set([0])), cut);
+    const report: TgtmBoardReport = {
+      datasetUrl: TGTM_PAIRS_URL,
+      edition: TGTM_EDITION,
+      pairs: 1700,
+      testPairs: 2,
+      recentRenamePairs: 0,
+      positives: 1,
+      summary: summariseTgtmScoring(scored, cut),
+      comparisons: ['name:org_ensemble'],
+      lambda: 0.7,
+      wallMs: 12,
+      methods: TGTM_PUBLISHED_METHODS,
+      gate: {
+        threshold: 0.5,
+        pairsPerRun: 400,
+        evaluated: 2,
+        accepted: 1,
+        rejected: 1,
+        neutral: 0,
+        unparseable: 0,
+        circuitOpen: 0,
+        requestFailed: 0,
+        declined: 0,
+        promptTokens: 2000,
+        completionTokens: 80,
+        costUSD: 0.00031,
+        stoppedForBudget: false,
+        gatedCut: cut,
+        gatedBestAccuracy: gateSummary.bestAccuracy,
+        gatedBestPrecision: gateSummary.bestPrecision,
+        gatedBestRecall: gateSummary.bestRecall,
+        gatedBestF1: gateSummary.bestF1,
+        gatedAtHalf: gateSummary.atHalf,
+        gatedRecentRenameRecall: gateSummary.recentRenameRecall,
+        gatedRank: publishedRank(gateSummary.bestAccuracy),
+      },
+    };
+    const md = renderTgtmMarkdown(report);
+    expect(md).toContain('## Bounded LLM gate (fixed 0.5 probability boundary, label-free)');
+    expect(md).toContain('| Gated best operating point | 1.0000 |');
+    expect(md).toContain('2 of 400 boundary pairs evaluated (1 accepted, 1 rejected, 0 neutral)');
+    expect(md).toContain('2000 prompt + 80 completion tokens = $0.000310');
+    expect(md).toContain('stopped for budget: no');
+    expect(md).toContain('gated rank 1 of 21');
   });
 });

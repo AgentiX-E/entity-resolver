@@ -29,7 +29,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { mulberry32 } from './pairwise-board.js';
+import { mulberry32, type PairwiseGateOptions } from './pairwise-board.js';
 
 /** Published pairs file (pinned by checksum in the dataset recipe). */
 export const TGTM_PAIRS_URL =
@@ -321,6 +321,12 @@ export interface TgtmScoredPair {
   readonly probability: number;
   readonly positive: boolean;
   readonly group: string;
+  /**
+   * True when the bounded gate rejected the pair. The row stays in the
+   * universe so the accuracy denominator does not move; it predicts negative
+   * at every cut.
+   */
+  readonly gatedOut?: boolean;
 }
 
 /** Binary confusion readings at one cut. */
@@ -354,7 +360,7 @@ function confusionAtCut(rows: readonly TgtmScoredPair[], cut: number): TgtmConfu
   let fn = 0;
   let tn = 0;
   for (const row of rows) {
-    const predicted = row.weight >= cut;
+    const predicted = row.gatedOut !== true && row.weight >= cut;
     if (predicted && row.positive) tp++;
     else if (predicted && !row.positive) fp++;
     else if (!predicted && row.positive) fn++;
@@ -419,7 +425,9 @@ export function summariseTgtmScoring(scored: readonly TgtmScoredPair[], cut: num
     bestF1: best.f1,
     atHalf,
     recentRenameRecall:
-      recent.length === 0 ? 0 : recent.filter((row) => row.weight >= cut).length / recent.length,
+      recent.length === 0
+        ? 0
+        : recent.filter((row) => row.gatedOut !== true && row.weight >= cut).length / recent.length,
     withoutAliasAccuracy: confusionAtCut(
       test.filter((row) => row.group !== 'alias'),
       cut,
@@ -441,6 +449,45 @@ export function publishedRank(
   return above + 1;
 }
 
+/**
+ * Apply the bounded gate's verdicts to the scored rows.
+ *
+ * A rejected pair is marked `gatedOut` rather than dropped so the test
+ * universe keeps its 1,600 pairs and the accuracy denominator is unchanged.
+ */
+export function gateTgtmScoredRows(
+  scored: readonly TgtmScoredPair[],
+  surviving: ReadonlySet<number>,
+): TgtmScoredPair[] {
+  return scored.map((row, index) => (surviving.has(index) ? row : { ...row, gatedOut: true }));
+}
+
+/** What the bounded gate spent and what the gated ranking reads. */
+export interface TgtmGateReading {
+  readonly threshold: number;
+  readonly pairsPerRun: number;
+  readonly evaluated: number;
+  readonly accepted: number;
+  readonly rejected: number;
+  readonly neutral: number;
+  readonly unparseable: number;
+  readonly circuitOpen: number;
+  readonly requestFailed: number;
+  readonly declined: number;
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+  readonly costUSD: number;
+  readonly stoppedForBudget: boolean;
+  readonly gatedCut: number;
+  readonly gatedBestAccuracy: number;
+  readonly gatedBestPrecision: number;
+  readonly gatedBestRecall: number;
+  readonly gatedBestF1: number;
+  readonly gatedAtHalf: TgtmConfusion;
+  readonly gatedRecentRenameRecall: number;
+  readonly gatedRank: number;
+}
+
 export interface TgtmBoardReport {
   readonly datasetUrl: string;
   readonly edition: string;
@@ -453,6 +500,8 @@ export interface TgtmBoardReport {
   readonly lambda: number;
   readonly wallMs: number;
   readonly methods: readonly TgtmPublishedMethod[];
+  /** Present only when the bounded LLM gate was requested (`--gate=1`). */
+  readonly gate?: TgtmGateReading;
 }
 
 /** Render the board as Markdown. */
@@ -485,6 +534,23 @@ export function renderTgtmMarkdown(report: TgtmBoardReport): string {
       return `| ${group} | ${pairs} | ${pairs === 0 ? '—' : accuracy.toFixed(4)} |`;
     }),
     '',
+    ...(report.gate === undefined
+      ? []
+      : [
+          '## Bounded LLM gate (fixed 0.5 probability boundary, label-free)',
+          '',
+          '| Reading | Accuracy | Precision | Recall | F1 |',
+          '| --- | ---: | ---: | ---: | ---: |',
+          `| Gated best operating point | ${report.gate.gatedBestAccuracy.toFixed(4)} | ${report.gate.gatedBestPrecision.toFixed(4)} | ${report.gate.gatedBestRecall.toFixed(4)} | ${report.gate.gatedBestF1.toFixed(4)} |`,
+          `| Gated 0.5 probability cut | ${report.gate.gatedAtHalf.accuracy.toFixed(4)} | ${report.gate.gatedAtHalf.precision.toFixed(4)} | ${report.gate.gatedAtHalf.recall.toFixed(4)} | ${report.gate.gatedAtHalf.f1.toFixed(4)} |`,
+          '',
+          `Gate: ${report.gate.evaluated} of ${report.gate.pairsPerRun} boundary pairs evaluated ` +
+            `(${report.gate.accepted} accepted, ${report.gate.rejected} rejected, ${report.gate.neutral} neutral); ` +
+            `${report.gate.promptTokens} prompt + ${report.gate.completionTokens} completion tokens = ` +
+            `$${report.gate.costUSD.toFixed(6)}; stopped for budget: ${report.gate.stoppedForBudget ? 'yes' : 'no'}; ` +
+            `gated rank ${report.gate.gatedRank} of ${report.methods.filter((m) => m.ranked).length + 1}.`,
+          '',
+        ]),
     '## Published TGTM methods (edition ' + report.edition + ')',
     '',
     '| Method | Family | Accuracy | Precision | Recall | Cost / 1k (USD) | Ranked |',
@@ -507,6 +573,7 @@ export function tgtmDatasetRoot(): string {
 /** Run the zero-config company-matching board on the downloaded pairs. */
 export async function runTgtmCompanyBoard(
   datasetRoot: string = tgtmDatasetRoot(),
+  options: { readonly gate?: PairwiseGateOptions } = {},
 ): Promise<TgtmBoardReport> {
   const pairsPath = path.join(datasetRoot, 'company-matching-pairs.json');
   if (!fs.existsSync(pairsPath)) {
@@ -559,6 +626,63 @@ export async function runTgtmCompanyBoard(
   const cut = bestTgtmCut(scored);
   const summary = summariseTgtmScoring(scored, cut);
   const recentRenamePairs = scored.filter((row) => row.group === TGTM_RECENT_GROUP).length;
+  let gate: TgtmGateReading | undefined;
+  if (options.gate !== undefined) {
+    const gateOptions = options.gate;
+    const threshold = gateOptions.threshold ?? 0.5;
+    const outcome = await core.runBoundaryGate(
+      scored.map((row, index) => ({
+        leftId: index,
+        rightId: index,
+        score: row.probability,
+        probability: row.probability,
+        weight: row.weight,
+      })),
+      { left, right },
+      {
+        apiKey: gateOptions.apiKey,
+        mode: 'gate',
+        ...(gateOptions.provider === undefined ? {} : { provider: gateOptions.provider }),
+        ...(gateOptions.model === undefined ? {} : { model: gateOptions.model }),
+        ...(gateOptions.apiBaseUrl === undefined ? {} : { apiBaseUrl: gateOptions.apiBaseUrl }),
+        ...(gateOptions.pairsPerRun === undefined ? {} : { pairsPerRun: gateOptions.pairsPerRun }),
+        ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
+        ...(gateOptions.maxTokensPerPair === undefined
+          ? {}
+          : { maxTokensPerPair: gateOptions.maxTokensPerPair }),
+      },
+      threshold,
+    );
+    const surviving = new Set<number>(outcome.pairs.map((pair: { leftId: number }) => pair.leftId));
+    const gatedRows = gateTgtmScoredRows(scored, surviving);
+    const gatedCut = bestTgtmCut(gatedRows);
+    const gatedSummary = summariseTgtmScoring(gatedRows, gatedCut);
+    const report = outcome.report;
+    gate = {
+      threshold,
+      pairsPerRun: report.pairsPerRun,
+      evaluated: report.evaluated,
+      accepted: report.accepted,
+      rejected: report.rejected,
+      neutral: report.neutral,
+      unparseable: report.unparseable,
+      circuitOpen: report.circuitOpen,
+      requestFailed: report.requestFailed,
+      declined: report.declined,
+      promptTokens: report.promptTokens,
+      completionTokens: report.completionTokens,
+      costUSD: report.costUSD,
+      stoppedForBudget: report.stoppedForBudget,
+      gatedCut,
+      gatedBestAccuracy: gatedSummary.bestAccuracy,
+      gatedBestPrecision: gatedSummary.bestPrecision,
+      gatedBestRecall: gatedSummary.bestRecall,
+      gatedBestF1: gatedSummary.bestF1,
+      gatedAtHalf: gatedSummary.atHalf,
+      gatedRecentRenameRecall: gatedSummary.recentRenameRecall,
+      gatedRank: publishedRank(gatedSummary.bestAccuracy),
+    };
+  }
   return {
     datasetUrl: TGTM_PAIRS_URL,
     edition: TGTM_EDITION,
@@ -574,14 +698,16 @@ export async function runTgtmCompanyBoard(
     lambda: parameters.lambda,
     wallMs: Math.round(performance.now() - started),
     methods: TGTM_PUBLISHED_METHODS,
+    ...(gate === undefined ? {} : { gate }),
   };
 }
 
 /** Write the JSON and Markdown report next to the other benchmark outputs. */
 export async function runAndWriteTgtmCompanySuite(
   datasetRoot: string = tgtmDatasetRoot(),
+  options: { readonly gate?: PairwiseGateOptions } = {},
 ): Promise<TgtmBoardReport> {
-  const report = await runTgtmCompanyBoard(datasetRoot);
+  const report = await runTgtmCompanyBoard(datasetRoot, options);
   const outDir = decodeURIComponent(new URL('../output/', import.meta.url).pathname);
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(
