@@ -4,7 +4,7 @@ Sample: prepared 20000 pairs (10000 positive, 10000 negative) from NCVR 5Party o
 
 | Reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
-| Best operating point (weight bits) | 0.9950 | 0.9946 | 0.9953 |
-| Fixed 0.5 probability cut | 0.6676 | 0.5011 | 1.0000 |
+| Best operating point (weight bits) | 0.9930 | 0.9938 | 0.9923 |
+| Fixed 0.5 probability cut | 0.6677 | 0.5011 | 1.0000 |
 
-EM prior lambda 0.9866; comparisons: name:alias_set, firstName:ensemble, lastName:ensemble, address:token_sort, postcode:jaro_winkler.
+EM prior lambda 0.9819; comparisons: name:alias_set, firstName:ensemble, lastName:ensemble, address:token_sort, postcode:jaro_winkler.

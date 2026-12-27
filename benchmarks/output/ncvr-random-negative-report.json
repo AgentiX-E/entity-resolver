@@ -1,0 +1,21 @@
+{
+  "pairs": 20000,
+  "positives": 10000,
+  "bestF1": 0.99965012245714,
+  "bestPrecision": 0.9993004896572399,
+  "bestRecall": 1,
+  "bestThresholdBits": -1.1286452579621757,
+  "f1AtHalf": 0.9996000799840032,
+  "precisionAtHalf": 0.9994002399040384,
+  "recallAtHalf": 0.9998,
+  "lambda": 0.5001907473874321,
+  "comparisons": [
+    "name:alias_set",
+    "firstName:ensemble",
+    "lastName:ensemble",
+    "address:token_sort",
+    "postcode:jaro_winkler"
+  ],
+  "wallMs": 1563,
+  "sample": "prepared 20000 pairs (10000 positive, 10000 negative) from NCVR 5Party official archive; per-source 20000, seed 42 (random negatives) from https://media.githubusercontent.com/media/OlivierBinette/ul-benchmark-datasets-for-entity-resolution-archive/9f0b9dff95d8a3067c19ca0d53ba5beb5339b2d6/Entity%20Resolution/ncvoters-5Party-ocp20.tar.gz"
+}

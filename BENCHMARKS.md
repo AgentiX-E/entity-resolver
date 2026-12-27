@@ -823,37 +823,47 @@ rather than sandbox probes, and both datasets are the official releases:
 
   | Split | pairs / positive | Best F1 | P | R | 0.5 cut F1 | λ | ms |
   | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-  | common_analyst_judged | 3000 / 1950 | **0.9240** | 0.9011 | 0.9482 | 0.8668 | 0.8184 | 11902 |
-  | analyst + auto_merge | 4000 / 2950 | **0.9056** | 0.8605 | 0.9556 | 0.8748 | 0.9029 | 6641 |
-  | entity_disjoint | 3000 / 1950 | **0.8957** | 0.8553 | 0.9400 | 0.8138 | 0.8982 | 3698 |
-  | source_disjoint | 3000 / 2865 | **0.9773** | 0.9556 | 1.0000 | 0.9683 | 0.9495 | 3743 |
-  | temporal | 2000 / 1659 | **0.9192** | 0.9192 | 0.9192 | 0.8972 | 0.8941 | 3036 |
-  | script_eval | 2000 / 1283 | **0.9292** | 0.8856 | 0.9774 | 0.8775 | 0.8127 | 15737 |
+  | common_analyst_judged | 3000 / 1950 | **0.9432** | 0.9449 | 0.9415 | 0.9180 | 0.7311 | 7690 |
+  | analyst + auto_merge | 4000 / 2950 | **0.9435** | 0.9147 | 0.9742 | 0.9352 | 0.7952 | 5468 |
+  | entity_disjoint | 3000 / 1950 | **0.9013** | 0.8530 | 0.9554 | 0.8642 | 0.8241 | 2978 |
+  | source_disjoint | 3000 / 2865 | **0.9780** | 0.9578 | 0.9990 | 0.9665 | 0.9319 | 3074 |
+  | temporal | 2000 / 1659 | **0.9316** | 0.8734 | 0.9982 | 0.9124 | 0.8638 | 2318 |
+  | script_eval | 2000 / 1283 | **0.9466** | 0.9262 | 0.9680 | 0.9096 | 0.7553 | 9153 |
 
   On the paper's primary 3,000-pair analyst-judged split the zero-config stage
-  reads **0.9240 best F1**, **6.60 points above** nomenklatura RegressionV1
+  reads **0.9432 best F1**, **8.52 points above** nomenklatura RegressionV1
   (0.8580, the published production rule matcher, 0.15 decision threshold),
-  above gpt-5-nano (0.8957) and Llama-3.1-8B (0.7653), and below
-  deepseek-r1-qwen-14b (0.9427) and the remaining LLM arms (gpt-4o 0.9751,
-  claude-opus-4.5 0.9775, claude-sonnet-4.5 0.9783, gpt-5.2-pro 0.9805), at
-  zero tokens and 11.9 s.
+  above gpt-5-nano (0.8957), Llama-3.1-8B (0.7653) and — by 0.05 — the
+  open-weights deepseek-r1-qwen-14b (0.9427), and below the remaining LLM
+  arms (gpt-4o 0.9751, claude-opus-4.5 0.9775, claude-sonnet-4.5 0.9783,
+  gpt-5.2-pro 0.9805), at zero tokens and 7.7 s. With the opt-in bounded LLM
+  gate (below) the same split reads **0.9491**, 0.64 above deepseek-r1, at
+  186,624 prompt + 13,801 completion tokens ($0.029992, about ¥0.22 for the
+  3,000-pair split).
 
-  The progression on this split is three measured steps:
+  The progression on this split is four measured steps:
   `name:token_sort` 0.8503 → `name:token_set` 0.8735 → `name:alias_set`
-  0.9240. A multi-valued name column is an alias set: one source writes the
-  legal name, a translation and a transliteration, another only the primary
-  name. `token_set` diluted a contained name across the union of both lists,
-  and `token_sort` charged for every extra alias; **`alias_set`** answers an
-  exact shared alias with a hash lookup and otherwise takes the best
-  `ensemble` score over the member pairs (8 per side after deduplication), so
-  a primary name contained in a long list reads as an exact match. Effect on
-  the six splits (token_set → alias_set): analyst-judged 0.8735 → 0.9240
-  (+5.05), entity_disjoint 0.8608 → 0.8957 (+3.49), script_eval 0.8858 →
-  0.9292 (+4.34), source_disjoint 0.9773 unchanged, analyst + auto_merge
-  0.9152 → 0.9056 (-0.96), temporal 0.9283 → 0.9192 (-0.91); the two losses
-  are threshold/λ re-fits on splits whose positives are largely auto-merged
-  (combined) or date-shifted (temporal), while precision and recall at the
-  best point both improve on the four primary splits. Multi-value detection
+  over `ensemble` 0.9240 → `name:alias_set` over `token_set` 0.9432. A
+  multi-valued name column is an alias set: one source writes the legal
+  name, a translation and a transliteration, another only the primary name.
+  `token_set` diluted a contained name across the union of both lists, and
+  `token_sort` charged for every extra alias; **`alias_set`** answers an exact
+  shared alias with a hash lookup and otherwise takes the best member-pair
+  score, 8 aliases per side after deduplication. The member pair was first
+  scored with `ensemble`, then measured against `token_set` (token Jaccard):
+  the character-level ensemble's prefix credit and soundex collisions
+  inflated partial names (`rao muhammad ramzan` against `muhammad ramzan`,
+  `prince ... co. ltd.` company boilerplate), while the token Jaccard reads
+  only shared words. Effect on the six splits (ensemble members → token_set
+  members): analyst-judged 0.9240 → 0.9432 (+1.92),
+  analyst + auto_merge 0.9056 → 0.9435 (+3.79), temporal 0.9192 → 0.9316
+  (+1.24), script_eval 0.9292 → 0.9466 (+1.74), entity_disjoint 0.8957 →
+  0.9013 (+0.56), source_disjoint 0.9773 → 0.9780 (+0.07); both i119
+  regressions (combined, temporal) are recovered. Ablation on member caps:
+  16 members reads 0.9436 analyst but 0.9419 combined and 0.9456 script_eval
+  (noise around 8, capped at 8 for cost); post-EM pairwise interactions
+  (opt-in `conditionalDependence`) read 0.8425 on script_eval, so the default
+  stays off. Multi-value detection
   now measures list shape over the whole column instead of the first five
   values, and recognises pipe-separated alias columns next to bracket lists;
   a column that mixes single names with occasional lists stays single-valued
@@ -863,22 +873,44 @@ rather than sandbox probes, and both datasets are the official releases:
   same values as before. The earlier 0.9446 / 0.9451 readings came from
   stride samples of the full corpus (positive ratio 0.77-0.89) and are not
   comparable to the paper's stratified 0.65-positive analyst split. What
-  remains between 0.9240 and the LLM frontier is field selection (the first
+  remains between 0.9432 and the LLM frontier is field selection (the first
   ten detected fields in record-key order admit `wikidataId`, `description`,
   `ogrnCode` and `incorporationDate` while `birthPlace`, `nationality`,
   `country`, `gender`, `idNumber`, `passportNumber` and `taxId` never reach
   the comparison vector; measured one-field additions to the baseline were
   all neutral or negative, and dropping `address` / `firstName` / `ogrnCode`
   moved the best point by +0.8 / +1.0 / +0.7 within sampling noise, so field
-  ranking is a noise-sensitive problem rather than a missing-signal one) and
-  script bridging (63 of the 101 remaining false negatives on the analyst
-  split involve Cyrillic aliases; a prototype Cyrillic/Greek transliteration
-  bridge read 0.9247 on the analyst split and 0.9272 on script_eval (from
-  0.9292), i.e. no significant gain, and was reverted). The gated Hugging
+  ranking is a noise-sensitive problem rather than a missing-signal one),
+  the residual FP/FN mix (at the best point after the token_set member fix:
+  107 FP, 114 FN on 3,000 pairs; the prominent FP pattern is a shared exact
+  alias that is a role or generic name — `permanent representative to the un,
+  new york`, `minister of labor & social security`, `muhammad arshad` — and
+  the FN pattern is cross-script transliteration plus entities whose only
+  name is the schema caption `Company` with no other properties), and script
+  bridging (63 of the 101 false negatives of the earlier alias_set over
+  ensemble base involved Cyrillic aliases; a prototype Cyrillic/Greek
+  transliteration bridge read 0.9247 on the analyst split and 0.9272 on
+  script_eval (from 0.9292), i.e. no significant gain, and was reverted; it
+  is not yet retested on the token_set member base). The gated Hugging
   Face release is readable by the organisation token: config `sample_1000`
-  (1,000 pairs, 769 positive) reads **0.9234 best F1** (P 0.8735 / R 0.9792,
-  0.9103 at the 0.5 cut, λ 0.8965, 4.4 s), from 0.9048 (token_sort) and
-  0.9213 (token_set).
+  (1,000 pairs, 769 positive) reads **0.9503 best F1** (P 0.9207 / R 0.9818,
+  0.9491 at the 0.5 cut, λ 0.7976, 3.4 s), from 0.9048 (token_sort), 0.9213
+  (token_set), 0.9234 (alias_set over ensemble) and 0.9503 (alias_set over
+  token_set).
+- **Bounded LLM gate on the analyst-judged split** (`--gate=1`, workflow
+  input `gate=true`, `DEEPSEEK_API_KEY` from the org secret; dispatch-only,
+  costs tokens). The shipped fail-open `runBoundaryGate` selects the weakest
+  pairs at or above the fixed 0.5 probability cut — label-free, never the
+  best-F1 cut — and asks DeepSeek `deepseek-chat` for a verdict. On the
+  3,000-pair analyst-judged split the 200,000-token budget stopped at 195 of
+  400 requested pairs: 58 accepted, 137 rejected; 186,624 prompt + 13,801
+  completion tokens = **$0.029992** (about ¥0.22 for the split, $0.010 per
+  1,000 pairs) produced **0.9491 best F1** and **0.9491 at the fixed 0.5
+  cut** (P 0.9288 / R 0.9703), from 0.9432 best / 0.9180 fixed cut without
+  the gate. The fixed-cut repair is the larger effect: rejecting boundary
+  false positives makes the shipped 0.5 probability cut coincide with the
+  best operating point on this split. The gate is opt-in and never runs by
+  default; the zero-config reading stays token-free.
 - **NCVR 5-party official archive.** The Leipzig host remains unreachable
   (connect timeout from the sandbox and from the runner), so the archive was
   located on a public GitHub mirror of the benchmark datasets
@@ -893,23 +925,36 @@ rather than sandbox probes, and both datasets are the official releases:
   parties and negative pairs inside the same `surname[:3]` block with a
   different `recid` (same-block negatives keep the task from collapsing to
   trivial surname mismatches), and emits 20,000 pairs (10,000 positive /
-  10,000 negative). Zero-config reads **0.9950 best F1** (P 0.9946 / R 0.9953,
-  λ 0.9866, 1.4 s) with `name:alias_set`, `firstName:ensemble`,
-  `lastName:ensemble`, `address:token_sort`, `postcode:jaro_winkler` (0.9959
-  before `name` moved from `ensemble` to `alias_set`, a 9-pair change on
-  20,000); the fixed 0.5 probability cut reads 0.6676 because the EM prior
-  saturates at 0.9866 with this positive ratio, the same calibration gap
-  already recorded for MaDI.
+  10,000 negative). Zero-config reads **0.9930 best F1** (P 0.9938 / R 0.9923,
+  λ 0.9819, 1.6 s) with `name:alias_set` (token_set members),
+  `firstName:ensemble`, `lastName:ensemble`, `address:token_sort`,
+  `postcode:jaro_winkler` (0.9950 with ensemble members, a 9-pair change on
+  20,000 — the ensemble's typo tolerance is worth more on this ASCII
+  typo-corrupted board than on the alias-list boards). The fixed 0.5
+  probability cut reads 0.6677 because the EM prior saturates at 0.9819 on
+  this block-negative sample; the random-negative variant (same positives,
+  negatives drawn uniformly across records rather than inside the
+  `surname[:3]` block) reads **0.9997 best F1** (P 0.9993 / R 1.0000) and
+  **0.9996 at the fixed 0.5 cut** (P 0.9994 / R 0.9998, λ 0.5002, 1.6 s):
+  when the candidate set is an unbiased pair sample the prior and the
+  probability cut are calibrated to four decimals, so the block-negative
+  saturation is the candidate-set dependence of near-duplicate impostors
+  rather than a threshold bug.
 - **Workflow and artifacts.** `.github/workflows/external-boards-official.yml`
   is dispatch-only (`board` = `both` | `opensanctions-official` | `ncvr`,
-  optional `ncvr_url` override) with per-job timeouts, pinned commits and
-  checksums, and uploads every report. Committed readings:
+  optional `ncvr_url` override, `gate` = `true` opts into the bounded LLM
+  gate step) with per-job timeouts, pinned commits and checksums, and
+  uploads every report. Committed readings:
   `benchmarks/output/opensanctions-{analyst-judged,analyst-plus-automerge,entity_disjoint,source_disjoint,temporal,script_eval}-report.{json,md}`,
+  `benchmarks/output/opensanctions-analyst-judged-gated-report.{json,md}`,
   `benchmarks/output/opensanctions-sample-1000-report.{json,md}`,
-  `benchmarks/output/ncvr-pairwise-report.{json,md}`. Tests:
+  `benchmarks/output/ncvr-pairwise-report.{json,md}` and
+  `benchmarks/output/ncvr-random-negative-report.{json,md}`. Tests:
   `benchmarks/__tests__/ncvr.test.ts` (3 tests) and
-  `benchmarks/__tests__/opensanctions.test.ts`; the `alias_set` scorer, the
-  SQL UDF registration and the multi-value detection are covered in
+  `benchmarks/__tests__/opensanctions.test.ts` (13 tests, including the gate
+  path against a local fake provider: rejections removed, acceptances
+  unchanged, missing key refused); the `alias_set` scorer, the SQL UDF
+  registration and the multi-value detection are covered in
   `packages/entity-resolver/src/__tests__/` (scorers, auto-config and SQL
   pipeline suites).
 
