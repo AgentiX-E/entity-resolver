@@ -973,3 +973,166 @@ describe('runBoundaryGate — the verdict trail', () => {
     expect(disabled.verdicts).toStrictEqual([]);
   });
 });
+
+/** Records with distinct names so a prompt stub can answer per pair. */
+const NAMED = [{ name: 'Alpha' }, { name: 'Beta' }, { name: 'Gamma' }];
+
+/** Answer by prompt content: conflict questions get `onConflict`. */
+function stubByPrompt(onConflict: number, onSimilarity: (prompt: string) => number): string[] {
+  const prompts: string[] = [];
+  vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as { messages: { content: string }[] };
+    const prompt = body.messages.map((m) => m.content).join('\n');
+    prompts.push(prompt);
+    const score = prompt.includes('CONFLICTS, not similarities')
+      ? onConflict
+      : onSimilarity(prompt);
+    return Promise.resolve(answer(score));
+  });
+  return prompts;
+}
+
+describe('applyGate — the second opinion', () => {
+  it('keeps an above-cut pair whose rejection a second opinion overruled, at its base score', () => {
+    const pairs = [pair(0, 0, 0.8), pair(1, 1, 0.7)];
+    const verdicts = [
+      { key: '0:0', score: 0.1, side: 'above' as const },
+      { key: '1:1', score: 0.1, side: 'above' as const },
+    ];
+    const kept = applyGate(pairs, verdicts, 'gate', 0.5, 0.5, 0.9, [
+      { key: '0:0', score: 0.9, recovered: true },
+      { key: '1:1', score: 0.3, recovered: false },
+    ]);
+    expect(kept).toStrictEqual([pairs[0]]);
+  });
+
+  it('never lets a recovery lift a below-cut pair or save a beyond-margin rejection', () => {
+    const pairs = [pair(0, 0, 0.3), pair(1, 1, 0.95)];
+    const verdicts = [
+      { key: '0:0', score: 0.1, side: 'below' as const },
+      { key: '1:1', score: 0.1, side: 'beyond' as const },
+    ];
+    const kept = applyGate(pairs, verdicts, 'gate', 0.5, 0.5, 0.9, [
+      { key: '0:0', score: 0.95, recovered: true },
+      { key: '1:1', score: 0.95, recovered: true },
+    ]);
+    expect(kept).toStrictEqual([pairs[0]]);
+  });
+});
+
+describe('runBoundaryGate — the second opinion', () => {
+  it('re-asks only rejected above-margin pairs with the conflict prompt', async () => {
+    const prompts = stubByPrompt(0.9, (prompt) => (prompt.includes('Alpha') ? 0.1 : 0.9));
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.55), pair(1, 1, 0.6), pair(2, 2, 0.3)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 2, belowPairs: 1, secondOpinion: true }),
+      0.5,
+    );
+    const conflicts = prompts.filter((p) => p.includes('CONFLICTS, not similarities'));
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]).toContain('Alpha');
+    expect(conflicts[0]).not.toContain('Beta');
+    expect(conflicts[0]).not.toContain('Gamma');
+    expect(outcome.secondOpinions).toStrictEqual([{ key: '0:0', score: 0.9, recovered: true }]);
+    expect(outcome.report.secondOpinionEvaluated).toBe(1);
+    expect(outcome.report.secondOpinionRecovered).toBe(1);
+    expect(outcome.report.secondOpinionThreshold).toBe(0.5);
+    // The recovered pair keeps its base score: a second opinion is not a promotion.
+    expect(outcome.pairs.find((p) => p.rightId === 0)?.probability).toBe(0.55);
+  });
+
+  it('leaves the rejection standing on a neutral conflict verdict', async () => {
+    const prompts = stubByPrompt(0.5, () => 0.1);
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.55)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 1, secondOpinion: true }),
+      0.5,
+    );
+    expect(outcome.report.secondOpinionEvaluated).toBe(1);
+    expect(outcome.report.secondOpinionRecovered).toBe(0);
+    expect(outcome.secondOpinions).toStrictEqual([{ key: '0:0', score: 0.5, recovered: false }]);
+    expect(outcome.pairs).toStrictEqual([]);
+    expect(prompts).toHaveLength(2);
+  });
+
+  it('honours the configured second-opinion threshold', async () => {
+    stubByPrompt(0.6, () => 0.1);
+    const strict = await runBoundaryGate(
+      [pair(0, 0, 0.55)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 1, secondOpinion: true, secondOpinionThreshold: 0.7 }),
+      0.5,
+    );
+    expect(strict.report.secondOpinionRecovered).toBe(0);
+    expect(strict.report.secondOpinionThreshold).toBe(0.7);
+    expect(strict.pairs).toStrictEqual([]);
+
+    const loose = await runBoundaryGate(
+      [pair(0, 0, 0.55)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 1, secondOpinion: true, secondOpinionThreshold: 0.6 }),
+      0.5,
+    );
+    expect(loose.report.secondOpinionRecovered).toBe(1);
+    expect(loose.pairs.map((p) => p.rightId)).toStrictEqual([0]);
+  });
+
+  it('does not re-ask when the first pass rejected nothing', async () => {
+    const prompts = stubByPrompt(0.9, () => 0.9);
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.55)],
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 1, secondOpinion: true }),
+      0.5,
+    );
+    expect(outcome.report.secondOpinionEvaluated).toBe(0);
+    expect(outcome.secondOpinions).toStrictEqual([]);
+    expect(prompts).toHaveLength(1);
+  });
+
+  it('stops the second opinion at the token budget', async () => {
+    const prompts = stubByPrompt(0.9, () => 0.1);
+    const pairs = Array.from({ length: 5 }, (_, i) => pair(i, i, 0.6 + i * 0.01));
+    const outcome = await runBoundaryGate(
+      pairs,
+      { left: NAMED },
+      baseConfig({ pairsPerRun: 5, secondOpinion: true, tokenBudget: 70 }),
+      0.5,
+    );
+    // The first pass spent the whole 70-token budget on its five rejects.
+    expect(outcome.report.evaluated).toBe(5);
+    expect(outcome.report.rejected).toBe(5);
+    expect(outcome.report.secondOpinionEvaluated).toBe(0);
+    expect(outcome.report.stoppedForBudget).toBe(true);
+    expect(prompts).toHaveLength(5);
+  });
+
+  it('refuses a second-opinion threshold outside [0, 1]', async () => {
+    for (const bad of [-0.1, 1.1, Number.NaN]) {
+      await expect(
+        runBoundaryGate(
+          [pair(0, 0, 0.6)],
+          { left: RECORDS },
+          baseConfig({ secondOpinion: true, secondOpinionThreshold: bad }),
+          0.5,
+        ),
+      ).rejects.toThrow(/secondOpinionThreshold/);
+    }
+  });
+
+  it('reports the second-opinion fields as off by default', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.1)));
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.6)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1 }),
+      0.5,
+    );
+    expect(outcome.secondOpinions).toStrictEqual([]);
+    expect(outcome.report.secondOpinionEvaluated).toBe(0);
+    expect(outcome.report.secondOpinionRecovered).toBe(0);
+    expect(outcome.report.secondOpinionThreshold).toBe(0.5);
+  });
+});

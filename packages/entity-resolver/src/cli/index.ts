@@ -383,6 +383,8 @@ async function gateConfigFromArgs(args: string[]): Promise<BoundaryGateConfig | 
   const maxTokensPerPair = parsePositiveIntFlag(args, '--gate-max-tokens');
   const pairsPerPrompt = parsePositiveIntFlag(args, '--gate-batch');
   const promotionThreshold = parseFractionFlag(args, '--gate-promotion-threshold');
+  const secondOpinion = parseSwitchFlag(args, '--gate-second-opinion');
+  const secondOpinionThreshold = parseFractionFlag(args, '--gate-second-opinion-threshold');
   return {
     apiKey,
     provider: 'deepseek',
@@ -393,6 +395,8 @@ async function gateConfigFromArgs(args: string[]): Promise<BoundaryGateConfig | 
     ...(belowPairs === undefined ? {} : { belowPairs }),
     ...(promotionThreshold === undefined ? {} : { promotionThreshold }),
     ...(pairsPerPrompt === undefined ? {} : { pairsPerPrompt }),
+    ...(secondOpinion ? { secondOpinion: true } : {}),
+    ...(secondOpinionThreshold === undefined ? {} : { secondOpinionThreshold }),
   };
 }
 
@@ -460,6 +464,9 @@ LLM options (dedupe, match):
   --gate-budget N       Total token ceiling for the run (default: 800000)
   --gate-max-tokens N   Completion token cap per pair (default: 900)
   --gate-batch N        Pairs per prompt (default: 1)
+  --gate-second-opinion Re-ask above-cut rejections with the conflict prompt (default: off)
+  --gate-second-opinion-threshold N
+                        Verdict a second opinion needs to keep a rejected pair (default: 0.5)
 
 TUI Renderers (imported programmatically):
   renderWaterfallTUI    Render match weight waterfall chart

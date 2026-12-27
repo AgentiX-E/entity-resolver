@@ -178,6 +178,76 @@ describe('buildGateAudit', () => {
       }),
     ).toThrow(/duplicate verdict/);
   });
+
+  it('attributes a rejection a second opinion overruled to above-recovered', () => {
+    const audit = buildGateAudit({
+      base,
+      positives,
+      threshold: 0.5,
+      gateThreshold: 0.5,
+      beyondRejectBelow: 0.2,
+      secondOpinionThreshold: 0.6,
+      verdicts,
+      secondOpinions: [
+        { key: '1:1', score: 0.9, recovered: true },
+        // A neutral first verdict stays neutral: a re-ask cannot reclassify it.
+        { key: '2:2', score: 0.7, recovered: true },
+      ],
+    });
+    const counts = Object.fromEntries(
+      audit.populations.map((p) => [p.population, [p.pairs, p.positives]]),
+    );
+    expect(audit.secondOpinionThreshold).toBe(0.6);
+    expect(counts['above-recovered']).toStrictEqual([1, 0]);
+    expect(counts['above-rejected']).toStrictEqual([0, 0]);
+    expect(counts['above-neutral']).toStrictEqual([1, 1]);
+    expect(audit.rows[1]).toMatchObject({ index: 1, secondOpinion: 0.9 });
+    expect(audit.rows[2]).toMatchObject({ index: 2, secondOpinion: 0.7 });
+    expect(audit.rows[0]).not.toHaveProperty('secondOpinion');
+    const totalPairs = audit.populations.reduce((sum, p) => sum + p.pairs, 0);
+    expect(totalPairs).toBe(base.length);
+  });
+
+  it('keeps the second opinion recovery from touching a below-cut row', () => {
+    const audit = buildGateAudit({
+      base: [0.3],
+      positives: [true],
+      threshold: 0.5,
+      gateThreshold: 0.5,
+      beyondRejectBelow: 0.5,
+      verdicts: [{ key: '0:0', score: 0.8, side: 'below' }],
+      secondOpinions: [{ key: '0:0', score: 0.95, recovered: true }],
+    });
+    expect(audit.populations.find((p) => p.population === 'below-promoted')!.pairs).toBe(1);
+    expect(audit.populations.find((p) => p.population === 'above-recovered')!.pairs).toBe(0);
+    expect(audit.secondOpinionThreshold).toBe(0.5);
+  });
+
+  it('fails loudly on a second opinion that cannot be joined to a pair', () => {
+    const input = {
+      base: [0.7, 0.3],
+      positives: [true, false],
+      threshold: 0.5,
+      gateThreshold: 0.5,
+      beyondRejectBelow: 0.5,
+      verdicts: [{ key: '0:0', score: 0.1 }],
+    };
+    expect(() =>
+      buildGateAudit({
+        ...input,
+        secondOpinions: [{ key: '9:9', score: 0.9, recovered: true }],
+      }),
+    ).toThrow(/second-opinion key .* outside 2 pairs/);
+    expect(() =>
+      buildGateAudit({
+        ...input,
+        secondOpinions: [
+          { key: '0:0', score: 0.9, recovered: true },
+          { key: '0:0', score: 0.8, recovered: true },
+        ],
+      }),
+    ).toThrow(/duplicate second opinion/);
+  });
 });
 
 describe('renderGateAuditMarkdown', () => {

@@ -179,6 +179,35 @@ export interface BoundaryGateConfig {
    */
   readonly promotionThreshold?: number;
   /**
+   * Re-ask above-margin rejections with a conflict-detection prompt
+   * (default: false).
+   *
+   * The gate's one remaining scored error is the above-margin rejection that
+   * overrules a confident lexical match: the labelled audit of the TGTM
+   * company board found 95 of 416 rejections were true matches with a base
+   * posterior near 1, almost all given a verdict near 0. A verdict threshold
+   * cannot separate them because the first prompt's "are these the same
+   * entity?" framing is what is confidently wrong on that side. This option
+   * re-asks only the rejected above-margin pairs with the conflict framing
+   * (`promptStyle: 'conflict'`, the OpenSanctions Pairs Appendix C.1
+   * contradiction-detection rule: the default is the same entity unless an
+   * explicit conflict is found). A second opinion at or above
+   * `secondOpinionThreshold` overrules the rejection and keeps the pair at the
+   * base score it was scored with; anything else — including a neutral
+   * reply — leaves the rejection standing. Costs one extra request per
+   * rejected pair, inside the same token budget. Default false: an extra paid
+   * read is an arm, not a shipped default, until the runner measures it.
+   */
+  readonly secondOpinion?: boolean;
+  /**
+   * Score a second opinion must reach to overrule a rejection
+   * (default: gateThreshold).
+   *
+   * A neutral (0.5) second opinion never overrules: an unanswered re-ask
+   * abstains, and the first pass's rejection stands. Must lie in [0, 1].
+   */
+  readonly secondOpinionThreshold?: number;
+  /**
    * Pairs per prompt (default: 1).
    *
    * Forwarded to the scorer. One pair per request repeats the instruction for
@@ -262,6 +291,12 @@ export interface BoundaryGateReport {
   readonly uncertain: number;
   /** Verdicts that decided nothing; these pairs were kept. */
   readonly neutral: number;
+  /** Above-margin rejections re-asked with the conflict prompt (0 when off). */
+  readonly secondOpinionEvaluated: number;
+  /** Re-asked rejections the second opinion overruled and kept (0 when off). */
+  readonly secondOpinionRecovered: number;
+  /** Score a second opinion needed to overrule a rejection. */
+  readonly secondOpinionThreshold: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
   readonly requestFailed: number;
@@ -271,6 +306,21 @@ export interface BoundaryGateReport {
   readonly costUSD: number;
   /** True when `tokenBudget` stopped the run before the boundary was exhausted. */
   readonly stoppedForBudget: boolean;
+}
+
+/**
+ * What the second opinion said about one above-margin rejection.
+ *
+ * The first pass rejected the pair; this is the conflict-framed re-ask of that
+ * same pair. `recovered` means the re-ask overruled the rejection and the pair
+ * was kept exactly as the base scorer ranked it.
+ */
+export interface GateSecondOpinion {
+  readonly key: string;
+  /** Score from the conflict-framed prompt, on the same 0-1 axis. */
+  readonly score: number;
+  /** True when the score overruled the rejection. */
+  readonly recovered: boolean;
 }
 
 /** The pairs after the gate, and the run that decided them. */
@@ -286,6 +336,8 @@ export interface BoundaryGateOutcome {
    * asked a paid provider cannot be replayed for free.
    */
   readonly verdicts: readonly GateVerdict[];
+  /** The conflict-framed re-asks of above-margin rejections (empty when off). */
+  readonly secondOpinions: readonly GateSecondOpinion[];
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -462,6 +514,10 @@ interface CountedVerdict extends GateVerdict {
  * A below-threshold pair is lifted only when its verdict reaches
  * `promotionThreshold`; a confirmation in `[gateThreshold, promotionThreshold)`
  * leaves it cut, because those confirmations measured mostly false.
+ *
+ * An above-margin rejection a second opinion recovered is kept at its base
+ * score: the conflict-framed re-ask overruled the first verdict, and the gate
+ * never rewrites a survivor's score.
  */
 export function applyGate(
   pairs: readonly ScoredPair[],
@@ -470,12 +526,17 @@ export function applyGate(
   gateThreshold: number = GATE_THRESHOLD,
   beyondRejectBelow: number = gateThreshold,
   promotionThreshold: number = Math.max(gateThreshold, DEFAULT_PROMOTION_THRESHOLD),
+  secondOpinions: readonly GateSecondOpinion[] = [],
 ): ScoredPair[] {
   const byKey = new Map<string, number>();
   const sideOf = new Map<string, 'above' | 'below' | 'beyond' | undefined>();
   for (const verdict of verdicts) {
     byKey.set(verdict.key, verdict.score);
     sideOf.set(verdict.key, verdict.side);
+  }
+  const recovered = new Set<string>();
+  for (const opinion of secondOpinions) {
+    if (opinion.recovered) recovered.add(opinion.key);
   }
 
   const out: ScoredPair[] = [];
@@ -502,6 +563,12 @@ export function applyGate(
       continue;
     }
     if (verdict >= gateThreshold || verdict === GATE_THRESHOLD) {
+      out.push(pair);
+      continue;
+    }
+    // A second opinion that overruled an above-margin rejection keeps the
+    // pair; the gate leaves the survivor's score as the base scorer ranked it.
+    if (side !== 'beyond' && recovered.has(keyOf(pair))) {
       out.push(pair);
       continue;
     }
@@ -537,6 +604,9 @@ function emptyReport(config: BoundaryGateConfig, threshold: number): BoundaryGat
     beyondEvaluated: 0,
     uncertain: 0,
     neutral: 0,
+    secondOpinionEvaluated: 0,
+    secondOpinionRecovered: 0,
+    secondOpinionThreshold: config.secondOpinionThreshold ?? config.gateThreshold ?? GATE_THRESHOLD,
     unparseable: 0,
     circuitOpen: 0,
     requestFailed: 0,
@@ -582,6 +652,8 @@ export async function runBoundaryGate(
   const beyondRejectBelow = config.beyondRejectBelow ?? gateThreshold;
   const promotionThreshold =
     config.promotionThreshold ?? Math.max(gateThreshold, DEFAULT_PROMOTION_THRESHOLD);
+  const secondOpinion = config.secondOpinion === true;
+  const secondOpinionThreshold = config.secondOpinionThreshold ?? gateThreshold;
   const pairsPerRun = config.pairsPerRun ?? DEFAULT_PAIRS_PER_RUN;
   const pairsPerPrompt = config.pairsPerPrompt ?? 1;
   const empty = emptyReport(config, threshold);
@@ -618,7 +690,18 @@ export async function runBoundaryGate(
       `BoundaryGateConfig.promotionThreshold must lie in [gateThreshold=${gateThreshold}, 1], got ${promotionThreshold}`,
     );
   }
-  if (pairsPerRun <= 0) return { pairs, report: empty, verdicts: [] };
+  // A second-opinion threshold outside [0, 1] would either reject every re-ask
+  // or recover every one: reject the typo rather than clamp it.
+  if (
+    !Number.isFinite(secondOpinionThreshold) ||
+    secondOpinionThreshold < 0 ||
+    secondOpinionThreshold > 1
+  ) {
+    throw new LLMError(
+      `BoundaryGateConfig.secondOpinionThreshold must lie in [0, 1], got ${secondOpinionThreshold}`,
+    );
+  }
+  if (pairsPerRun <= 0) return { pairs, report: empty, verdicts: [], secondOpinions: [] };
 
   const selectedAbove = selectBoundaryPairs(pairs, threshold, pairsPerRun);
   const belowRequested = config.belowPairs ?? 0;
@@ -633,7 +716,7 @@ export async function runBoundaryGate(
   // buys precision, then recall, and only then the band where rejections are a
   // coin flip.
   const selected = [...selectedAbove, ...selectedBelow, ...selectedBeyond];
-  if (selected.length === 0) return { pairs, report: empty, verdicts: [] };
+  if (selected.length === 0) return { pairs, report: empty, verdicts: [], secondOpinions: [] };
   const sideOfKey = new Map<string, 'below' | 'beyond'>();
   for (const pair of selectedBelow) sideOfKey.set(keyOf(pair), 'below');
   for (const pair of selectedBeyond) sideOfKey.set(keyOf(pair), 'beyond');
@@ -714,6 +797,62 @@ export async function runBoundaryGate(
     evaluated += results.length;
   }
 
+  // Second opinion: re-ask only the above-margin rejections, with the
+  // conflict-framed prompt. It reads a different question, not more of the
+  // same one: the audit put the remaining error in confident rejections of
+  // strong lexical matches, where the similarity framing itself is what is
+  // confidently wrong. A neutral or low re-ask leaves the rejection standing.
+  const secondOpinions: GateSecondOpinion[] = [];
+  if (secondOpinion) {
+    const rejectedAbove = new Set(
+      verdicts
+        .filter((v) => v.side === 'above' && v.score !== GATE_THRESHOLD && v.score < gateThreshold)
+        .map((v) => v.key),
+    );
+    const reviewKey = (pair: ScoredPair): string => `${pair.leftId}:${pair.rightId - offset}`;
+    const toReview = promptPairs.filter((pair) => rejectedAbove.has(reviewKey(pair)));
+    for (let start = 0; start < toReview.length; start += REQUESTS_PER_BATCH) {
+      if (
+        config.tokenBudget !== undefined &&
+        promptTokens + completionTokens >= config.tokenBudget
+      ) {
+        stoppedForBudget = true;
+        break;
+      }
+      const batch = toReview.slice(start, start + REQUESTS_PER_BATCH);
+      let results: LLMScorerResult[];
+      try {
+        results = await scoreWithLLM(
+          batch,
+          promptRecords,
+          { ...scorerConfig, promptStyle: 'conflict' },
+          logger,
+        );
+      } catch (err: unknown) {
+        logger?.warn('Boundary gate second opinion stopped on a provider error', {
+          operation: 'runBoundaryGate',
+          readSoFar: secondOpinions.length,
+          cause: String(err),
+        });
+        break;
+      }
+      for (const result of results) {
+        const score = result.llmScore;
+        secondOpinions.push({
+          key: `${result.leftId}:${result.rightId - offset}`,
+          score,
+          // A neutral re-ask abstains: the first rejection stands.
+          recovered: score !== GATE_THRESHOLD && score >= secondOpinionThreshold,
+        });
+        if (result.cost !== undefined) {
+          promptTokens += result.cost.promptTokens;
+          completionTokens += result.cost.completionTokens;
+          costUSD += result.cost.costUSD;
+        }
+      }
+    }
+  }
+
   const report = { ...empty, evaluated, promptTokens, completionTokens, costUSD, stoppedForBudget };
   const withVerdicts = applyGate(
     pairs,
@@ -722,9 +861,15 @@ export async function runBoundaryGate(
     gateThreshold,
     beyondRejectBelow,
     promotionThreshold,
+    secondOpinions,
   );
   const counts = countVerdicts(verdicts, gateThreshold, beyondRejectBelow, promotionThreshold);
-  const complete: BoundaryGateReport = { ...report, ...counts };
+  const complete: BoundaryGateReport = {
+    ...report,
+    ...counts,
+    secondOpinionEvaluated: secondOpinions.length,
+    secondOpinionRecovered: secondOpinions.filter((o) => o.recovered).length,
+  };
 
   logger?.info('Boundary gate complete', {
     operation: 'runBoundaryGate',
@@ -733,12 +878,14 @@ export async function runBoundaryGate(
     accepted: complete.accepted,
     rejected: complete.rejected,
     neutral: complete.neutral,
+    secondOpinionEvaluated: complete.secondOpinionEvaluated,
+    secondOpinionRecovered: complete.secondOpinionRecovered,
     promptTokens: complete.promptTokens,
     completionTokens: complete.completionTokens,
     stoppedForBudget,
   });
 
-  return { pairs: withVerdicts, report: complete, verdicts };
+  return { pairs: withVerdicts, report: complete, verdicts, secondOpinions };
 }
 
 /** Tally verdicts into the report's decision and failure columns. */

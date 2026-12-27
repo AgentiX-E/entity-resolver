@@ -499,6 +499,10 @@ export interface TgtmGateReading {
   readonly beyondEvaluated: number;
   readonly uncertain: number;
   readonly neutral: number;
+  readonly secondOpinionEvaluated: number;
+  readonly secondOpinionRecovered: number;
+  /** Score a second opinion needed to overrule an above-margin rejection. */
+  readonly secondOpinionThreshold: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
   readonly requestFailed: number;
@@ -582,6 +586,9 @@ export function renderTgtmMarkdown(report: TgtmBoardReport): string {
               : '') +
             (report.gate.beyondPairs > 0
               ? `; ${report.gate.beyondEvaluated} beyond-margin read, ${report.gate.uncertain} kept on an unsure rejection`
+              : '') +
+            (report.gate.secondOpinionEvaluated > 0
+              ? `; ${report.gate.secondOpinionEvaluated} rejected above-cut pairs re-asked with the conflict prompt, ${report.gate.secondOpinionRecovered} recovered at verdict >= ${report.gate.secondOpinionThreshold}`
               : '') +
             `); ` +
             `${report.gate.promptTokens} prompt + ${report.gate.completionTokens} completion tokens = ` +
@@ -703,6 +710,12 @@ export async function runTgtmCompanyBoard(
         ...(gateOptions.pairsPerPrompt === undefined
           ? {}
           : { pairsPerPrompt: gateOptions.pairsPerPrompt }),
+        ...(gateOptions.secondOpinion === undefined
+          ? {}
+          : { secondOpinion: gateOptions.secondOpinion }),
+        ...(gateOptions.secondOpinionThreshold === undefined
+          ? {}
+          : { secondOpinionThreshold: gateOptions.secondOpinionThreshold }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
           ? {}
@@ -738,6 +751,9 @@ export async function runTgtmCompanyBoard(
       beyondEvaluated: report.beyondEvaluated,
       uncertain: report.uncertain,
       neutral: report.neutral,
+      secondOpinionEvaluated: report.secondOpinionEvaluated,
+      secondOpinionRecovered: report.secondOpinionRecovered,
+      secondOpinionThreshold: report.secondOpinionThreshold,
       unparseable: report.unparseable,
       circuitOpen: report.circuitOpen,
       requestFailed: report.requestFailed,
@@ -763,6 +779,12 @@ export async function runTgtmCompanyBoard(
               gateThreshold: core.GATE_THRESHOLD as number,
               beyondRejectBelow: gateOptions.beyondRejectBelow ?? (core.GATE_THRESHOLD as number),
               promotionThreshold: report.promotionThreshold,
+              secondOpinionThreshold: report.secondOpinionThreshold,
+              secondOpinions: outcome.secondOpinions as readonly {
+                key: string;
+                score: number;
+                recovered: boolean;
+              }[],
               verdicts: outcome.verdicts as readonly {
                 key: string;
                 score: number;

@@ -565,6 +565,7 @@ export type {
   BoundaryGateReport,
   BoundaryGateOutcome,
   GateMode,
+  GateSecondOpinion,
   GateVerdict,
 } from './pipeline/boundary-gate.js';
 export { toCanonicalResult } from './pipeline/canonical.js';

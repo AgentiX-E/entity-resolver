@@ -1,0 +1,106 @@
+/**
+ * The conflict-framed prompt: same numeric contract, different question.
+ *
+ * The first pass asks "are these the same entity?". The second-opinion
+ * reviewer asks the contradiction-detection question the OpenSanctions Pairs
+ * default prompt fixes (Appendix C.1: "The DEFAULT is POSITIVE unless you find
+ * proof of difference"). These tests pin the framing and the unchanged JSON
+ * score contract, because a second opinion that returned a different scale
+ * would not be comparable with the first verdict.
+ */
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { scoreWithLLM, resetCircuitBreaker } from '../../llm/scorer.js';
+import type { ScoredPair } from '../../types/core.js';
+
+const RECORDS = [
+  { name: 'Acme Widget', city: 'Paris', domain: 'acme.example' },
+  { name: 'Acme Widgets SARL', city: 'Paris', domain: 'acme.example' },
+  { name: 'Zenith Bracket', city: 'Lyon', domain: 'zenith.example' },
+];
+
+const PAIRS: ScoredPair[] = [
+  { leftId: 0, rightId: 1, score: 0.9, probability: 0.9 },
+  { leftId: 0, rightId: 2, score: 0.9, probability: 0.9 },
+];
+
+beforeEach(() => {
+  resetCircuitBreaker();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** Record every request prompt and answer with one score. */
+function stubPrompts(score = 0.8): string[] {
+  const prompts: string[] = [];
+  vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: string }) => {
+    const body = JSON.parse(init?.body ?? '{}') as { messages: { content: string }[] };
+    prompts.push(body.messages.map((m) => m.content).join('\n'));
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ score, reasoning: 'stub' }) } }],
+        usage: { prompt_tokens: 20, completion_tokens: 4 },
+      }),
+      { status: 200 },
+    );
+  });
+  return prompts;
+}
+
+describe('the conflict prompt style', () => {
+  it('keeps the similarity question as the default framing', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, { apiKey: 'k', maxRetries: 0, retryBaseMs: 0 });
+    expect(prompts[0]).toContain('Are these the same entity?');
+    expect(prompts[0]).not.toContain('CONFLICTS');
+  });
+
+  it('frames the conflict style as contradiction detection with a same-entity default', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'conflict',
+    });
+    const prompt = prompts[0]!;
+    expect(prompt).toContain('CONFLICTS, not similarities');
+    expect(prompt).toContain('Missing fields are normal');
+    expect(prompt).toContain('The DEFAULT is the same entity unless you find proof of difference.');
+    expect(prompt).toContain('Score: 1 = no conflict (same entity), 0 = explicit conflict');
+    expect(prompt).not.toContain('Are these the same entity?');
+    // The records are still rendered field by field.
+    expect(prompt).toContain('name: Acme Widget');
+    expect(prompt).toContain('name: Acme Widgets SARL');
+  });
+
+  it('carries the conflict rule into the batched prompt', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS, RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      pairsPerPrompt: 2,
+      promptStyle: 'conflict',
+    });
+    const prompt = prompts[0]!;
+    expect(prompt).toContain('For each pair look for CONFLICTS, not similarities.');
+    expect(prompt).toContain('The DEFAULT is the same entity unless you find proof of difference.');
+    expect(prompt).toContain('Pair 1:');
+    expect(prompt).toContain('Pair 2:');
+    expect(prompt).toContain('"pair": 1');
+  });
+
+  it('parses the conflict verdict on the same numeric axis', async () => {
+    stubPrompts(0.9);
+    const results = await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'conflict',
+    });
+    expect(results[0]?.llmScore).toBe(0.9);
+    expect(results[0]?.neutralCause).toBeUndefined();
+  });
+});

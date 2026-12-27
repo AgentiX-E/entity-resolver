@@ -23,6 +23,9 @@ import type { ILogger } from '../interfaces/ILogger.js';
 /** Supported LLM providers. */
 export type LLMProviderKind = 'deepseek' | 'openai' | 'anthropic' | 'ollama' | 'custom';
 
+/** How the pair prompt frames the matching question. */
+export type PromptStyle = 'similarity' | 'conflict';
+
 /** Provider-specific defaults. */
 interface ProviderDefaults {
   readonly baseUrl: string;
@@ -98,6 +101,21 @@ export interface LLMScorerProviderConfig {
    * reading until a batched cell is measured against it.
    */
   readonly pairsPerPrompt?: number;
+  /**
+   * Framing of the pair prompt (default: `'similarity'`).
+   *
+   * `'similarity'` asks whether two records are the same entity — the shipped
+   * question. `'conflict'` frames the same task as contradiction detection:
+   * name variations and missing fields are normal, and the default is the same
+   * entity unless an explicit conflict is found. That is the framing the
+   * OpenSanctions Pairs paper fixes for every model in its default prompt
+   * (Appendix C.1: "The DEFAULT is POSITIVE unless you find proof of
+   * difference"), and it is what a second-opinion reviewer asks of pairs a
+   * first pass already rejected, because the two framings fail on different
+   * pairs. The output contract (`{"score": 0-1}`) is unchanged, so the scores
+   * stay comparable with the first pass.
+   */
+  readonly promptStyle?: PromptStyle;
   /** Maximum retry attempts on transient failures. Default: 3. */
   readonly maxRetries?: number;
   /** Base delay for exponential backoff (ms). Default: 1000. */
@@ -362,6 +380,7 @@ export async function scoreWithLLM(
     maxTokens: config.maxTokens ?? 200,
     batchSize: config.batchSize ?? 5,
     pairsPerPrompt,
+    promptStyle: config.promptStyle ?? 'similarity',
     maxRetries,
     retryBaseMs,
     circuit,
@@ -401,16 +420,23 @@ async function processBatches(
     }
 
     // A prompt carries `pairsPerPrompt` pairs (1 by default): the grouping is
-    // the only difference between the single-pair and the batched paths.
+    // the only difference between the single-pair and the batched paths. The
+    // prompt style is orthogonal: the conflict framing asks the same JSON
+    // contract with a different decision rule.
     const prompts = chunkArray(batch, state.pairsPerPrompt).map((group) => ({
       group,
       prompt:
         state.pairsPerPrompt === 1
-          ? buildComparisonPrompt(records[group[0]!.leftId] ?? {}, records[group[0]!.rightId] ?? {})
-          : buildBatchedComparisonPrompt(
+          ? buildPairPrompt(
+              records[group[0]!.leftId] ?? {},
+              records[group[0]!.rightId] ?? {},
+              state.promptStyle,
+            )
+          : buildBatchedPairPrompt(
               group.map(
                 (pair) => [records[pair.leftId] ?? {}, records[pair.rightId] ?? {}] as const,
               ),
+              state.promptStyle,
             ),
     }));
 
@@ -514,6 +540,7 @@ interface SharedState {
   maxTokens: number;
   batchSize: number;
   pairsPerPrompt: number;
+  promptStyle: PromptStyle;
   maxRetries: number;
   retryBaseMs: number;
   circuit: CircuitState;
@@ -572,18 +599,53 @@ function chunkArray<T>(arr: readonly T[], size: number): T[][] {
   return result;
 }
 
-/** Build a comparison prompt for the LLM. */
-function buildComparisonPrompt(a: Record<string, unknown>, b: Record<string, unknown>): string {
-  const fieldsA = Object.entries(a)
+/** Render one record as indented `field: value` lines. */
+function renderFields(record: Record<string, unknown>): string {
+  return Object.entries(record)
     .filter(([, v]) => v !== null && v !== undefined)
     .map(([k, v]) => `  ${k}: ${String(v)}`)
     .join('\n');
+}
 
-  const fieldsB = Object.entries(b)
-    .filter(([, v]) => v !== null && v !== undefined)
-    .map(([k, v]) => `  ${k}: ${String(v)}`)
-    .join('\n');
+/**
+ * The decision rule of the conflict framing, shared by the single-pair and
+ * batched prompts.
+ *
+ * The wording follows the OpenSanctions Pairs paper's default prompt
+ * (Appendix C.1), which fixes one prompt for every model in its Table 3:
+ * contradiction detection, name variation and missing fields treated as
+ * normal, and the default the same entity unless explicit conflicts exist.
+ * The output contract stays the numeric score so a conflict verdict is on the
+ * same axis as the first pass.
+ */
+const CONFLICT_RULES = `- Name variations (transliterations, nicknames, titles) are common, and the same entity often appears across sources with variations.
+- Missing fields are normal: absence of data is NOT evidence of difference.
+- Decision process: look for CONTRADICTORY evidence (different dates, conflicting ids, incompatible attributes).
+- If NO contradictions are found the score is near 1 (same entity); only a low score when explicit conflicts exist.
+The DEFAULT is the same entity unless you find proof of difference.`;
 
+/** Build the single-pair prompt in the requested framing. */
+function buildPairPrompt(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+  style: PromptStyle,
+): string {
+  const fieldsA = renderFields(a);
+  const fieldsB = renderFields(b);
+  if (style === 'conflict') {
+    return `Determine whether these two records refer to the same real-world entity by looking for CONFLICTS, not similarities.
+Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
+
+${CONFLICT_RULES}
+
+Record A:
+${fieldsA}
+
+Record B:
+${fieldsB}
+
+Is there an explicit conflict between these records? Score: 1 = no conflict (same entity), 0 = explicit conflict (different entities).`;
+  }
   return `Determine if these two records refer to the same real-world entity.
 Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
 
@@ -605,23 +667,23 @@ Are these the same entity? Score: 1 = definitely same, 0 = definitely different.
  * position alone. The instruction is paid once per group rather than once per
  * pair.
  */
-function buildBatchedComparisonPrompt(
+function buildBatchedPairPrompt(
   pairs: readonly (readonly [Record<string, unknown>, Record<string, unknown>])[],
+  style: PromptStyle,
 ): string {
-  const render = (record: Record<string, unknown>): string =>
-    Object.entries(record)
-      .filter(([, v]) => v !== null && v !== undefined)
-      .map(([k, v]) => `  ${k}: ${String(v)}`)
-      .join('\n');
-
   const blocks = pairs.map(
-    ([a, b], index) => `Pair ${index + 1}:\nRecord A:\n${render(a)}\n\nRecord B:\n${render(b)}`,
+    ([a, b], index) =>
+      `Pair ${index + 1}:\nRecord A:\n${renderFields(a)}\n\nRecord B:\n${renderFields(b)}`,
   );
+  const rule =
+    style === 'conflict'
+      ? `For each pair look for CONFLICTS, not similarities.\n${CONFLICT_RULES}\nScore: 1 = no conflict (same entity), 0 = explicit conflict (different entities).`
+      : 'Score: 1 = definitely same, 0 = definitely different.';
 
   return `You are given ${pairs.length} record pairs. For each pair decide whether the two records refer to the same real-world entity.
 Respond with a JSON array only, one object per pair, with the pair number:
 [{"pair": 1, "score": <0-1>, "reasoning": "<brief>"}, ...]
-Score: 1 = definitely same, 0 = definitely different.
+${rule}
 
 ${blocks.join('\n\n')}`;
 }

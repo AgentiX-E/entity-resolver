@@ -62,6 +62,10 @@ export interface PairwiseGateOptions {
   readonly promotionThreshold?: number;
   /** Pairs per prompt (default 1: one pair per request). */
   readonly pairsPerPrompt?: number;
+  /** Re-ask above-margin rejections with the conflict-framed prompt (default false). */
+  readonly secondOpinion?: boolean;
+  /** Score a second opinion needs to overrule a rejection (0-1; default the cut). */
+  readonly secondOpinionThreshold?: number;
   /** Attach the labelled per-pair audit to the reading (default false). */
   readonly audit?: boolean;
   readonly tokenBudget?: number;
@@ -86,6 +90,10 @@ export interface PairwiseGateReading {
   readonly beyondEvaluated: number;
   readonly uncertain: number;
   readonly neutral: number;
+  readonly secondOpinionEvaluated: number;
+  readonly secondOpinionRecovered: number;
+  /** Score a second opinion needed to overrule an above-margin rejection. */
+  readonly secondOpinionThreshold: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
   readonly requestFailed: number;
@@ -197,6 +205,25 @@ export function gateOptionsFromFlags(
     return value;
   })();
   const pairsPerPrompt = positiveIntegerFlag('gate-batch');
+  const secondOpinion = (() => {
+    const raw = readFlag('gate-second-opinion');
+    if (raw === undefined) return undefined;
+    const normalized = raw.trim().toLowerCase();
+    if (normalized === '1' || normalized === 'true' || normalized === 'yes') return true;
+    if (normalized === '0' || normalized === 'false' || normalized === 'no') return false;
+    throw new Error(`--gate-second-opinion must be true/false, got "${raw}"`);
+  })();
+  const secondOpinionThreshold = (() => {
+    const raw = readFlag('gate-second-opinion-threshold');
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new Error(
+        `--gate-second-opinion-threshold must be a number between 0 and 1, got "${raw}"`,
+      );
+    }
+    return value;
+  })();
   const audit = (() => {
     const raw = readFlag('gate-audit');
     if (raw === undefined) return undefined;
@@ -219,6 +246,8 @@ export function gateOptionsFromFlags(
     ...(beyondRejectBelow === undefined ? {} : { beyondRejectBelow }),
     ...(promotionThreshold === undefined ? {} : { promotionThreshold }),
     ...(pairsPerPrompt === undefined ? {} : { pairsPerPrompt }),
+    ...(secondOpinion === undefined ? {} : { secondOpinion }),
+    ...(secondOpinionThreshold === undefined ? {} : { secondOpinionThreshold }),
     ...(audit === undefined ? {} : { audit }),
     ...(tokenBudget === undefined ? {} : { tokenBudget }),
     ...(maxTokensPerPair === undefined ? {} : { maxTokensPerPair }),
@@ -340,6 +369,12 @@ export async function scorePairwisePairs(
         ...(gateOptions.pairsPerPrompt === undefined
           ? {}
           : { pairsPerPrompt: gateOptions.pairsPerPrompt }),
+        ...(gateOptions.secondOpinion === undefined
+          ? {}
+          : { secondOpinion: gateOptions.secondOpinion }),
+        ...(gateOptions.secondOpinionThreshold === undefined
+          ? {}
+          : { secondOpinionThreshold: gateOptions.secondOpinionThreshold }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
           ? {}
@@ -387,6 +422,9 @@ export async function scorePairwisePairs(
       beyondEvaluated: report.beyondEvaluated,
       uncertain: report.uncertain,
       neutral: report.neutral,
+      secondOpinionEvaluated: report.secondOpinionEvaluated,
+      secondOpinionRecovered: report.secondOpinionRecovered,
+      secondOpinionThreshold: report.secondOpinionThreshold,
       unparseable: report.unparseable,
       circuitOpen: report.circuitOpen,
       requestFailed: report.requestFailed,
@@ -411,6 +449,12 @@ export async function scorePairwisePairs(
               gateThreshold: core.GATE_THRESHOLD as number,
               beyondRejectBelow: gateOptions.beyondRejectBelow ?? (core.GATE_THRESHOLD as number),
               promotionThreshold: report.promotionThreshold,
+              secondOpinionThreshold: report.secondOpinionThreshold,
+              secondOpinions: outcome.secondOpinions as readonly {
+                key: string;
+                score: number;
+                recovered: boolean;
+              }[],
               verdicts: outcome.verdicts as readonly {
                 key: string;
                 score: number;
@@ -490,11 +534,15 @@ export function renderPairwiseMarkdown(
       gate.beyondPairs > 0
         ? `; ${gate.beyondEvaluated} beyond-margin pairs read (${gate.uncertain} kept on an unsure rejection)`
         : '';
+    const secondOpinionNote =
+      gate.secondOpinionEvaluated > 0
+        ? `; ${gate.secondOpinionEvaluated} rejected above-cut pairs re-asked with the conflict prompt and ${gate.secondOpinionRecovered} recovered at verdict >= ${gate.secondOpinionThreshold}`
+        : '';
     lines.push(
       '',
       '### Bounded LLM gate (opt-in, label-free boundary)',
       '',
-      `Boundary drawn at the fixed ${gate.threshold} probability cut; ${gate.evaluated} of ${requested} requested pairs read: ${gate.accepted} accepted, ${gate.rejected} rejected, ${gate.neutral} neutral (${gate.unparseable} unparseable, ${gate.circuitOpen} circuit open, ${gate.requestFailed} failed, ${gate.declined} declined)${belowNote}${beyondNote}${gate.stoppedForBudget ? '; stopped at the token budget' : ''}.`,
+      `Boundary drawn at the fixed ${gate.threshold} probability cut; ${gate.evaluated} of ${requested} requested pairs read: ${gate.accepted} accepted, ${gate.rejected} rejected, ${gate.neutral} neutral (${gate.unparseable} unparseable, ${gate.circuitOpen} circuit open, ${gate.requestFailed} failed, ${gate.declined} declined)${belowNote}${beyondNote}${secondOpinionNote}${gate.stoppedForBudget ? '; stopped at the token budget' : ''}.`,
       '',
       '| Gated reading | F1 | Precision | Recall |',
       '| --- | ---: | ---: | ---: |',

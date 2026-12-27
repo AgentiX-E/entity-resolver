@@ -179,6 +179,36 @@ describe('CLI LLM gate flags', () => {
     expect(logs.join('\n')).toContain('0 promoted');
   });
 
+  it('re-asks rejected above-cut pairs with the conflict prompt when --gate-second-opinion is on', async () => {
+    process.env.DEEPSEEK_API_KEY = 'test-key';
+    const csv = writeTempCsv('dup.csv', DUPLICATES_CSV);
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        messages: { content: string }[];
+      };
+      const content = body.messages.map((m) => m.content).join('\n');
+      prompts.push(content);
+      // The first pass rejects everything; the conflict-framed re-ask confirms.
+      return Promise.resolve(
+        verdictResponse(content.includes('CONFLICTS, not similarities') ? 0.95 : 0.1),
+      );
+    });
+
+    await main([
+      'dedupe',
+      csv,
+      '--use-llm',
+      '--gate-second-opinion',
+      '--gate-second-opinion-threshold',
+      '0.9',
+    ]);
+
+    expect(process.exitCode).toBe(0);
+    expect(prompts.some((p) => p.includes('CONFLICTS, not similarities'))).toBe(true);
+    expect(logs.join('\n')).toContain('Boundary gate:');
+  });
+
   it('runs the gate on match (link) and reports its spend', async () => {
     process.env.DEEPSEEK_API_KEY = 'test-key';
     const left = writeTempCsv('left.csv', LEFT_CSV);
@@ -218,6 +248,16 @@ describe('CLI LLM gate flags', () => {
         'abc',
         '--gate-promotion-threshold must be a number between 0 and 1',
       ],
+      [
+        '--gate-second-opinion-threshold',
+        '1.5',
+        '--gate-second-opinion-threshold must be a number between 0 and 1',
+      ],
+      [
+        '--gate-second-opinion-threshold',
+        'abc',
+        '--gate-second-opinion-threshold must be a number between 0 and 1',
+      ],
     ] as const) {
       process.exitCode = 0;
       errors = [];
@@ -235,6 +275,8 @@ describe('CLI LLM gate flags', () => {
     expect(help).toContain('--gate-below');
     expect(help).toContain('--gate-budget');
     expect(help).toContain('--gate-promotion-threshold');
+    expect(help).toContain('--gate-second-opinion');
+    expect(help).toContain('--gate-second-opinion-threshold');
     expect(help).toContain('DEEPSEEK_API_KEY');
   });
 });

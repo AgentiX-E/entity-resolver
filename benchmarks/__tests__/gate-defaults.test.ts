@@ -49,6 +49,12 @@ describe('shipped gate defaults agree with the measured optimum', () => {
       expect(text, file).toContain('--gate-beyond-reject-below=');
       expect(text, file).toContain('--gate-promotion-threshold=');
       expect(text, file).toContain('gate_promotion_threshold:');
+      // The second opinion is an opt-in arm: off unless a run asks for it.
+      expect(text, file).toContain('--gate-second-opinion=');
+      expect(text, file).toContain('--gate-second-opinion-threshold=');
+      expect(text, file).toContain('gate_second_opinion:');
+      expect(text, file).toContain('gate_second_opinion_threshold:');
+      expect(text, file).toContain("default: 'false'");
       expect(text, file).toContain(`--gate-max-tokens="\${GATE_MAX_TOKENS}"`);
       expect(text, file).toContain("default: '900'");
       expect(text, file).toContain(`default: '${DEFAULT_PROMOTION_THRESHOLD}'`);
