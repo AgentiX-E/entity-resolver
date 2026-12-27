@@ -1,0 +1,65 @@
+name: OpenSanctions Corpus Blocking
+
+# Corpus-scale blocking board over the full gated OpenSanctions Pairs release
+# (755,540 labelled pairs, 1,002,093 entities in 459,763 clusters, 293
+# sources). The corpus is downloaded on the runner with the organisation
+# `HF_TOKEN` and never committed; dispatch-only because of the ~430 MB fetch.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opensanctions-blocking-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  blocking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install the Hugging Face client
+        run: pip install --quiet huggingface_hub
+
+      - name: Prepare the corpus (pinned pairs and clusters)
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 benchmarks/datasets/opensanctions-blocking/prepare.py \
+            --out-dir=/tmp/os-blocking | tee /tmp/prepare.log
+          grep '^prepared ' /tmp/prepare.log | tail -1
+
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run the corpus blocking board
+        run: |
+          set -euo pipefail
+          node --max-old-space-size=6144 --import tsx benchmarks/opensanctions-blocking.ts \
+            --dir=/tmp/os-blocking \
+            --out=benchmarks/output/opensanctions-blocking-report
+
+      - name: Upload reports
+        uses: actions/upload-artifact@v5
+        with:
+          name: opensanctions-blocking-report
+          path: |
+            benchmarks/output/opensanctions-blocking-report.json
+            benchmarks/output/opensanctions-blocking-report.md

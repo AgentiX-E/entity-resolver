@@ -1,0 +1,402 @@
+/**
+ * OpenSanctions Pairs — corpus-scale blocking board.
+ *
+ * The pinned release (`sanctions-er-anon/opensanctions_pairs`, revision `v1`,
+ * 755,540 labelled pairs, 1,002,093 entities in 459,763 clusters over 293
+ * sources) is the largest public ER corpus we measure. The pairwise boards
+ * score a sample of its pairs; this board measures the other half of the
+ * pipeline at full scale: the blocking keys the shipped engine emits and how
+ * much of the corpus they cover and prune.
+ *
+ * Protocol:
+ * - Corpus: every entity of the release with its names (primary name, aliases
+ *   and caption joined) — the attributes the shipped blocking passes read.
+ * - Key families: the shipped `buildBlockingKeys` for five passes — word
+ *   tokens over all names (the key set of the auto-configured ranked pass),
+ *   the same with a four-character minimum token, three- and four-character
+ *   prefixes of the primary name, and the exact primary name. No key is built
+ *   by this board: every strategy calls the product's own key builder.
+ * - Truth: the release's labelled pairs (positives and negatives) and the
+ *   entity clusters (every pair of entities sharing a cluster is the same
+ *   real-world entity, independent of the sampled pair labels).
+ * - Readings per strategy: positive recall (share at least one key), negative
+ *   prune rate (share none), cluster-pair recall, distinct keys, largest
+ *   block, raw block-pair sum and the reduction against the N*(N-1)/2
+ *   Cartesian space. Pairs sharing several keys are counted once per shared
+ *   key in the raw sum, so it is an upper bound on the unique candidate count;
+ *   it is reported as such rather than presented as a deduplicated count.
+ *
+ * Zero labels: blocking keys never read a judgement. Zero tokens.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import zlib from 'node:zlib';
+
+/** One blocking strategy measured on the corpus. */
+export interface OsBlockingStrategy {
+  readonly name: string;
+  readonly description: string;
+  readonly pass: {
+    readonly fields: readonly string[];
+    readonly transforms: readonly string[];
+    readonly strategy: 'token' | 'composite';
+    readonly minTokenLength?: number;
+  };
+}
+
+/** The five key families evaluated on the corpus. */
+export const OS_BLOCKING_STRATEGIES: readonly OsBlockingStrategy[] = [
+  {
+    name: 'name_tokens',
+    description:
+      'word tokens of every name, alias and caption (the key set of the ranked topk pass)',
+    pass: { fields: ['name'], transforms: ['lowercase'], strategy: 'token' },
+  },
+  {
+    name: 'name_tokens_min4',
+    description: 'word tokens of all names with tokens shorter than four characters dropped',
+    pass: { fields: ['name'], transforms: ['lowercase'], strategy: 'token', minTokenLength: 4 },
+  },
+  {
+    name: 'primary_prefix3',
+    description: 'three-character prefix of the primary name',
+    pass: {
+      fields: ['primary'],
+      transforms: ['strip', 'lowercase', 'substring:0:3'],
+      strategy: 'composite',
+    },
+  },
+  {
+    name: 'primary_prefix4',
+    description: 'four-character prefix of the primary name',
+    pass: {
+      fields: ['primary'],
+      transforms: ['strip', 'lowercase', 'substring:0:4'],
+      strategy: 'composite',
+    },
+  },
+  {
+    name: 'primary_exact',
+    description: 'exact normalised primary name',
+    pass: { fields: ['primary'], transforms: ['strip', 'lowercase'], strategy: 'composite' },
+  },
+];
+
+/** Release metadata written by `benchmarks/datasets/opensanctions-blocking/prepare.py`. */
+export interface OsBlockingMeta {
+  readonly repo: string;
+  readonly revision: string;
+  readonly pairsSha256: string;
+  readonly clustersSha256: string;
+  readonly pairs: number;
+  readonly positives: number;
+  readonly skippedPairs: number;
+  readonly entities: number;
+  readonly clusters: number;
+  readonly clusterRows: number;
+  readonly sources: number;
+}
+
+/** One strategy's reading on the whole corpus. */
+export interface OsBlockingStrategyReading {
+  readonly name: string;
+  readonly description: string;
+  readonly strategy: string;
+  readonly fields: readonly string[];
+  readonly transforms: readonly string[];
+  readonly entities: number;
+  readonly keyedEntities: number;
+  readonly keys: number;
+  readonly maxBlock: number;
+  readonly meanBlock: number;
+  readonly rawCandidatePairs: number;
+  readonly cartesianPairs: number;
+  readonly reductionRatio: number;
+  readonly labelledPairs: number;
+  readonly labelledPositives: number;
+  readonly positiveRecall: number;
+  readonly labelledNegatives: number;
+  readonly negativePruneRate: number;
+  readonly clusterPairs: number;
+  readonly clusterRecall: number;
+  readonly missingEntities: number;
+  readonly wallMs: number;
+}
+
+export interface OsBlockingBoardReport {
+  readonly meta: OsBlockingMeta;
+  readonly strategies: readonly OsBlockingStrategyReading[];
+  readonly wallMs: number;
+}
+
+/**
+ * True when two entities share at least one blocking key.
+ *
+ * Keys are integer ids in a flat array; the per-entity slices stay small, so
+ * a direct nested scan over the two slices avoids allocating a set per pair.
+ */
+export function shareAnyKey(
+  flatKeys: readonly number[],
+  offsets: readonly number[],
+  a: number,
+  b: number,
+): boolean {
+  const aStart = offsets[a]!;
+  const aEnd = offsets[a + 1]!;
+  const bStart = offsets[b]!;
+  const bEnd = offsets[b + 1]!;
+  if (aStart === aEnd || bStart === bEnd) return false;
+  for (let i = aStart; i < aEnd; i++) {
+    const key = flatKeys[i]!;
+    for (let j = bStart; j < bEnd; j++) {
+      if (flatKeys[j] === key) return true;
+    }
+  }
+  return false;
+}
+
+/** Aggregate block-size statistics for one strategy. */
+export function summariseBlockSizes(
+  df: readonly number[],
+  entities: number,
+): {
+  keys: number;
+  maxBlock: number;
+  meanBlock: number;
+  rawCandidatePairs: number;
+  cartesianPairs: number;
+  reductionRatio: number;
+} {
+  let maxBlock = 0;
+  let total = 0;
+  let rawCandidatePairs = 0;
+  for (const count of df) {
+    if (count > maxBlock) maxBlock = count;
+    total += count;
+    if (count > 1) rawCandidatePairs += (count * (count - 1)) / 2;
+  }
+  const cartesianPairs = entities === 0 ? 0 : (entities * (entities - 1)) / 2;
+  const reductionRatio = cartesianPairs === 0 ? 0 : 1 - rawCandidatePairs / cartesianPairs;
+  return {
+    keys: df.length,
+    maxBlock,
+    meanBlock: df.length === 0 ? 0 : total / df.length,
+    rawCandidatePairs,
+    cartesianPairs,
+    reductionRatio,
+  };
+}
+
+/** Stream a gzip (or plain) JSON Lines file row by row. */
+async function forEachJsonLine(
+  filePath: string,
+  onRow: (row: Record<string, unknown>) => void,
+): Promise<number> {
+  const source = fs.createReadStream(filePath);
+  const stream = filePath.endsWith('.gz') ? source.pipe(zlib.createGunzip()) : source;
+  const reader = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  let rows = 0;
+  for await (const line of reader) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    onRow(JSON.parse(trimmed) as Record<string, unknown>);
+    rows++;
+  }
+  return rows;
+}
+
+interface EntityKeyIndex {
+  readonly idToIndex: Map<string, number>;
+  readonly offsets: number[];
+  readonly flatKeys: number[];
+  readonly keyCount: number;
+  readonly keyedEntities: number;
+}
+
+async function buildEntityKeyIndex(
+  entitiesPath: string,
+  strategy: OsBlockingStrategy,
+  core: { buildBlockingKeys: (record: Record<string, unknown>, pass: unknown) => string[] },
+): Promise<EntityKeyIndex> {
+  const idToIndex = new Map<string, number>();
+  const offsets: number[] = [0];
+  const flatKeys: number[] = [];
+  const keyIds = new Map<string, number>();
+  let keyedEntities = 0;
+  await forEachJsonLine(entitiesPath, (row) => {
+    const id = String(row['id'] ?? '');
+    idToIndex.set(id, idToIndex.size);
+    const record = { name: row['name'], primary: row['primary'] };
+    const keys = core.buildBlockingKeys(record, strategy.pass);
+    const unique = new Set(keys);
+    if (unique.size > 0) keyedEntities++;
+    for (const key of unique) {
+      let keyId = keyIds.get(key);
+      if (keyId === undefined) {
+        keyId = keyIds.size;
+        keyIds.set(key, keyId);
+      }
+      flatKeys.push(keyId);
+    }
+    offsets.push(flatKeys.length);
+  });
+  return { idToIndex, offsets, flatKeys, keyCount: keyIds.size, keyedEntities };
+}
+
+async function scoreStrategy(
+  dir: string,
+  strategy: OsBlockingStrategy,
+  core: { buildBlockingKeys: (record: Record<string, unknown>, pass: unknown) => string[] },
+): Promise<OsBlockingStrategyReading> {
+  const started = performance.now();
+  const index = await buildEntityKeyIndex(path.join(dir, 'entities.jsonl.gz'), strategy, core);
+
+  const df = new Int32Array(index.keyCount);
+  for (const keyId of index.flatKeys) df[keyId] = (df[keyId] ?? 0) + 1;
+  const blocks = summariseBlockSizes(Array.from(df), index.idToIndex.size);
+
+  let labelledPairs = 0;
+  let labelledPositives = 0;
+  let positiveHits = 0;
+  let labelledNegatives = 0;
+  let negativesPruned = 0;
+  let missingEntities = 0;
+  await forEachJsonLine(path.join(dir, 'pairs.jsonl.gz'), (row) => {
+    const left = index.idToIndex.get(String(row['left'] ?? ''));
+    const right = index.idToIndex.get(String(row['right'] ?? ''));
+    if (left === undefined || right === undefined) {
+      missingEntities++;
+      return;
+    }
+    const share = shareAnyKey(index.flatKeys, index.offsets, left, right);
+    labelledPairs++;
+    if (row['judgement'] === 'positive') {
+      labelledPositives++;
+      if (share) positiveHits++;
+    } else {
+      labelledNegatives++;
+      if (!share) negativesPruned++;
+    }
+  });
+
+  const membersByCluster = new Map<string, number[]>();
+  await forEachJsonLine(path.join(dir, 'clusters.jsonl.gz'), (row) => {
+    const indexValue = index.idToIndex.get(String(row['id'] ?? ''));
+    if (indexValue === undefined) return;
+    const cluster = String(row['cluster'] ?? '');
+    const members = membersByCluster.get(cluster);
+    if (members === undefined) membersByCluster.set(cluster, [indexValue]);
+    else members.push(indexValue);
+  });
+  let clusterPairs = 0;
+  let clusterHits = 0;
+  for (const members of membersByCluster.values()) {
+    for (let i = 0; i < members.length; i++) {
+      for (let j = i + 1; j < members.length; j++) {
+        clusterPairs++;
+        if (shareAnyKey(index.flatKeys, index.offsets, members[i]!, members[j]!)) clusterHits++;
+      }
+    }
+  }
+
+  return {
+    name: strategy.name,
+    description: strategy.description,
+    strategy: strategy.pass.strategy,
+    fields: strategy.pass.fields,
+    transforms: strategy.pass.transforms,
+    entities: index.idToIndex.size,
+    keyedEntities: index.keyedEntities,
+    keys: blocks.keys,
+    maxBlock: blocks.maxBlock,
+    meanBlock: blocks.meanBlock,
+    rawCandidatePairs: blocks.rawCandidatePairs,
+    cartesianPairs: blocks.cartesianPairs,
+    reductionRatio: blocks.reductionRatio,
+    labelledPairs,
+    labelledPositives,
+    positiveRecall: labelledPositives === 0 ? 0 : positiveHits / labelledPositives,
+    labelledNegatives,
+    negativePruneRate: labelledNegatives === 0 ? 0 : negativesPruned / labelledNegatives,
+    clusterPairs,
+    clusterRecall: clusterPairs === 0 ? 0 : clusterHits / clusterPairs,
+    missingEntities,
+    wallMs: Math.round(performance.now() - started),
+  };
+}
+
+/** Run every key family over the prepared corpus directory. */
+export async function runOpenSanctionsBlockingBoard(dir: string): Promise<OsBlockingBoardReport> {
+  const started = performance.now();
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf-8')) as OsBlockingMeta;
+  const core = (await import(
+    new URL('../../packages/entity-resolver/dist/index.js', import.meta.url).href
+  )) as { buildBlockingKeys: (record: Record<string, unknown>, pass: unknown) => string[] };
+  const strategies: OsBlockingStrategyReading[] = [];
+  for (const strategy of OS_BLOCKING_STRATEGIES) {
+    strategies.push(await scoreStrategy(dir, strategy, core));
+  }
+  return { meta, strategies, wallMs: Math.round(performance.now() - started) };
+}
+
+function thousands(value: number): string {
+  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** Render the board as Markdown. */
+export function renderOpenSanctionsBlockingMarkdown(report: OsBlockingBoardReport): string {
+  const { meta } = report;
+  const lines = [
+    '# OpenSanctions Pairs — corpus-scale blocking board',
+    '',
+    `Release: ${meta.repo} (revision ${meta.revision}). ` +
+      `Entities ${thousands(meta.entities)}, clusters ${thousands(meta.clusters)}, ` +
+      `labelled pairs ${thousands(meta.pairs)} (${thousands(meta.positives)} positive), ` +
+      `sources ${meta.sources}.`,
+    '',
+    `Digests: pairs sha256 \`${meta.pairsSha256}\`, clusters sha256 \`${meta.clustersSha256}\`.`,
+    '',
+    '| Strategy | Keys | Keyed entities | Max block | Raw block-pair sum | Reduction vs Cartesian | Positive recall | Negative prune | Cluster-pair recall | Wall ms |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+    ...report.strategies.map((s) => {
+      return (
+        `| ${s.name} | ${thousands(s.keys)} | ${thousands(s.keyedEntities)}/${thousands(s.entities)} | ` +
+        `${thousands(s.maxBlock)} | ${thousands(s.rawCandidatePairs)} | ${s.reductionRatio.toFixed(6)} | ` +
+        `${s.positiveRecall.toFixed(4)} (n=${thousands(s.labelledPositives)}) | ` +
+        `${s.negativePruneRate.toFixed(4)} (n=${thousands(s.labelledNegatives)}) | ` +
+        `${s.clusterRecall.toFixed(4)} (n=${thousands(s.clusterPairs)}) | ${thousands(s.wallMs)} |`
+      );
+    }),
+    '',
+    'Raw block-pair sum is `sum over keys of n*(n-1)/2`; a pair sharing several keys is',
+    'counted once per shared key, so the sum is an upper bound on the unique candidate',
+    'count. `Reduction vs Cartesian` compares it with `N*(N-1)/2`.',
+    '',
+    ...report.strategies.map((s) => `- **${s.name}**: ${s.description}.`),
+    '',
+    `Total wall time ${thousands(report.wallMs)} ms.`,
+    '',
+  ];
+  return lines.join('\n');
+}
+
+/** Resolve the default prepared directory. */
+export function osBlockingDatasetRoot(): string {
+  const url = new URL('../datasets/opensanctions-blocking', import.meta.url).href;
+  return decodeURIComponent(url.replace(/^file:\/\//, ''));
+}
+
+/** Run the board and write both report files under `benchmarks/output/`. */
+export async function runAndWriteOsBlockingSuite(
+  dir: string,
+  outPrefix: string = decodeURIComponent(
+    new URL('../output/opensanctions-blocking-report', import.meta.url).pathname,
+  ),
+): Promise<OsBlockingBoardReport> {
+  const report = await runOpenSanctionsBlockingBoard(dir);
+  fs.mkdirSync(path.dirname(outPrefix), { recursive: true });
+  fs.writeFileSync(`${outPrefix}.json`, `${JSON.stringify(report, null, 2)}\n`, 'utf-8');
+  fs.writeFileSync(`${outPrefix}.md`, renderOpenSanctionsBlockingMarkdown(report), 'utf-8');
+  return report;
+}

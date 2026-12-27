@@ -1,0 +1,195 @@
+/**
+ * OpenSanctions corpus blocking board: shipped key families, block-size
+ * arithmetic, key-sharing intersections and the end-to-end reading on a
+ * prepared corpus directory.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  OS_BLOCKING_STRATEGIES,
+  renderOpenSanctionsBlockingMarkdown,
+  runOpenSanctionsBlockingBoard,
+  shareAnyKey,
+  summariseBlockSizes,
+} from '../suites/opensanctions-blocking.js';
+
+function writeGzipJsonl(filePath: string, rows: readonly unknown[]): void {
+  const text = rows.map((row) => JSON.stringify(row)).join('\n') + '\n';
+  fs.writeFileSync(filePath, zlib.gzipSync(Buffer.from(text, 'utf-8')));
+}
+
+const tempDirs: string[] = [];
+
+function makePreparedDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'os-blocking-'));
+  tempDirs.push(dir);
+  writeGzipJsonl(path.join(dir, 'entities.jsonl.gz'), [
+    { id: 'e1', name: 'Al Smith', primary: 'Al Smith' },
+    { id: 'e2', name: 'Al Smith', primary: 'Al Smith' },
+    { id: 'e3', name: 'Al Jones', primary: 'Al Jones' },
+    { id: 'e4', name: 'Alice Smith', primary: 'Alice Smith' },
+  ]);
+  writeGzipJsonl(path.join(dir, 'pairs.jsonl.gz'), [
+    { left: 'e1', right: 'e2', judgement: 'positive' },
+    { left: 'e1', right: 'e3', judgement: 'negative' },
+    { left: 'e1', right: 'e4', judgement: 'negative' },
+  ]);
+  writeGzipJsonl(path.join(dir, 'clusters.jsonl.gz'), [
+    { id: 'e1', cluster: 'c1' },
+    { id: 'e2', cluster: 'c1' },
+    { id: 'e3', cluster: 'c2' },
+  ]);
+  fs.writeFileSync(
+    path.join(dir, 'meta.json'),
+    JSON.stringify({
+      repo: 'sanctions-er-anon/opensanctions_pairs',
+      revision: 'v1',
+      pairsSha256: 'a'.repeat(64),
+      clustersSha256: 'b'.repeat(64),
+      pairs: 3,
+      positives: 1,
+      skippedPairs: 0,
+      entities: 4,
+      clusters: 2,
+      clusterRows: 3,
+      sources: 1,
+    }),
+  );
+  return dir;
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe('corpus blocking strategies', () => {
+  it('evaluates five key families through the shipped key builder', () => {
+    expect(OS_BLOCKING_STRATEGIES.map((s) => s.name)).toStrictEqual([
+      'name_tokens',
+      'name_tokens_min4',
+      'primary_prefix3',
+      'primary_prefix4',
+      'primary_exact',
+    ]);
+    const tokens = OS_BLOCKING_STRATEGIES[0]!;
+    expect(tokens.pass).toStrictEqual({
+      fields: ['name'],
+      transforms: ['lowercase'],
+      strategy: 'token',
+    });
+    const min4 = OS_BLOCKING_STRATEGIES[1]!;
+    expect(min4.pass.minTokenLength).toBe(4);
+    const prefix3 = OS_BLOCKING_STRATEGIES[2]!;
+    expect(prefix3.pass.transforms).toStrictEqual(['strip', 'lowercase', 'substring:0:3']);
+    expect(prefix3.pass.strategy).toBe('composite');
+  });
+
+  it('reports key intersections and empty-slice cases', () => {
+    const flat = [1, 2, 2, 3, 3];
+    const offsets = [0, 2, 4, 5];
+    expect(shareAnyKey(flat, offsets, 0, 1)).toBe(true); // {1,2} ∩ {2,3}
+    expect(shareAnyKey(flat, offsets, 0, 2)).toBe(false); // {1,2} ∩ {3}
+    const withEmpty = [1, 2];
+    const emptyOffsets = [0, 0, 2, 2];
+    expect(shareAnyKey(withEmpty, emptyOffsets, 0, 1)).toBe(false);
+    expect(shareAnyKey(withEmpty, emptyOffsets, 1, 2)).toBe(false);
+  });
+
+  it('computes block statistics and the Cartesian reduction', () => {
+    const summary = summariseBlockSizes([3, 1, 2], 6);
+    expect(summary).toStrictEqual({
+      keys: 3,
+      maxBlock: 3,
+      meanBlock: 2,
+      rawCandidatePairs: 4,
+      cartesianPairs: 15,
+      reductionRatio: 1 - 4 / 15,
+    });
+    expect(summariseBlockSizes([], 0)).toStrictEqual({
+      keys: 0,
+      maxBlock: 0,
+      meanBlock: 0,
+      rawCandidatePairs: 0,
+      cartesianPairs: 0,
+      reductionRatio: 0,
+    });
+  });
+});
+
+describe('corpus blocking board on a prepared directory', () => {
+  it('scores every strategy with positive, negative and cluster readings', async () => {
+    const dir = makePreparedDir();
+    const report = await runOpenSanctionsBlockingBoard(dir);
+    expect(report.meta.entities).toBe(4);
+    expect(report.strategies).toHaveLength(5);
+    const byName = Object.fromEntries(report.strategies.map((s) => [s.name, s]));
+    for (const reading of report.strategies) {
+      expect(reading.entities).toBe(4);
+      expect(reading.keyedEntities).toBe(4);
+      expect(reading.labelledPairs).toBe(3);
+      expect(reading.labelledPositives).toBe(1);
+      expect(reading.positiveRecall).toBe(1);
+      expect(reading.labelledNegatives).toBe(2);
+      expect(reading.missingEntities).toBe(0);
+    }
+    // Word tokens cover "al" and "smith" across both negative pairs.
+    expect(byName['name_tokens']).toMatchObject({
+      keys: 4,
+      maxBlock: 3,
+      rawCandidatePairs: 6,
+      cartesianPairs: 6,
+      reductionRatio: 0,
+      negativePruneRate: 0,
+      clusterPairs: 1,
+      clusterRecall: 1,
+    });
+    // A four-character minimum drops "al": only the "smith" pair of the
+    // negative pairs survives, and the shared-prefix cluster recall stays 1.
+    expect(byName['name_tokens_min4']).toMatchObject({
+      keys: 3,
+      maxBlock: 3,
+      rawCandidatePairs: 3,
+      reductionRatio: 0.5,
+      negativePruneRate: 0.5,
+    });
+    // Three-character prefix merges the three "Al ..." names.
+    expect(byName['primary_prefix3']).toMatchObject({
+      keys: 2,
+      maxBlock: 3,
+      rawCandidatePairs: 3,
+      negativePruneRate: 0.5,
+      clusterPairs: 1,
+      clusterRecall: 1,
+    });
+    // Four-character prefixes and exact names separate "Al Smith" from "Al Jones".
+    expect(byName['primary_prefix4']).toMatchObject({
+      keys: 3,
+      maxBlock: 2,
+      rawCandidatePairs: 1,
+      reductionRatio: 1 - 1 / 6,
+      negativePruneRate: 1,
+      clusterRecall: 1,
+    });
+    expect(byName['primary_exact']).toMatchObject({
+      keys: 3,
+      maxBlock: 2,
+      rawCandidatePairs: 1,
+      negativePruneRate: 1,
+    });
+    expect(report.strategies.every((s) => s.wallMs >= 0)).toBe(true);
+  });
+
+  it('renders every strategy and the checksum line as Markdown', async () => {
+    const report = await runOpenSanctionsBlockingBoard(makePreparedDir());
+    const markdown = renderOpenSanctionsBlockingMarkdown(report);
+    expect(markdown).toContain('# OpenSanctions Pairs — corpus-scale blocking board');
+    expect(markdown).toContain('pairs sha256 `' + 'a'.repeat(64) + '`');
+    for (const strategy of OS_BLOCKING_STRATEGIES) {
+      expect(markdown).toContain(`| ${strategy.name} |`);
+    }
+    expect(markdown).toContain('Total wall time');
+  });
+});
