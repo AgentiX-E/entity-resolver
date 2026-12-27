@@ -2,7 +2,8 @@
 
 Prepared inputs for the corpus-scale blocking board
 (`benchmarks/suites/opensanctions-blocking.ts`) of the gated OpenSanctions
-Pairs release (`sanctions-er-anon/opensanctions_pairs`, revision `v1`,
+Pairs release (`sanctions-er-anon/opensanctions_pairs`, commit
+`602a2203a7f600564a149ffe487388f3306e0809`,
 CC BY-NC 4.0): 755,540 labelled pairs, 1,002,093 entities in 459,763 clusters
 over 293 sources.
 

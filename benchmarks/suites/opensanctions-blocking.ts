@@ -1,7 +1,7 @@
 /**
  * OpenSanctions Pairs — corpus-scale blocking board.
  *
- * The pinned release (`sanctions-er-anon/opensanctions_pairs`, revision `v1`,
+ * The pinned release (`sanctions-er-anon/opensanctions_pairs`, commit `602a2203`,
  * 755,540 labelled pairs, 1,002,093 entities in 459,763 clusters over 293
  * sources) is the largest public ER corpus we measure. The pairwise boards
  * score a sample of its pairs; this board measures the other half of the

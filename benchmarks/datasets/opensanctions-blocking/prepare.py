@@ -4,7 +4,7 @@ The board in `benchmarks/suites/opensanctions-blocking.ts` measures shipped
 blocking keys over the full OpenSanctions Pairs corpus (1,002,093 entities in
 459,763 clusters, 755,540 labelled pairs). This script streams the two pinned
 files of the Hugging Face release (`pairs.json.gz` and
-`clusters/clusters.jsonl.gz`, revision `v1`) and writes three compact,
+`clusters/clusters.jsonl.gz`, commit `602a2203`) and writes three compact,
 git-ignored JSONL files:
 
     entities.jsonl.gz  {"id": ..., "name": "<all names joined>", "primary": ...}
@@ -31,7 +31,10 @@ import sys
 import urllib.request
 
 REPO = "sanctions-er-anon/opensanctions_pairs"
-REVISION = "v1"
+# The `clusters/` file was published after the `v1` tag, so both files are pinned
+# to the commit that carries them: the pairs blob (`8aaff3c0…`) is identical to
+# the one under `v1`.
+REVISION = "602a2203a7f600564a149ffe487388f3306e0809"
 HUB_FILES = {"pairs": "pairs.json.gz", "clusters": "clusters/clusters.jsonl.gz"}
 
 DIRECT_PAIRS_URL = "https://data.opensanctions.org/contrib/training/pairs-20251209.json.gz"
