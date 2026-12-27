@@ -188,3 +188,61 @@ The TGTM audit re-run (`52105632150`) reads 0.9194 accuracy (385 accepted /
 rank 4 of 21) against 0.9213 for the first two-sided cell (`52089847503`):
 the two runs differ by 3 accepted pairs on the same deterministic pair
 selection, which is the run-to-run spread of the model itself.
+
+## Iteration 131 arms: conflict-framed second opinion
+
+The conflict prompt (`promptStyle = 'conflict'`, OpenSanctions Pairs Appendix C.1
+framing: look for CONFLICTS, not similarities; same entity is the default) is
+asked a second time on the above-margin rejections of the same run when
+`--gate-second-opinion=true`. It is a third arm, not a shipped default: the
+re-ask shares the run budget, so at the analyst 1.6M cell the first pass spends
+the budget and no second opinion runs; the 2M cell is the one that reads it.
+
+| Split | Arm | Budget (tokens) | Second-opinion threshold | Run | Evaluated | Accepted | Rejected | Below read | Promoted | Re-asked | Recovered | Prompt + completion tokens | Cost (USD) | Pairs after gate | Gated best | Gated 0.5 cut | P (0.5 cut) | R (0.5 cut) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| analyst | two-sided (p=0.9, second opinion armed, budget exhausted) | 1,600,000 | 0.5 | `52118958539` | 1,470 | 598 | 872 | 670 | 22 | 0 | 0 | 1,500,815 + 99,930 | $0.238113 | 2,774 | 0.9735 | 0.9735 | 0.9666 | 0.9805 |
+| analyst | two-sided (p=0.9, second opinion 0.5, 2M) | 2,000,000 | 0.5 | `52120302535` | 1,600 | 599 | 1,001 | 800 | 23 | 115 | 2 | 1,884,561 + 118,386 | $0.296997 | 2,776 | 0.9728 | 0.9728 | 0.9652 | 0.9805 |
+| TGTM | two-sided (second opinion 0.5) | 1,600,000 | 0.5 | `52118962786` | 1,242 | 384 | 858 | 442 | 0 | 417 | 80 | 259,894 + 81,383 | $0.059214 | — | 0.9181 acc | 0.9100 acc | 0.8931 | 0.9500 |
+| TGTM | two-sided (second opinion 0.6) | 1,600,000 | 0.6 | `52120306992` | 1,242 | 385 | 857 | 442 | 0 | 416 | 37 | 259,644 + 81,174 | $0.059100 | — | 0.9194 acc | 0.9113 acc | 0.9117 | 0.9288 |
+
+Exact floats: analyst 2M `gatedBestF1 = gatedF1AtHalf = 0.9727804629865174`,
+P 0.9651691065118627, R 0.9805128205128205, `stoppedForBudget = true`;
+TGTM 0.5 `gatedBestAccuracy = 0.918125`, P 0.8930669800235017, R 0.95, F1
+0.9206541490006057, at half 0.91 (TP 745 / FP 89 / FN 55 / TN 711), rank 4 of
+21; TGTM 0.6 `gatedBestAccuracy = 0.919375`, P 0.9116564417177914, R 0.92875,
+F1 0.920123839009288, at half 0.91125 (TP 728 / FP 70 / FN 72 / TN 730), rank
+4 of 21.
+
+Audit populations (pairs / positives):
+
+| Population | analyst 1.6M (armed) | analyst 2M (0.5) | TGTM (0.5) | TGTM (0.6) |
+| --- | ---: | ---: | ---: | ---: |
+| above-accepted | 574 / 550 | 574 / 550 | 383 / 383 | 384 / 384 |
+| above-rejected | 226 / 3 | 224 / 3 | 337 / 53 | 379 / 76 |
+| above-recovered | 0 / 0 | 2 / 0 | 80 / 43 | 37 / 19 |
+| above-unread | 1,382 / 1,340 | 1,382 / 1,340 | 458 / 406 | 458 / 406 |
+| below-promoted | 22 / 22 | 23 / 22 | 0 / 0 | 0 / 0 |
+| below-unpromoted | 2 / 1 | 2 / 1 | 1 / 1 | 1 / 1 |
+| below-rejected | 646 / 34 | 775 / 34 | 441 / 14 | 441 / 14 |
+| below-unread | 148 / 0 | 18 / 0 | 0 / 0 | 0 / 0 |
+
+On analyst the second opinion recovers 2 of 115 re-asked pairs and both are
+false: re-thresholding the recorded opinions offline gives 0.973276 (off) /
+0.972780 (0.5) / 0.973028 (0.6 and 0.7) / 0.973276 (0.9), i.e. no improvement
+over the 0.9735 baseline. On TGTM the re-ask covers nearly every above
+rejection (416-417 pairs) and recovers 37-80 of them (19-43 true; mostly alias
+groups such as CME GROUP/CMEE, Celanese/Hoechst Celanese, Cheniere/Partners
+LP; the false recoveries are look-alike groups), yet the two runs land at
+0.9181 and 0.9194 against 0.9194 / 0.9213 for the i130 cells that ran on the
+same deterministic pair selection. An offline threshold grid over the recorded
+opinions of the 0.5 run peaks at 0.6 (0.9244 best / 0.9163 half, from TP 732 /
+FP 66 / FN 68), but the confirmation run fired at 0.6 reads 0.9194 / 0.9113:
+the peak does not reproduce. The spread is the model's own run-to-run variance
+(384 vs 385 first-pass acceptances on the same pairs), so the conflict-framed
+re-ask is not adopted as a default: `secondOpinion` stays off, and the option
+is kept for the labelled audit of the TGTM defect. The other two offline
+strategies on the same error set were also negative: `baseGuard` (keep above
+rejections whose base probability is >= 0.995 / 0.999 / 0.9995) drops analyst
+to 0.9599-0.9659 and leaves TGTM at or below the 0.9213 baseline; `rejectFloor`
+(keep above rejections with verdict >= 0.1 / 0.2 / 0.3) moves analyst by at
+most +0.0001 and drops TGTM best accuracy to 0.9135-0.9088.

@@ -72,8 +72,8 @@ What it does:
 It never re-ranks. The Fellegi-Sunter score is calibrated; a model's 1–10
 enthusiasm is not, and mixing the two scales loses more than it gains.
 
-Two optional arms widen the boundary and are off by default because they were
-measured, not assumed:
+Optional arms widen the boundary or the question, and are off by default because
+they were measured, not assumed:
 
 - `belowPairs`: read that many strongest pairs strictly **below** the cut after
   the margin; a confirmed below-cut pair is promoted to one bit (2/3
@@ -88,6 +88,18 @@ measured, not assumed:
   counting it `uncertain`. On OpenSanctions Pairs the beyond-margin rejections
   were confident, not uncertain, so the band did not recover the true matches
   it dropped; `beyondPairs` stays 0.
+- `secondOpinion`: re-ask only the above-margin pairs the first pass **rejected**
+  with the conflict-framed prompt (`promptStyle: 'conflict'`: contradiction
+  detection, the default is the same entity unless an explicit conflict is
+  found — the OpenSanctions Pairs Appendix C.1 framing). A second opinion at or
+  above `secondOpinionThreshold` (default: `gateThreshold`) overrules the
+  rejection and keeps the pair at its base score; a neutral or lower re-ask
+  leaves the rejection standing. This targets the one scored error the audit
+  located: confident rejections of strong lexical matches (95 of 416 rejected
+  above-cut pairs on the TGTM board were true matches, almost all with a verdict
+  near 0), where more of the same question cannot help. Costs one extra request
+  per rejected pair, counted in the same token budget. The measured runner
+  reading is recorded in `BENCHMARKS.md`.
 
 ### The report
 
@@ -111,6 +123,9 @@ interface BoundaryGateReport {
   beyondPairs: number; // beyond-margin pairs requested (0 when off)
   beyondEvaluated: number; //   …and actually read
   uncertain: number; // beyond verdicts kept on an unsure rejection
+  secondOpinionEvaluated: number; // above-cut rejections re-asked (0 when off)
+  secondOpinionRecovered: number; //   …and the overruled rejections kept
+  secondOpinionThreshold: number; // verdict a second opinion needed to overrule
   promptTokens: number;
   completionTokens: number;
   costUSD: number;
@@ -127,7 +142,10 @@ The outcome also exposes the raw `verdicts` array — `{ key, score, side, cause
 in read order. The report tallies a run; the trail lets a caller join each
 decision back to its pair, which is what an audit of false positives and false
 negatives needs, and what lets a paid run be replayed offline against a
-different rule.
+different rule. When `secondOpinion` is on, `outcome.secondOpinions` carries the
+conflict-framed re-ask of each above-cut rejection — `{ key, score, recovered }`
+— so the audit can attribute a pair to `above-recovered` instead of
+`above-rejected`, and the replay can price the rule without paying again.
 
 ## Why not a score band
 
@@ -294,7 +312,9 @@ entity-resolver match left.csv right.csv --use-llm \
 | `--llm-model <id>`             | model id                                                   | provider chat model |
 | `--gate-pairs N`               | boundary pairs read per run                                | 800                 |
 | `--gate-below N`               | strongest pairs below the cut to read too                  | 0                   |
-| `--gate-promotion-threshold N` | verdict a below-cut pair needs to be promoted (0.5-1)      | 0.5                 |
+| `--gate-promotion-threshold N` | verdict a below-cut pair needs to be promoted (0.5-1)      | 0.9                 |
+| `--gate-second-opinion`        | re-ask above-cut rejections with the conflict prompt       | off                 |
+| `--gate-second-opinion-threshold N` | verdict a second opinion needs to keep a rejected pair (0-1) | `gateThreshold` (0.5) |
 | `--gate-budget N`              | total token ceiling for the run                            | 800000              |
 | `--gate-max-tokens N`          | completion cap per pair                                    | 900                 |
 | `--gate-batch N`               | pairs per prompt                                           | 1                   |

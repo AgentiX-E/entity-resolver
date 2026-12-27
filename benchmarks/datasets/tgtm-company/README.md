@@ -46,8 +46,17 @@ re-run with the labelled audit (`--gate-audit=true`, run `52105632150`) reads
 locates the error: 95 of the 416 rejected above-cut pairs are true matches,
 almost all given a verdict near 0 — confident wrongness that a verdict
 threshold cannot separate.
+A conflict-framed second opinion on the above-margin rejections
+(`--gate-second-opinion=true`) re-asks 417 of the 858 rejected pairs at
+threshold 0.5 and recovers 80 (43 true; 259,894 + 81,383 tokens = $0.059214)
+for 0.9181 accuracy / 0.9100 at the cut, and 416 / 37 (19 true) at threshold
+0.6 (259,644 + 81,174 tokens = $0.059100) for 0.9194 / 0.9113 — both inside
+the model's run-to-run spread on the same pairs (0.9194-0.9213), so the
+option stays off by default. The labelled audit counts the recovered pairs in
+an `above-recovered` population (43 of 80 and 19 of 37 positive).
 `--gate-pairs`, `--gate-below`, `--gate-beyond`, `--gate-beyond-reject-below`,
-`--gate-promotion-threshold`, `--gate-batch`, `--gate-audit`, `--gate-budget`,
-`--gate-max-tokens` and `--gate-model` are
+`--gate-promotion-threshold`, `--gate-second-opinion`,
+`--gate-second-opinion-threshold`, `--gate-batch`, `--gate-audit`,
+`--gate-budget`, `--gate-max-tokens` and `--gate-model` are
 validated before a request is made; the board reports the baseline reading
 unchanged so the gated arm never replaces the token-free headline.

@@ -922,7 +922,8 @@ rather than sandbox probes, and both datasets are the official releases:
 - **Bounded LLM gate on the official splits** (`--gate=1`, workflow inputs
   `gate=true`, `gate_split` = `analyst` | `script_eval`, `gate_pairs`,
   `gate_below`, `gate_beyond`, `gate_beyond_reject_below`,
-  `gate_promotion_threshold`, `gate_batch`, `gate_audit`, `gate_budget`,
+  `gate_promotion_threshold`, `gate_second_opinion`,
+  `gate_second_opinion_threshold`, `gate_batch`, `gate_audit`, `gate_budget`,
   `gate_max_tokens`, `gate_model`; `DEEPSEEK_API_KEY` from the
   org secret; dispatch-only, costs tokens). The shipped fail-open
   `runBoundaryGate` selects the weakest pairs at or above the fixed 0.5
@@ -995,6 +996,22 @@ rather than sandbox probes, and both datasets are the official releases:
   moved slightly (568 vs 571 accepted, 2 declined). `pairsPerPrompt = 1` stays
   the default; the completion cap scales with the group size so a batched
   prompt gets one `maxTokensPerPair` per pair.
+  A conflict-framed second opinion arm (`--gate-second-opinion=true`,
+  `--gate-second-opinion-threshold`) re-asks the above-margin rejections with
+  the OpenSanctions Pairs Appendix C.1 prompt framing (look for CONFLICTS,
+  not similarities; same entity is the default) and keeps a rejected pair when
+  the re-ask scores at or above the second-opinion threshold (default: the
+  gate threshold). The re-ask shares the run budget, so at the 1.6M analyst
+  cell the first pass spends it and 0 pairs are re-asked; at 2M, 115 of 1,001
+  rejections are re-asked and 2 recover (both false; 1,884,561 + 118,386
+  tokens = $0.296997), reading **0.9728** best = 0.9728 at the fixed 0.5 cut
+  against 0.9735. On TGTM 417 of 858 rejections are re-asked and 80 recover
+  (43 true) at threshold 0.5, reading 0.9181 accuracy (0.9100 at the cut,
+  $0.059214), and 416 / 37 (19 true) at threshold 0.6, reading 0.9194
+  (0.9113, $0.059100) — inside the model's own run-to-run spread (the i130
+  cells on the same pairs read 0.9194 and 0.9213), so `secondOpinion` stays
+  off and the labelled audit gains an `above-recovered` population (14 in
+  all).
   Artifact: `benchmarks/output/opensanctions-gate-budget-sweep.{json,md}`. The same
   200k budget on the 2,000-pair
   script_eval split stopped at 145 of 400 requested pairs: 28 accepted, 117
@@ -1055,7 +1072,7 @@ rather than sandbox probes, and both datasets are the official releases:
   path against a local fake provider: rejections removed, acceptances
   unchanged, missing key refused, the audit attachment and the gate-flag
   parser for every malformed value), `benchmarks/__tests__/gate-audit.test.ts`
-  (7 tests) and `benchmarks/__tests__/gate-defaults.test.ts` (3 tests); the
+  (10 tests, including the `above-recovered` population) and `benchmarks/__tests__/gate-defaults.test.ts` (3 tests); the
   `alias_set` scorer, the SQL UDF registration and the
   multi-value detection are covered in
   `packages/entity-resolver/src/__tests__/` (scorers, auto-config and SQL

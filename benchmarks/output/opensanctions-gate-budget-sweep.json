@@ -10,7 +10,9 @@
     "gateModel": "deepseek-chat",
     "gateThreshold": 0.5,
     "gatePromotionThreshold": 0.9,
-    "gateMaxTokensNote": "600 in the 8a6800a..i128 cells, 900 from i130 (shipped default)"
+    "gateMaxTokensNote": "600 in the 8a6800a..i128 cells, 900 from i130 (shipped default)",
+    "gateSecondOpinion": "opt-in arm (default off); measured in iteration 131 on analyst and TGTM",
+    "gateSecondOpinionNote": "the conflict-framed re-ask of above-margin rejections shares the run budget; at the 1.6M analyst arm the first pass spends it, so the 2M cell is the one that reads it"
   },
   "baseline": {
     "bestF1": 0.943716268311488,
@@ -308,6 +310,126 @@
           0
         ]
       }
+    },
+    {
+      "arm": "two-sided (promotion 0.9, second opinion armed, budget exhausted by the first pass)",
+      "budgetTokens": 1600000,
+      "pairsPerRun": 800,
+      "belowPairs": 800,
+      "promotionThreshold": 0.9,
+      "secondOpinion": true,
+      "secondOpinionThreshold": 0.5,
+      "runId": 52118958539,
+      "evaluated": 1470,
+      "accepted": 598,
+      "rejected": 872,
+      "belowEvaluated": 670,
+      "promoted": 22,
+      "secondOpinionEvaluated": 0,
+      "secondOpinionRecovered": 0,
+      "promptTokens": 1500815,
+      "completionTokens": 99930,
+      "costUSD": 0.23811299999999974,
+      "gatedPairs": 2774,
+      "stoppedForBudget": true,
+      "gatedBestF1": 0.9735234215885947,
+      "gatedF1AtHalf": 0.9735234215885947,
+      "gatedBestPrecision": 0.9666329625884732,
+      "gatedBestRecall": 0.9805128205128205,
+      "gatedPrecisionAtHalf": 0.9666329625884732,
+      "gatedRecallAtHalf": 0.9805128205128205,
+      "auditPopulations": {
+        "above-accepted": [
+          574,
+          550
+        ],
+        "above-rejected": [
+          226,
+          3
+        ],
+        "above-unread": [
+          1382,
+          1340
+        ],
+        "below-promoted": [
+          22,
+          22
+        ],
+        "below-unpromoted": [
+          2,
+          1
+        ],
+        "below-rejected": [
+          646,
+          34
+        ],
+        "below-unread": [
+          148,
+          0
+        ]
+      }
+    },
+    {
+      "arm": "two-sided (promotion 0.9, second opinion 0.5, 2M)",
+      "budgetTokens": 2000000,
+      "pairsPerRun": 800,
+      "belowPairs": 800,
+      "promotionThreshold": 0.9,
+      "secondOpinion": true,
+      "secondOpinionThreshold": 0.5,
+      "runId": 52120302535,
+      "evaluated": 1600,
+      "accepted": 599,
+      "rejected": 1001,
+      "belowEvaluated": 800,
+      "promoted": 23,
+      "secondOpinionEvaluated": 115,
+      "secondOpinionRecovered": 2,
+      "promptTokens": 1884561,
+      "completionTokens": 118386,
+      "costUSD": 0.29699699999999957,
+      "gatedPairs": 2776,
+      "stoppedForBudget": true,
+      "gatedBestF1": 0.9727804629865174,
+      "gatedF1AtHalf": 0.9727804629865174,
+      "gatedBestPrecision": 0.9651691065118627,
+      "gatedBestRecall": 0.9805128205128205,
+      "gatedPrecisionAtHalf": 0.9651691065118627,
+      "gatedRecallAtHalf": 0.9805128205128205,
+      "auditPopulations": {
+        "above-accepted": [
+          574,
+          550
+        ],
+        "above-rejected": [
+          224,
+          3
+        ],
+        "above-recovered": [
+          2,
+          0
+        ],
+        "above-unread": [
+          1382,
+          1340
+        ],
+        "below-promoted": [
+          23,
+          22
+        ],
+        "below-unpromoted": [
+          2,
+          1
+        ],
+        "below-rejected": [
+          775,
+          34
+        ],
+        "below-unread": [
+          18,
+          0
+        ]
+      }
     }
   ],
   "scriptEval": {
@@ -558,6 +680,110 @@
             406
           ],
           "below-promoted": [
+            1,
+            1
+          ],
+          "below-rejected": [
+            441,
+            14
+          ]
+        }
+      },
+      {
+        "arm": "two-sided (second opinion 0.5)",
+        "budgetTokens": 1600000,
+        "pairsPerRun": 800,
+        "belowPairs": 800,
+        "secondOpinion": true,
+        "secondOpinionThreshold": 0.5,
+        "runId": 52118962786,
+        "evaluated": 1242,
+        "accepted": 384,
+        "rejected": 858,
+        "belowEvaluated": 442,
+        "promoted": 0,
+        "secondOpinionEvaluated": 417,
+        "secondOpinionRecovered": 80,
+        "promptTokens": 259894,
+        "completionTokens": 81383,
+        "costUSD": 0.05921400000000043,
+        "stoppedForBudget": false,
+        "gatedBestAccuracy": 0.918125,
+        "gatedBestPrecision": 0.8930669800235017,
+        "gatedBestRecall": 0.95,
+        "gatedBestF1": 0.9206541490006057,
+        "gatedAtHalfAccuracy": 0.91,
+        "gatedRank": 4,
+        "auditPopulations": {
+          "above-accepted": [
+            383,
+            383
+          ],
+          "above-rejected": [
+            337,
+            53
+          ],
+          "above-recovered": [
+            80,
+            43
+          ],
+          "above-unread": [
+            458,
+            406
+          ],
+          "below-unpromoted": [
+            1,
+            1
+          ],
+          "below-rejected": [
+            441,
+            14
+          ]
+        }
+      },
+      {
+        "arm": "two-sided (second opinion 0.6)",
+        "budgetTokens": 1600000,
+        "pairsPerRun": 800,
+        "belowPairs": 800,
+        "secondOpinion": true,
+        "secondOpinionThreshold": 0.6,
+        "runId": 52120306992,
+        "evaluated": 1242,
+        "accepted": 385,
+        "rejected": 857,
+        "belowEvaluated": 442,
+        "promoted": 0,
+        "secondOpinionEvaluated": 416,
+        "secondOpinionRecovered": 37,
+        "promptTokens": 259644,
+        "completionTokens": 81174,
+        "costUSD": 0.05910000000000037,
+        "stoppedForBudget": false,
+        "gatedBestAccuracy": 0.919375,
+        "gatedBestPrecision": 0.9116564417177914,
+        "gatedBestRecall": 0.92875,
+        "gatedBestF1": 0.920123839009288,
+        "gatedAtHalfAccuracy": 0.91125,
+        "gatedRank": 4,
+        "auditPopulations": {
+          "above-accepted": [
+            384,
+            384
+          ],
+          "above-rejected": [
+            379,
+            76
+          ],
+          "above-recovered": [
+            37,
+            19
+          ],
+          "above-unread": [
+            458,
+            406
+          ],
+          "below-unpromoted": [
             1,
             1
           ],
