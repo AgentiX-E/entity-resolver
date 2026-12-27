@@ -365,6 +365,107 @@ describe('bounded LLM gate on the pairwise board', () => {
     });
   });
 
+  it('keeps beyond-margin pairs when the model cannot reject them confidently', async () => {
+    await withFakeProvider(0.4, async (baseUrl) => {
+      const reading = await scoreOpenSanctionsPairs(pairs, {
+        randomPairs: 200,
+        gate: {
+          apiKey: 'test-key',
+          apiBaseUrl: baseUrl,
+          pairsPerRun: 1,
+          beyondPairs: 2,
+          beyondRejectBelow: 0.25,
+          threshold: 0.5,
+        },
+      });
+      const gate = reading.gate!;
+      expect(gate.pairsPerRun).toBe(1);
+      expect(gate.beyondPairs).toBe(2);
+      expect(gate.evaluated).toBe(3);
+      expect(gate.beyondEvaluated).toBe(2);
+      expect(gate.accepted).toBe(0);
+      expect(gate.rejected).toBe(1);
+      expect(gate.uncertain).toBe(2);
+      expect(gate.gatedPairs).toBe(pairs.length - 1);
+      const markdown = renderOpenSanctionsMarkdown({ ...reading, sample: 'synthetic-beyond' });
+      expect(markdown).toContain('2 beyond-margin pairs read (2 kept on an unsure rejection)');
+    });
+  });
+
+  it('drops beyond-margin pairs only when the rejection is confident', async () => {
+    await withFakeProvider(0.1, async (baseUrl) => {
+      const reading = await scoreOpenSanctionsPairs(pairs, {
+        randomPairs: 200,
+        gate: {
+          apiKey: 'test-key',
+          apiBaseUrl: baseUrl,
+          pairsPerRun: 1,
+          beyondPairs: 2,
+          beyondRejectBelow: 0.25,
+          threshold: 0.5,
+        },
+      });
+      const gate = reading.gate!;
+      expect(gate.evaluated).toBe(3);
+      expect(gate.beyondEvaluated).toBe(2);
+      expect(gate.rejected).toBe(3);
+      expect(gate.uncertain).toBe(0);
+      expect(gate.gatedPairs).toBe(pairs.length - 3);
+      const markdown = renderOpenSanctionsMarkdown({ ...reading, sample: 'synthetic-beyond' });
+      expect(markdown).toContain('2 beyond-margin pairs read (0 kept on an unsure rejection)');
+    });
+  });
+
+  it('reads several pairs per prompt when pairsPerPrompt is set', async () => {
+    let requests = 0;
+    const server = createServer((request, response) => {
+      request.resume();
+      request.on('end', () => {
+        requests += 1;
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify([
+                    { pair: 1, score: 0.9, reasoning: 'same person' },
+                    { pair: 2, score: 0.2, reasoning: 'different person' },
+                  ]),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 17, completion_tokens: 5 },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const reading = await scoreOpenSanctionsPairs(pairs, {
+        randomPairs: 200,
+        gate: {
+          apiKey: 'test-key',
+          apiBaseUrl: `http://127.0.0.1:${port}`,
+          pairsPerRun: 4,
+          pairsPerPrompt: 2,
+          threshold: 0.5,
+        },
+      });
+      const gate = reading.gate!;
+      expect(requests).toBe(2);
+      expect(gate.evaluated).toBe(4);
+      expect(gate.accepted).toBe(2);
+      expect(gate.rejected).toBe(2);
+      expect(gate.promptTokens).toBe(34);
+      expect(gate.completionTokens).toBe(10);
+      expect(gate.costUSD).toBeGreaterThan(0);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it('refuses a gated run without an API key', async () => {
     await expect(
       scoreOpenSanctionsPairs(pairs, {
@@ -406,6 +507,9 @@ describe('gateOptionsFromFlags', () => {
         'gate-base-url': ' http://127.0.0.1:8080/v1 ',
         'gate-pairs': '400',
         'gate-below': '200',
+        'gate-beyond': '150',
+        'gate-beyond-reject-below': '0.25',
+        'gate-batch': '5',
         'gate-budget': '600000',
         'gate-max-tokens': '600',
         'gate-threshold': '0.65',
@@ -419,10 +523,19 @@ describe('gateOptionsFromFlags', () => {
       apiBaseUrl: 'http://127.0.0.1:8080/v1',
       pairsPerRun: 400,
       belowPairs: 200,
+      beyondPairs: 150,
+      beyondRejectBelow: 0.25,
+      pairsPerPrompt: 5,
       tokenBudget: 600000,
       maxTokensPerPair: 600,
       threshold: 0.65,
     });
+  });
+
+  it('accepts a zero beyond band as the explicit off switch', () => {
+    expect(
+      gateOptionsFromFlags(read({ gate: '1', 'gate-beyond': '0', 'gate-batch': '1' }), env),
+    ).toStrictEqual({ apiKey: 'test-key', beyondPairs: 0, pairsPerPrompt: 1 });
   });
 
   it('leaves omitted limits to the shipped defaults', () => {
@@ -438,6 +551,14 @@ describe('gateOptionsFromFlags', () => {
       ['gate-max-tokens', '0'],
       ['gate-below', '-1'],
       ['gate-below', '1.5'],
+      ['gate-beyond', '-1'],
+      ['gate-beyond', '1.5'],
+      ['gate-beyond', 'abc'],
+      ['gate-beyond-reject-below', '-0.1'],
+      ['gate-beyond-reject-below', '1.1'],
+      ['gate-beyond-reject-below', 'NaN'],
+      ['gate-batch', '0'],
+      ['gate-batch', '1.5'],
     ] as const) {
       expect(() => gateOptionsFromFlags(read({ gate: '1', [name]: value }), env)).toThrow(
         new RegExp(`--${name}`),

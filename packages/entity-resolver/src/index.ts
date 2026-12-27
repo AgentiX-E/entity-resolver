@@ -549,6 +549,7 @@ export {
   runBoundaryGate,
   selectBoundaryPairs,
   selectBelowBoundaryPairs,
+  selectBeyondBoundaryPairs,
   applyGate,
   pairScore,
   GATE_THRESHOLD,

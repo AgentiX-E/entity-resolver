@@ -123,12 +123,46 @@ export interface BoundaryGateConfig {
    */
   readonly belowPairs?: number;
   /**
-   * Boundary pairs to read per run (default: 400).
+   * Pairs read in the band beyond the margin (default: 0).
    *
-   * This is the cost dial. Cost is linear in it — 400 pairs measured 160K-240K
-   * tokens across the multi-class grid — and the F1 return was monotone through
-   * 400, so the default sits at the top of the measured range. Pair it with
-   * `tokenBudget` when the provider bill must be bounded.
+   * The margin is the weakest `pairsPerRun` pairs above the cut, where the
+   * model's rejections were nearly always right on OpenSanctions Pairs
+   * (229 rejections, 3 true matches). Beyond that margin the base scores are
+   * already confident and the same rejection rule starts to err against them:
+   * widening the weak selection from 800 to 1,600 pairs read 800 more pairs,
+   * rejected 68, and 36 of those rejections were true matches — 32 false
+   * positives removed for 36 true matches lost, 0.9685 -> 0.9669. This band is
+   * read with the stricter rule of `beyondRejectBelow` instead of the margin's
+   * rule, after the margin and the below cut have had their turn. Zero keeps
+   * the measured gate unchanged.
+   */
+  readonly beyondPairs?: number;
+  /**
+   * Verdict below which a beyond-margin pair is rejected (default: gateThreshold).
+   *
+   * A rejection in the beyond band only counts when the model was sure. A
+   * verdict in `[beyondRejectBelow, gateThreshold)` is kept exactly as scored
+   * and counted as `uncertain`, the same fail-open rule that protects a
+   * neutral verdict: a dubious rejection must not silently drop a pair the
+   * confident base ranking kept. Must lie in `[0, gateThreshold]`.
+   */
+  readonly beyondRejectBelow?: number;
+  /**
+   * Pairs per prompt (default: 1).
+   *
+   * Forwarded to the scorer. One pair per request repeats the instruction for
+   * every pair; a batched prompt pays it once per group. Measured, not assumed:
+   * batching changes verdicts as well as cost, so 1 stays the default.
+   */
+  readonly pairsPerPrompt?: number;
+  /**
+   * Boundary pairs to read per run (default: 800).
+   *
+   * This is the cost dial. Cost is linear in it — 800 pairs measured 582K-633K
+   * prompt tokens and $0.096 on the OpenSanctions analyst split — and the F1
+   * return stayed positive at 800 and turned negative at 1,600 (a wider margin
+   * starts rejecting true matches), so the default sits on the measured
+   * optimum. Pair it with `tokenBudget` when the provider bill must be bounded.
    */
   readonly pairsPerRun?: number;
   /** Token ceiling per request (default: 900). */
@@ -181,6 +215,12 @@ export interface BoundaryGateReport {
   readonly belowEvaluated: number;
   /** Below-threshold pairs the model confirmed and lifted over the cut. */
   readonly promoted: number;
+  /** Beyond-margin pairs requested with `beyondPairs` (0 when not requested). */
+  readonly beyondPairs: number;
+  /** Beyond-margin pairs actually sent to the model. */
+  readonly beyondEvaluated: number;
+  /** Beyond-margin verdicts that leaned non-match but not below `beyondRejectBelow`; kept. */
+  readonly uncertain: number;
   /** Verdicts that decided nothing; these pairs were kept. */
   readonly neutral: number;
   readonly unparseable: number;
@@ -215,6 +255,32 @@ function keyOf(pair: ScoredPair): string {
 }
 
 /**
+ * Tie-break on the pair key, so two runs over the same pairs read the same
+ * pairs — without it, a rerun costing real tokens could not be compared to the
+ * last one.
+ *
+ * Spaceship without a third arm: the keys are unique, so an explicit "equal"
+ * case would be a branch no input can reach.
+ */
+function byKey(a: ScoredPair, b: ScoredPair): number {
+  const ka = keyOf(a);
+  const kb = keyOf(b);
+  return (ka > kb ? 1 : 0) - (ka < kb ? 1 : 0);
+}
+
+/** Weakest first — the order the margin and the beyond band are read in. */
+function byScoreAscending(a: ScoredPair, b: ScoredPair): number {
+  const delta = pairScore(a) - pairScore(b);
+  return delta !== 0 ? delta : byKey(a, b);
+}
+
+/** Strongest first — the order the below cut is read in. */
+function byScoreDescending(a: ScoredPair, b: ScoredPair): number {
+  const delta = pairScore(b) - pairScore(a);
+  return delta !== 0 ? delta : byKey(a, b);
+}
+
+/**
  * The `pairsPerRun` weakest pairs at or above `threshold` — the margin of the
  * decision.
  *
@@ -226,9 +292,6 @@ function keyOf(pair: ScoredPair): string {
  *
  * Distance to the threshold, not membership in a band: the band depends on the
  * score distribution, which is per dataset and which the caller does not know.
- * Ties break on the pair key so two runs over the same pairs read the same
- * pairs — without that, a rerun costing real tokens could not be compared to the
- * last one.
  */
 export function selectBoundaryPairs(
   pairs: readonly ScoredPair[],
@@ -237,16 +300,7 @@ export function selectBoundaryPairs(
 ): ScoredPair[] {
   if (pairsPerRun <= 0) return [];
   const accepted = pairs.filter((pair) => pairScore(pair) >= threshold);
-  const byMargin = [...accepted].sort((a, b) => {
-    const delta = pairScore(a) - pairScore(b);
-    if (delta !== 0) return delta;
-    const ka = keyOf(a);
-    const kb = keyOf(b);
-    // Spaceship without a third arm: `ka` and `kb` are unique, so an explicit
-    // "equal" case would be a branch no input can reach.
-    return (ka > kb ? 1 : 0) - (ka < kb ? 1 : 0);
-  });
-  return byMargin.slice(0, pairsPerRun);
+  return [...accepted].sort(byScoreAscending).slice(0, pairsPerRun);
 }
 
 /**
@@ -255,7 +309,6 @@ export function selectBoundaryPairs(
  *
  * Closest to the cut first, mirroring `selectBoundaryPairs`: a pair far below
  * the threshold is a clear non-match and reading it would change nothing.
- * Ties break on the pair key so a rerun reads the same pairs.
  */
 export function selectBelowBoundaryPairs(
   pairs: readonly ScoredPair[],
@@ -264,14 +317,27 @@ export function selectBelowBoundaryPairs(
 ): ScoredPair[] {
   if (pairsPerRun <= 0) return [];
   const below = pairs.filter((pair) => pairScore(pair) < threshold);
-  const byMargin = [...below].sort((a, b) => {
-    const delta = pairScore(b) - pairScore(a);
-    if (delta !== 0) return delta;
-    const ka = keyOf(a);
-    const kb = keyOf(b);
-    return (ka > kb ? 1 : 0) - (ka < kb ? 1 : 0);
-  });
-  return byMargin.slice(0, pairsPerRun);
+  return [...below].sort(byScoreDescending).slice(0, pairsPerRun);
+}
+
+/**
+ * The `beyondPairs` pairs that come right after the margin, in the same
+ * ascending order.
+ *
+ * The margin is the weakest `pairsPerRun` pairs above the threshold; this band
+ * continues the same sweep into stronger pairs without widening the margin's
+ * rejection rule.
+ */
+export function selectBeyondBoundaryPairs(
+  pairs: readonly ScoredPair[],
+  threshold: number,
+  marginPairs: number,
+  beyondPairs: number,
+): ScoredPair[] {
+  if (beyondPairs <= 0) return [];
+  const above = pairs.filter((pair) => pairScore(pair) >= threshold);
+  const start = Math.max(0, marginPairs);
+  return [...above].sort(byScoreAscending).slice(start, start + beyondPairs);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -288,9 +354,11 @@ export interface GateVerdict {
    * Absent means `above`: the original one-sided gate, where an accepted
    * verdict keeps the pair and a rejected one drops it. `below` is the
    * recall half — a rejected or neutral verdict leaves the pair cut, and an
-   * accepted verdict lifts it over the boundary.
+   * accepted verdict lifts it over the boundary. `beyond` is the band past the
+   * margin, where a rejection only counts below `beyondRejectBelow` and an
+   * unsure one is kept as `uncertain`.
    */
-  readonly side?: 'above' | 'below';
+  readonly side?: 'above' | 'below' | 'beyond';
   /** Present only on a neutral verdict — why the model did not answer. */
   readonly cause?: NeutralCause;
 }
@@ -338,15 +406,20 @@ interface CountedVerdict extends GateVerdict {
  * A neutral verdict (exactly `GATE_THRESHOLD`, the scorer's abstention) is kept
  * even when `gateThreshold` is set higher: the model did not reject the pair, it
  * failed to answer, and an unanswered pair must not silently lose recall.
+ *
+ * A beyond-margin pair is dropped only when its verdict is below
+ * `beyondRejectBelow`; a verdict in `[beyondRejectBelow, gateThreshold)` is a
+ * rejection the model was not sure of, and the pair is kept as scored.
  */
 export function applyGate(
   pairs: readonly ScoredPair[],
   verdicts: readonly GateVerdict[],
   mode: GateMode = 'gate',
   gateThreshold: number = GATE_THRESHOLD,
+  beyondRejectBelow: number = gateThreshold,
 ): ScoredPair[] {
   const byKey = new Map<string, number>();
-  const sideOf = new Map<string, 'above' | 'below' | undefined>();
+  const sideOf = new Map<string, 'above' | 'below' | 'beyond' | undefined>();
   for (const verdict of verdicts) {
     byKey.set(verdict.key, verdict.score);
     sideOf.set(verdict.key, verdict.side);
@@ -363,7 +436,8 @@ export function applyGate(
       out.push({ ...pair, score: verdict, probability: verdict });
       continue;
     }
-    if (sideOf.get(keyOf(pair)) === 'below') {
+    const side = sideOf.get(keyOf(pair));
+    if (side === 'below') {
       // The below half of the boundary: the pair is already cut, so only a
       // confirmation changes anything — it lifts the pair over the boundary.
       if (verdict >= gateThreshold && verdict !== GATE_THRESHOLD) {
@@ -373,7 +447,12 @@ export function applyGate(
       }
       continue;
     }
-    if (verdict >= gateThreshold || verdict === GATE_THRESHOLD) out.push(pair);
+    if (verdict >= gateThreshold || verdict === GATE_THRESHOLD) {
+      out.push(pair);
+      continue;
+    }
+    // A rejection beyond the margin counts only when the model was sure.
+    if (side === 'beyond' && verdict >= beyondRejectBelow) out.push(pair);
   }
   return out;
 }
@@ -397,6 +476,9 @@ function emptyReport(config: BoundaryGateConfig, threshold: number): BoundaryGat
     belowPairs: config.belowPairs ?? 0,
     belowEvaluated: 0,
     promoted: 0,
+    beyondPairs: config.beyondPairs ?? 0,
+    beyondEvaluated: 0,
+    uncertain: 0,
     neutral: 0,
     unparseable: 0,
     circuitOpen: 0,
@@ -440,11 +522,24 @@ export async function runBoundaryGate(
 ): Promise<BoundaryGateOutcome> {
   const mode = config.mode ?? 'gate';
   const gateThreshold = config.gateThreshold ?? GATE_THRESHOLD;
+  const beyondRejectBelow = config.beyondRejectBelow ?? gateThreshold;
   const pairsPerRun = config.pairsPerRun ?? DEFAULT_PAIRS_PER_RUN;
   const empty = emptyReport(config, threshold);
 
   if (!config.apiKey) {
     throw new LLMError('BoundaryGateConfig.apiKey is required for boundary gating');
+  }
+  // A rejection confidence above the confirmation threshold would reject pairs
+  // the gate accepts, so the value is rejected rather than clamped: a typo
+  // must not silently change which side of the cut a pair lands on.
+  if (
+    !Number.isFinite(beyondRejectBelow) ||
+    beyondRejectBelow < 0 ||
+    beyondRejectBelow > gateThreshold
+  ) {
+    throw new LLMError(
+      `BoundaryGateConfig.beyondRejectBelow must lie in [0, gateThreshold=${gateThreshold}], got ${beyondRejectBelow}`,
+    );
   }
   if (pairsPerRun <= 0) return { pairs, report: empty };
 
@@ -452,10 +547,19 @@ export async function runBoundaryGate(
   const belowRequested = config.belowPairs ?? 0;
   const selectedBelow =
     belowRequested > 0 ? selectBelowBoundaryPairs(pairs, threshold, belowRequested) : [];
-  const selected = [...selectedAbove, ...selectedBelow];
+  const beyondRequested = config.beyondPairs ?? 0;
+  const selectedBeyond =
+    beyondRequested > 0
+      ? selectBeyondBoundaryPairs(pairs, threshold, pairsPerRun, beyondRequested)
+      : [];
+  // The margin first, then the below cut, then the beyond band: a tight budget
+  // buys precision, then recall, and only then the band where rejections are a
+  // coin flip.
+  const selected = [...selectedAbove, ...selectedBelow, ...selectedBeyond];
   if (selected.length === 0) return { pairs, report: empty };
-  const belowKeys = new Set<string>();
-  for (const pair of selectedBelow) belowKeys.add(keyOf(pair));
+  const sideOfKey = new Map<string, 'below' | 'beyond'>();
+  for (const pair of selectedBelow) sideOfKey.set(keyOf(pair), 'below');
+  for (const pair of selectedBeyond) sideOfKey.set(keyOf(pair), 'beyond');
 
   const right = pools.right;
   const offset = right === undefined ? 0 : pools.left.length;
@@ -483,6 +587,7 @@ export async function runBoundaryGate(
     ...(config.circuitBreakerThreshold === undefined
       ? {}
       : { circuitBreakerThreshold: config.circuitBreakerThreshold }),
+    ...(config.pairsPerPrompt === undefined ? {} : { pairsPerPrompt: config.pairsPerPrompt }),
   };
 
   for (let start = 0; start < promptPairs.length; start += REQUESTS_PER_BATCH) {
@@ -513,7 +618,7 @@ export async function runBoundaryGate(
       verdicts.push({
         key,
         score: result.llmScore,
-        side: belowKeys.has(key) ? 'below' : 'above',
+        side: sideOfKey.get(key) ?? 'above',
         // The scorer states the cause; a neutral verdict with no cause is the
         // model's own answer of 0.5, which is a decline and nothing else.
         cause: result.neutralCause ?? 'declined',
@@ -528,8 +633,8 @@ export async function runBoundaryGate(
   }
 
   const report = { ...empty, evaluated, promptTokens, completionTokens, costUSD, stoppedForBudget };
-  const withVerdicts = applyGate(pairs, verdicts, mode, gateThreshold);
-  const counts = countVerdicts(verdicts, gateThreshold);
+  const withVerdicts = applyGate(pairs, verdicts, mode, gateThreshold, beyondRejectBelow);
+  const counts = countVerdicts(verdicts, gateThreshold, beyondRejectBelow);
   const complete: BoundaryGateReport = { ...report, ...counts };
 
   logger?.info('Boundary gate complete', {
@@ -551,12 +656,15 @@ export async function runBoundaryGate(
 function countVerdicts(
   verdicts: readonly CountedVerdict[],
   gateThreshold: number,
+  beyondRejectBelow: number,
 ): Pick<
   BoundaryGateReport,
   | 'accepted'
   | 'rejected'
   | 'belowEvaluated'
   | 'promoted'
+  | 'beyondEvaluated'
+  | 'uncertain'
   | 'neutral'
   | 'unparseable'
   | 'circuitOpen'
@@ -567,6 +675,8 @@ function countVerdicts(
   let rejected = 0;
   let belowEvaluated = 0;
   let promoted = 0;
+  let beyondEvaluated = 0;
+  let uncertain = 0;
   let neutral = 0;
   let unparseable = 0;
   let circuitOpen = 0;
@@ -575,6 +685,7 @@ function countVerdicts(
 
   for (const verdict of verdicts) {
     if (verdict.side === 'below') belowEvaluated++;
+    if (verdict.side === 'beyond') beyondEvaluated++;
     if (verdict.score === GATE_THRESHOLD) {
       neutral++;
       const cause = verdict.cause;
@@ -585,6 +696,10 @@ function countVerdicts(
     } else if (verdict.score >= gateThreshold) {
       accepted++;
       if (verdict.side === 'below') promoted++;
+    } else if (verdict.side === 'beyond' && verdict.score >= beyondRejectBelow) {
+      // A rejection beyond the margin the model was not sure of: the pair was
+      // kept, so it is neither a rejection nor a confirmation.
+      uncertain++;
     } else rejected++;
   }
 
@@ -593,6 +708,8 @@ function countVerdicts(
     rejected,
     belowEvaluated,
     promoted,
+    beyondEvaluated,
+    uncertain,
     neutral,
     unparseable,
     circuitOpen,

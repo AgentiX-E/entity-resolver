@@ -492,6 +492,9 @@ export interface TgtmGateReading {
   readonly belowPairs: number;
   readonly belowEvaluated: number;
   readonly promoted: number;
+  readonly beyondPairs: number;
+  readonly beyondEvaluated: number;
+  readonly uncertain: number;
   readonly neutral: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
@@ -567,10 +570,13 @@ export function renderTgtmMarkdown(report: TgtmBoardReport): string {
           `| Gated best operating point | ${report.gate.gatedBestAccuracy.toFixed(4)} | ${report.gate.gatedBestPrecision.toFixed(4)} | ${report.gate.gatedBestRecall.toFixed(4)} | ${report.gate.gatedBestF1.toFixed(4)} |`,
           `| Gated 0.5 probability cut | ${report.gate.gatedAtHalf.accuracy.toFixed(4)} | ${report.gate.gatedAtHalf.precision.toFixed(4)} | ${report.gate.gatedAtHalf.recall.toFixed(4)} | ${report.gate.gatedAtHalf.f1.toFixed(4)} |`,
           '',
-          `Gate: ${report.gate.evaluated} of ${report.gate.pairsPerRun + report.gate.belowPairs} boundary pairs evaluated ` +
+          `Gate: ${report.gate.evaluated} of ${report.gate.pairsPerRun + report.gate.belowPairs + report.gate.beyondPairs} boundary pairs evaluated ` +
             `(${report.gate.accepted} accepted, ${report.gate.rejected} rejected, ${report.gate.neutral} neutral` +
             (report.gate.belowPairs > 0
               ? `; ${report.gate.belowEvaluated} below-cut read, ${report.gate.promoted} promoted`
+              : '') +
+            (report.gate.beyondPairs > 0
+              ? `; ${report.gate.beyondEvaluated} beyond-margin read, ${report.gate.uncertain} kept on an unsure rejection`
               : '') +
             `); ` +
             `${report.gate.promptTokens} prompt + ${report.gate.completionTokens} completion tokens = ` +
@@ -674,6 +680,13 @@ export async function runTgtmCompanyBoard(
         ...(gateOptions.apiBaseUrl === undefined ? {} : { apiBaseUrl: gateOptions.apiBaseUrl }),
         ...(gateOptions.pairsPerRun === undefined ? {} : { pairsPerRun: gateOptions.pairsPerRun }),
         ...(gateOptions.belowPairs === undefined ? {} : { belowPairs: gateOptions.belowPairs }),
+        ...(gateOptions.beyondPairs === undefined ? {} : { beyondPairs: gateOptions.beyondPairs }),
+        ...(gateOptions.beyondRejectBelow === undefined
+          ? {}
+          : { beyondRejectBelow: gateOptions.beyondRejectBelow }),
+        ...(gateOptions.pairsPerPrompt === undefined
+          ? {}
+          : { pairsPerPrompt: gateOptions.pairsPerPrompt }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
           ? {}
@@ -704,6 +717,9 @@ export async function runTgtmCompanyBoard(
       belowPairs: report.belowPairs,
       belowEvaluated: report.belowEvaluated,
       promoted: report.promoted,
+      beyondPairs: report.beyondPairs,
+      beyondEvaluated: report.beyondEvaluated,
+      uncertain: report.uncertain,
       neutral: report.neutral,
       unparseable: report.unparseable,
       circuitOpen: report.circuitOpen,

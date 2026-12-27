@@ -81,10 +81,23 @@ export interface LLMScorerProviderConfig {
   /**
    * Pairs read concurrently — one request each, issued together. Default: 5.
    *
-   * Not a multi-pair prompt: requests carry one pair, so a failure costs one
-   * verdict rather than a whole batch's answers.
+   * Not a multi-pair prompt by itself: with the default `pairsPerPrompt` of 1
+   * a request carries one pair and a failure costs one verdict.
    */
   readonly batchSize?: number;
+  /**
+   * Record pairs per request (default: 1).
+   *
+   * One pair per request pays the instruction and the JSON envelope again for
+   * every pair. A batched prompt pays it once per group: BATCHER (Tiptree
+   * Systems) reported 4x-7x fee reductions on entity resolution by asking
+   * several pairs in one prompt, and "Judged in Company" (arXiv 2610.40241)
+   * shows the price — placing items together moves 6-22 % of the decisions of
+   * 4-32 B models even though the AUROC barely changes. So batching is a
+   * measured option, not a default: the single-pair prompt stays the shipped
+   * reading until a batched cell is measured against it.
+   */
+  readonly pairsPerPrompt?: number;
   /** Maximum retry attempts on transient failures. Default: 3. */
   readonly maxRetries?: number;
   /** Base delay for exponential backoff (ms). Default: 1000. */
@@ -148,12 +161,17 @@ export interface LLMScorerResult {
   readonly cost?: LLMCostBreakdown;
 }
 
-/** Internal LLM response with optional token usage. */
-interface LLMResponse {
-  score: number;
-  reasoning: string;
-  neutralCause?: NeutralCause;
-  usage?: { promptTokens: number; completionTokens: number };
+/** Raw completion: the text plus the usage the provider billed. */
+interface LLMCompletion {
+  readonly content: string;
+  readonly usage?: { promptTokens: number; completionTokens: number };
+}
+
+/** One parsed verdict — a score in [0, 1] or a neutral 0.5 with its cause. */
+interface ParsedVerdict {
+  readonly score: number;
+  readonly reasoning: string;
+  readonly neutralCause?: NeutralCause;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -294,6 +312,10 @@ export async function scoreWithLLM(
   if (!config.apiKey) {
     throw new LLMError('LLMScorerConfig.apiKey is required for LLM scoring');
   }
+  const pairsPerPrompt = config.pairsPerPrompt ?? 1;
+  if (!Number.isInteger(pairsPerPrompt) || pairsPerPrompt < 1) {
+    throw new LLMError('LLMScorerConfig.pairsPerPrompt must be a positive integer');
+  }
 
   const { apiBase, model, provider } = resolveProvider(config);
   const maxRetries = config.maxRetries ?? 3;
@@ -339,6 +361,7 @@ export async function scoreWithLLM(
     provider,
     maxTokens: config.maxTokens ?? 200,
     batchSize: config.batchSize ?? 5,
+    pairsPerPrompt,
     maxRetries,
     retryBaseMs,
     circuit,
@@ -377,43 +400,61 @@ async function processBatches(
       continue;
     }
 
-    const batchResults = await Promise.allSettled(
-      batch.map((pair) => {
-        const recordA = records[pair.leftId] ?? {};
-        const recordB = records[pair.rightId] ?? {};
-        const prompt = buildComparisonPrompt(recordA, recordB);
-        return callLLMWithRetry(prompt, state);
-      }),
+    // A prompt carries `pairsPerPrompt` pairs (1 by default): the grouping is
+    // the only difference between the single-pair and the batched paths.
+    const prompts = chunkArray(batch, state.pairsPerPrompt).map((group) => ({
+      group,
+      prompt:
+        state.pairsPerPrompt === 1
+          ? buildComparisonPrompt(records[group[0]!.leftId] ?? {}, records[group[0]!.rightId] ?? {})
+          : buildBatchedComparisonPrompt(
+              group.map(
+                (pair) => [records[pair.leftId] ?? {}, records[pair.rightId] ?? {}] as const,
+              ),
+            ),
+    }));
+
+    const answers = await Promise.allSettled(
+      prompts.map(({ prompt }) => callLLMWithRetry(prompt, state)),
     );
 
-    for (let i = 0; i < batch.length; i++) {
-      const pair = batch[i]!;
-      const settled = batchResults[i]!;
+    for (let index = 0; index < prompts.length; index++) {
+      const { group } = prompts[index]!;
+      const settled = answers[index]!;
 
       if (settled.status === 'fulfilled') {
-        const llmResult = settled.value;
-        results.push({
-          leftId: pair.leftId,
-          rightId: pair.rightId,
-          originalScore: pair.probability ?? pair.score,
-          llmScore: llmResult.score,
-          reasoning: llmResult.reasoning,
-          ...(llmResult.neutralCause === undefined ? {} : { neutralCause: llmResult.neutralCause }),
-          ...(llmResult.usage && {
-            cost: {
-              promptTokens: llmResult.usage.promptTokens,
-              completionTokens: llmResult.usage.completionTokens,
-              costUSD: computeCost(
-                llmResult.usage.promptTokens,
-                llmResult.usage.completionTokens,
-                state.provider,
-              ),
-            },
-          }),
-        });
+        const verdicts =
+          state.pairsPerPrompt === 1
+            ? [parseSingleVerdict(settled.value.content, state.logger)]
+            : parseBatchedVerdicts(settled.value.content, group.length, state.logger);
+        // One prompt bills one usage record; split it across the pairs it
+        // answered, remainder on the first, so the report's totals still add up.
+        const shares = splitUsage(settled.value.usage, group.length);
+        for (let slot = 0; slot < group.length; slot++) {
+          const pair = group[slot]!;
+          const verdict = verdicts[slot]!;
+          const share = shares?.[slot];
+          results.push({
+            leftId: pair.leftId,
+            rightId: pair.rightId,
+            originalScore: pair.probability ?? pair.score,
+            llmScore: verdict.score,
+            reasoning: verdict.reasoning,
+            ...(verdict.neutralCause === undefined ? {} : { neutralCause: verdict.neutralCause }),
+            ...(share && {
+              cost: {
+                promptTokens: share.promptTokens,
+                completionTokens: share.completionTokens,
+                costUSD: computeCost(share.promptTokens, share.completionTokens, state.provider),
+              },
+            }),
+          });
+        }
         state.circuit.consecutiveFailures = 0;
         state.circuit.openSince = null;
       } else {
+        // One failed request is one provider failure, however many pairs it
+        // carried; every pair in it is answered neutrally and kept.
         state.circuit.consecutiveFailures++;
         if (state.circuit.consecutiveFailures >= state.cbThreshold) {
           state.circuit.openSince = Date.now();
@@ -423,20 +464,42 @@ async function processBatches(
             consecutiveFailures: state.circuit.consecutiveFailures,
           });
         }
-        results.push({
-          leftId: pair.leftId,
-          rightId: pair.rightId,
-          originalScore: pair.probability ?? pair.score,
-          llmScore: 0.5,
-          // `callLLMWithRetry` always rejects with an Error.
-          reasoning: `LLM error: ${(settled.reason as Error).message}`,
-          neutralCause: 'requestFailed',
-        });
+        for (const pair of group) {
+          results.push({
+            leftId: pair.leftId,
+            rightId: pair.rightId,
+            originalScore: pair.probability ?? pair.score,
+            llmScore: 0.5,
+            // `callLLMWithRetry` always rejects with an Error.
+            reasoning: `LLM error: ${(settled.reason as Error).message}`,
+            neutralCause: 'requestFailed',
+          });
+        }
       }
     }
   }
 
   return results;
+}
+
+/**
+ * Split one prompt's usage across the pairs it answered.
+ *
+ * Integer tokens: the remainder goes to the first pair, so the shares sum to
+ * the billed usage exactly and a report summed over pairs equals the bill.
+ */
+function splitUsage(
+  usage: LLMCompletion['usage'],
+  count: number,
+): { promptTokens: number; completionTokens: number }[] | undefined {
+  if (usage === undefined) return undefined;
+  return Array.from({ length: count }, (_, index) => ({
+    promptTokens:
+      Math.floor(usage.promptTokens / count) + (index === 0 ? usage.promptTokens % count : 0),
+    completionTokens:
+      Math.floor(usage.completionTokens / count) +
+      (index === 0 ? usage.completionTokens % count : 0),
+  }));
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -450,6 +513,7 @@ interface SharedState {
   provider: LLMProviderKind;
   maxTokens: number;
   batchSize: number;
+  pairsPerPrompt: number;
   maxRetries: number;
   retryBaseMs: number;
   circuit: CircuitState;
@@ -462,19 +526,12 @@ interface SharedState {
  * Call the LLM API with exponential backoff retry.
  * Retries on transient errors: 429 (rate limit), 500, 502, 503.
  */
-async function callLLMWithRetry(prompt: string, state: SharedState): Promise<LLMResponse> {
+async function callLLMWithRetry(prompt: string, state: SharedState): Promise<LLMCompletion> {
   // Every path either returns a response or throws, so the loop needs no
   // trailing "unreachable" error.
   for (let attempt = 0; ; attempt++) {
     try {
-      return await callLLM(
-        state.apiBase,
-        state.apiKey,
-        state.model,
-        prompt,
-        state.maxTokens,
-        state.logger,
-      );
+      return await callLLM(state.apiBase, state.apiKey, state.model, prompt, state.maxTokens);
     } catch (err: unknown) {
       const error = err instanceof Error ? err : new Error(String(err));
 
@@ -539,15 +596,125 @@ ${fieldsB}
 Are these the same entity? Score: 1 = definitely same, 0 = definitely different.`;
 }
 
-/** Call the LLM API and parse the response. */
+/**
+ * Build one prompt for several pairs.
+ *
+ * Each pair keeps the single-pair layout (`Record A` / `Record B`) and is
+ * numbered; the reply is a JSON array with the pair number echoed back, so a
+ * missing or reordered answer can be matched to the right pair instead of by
+ * position alone. The instruction is paid once per group rather than once per
+ * pair.
+ */
+function buildBatchedComparisonPrompt(
+  pairs: readonly (readonly [Record<string, unknown>, Record<string, unknown>])[],
+): string {
+  const render = (record: Record<string, unknown>): string =>
+    Object.entries(record)
+      .filter(([, v]) => v !== null && v !== undefined)
+      .map(([k, v]) => `  ${k}: ${String(v)}`)
+      .join('\n');
+
+  const blocks = pairs.map(
+    ([a, b], index) => `Pair ${index + 1}:\nRecord A:\n${render(a)}\n\nRecord B:\n${render(b)}`,
+  );
+
+  return `You are given ${pairs.length} record pairs. For each pair decide whether the two records refer to the same real-world entity.
+Respond with a JSON array only, one object per pair, with the pair number:
+[{"pair": 1, "score": <0-1>, "reasoning": "<brief>"}, ...]
+Score: 1 = definitely same, 0 = definitely different.
+
+${blocks.join('\n\n')}`;
+}
+
+/** Drop markdown code fences around a JSON reply. */
+function stripFences(content: string): string {
+  return content
+    .replace(/```json\n?/g, '')
+    .replace(/```\n?/g, '')
+    .trim();
+}
+
+/** Parse the single-pair reply. */
+function parseSingleVerdict(content: string, logger?: ILogger): ParsedVerdict {
+  try {
+    const parsed = JSON.parse(stripFences(content)) as { score?: unknown; reasoning?: unknown };
+    // A reply that parses but carries no usable score is not a verdict. Coercing
+    // it would put NaN on the score axis, where every comparison is false — the
+    // pair would be silently rejected by a model that never answered.
+    if (typeof parsed.score !== 'number' || !Number.isFinite(parsed.score)) {
+      return {
+        score: 0.5,
+        reasoning: 'failed to parse LLM response: no numeric score',
+        neutralCause: 'unparseable',
+      };
+    }
+    return {
+      score: Math.max(0, Math.min(1, parsed.score)),
+      reasoning: typeof parsed.reasoning === 'string' ? parsed.reasoning : 'no reasoning provided',
+    };
+  } catch {
+    logger?.warn(
+      'LLM JSON response parse failed — returning neutral score as graceful degradation',
+    );
+    return {
+      score: 0.5,
+      reasoning: 'failed to parse LLM response',
+      neutralCause: 'unparseable',
+    };
+  }
+}
+
+/**
+ * Parse a batched reply into one verdict per pair, in pair order.
+ *
+ * A pair the reply skipped, or answered with a non-numeric score, is neutral
+ * with `unparseable` — never a rejection: in a batched prompt one malformed
+ * element must not drop a pair the model may have confirmed.
+ */
+function parseBatchedVerdicts(content: string, count: number, logger?: ILogger): ParsedVerdict[] {
+  const unread: ParsedVerdict = {
+    score: 0.5,
+    reasoning: 'failed to parse batched LLM response',
+    neutralCause: 'unparseable',
+  };
+  const nothing = (): ParsedVerdict[] => Array.from({ length: count }, () => unread);
+
+  let items: unknown;
+  try {
+    items = JSON.parse(stripFences(content));
+  } catch {
+    logger?.warn(
+      'Batched LLM JSON response parse failed — returning neutral scores as graceful degradation',
+    );
+    return nothing();
+  }
+  if (!Array.isArray(items)) return nothing();
+
+  const out = nothing();
+  items.forEach((item, position) => {
+    if (item === null || typeof item !== 'object') return;
+    const entry = item as { pair?: unknown; score?: unknown; reasoning?: unknown };
+    // The pair number is the contract; position is the fallback for a model
+    // that echoed the answers in order without numbering them.
+    const slot = typeof entry.pair === 'number' ? entry.pair - 1 : position;
+    if (slot < 0 || slot >= count || out[slot] !== unread) return;
+    if (typeof entry.score !== 'number' || !Number.isFinite(entry.score)) return;
+    out[slot] = {
+      score: Math.max(0, Math.min(1, entry.score)),
+      reasoning: typeof entry.reasoning === 'string' ? entry.reasoning : 'no reasoning provided',
+    };
+  });
+  return out;
+}
+
+/** Call the LLM API and return the raw completion. */
 async function callLLM(
   baseUrl: string,
   apiKey: string,
   model: string,
   prompt: string,
   maxTokens: number,
-  logger?: ILogger,
-): Promise<LLMResponse> {
+): Promise<LLMCompletion> {
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -587,39 +754,7 @@ async function callLLM(
     ? { promptTokens: data.usage.prompt_tokens, completionTokens: data.usage.completion_tokens }
     : undefined;
 
-  try {
-    const jsonStr = content
-      .replace(/```json\n?/g, '')
-      .replace(/```\n?/g, '')
-      .trim();
-    const parsed = JSON.parse(jsonStr) as { score?: unknown; reasoning?: unknown };
-    // A reply that parses but carries no usable score is not a verdict. Coercing
-    // it would put NaN on the score axis, where every comparison is false — the
-    // pair would be silently rejected by a model that never answered.
-    if (typeof parsed.score !== 'number' || !Number.isFinite(parsed.score)) {
-      return {
-        score: 0.5,
-        reasoning: 'failed to parse LLM response: no numeric score',
-        neutralCause: 'unparseable',
-        ...(usage && { usage }),
-      };
-    }
-    return {
-      score: Math.max(0, Math.min(1, parsed.score)),
-      reasoning: typeof parsed.reasoning === 'string' ? parsed.reasoning : 'no reasoning provided',
-      ...(usage && { usage }),
-    };
-  } catch {
-    logger?.warn(
-      'LLM JSON response parse failed — returning neutral score as graceful degradation',
-    );
-    return {
-      score: 0.5,
-      reasoning: 'failed to parse LLM response',
-      neutralCause: 'unparseable',
-      ...(usage && { usage }),
-    };
-  }
+  return usage === undefined ? { content } : { content, usage };
 }
 
 // ═══════════════════════════════════════════════════════════════

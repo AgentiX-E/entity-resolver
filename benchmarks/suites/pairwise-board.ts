@@ -53,6 +53,12 @@ export interface PairwiseGateOptions {
   readonly pairsPerRun?: number;
   /** Pairs read just below the threshold, closest to the cut first (default 0). */
   readonly belowPairs?: number;
+  /** Pairs read in the band beyond the margin (default 0). */
+  readonly beyondPairs?: number;
+  /** Rejection confidence below which a beyond-margin pair is rejected (default: threshold). */
+  readonly beyondRejectBelow?: number;
+  /** Pairs per prompt (default 1: one pair per request). */
+  readonly pairsPerPrompt?: number;
   readonly tokenBudget?: number;
   readonly maxTokensPerPair?: number;
   /** Score threshold the boundary is drawn around (default 0.5, label-free). */
@@ -69,6 +75,9 @@ export interface PairwiseGateReading {
   readonly belowPairs: number;
   readonly belowEvaluated: number;
   readonly promoted: number;
+  readonly beyondPairs: number;
+  readonly beyondEvaluated: number;
+  readonly uncertain: number;
   readonly neutral: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
@@ -151,6 +160,25 @@ export function gateOptionsFromFlags(
   })();
   const tokenBudget = positiveIntegerFlag('gate-budget');
   const maxTokensPerPair = positiveIntegerFlag('gate-max-tokens');
+  const beyondPairs = (() => {
+    const raw = readFlag('gate-beyond');
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 0) {
+      throw new Error(`--gate-beyond must be a non-negative integer, got "${raw}"`);
+    }
+    return value;
+  })();
+  const beyondRejectBelow = (() => {
+    const raw = readFlag('gate-beyond-reject-below');
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new Error(`--gate-beyond-reject-below must be a number between 0 and 1, got "${raw}"`);
+    }
+    return value;
+  })();
+  const pairsPerPrompt = positiveIntegerFlag('gate-batch');
   const provider = textFlag('gate-provider');
   const model = textFlag('gate-model');
   const apiBaseUrl = textFlag('gate-base-url');
@@ -161,6 +189,9 @@ export function gateOptionsFromFlags(
     ...(apiBaseUrl === undefined ? {} : { apiBaseUrl }),
     ...(pairsPerRun === undefined ? {} : { pairsPerRun }),
     ...(belowPairs === undefined ? {} : { belowPairs }),
+    ...(beyondPairs === undefined ? {} : { beyondPairs }),
+    ...(beyondRejectBelow === undefined ? {} : { beyondRejectBelow }),
+    ...(pairsPerPrompt === undefined ? {} : { pairsPerPrompt }),
     ...(tokenBudget === undefined ? {} : { tokenBudget }),
     ...(maxTokensPerPair === undefined ? {} : { maxTokensPerPair }),
     ...(threshold === undefined ? {} : { threshold }),
@@ -271,6 +302,13 @@ export async function scorePairwisePairs(
         ...(gateOptions.apiBaseUrl === undefined ? {} : { apiBaseUrl: gateOptions.apiBaseUrl }),
         ...(gateOptions.pairsPerRun === undefined ? {} : { pairsPerRun: gateOptions.pairsPerRun }),
         ...(gateOptions.belowPairs === undefined ? {} : { belowPairs: gateOptions.belowPairs }),
+        ...(gateOptions.beyondPairs === undefined ? {} : { beyondPairs: gateOptions.beyondPairs }),
+        ...(gateOptions.beyondRejectBelow === undefined
+          ? {}
+          : { beyondRejectBelow: gateOptions.beyondRejectBelow }),
+        ...(gateOptions.pairsPerPrompt === undefined
+          ? {}
+          : { pairsPerPrompt: gateOptions.pairsPerPrompt }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
           ? {}
@@ -313,6 +351,9 @@ export async function scorePairwisePairs(
       belowPairs: report.belowPairs,
       belowEvaluated: report.belowEvaluated,
       promoted: report.promoted,
+      beyondPairs: report.beyondPairs,
+      beyondEvaluated: report.beyondEvaluated,
+      uncertain: report.uncertain,
       neutral: report.neutral,
       unparseable: report.unparseable,
       circuitOpen: report.circuitOpen,
@@ -390,11 +431,20 @@ export function renderPairwiseMarkdown(
   }
   if (reading.gate !== undefined) {
     const gate = reading.gate;
+    const requested = gate.pairsPerRun + gate.belowPairs + gate.beyondPairs;
+    const belowNote =
+      gate.belowPairs > 0
+        ? `; ${gate.belowEvaluated} below-cut pairs read and ${gate.promoted} promoted`
+        : '';
+    const beyondNote =
+      gate.beyondPairs > 0
+        ? `; ${gate.beyondEvaluated} beyond-margin pairs read (${gate.uncertain} kept on an unsure rejection)`
+        : '';
     lines.push(
       '',
       '### Bounded LLM gate (opt-in, label-free boundary)',
       '',
-      `Boundary drawn at the fixed ${gate.threshold} probability cut; ${gate.evaluated} of ${gate.pairsPerRun + gate.belowPairs} requested pairs read: ${gate.accepted} accepted, ${gate.rejected} rejected, ${gate.neutral} neutral (${gate.unparseable} unparseable, ${gate.circuitOpen} circuit open, ${gate.requestFailed} failed, ${gate.declined} declined)${gate.belowPairs > 0 ? `; ${gate.belowEvaluated} below-cut pairs read and ${gate.promoted} promoted` : ''}${gate.stoppedForBudget ? '; stopped at the token budget' : ''}.`,
+      `Boundary drawn at the fixed ${gate.threshold} probability cut; ${gate.evaluated} of ${requested} requested pairs read: ${gate.accepted} accepted, ${gate.rejected} rejected, ${gate.neutral} neutral (${gate.unparseable} unparseable, ${gate.circuitOpen} circuit open, ${gate.requestFailed} failed, ${gate.declined} declined)${belowNote}${beyondNote}${gate.stoppedForBudget ? '; stopped at the token budget' : ''}.`,
       '',
       '| Gated reading | F1 | Precision | Recall |',
       '| --- | ---: | ---: | ---: |',

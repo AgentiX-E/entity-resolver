@@ -265,6 +265,9 @@ describe('renderTgtmMarkdown', () => {
         belowPairs: 4,
         belowEvaluated: 2,
         promoted: 1,
+        beyondPairs: 0,
+        beyondEvaluated: 0,
+        uncertain: 0,
         neutral: 0,
         unparseable: 0,
         circuitOpen: 0,
@@ -299,5 +302,20 @@ describe('renderTgtmMarkdown', () => {
     });
     expect(oneSided).toContain('2 of 400 boundary pairs evaluated');
     expect(oneSided).not.toContain('below-cut read');
+    const withBeyond = renderTgtmMarkdown({
+      ...report,
+      gate: {
+        ...report.gate!,
+        belowPairs: 0,
+        belowEvaluated: 0,
+        promoted: 0,
+        beyondPairs: 3,
+        beyondEvaluated: 3,
+        uncertain: 2,
+      },
+    });
+    expect(withBeyond).toContain('2 of 403 boundary pairs evaluated');
+    expect(withBeyond).toContain('3 beyond-margin read, 2 kept on an unsure rejection');
+    expect(withBeyond).not.toContain('below-cut read');
   });
 });

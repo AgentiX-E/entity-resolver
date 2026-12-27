@@ -16,6 +16,7 @@ import {
   pairScore,
   runBoundaryGate,
   selectBelowBoundaryPairs,
+  selectBeyondBoundaryPairs,
   selectBoundaryPairs,
   GATE_THRESHOLD,
   PROMOTED_PROBABILITY,
@@ -528,5 +529,228 @@ describe('runBoundaryGate — the two-sided boundary', () => {
     expect(outcome.report.evaluated).toBe(5);
     expect(outcome.report.belowEvaluated).toBe(0);
     expect(outcome.report.promoted).toBe(0);
+  });
+});
+
+describe('selectBeyondBoundaryPairs', () => {
+  it('reads the band right after the margin, weakest first', () => {
+    const pairs = [
+      pair(0, 0, 0.51),
+      pair(1, 1, 0.52),
+      pair(2, 2, 0.6),
+      pair(3, 3, 0.7),
+      pair(4, 4, 0.8),
+      pair(5, 5, 0.2),
+    ];
+    // The margin takes 0.51 and 0.52; the beyond band continues at 0.6 and 0.7.
+    expect(selectBeyondBoundaryPairs(pairs, 0.5, 2, 2).map((p) => p.rightId)).toStrictEqual([2, 3]);
+  });
+
+  it('breaks ties by pair key so a rerun reads the same band', () => {
+    const pairs = [pair(9, 9, 0.8), pair(1, 1, 0.8), pair(5, 5, 0.8), pair(2, 2, 0.8)];
+    const first = selectBeyondBoundaryPairs(pairs, 0.5, 2, 2).map(
+      (p) => `${p.leftId}:${p.rightId}`,
+    );
+    const second = selectBeyondBoundaryPairs([...pairs].reverse(), 0.5, 2, 2).map(
+      (p) => `${p.leftId}:${p.rightId}`,
+    );
+    expect(first).toStrictEqual(second);
+    expect(first).toStrictEqual(['5:5', '9:9']);
+  });
+
+  it('returns nothing for a zero band and everything left for a wide one', () => {
+    const pairs = [pair(0, 0, 0.6), pair(1, 1, 0.7), pair(2, 2, 0.8), pair(3, 3, 0.1)];
+    expect(selectBeyondBoundaryPairs(pairs, 0.5, 1, 0)).toStrictEqual([]);
+    expect(selectBeyondBoundaryPairs(pairs, 0.5, 1, 10).map((p) => p.rightId)).toStrictEqual([
+      1, 2,
+    ]);
+  });
+});
+
+describe('applyGate — the beyond band', () => {
+  const pairs = [pair(0, 1, 0.95), pair(2, 3, 0.92), pair(4, 5, 0.9)];
+
+  it('keeps a confirmed beyond pair and drops a confident rejection', () => {
+    const gated = applyGate(
+      pairs,
+      [
+        { key: '0:1', score: 0.9, side: 'beyond' },
+        { key: '2:3', score: 0.1, side: 'beyond' },
+      ],
+      'gate',
+      0.5,
+      0.25,
+    );
+    expect(gated.map((p) => p.rightId)).toStrictEqual([1, 5]);
+    expect(gated[0]?.probability).toBe(0.95);
+  });
+
+  it('keeps an unsure rejection as scored, at the boundary of the confidence rule', () => {
+    const verdict = (score: number) =>
+      applyGate(pairs, [{ key: '2:3', score, side: 'beyond' }], 'gate', 0.5, 0.25).map(
+        (p) => p.rightId,
+      );
+    // Equal to the floor is not below it: the pair is kept.
+    expect(verdict(0.25)).toStrictEqual([1, 3, 5]);
+    expect(verdict(0.49)).toStrictEqual([1, 3, 5]);
+    expect(verdict(0.2499)).toStrictEqual([1, 5]);
+  });
+
+  it('uses the margin rule when no stricter rejection is configured', () => {
+    const gated = applyGate(pairs, [{ key: '2:3', score: 0.4, side: 'beyond' }]);
+    expect(gated.map((p) => p.rightId)).toStrictEqual([1, 5]);
+  });
+
+  it('leaves the margin and the below cut on their own rules', () => {
+    const gated = applyGate(
+      [
+        { leftId: 0, rightId: 1, score: 0.6, probability: 0.6 },
+        { leftId: 2, rightId: 3, score: 0.3, probability: 0.3 },
+      ],
+      [
+        { key: '0:1', score: 0.4, side: 'above' },
+        { key: '2:3', score: 0.9, side: 'below' },
+      ],
+      'gate',
+      0.5,
+      0.25,
+    );
+    // The margin still drops on a plain rejection; the below pair is promoted.
+    expect(gated.map((p) => p.rightId)).toStrictEqual([3]);
+    expect(gated[0]?.probability).toBeCloseTo(PROMOTED_PROBABILITY, 10);
+  });
+});
+
+describe('runBoundaryGate — the beyond band', () => {
+  it('refuses a rejection confidence outside [0, gateThreshold]', async () => {
+    await expect(
+      runBoundaryGate(
+        [pair(0, 0, 0.6)],
+        { left: RECORDS },
+        baseConfig({ beyondPairs: 1, beyondRejectBelow: 0.9 }),
+        0.5,
+      ),
+    ).rejects.toThrow(/beyondRejectBelow/);
+    await expect(
+      runBoundaryGate(
+        [pair(0, 0, 0.6)],
+        { left: RECORDS },
+        baseConfig({ beyondPairs: 1, beyondRejectBelow: -0.1 }),
+        0.5,
+      ),
+    ).rejects.toThrow(/beyondRejectBelow/);
+    await expect(
+      runBoundaryGate(
+        [pair(0, 0, 0.6)],
+        { left: RECORDS },
+        baseConfig({ beyondPairs: 1, beyondRejectBelow: Number.NaN }),
+        0.5,
+      ),
+    ).rejects.toThrow(/beyondRejectBelow/);
+  });
+
+  it('reads the margin, then the below cut, then the beyond band', async () => {
+    const answers = [0.9, 0.9, 0.1];
+    let call = 0;
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(answers[call++] ?? 0.5)));
+
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.6), pair(1, 1, 0.4), pair(2, 2, 0.9)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1, belowPairs: 1, beyondPairs: 1 }),
+      0.5,
+    );
+
+    // Margin (0.6) accepted, below (0.4) promoted, beyond (0.9) rejected.
+    expect(outcome.report.evaluated).toBe(3);
+    expect(outcome.report.accepted).toBe(2);
+    expect(outcome.report.promoted).toBe(1);
+    expect(outcome.report.beyondPairs).toBe(1);
+    expect(outcome.report.beyondEvaluated).toBe(1);
+    expect(outcome.report.uncertain).toBe(0);
+    expect(outcome.report.rejected).toBe(1);
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([0, 1]);
+    expect(outcome.pairs[1]?.probability).toBeCloseTo(PROMOTED_PROBABILITY, 10);
+  });
+
+  it('keeps a beyond pair on an unsure rejection and counts it as uncertain', async () => {
+    const answers = [0.9, 0.3];
+    let call = 0;
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(answers[call++] ?? 0.5)));
+
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.6), pair(1, 1, 0.9)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1, beyondPairs: 1, beyondRejectBelow: 0.2 }),
+      0.5,
+    );
+
+    expect(outcome.report.beyondEvaluated).toBe(1);
+    expect(outcome.report.uncertain).toBe(1);
+    expect(outcome.report.rejected).toBe(0);
+    expect(outcome.report.accepted).toBe(1);
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([0, 1]);
+    expect(outcome.pairs[1]?.probability).toBe(0.9);
+  });
+
+  it('stops before the beyond band when the budget is spent on the margin and the below cut', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.9)));
+    const records = Array.from({ length: 12 }, (_, i) => ({ name: `r${i}` }));
+    const pairs = [
+      ...Array.from({ length: 4 }, (_, i) => pair(i, i, 0.6 + i * 0.001)),
+      pair(10, 10, 0.3),
+      pair(11, 11, 0.95),
+    ];
+
+    const outcome = await runBoundaryGate(
+      pairs,
+      { left: records },
+      baseConfig({ pairsPerRun: 4, belowPairs: 1, beyondPairs: 1, tokenBudget: 70 }),
+      0.5,
+    );
+
+    expect(outcome.report.evaluated).toBe(5);
+    expect(outcome.report.belowEvaluated).toBe(1);
+    expect(outcome.report.beyondEvaluated).toBe(0);
+    expect(outcome.report.stoppedForBudget).toBe(true);
+  });
+
+  it('batches the gate prompts when pairsPerPrompt is set', async () => {
+    let calls = 0;
+    vi.stubGlobal('fetch', () => {
+      calls++;
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify([
+                    { pair: 1, score: 0.9, reasoning: 'same' },
+                    { pair: 2, score: 0.1, reasoning: 'different' },
+                  ]),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 30, completion_tokens: 6 },
+          }),
+        ),
+      );
+    });
+
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.6), pair(1, 1, 0.62)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 2, pairsPerPrompt: 2 }),
+      0.5,
+    );
+
+    expect(calls).toBe(1);
+    expect(outcome.report.evaluated).toBe(2);
+    expect(outcome.report.accepted).toBe(1);
+    expect(outcome.report.rejected).toBe(1);
+    expect(outcome.report.promptTokens).toBe(30);
+    expect(outcome.report.completionTokens).toBe(6);
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([0]);
   });
 });

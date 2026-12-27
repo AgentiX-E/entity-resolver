@@ -40,6 +40,12 @@ describe('shipped gate defaults agree with the measured optimum', () => {
       // The below-cut arm is opt-in and defaults to the measured one-sided gate.
       expect(text, file).toContain('--gate-below=');
       expect(text, file).toContain("default: '0'");
+      // The beyond band and batching are measured arms, off unless asked for.
+      expect(text, file).toContain('--gate-beyond=');
+      expect(text, file).toContain('--gate-beyond-reject-below=');
+      expect(text, file).toContain('--gate-batch=');
+      expect(text, file).toContain("default: '0.5'");
+      expect(text, file).toContain("default: '1'");
     }
   });
 });
