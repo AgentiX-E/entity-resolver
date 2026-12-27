@@ -1,14 +1,14 @@
 {
   "pairs": 4000,
   "positives": 2950,
-  "bestF1": 0.943532501641497,
-  "bestPrecision": 0.9147040101845958,
-  "bestRecall": 0.9742372881355932,
-  "bestThresholdBits": 2.300701792708189,
-  "f1AtHalf": 0.9351957121974988,
-  "precisionAtHalf": 0.8977237293420642,
+  "bestF1": 0.9438608010505581,
+  "bestPrecision": 0.91502227880331,
+  "bestRecall": 0.9745762711864406,
+  "bestThresholdBits": 2.2891340641694438,
+  "f1AtHalf": 0.9361079499268412,
+  "precisionAtHalf": 0.8994064354889098,
   "recallAtHalf": 0.9759322033898306,
-  "lambda": 0.7952414362876211,
+  "lambda": 0.7948087839593886,
   "comparisons": [
     "name:alias_set",
     "lastName:ensemble",
@@ -21,6 +21,33 @@
     "email:exact",
     "ogrnCode:numeric_diff"
   ],
-  "wallMs": 5468,
-  "sample": "OpenSanctions Pairs official analyst-judged + auto-merge combined split (prepared 4000 pairs (2950 positive, 0 skipped) from local file os-combined.jsonl; stride 1, limit 0, config sample_1000)"
+  "wallMs": 6999,
+  "sample": "OpenSanctions Pairs official analyst-judged + auto-merge combined split (prepared 4000 pairs (2950 positive, 0 skipped) from local file os-combined.jsonl; stride 1, limit 0, config sample_1000)",
+  "namedSubset": {
+    "pairs": 2975,
+    "positives": 1925,
+    "bestF1": 0.9496254197881684,
+    "bestPrecision": 0.9445015416238438,
+    "bestRecall": 0.9548051948051948,
+    "bestThresholdBits": 8.53629411394342,
+    "f1AtHalf": 0.9241648378444282,
+    "precisionAtHalf": 0.8708639705882353,
+    "recallAtHalf": 0.9844155844155844,
+    "lambda": 0.7359037880057983,
+    "comparisons": [
+      "name:alias_set",
+      "lastName:ensemble",
+      "address:token_sort",
+      "firstName:ensemble",
+      "birthDate:date_diff",
+      "wikidataId:exact",
+      "description:idf_cosine",
+      "incorporationDate:date_diff",
+      "email:exact",
+      "ogrnCode:numeric_diff"
+    ],
+    "wallMs": 9658,
+    "excludedPairs": 1025,
+    "excludedPositives": 1025
+  }
 }

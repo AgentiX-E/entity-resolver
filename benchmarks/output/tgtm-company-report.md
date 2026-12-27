@@ -2,7 +2,7 @@
 
 Source: https://thegtmdirectory.com/data/company-matching/company-matching-pairs.json (edition 2026-10, CC0-1.0). Pairs: 1700 (1600 test pairs + 100 recent renames); 800 test positives.
 
-Zero-configuration projection of the four published columns onto the shipped pipeline: comparisons name:org_ensemble, city:levenshtein, city_ensemble:ensemble, region:levenshtein; EM prior lambda 0.7028; 954 ms.
+Zero-configuration projection of the four published columns onto the shipped pipeline: comparisons name:org_ensemble, city:levenshtein, city_ensemble:ensemble, region:levenshtein; EM prior lambda 0.7028; 73885 ms.
 
 | Reading | Accuracy | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: |
@@ -18,6 +18,15 @@ Recent-rename recall 1.0000; without-alias accuracy 0.8771; published rank 10 of
 | alias | 160 | 0.5813 |
 | look-alike name | 680 | 0.7897 |
 | random pair | 120 | 0.9833 |
+
+## Bounded LLM gate (fixed 0.5 probability boundary, label-free)
+
+| Reading | Accuracy | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Gated best operating point | 0.9169 | 0.8855 | 0.9575 | 0.9201 |
+| Gated 0.5 probability cut | 0.9087 | 0.8856 | 0.9387 | 0.9114 |
+
+Gate: 400 of 400 boundary pairs evaluated (90 accepted, 310 rejected, 0 neutral); 50073 prompt + 19002 completion tokens = $0.012336; stopped for budget: no; gated rank 4 of 21.
 
 ## Published TGTM methods (edition 2026-10)
 

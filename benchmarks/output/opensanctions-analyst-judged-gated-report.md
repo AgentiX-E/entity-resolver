@@ -1,6 +1,6 @@
 # OpenSanctions Pairs — zero-config pairwise board
 
-Sample: OpenSanctions Pairs official common_analyst_judged split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=analyst, pairs=400, budget=400000). Pairs: 3000 (1950 positive).
+Sample: OpenSanctions Pairs official common_analyst_judged split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=analyst, pairs=800, budget=800000). Pairs: 3000 (1950 positive).
 
 | Reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
@@ -22,14 +22,14 @@ EM prior lambda 0.7309; comparisons: name:alias_set, lastName:ensemble, address:
 
 ### Bounded LLM gate (opt-in, label-free boundary)
 
-Boundary drawn at the fixed 0.5 probability cut; 340 of 400 requested pairs read: 149 accepted, 191 rejected, 0 neutral (0 unparseable, 0 circuit open, 0 failed, 0 declined); stopped at the token budget.
+Boundary drawn at the fixed 0.5 probability cut; 800 of 800 requested pairs read: 571 accepted, 229 rejected, 0 neutral (0 unparseable, 0 circuit open, 0 failed, 0 declined).
 
 | Gated reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
-| Best operating point (weight bits) | 0.9602 | 0.9503 | 0.9703 |
-| Fixed 0.5 probability cut | 0.9602 | 0.9503 | 0.9703 |
+| Best operating point (weight bits) | 0.9685 | 0.9677 | 0.9692 |
+| Fixed 0.5 probability cut | 0.9685 | 0.9677 | 0.9692 |
 
-Gate cost: 378534 prompt + 24167 completion tokens = $0.059761 for 3000 pairs (2809 pairs after the gate).
+Gate cost: 582132 prompt + 50536 completion tokens = $0.095661 for 3000 pairs (2771 pairs after the gate).
 
 ### Named-entity subset (both endpoints have a name caption, not a schema label)
 

@@ -4,10 +4,10 @@ Sample: OpenSanctions Pairs official script_eval split (prepared 2000 pairs (128
 
 | Reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
-| Best operating point (weight bits) | 0.9466 | 0.9262 | 0.9680 |
-| Fixed 0.5 probability cut | 0.9096 | 0.8425 | 0.9883 |
+| Best operating point (weight bits) | 0.9470 | 0.9269 | 0.9680 |
+| Fixed 0.5 probability cut | 0.9112 | 0.8453 | 0.9883 |
 
-EM prior lambda 0.7553; comparisons: name:alias_set, firstName:ensemble, lastName:ensemble, birthDate:date_diff, address:token_sort, email:exact, incorporationDate:exact, innCode:numeric_diff, ogrnCode:numeric_diff, phone:exact.
+EM prior lambda 0.7535; comparisons: name:alias_set, firstName:ensemble, lastName:ensemble, birthDate:date_diff, address:token_sort, email:exact, incorporationDate:exact, innCode:numeric_diff, ogrnCode:numeric_diff, phone:exact.
 
 | Published baseline (paper v3, 3,000-pair split) | F1 | LLM | Stack |
 | --- | ---: | --- | --- |
@@ -19,3 +19,14 @@ EM prior lambda 0.7553; comparisons: name:alias_set, firstName:ensemble, lastNam
 | gpt-5-nano | 0.8957 | yes | API |
 | nomenklatura RegressionV1 | 0.8580 | no | Python |
 | llama-3.1-8b | 0.7653 | yes | Python (open weights) |
+
+### Named-entity subset (both endpoints have a name caption, not a schema label)
+
+Pairs: 1990 of 2000 (99.5%); 10 pairs touch a placeholder-caption entity (10 of the 1283 positives).
+
+| Reading | F1 | Precision | Recall |
+| --- | ---: | ---: | ---: |
+| Best operating point (weight bits) | 0.9488 | 0.9234 | 0.9756 |
+| Fixed 0.5 probability cut | 0.9178 | 0.8510 | 0.9961 |
+
+EM prior lambda 0.7544; comparisons: name:alias_set, firstName:ensemble, lastName:ensemble, birthDate:date_diff, address:token_sort, email:exact, incorporationDate:exact, innCode:numeric_diff, ogrnCode:numeric_diff, phone:exact.

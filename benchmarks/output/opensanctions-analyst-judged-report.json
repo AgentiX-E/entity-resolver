@@ -21,7 +21,7 @@
     "email:exact",
     "ogrnCode:numeric_diff"
   ],
-  "wallMs": 7369,
+  "wallMs": 10164,
   "sample": "OpenSanctions Pairs official common_analyst_judged split (n=3000, seed 42, rebuilt from corpus 4044cf5f; prepared 3000 pairs (1950 positive, 0 skipped) from local file common_analyst_judged.jsonl; stride 1, limit 0, config sample_1000)",
   "namedSubset": {
     "pairs": 2967,
@@ -46,7 +46,7 @@
       "email:exact",
       "ogrnCode:numeric_diff"
     ],
-    "wallMs": 7211,
+    "wallMs": 9900,
     "excludedPairs": 33,
     "excludedPositives": 33
   }

@@ -4,11 +4,11 @@
   "bestF1": 0.9013062409288823,
   "bestPrecision": 0.853021978021978,
   "bestRecall": 0.9553846153846154,
-  "bestThresholdBits": 9.9915675254892,
+  "bestThresholdBits": 9.991045193359895,
   "f1AtHalf": 0.8641862588450125,
   "precisionAtHalf": 0.7786918963389552,
   "recallAtHalf": 0.9707692307692307,
-  "lambda": 0.8240901835457843,
+  "lambda": 0.8240971173294989,
   "comparisons": [
     "name:alias_set",
     "birthDate:date_diff",
@@ -21,6 +21,33 @@
     "ogrnCode:numeric_diff",
     "kppCode:exact"
   ],
-  "wallMs": 2978,
-  "sample": "OpenSanctions Pairs official entity_disjoint split (prepared 3000 pairs (1950 positive, 0 skipped) from local file entity_disjoint.jsonl; stride 1, limit 0, config sample_1000)"
+  "wallMs": 3896,
+  "sample": "OpenSanctions Pairs official entity_disjoint split (prepared 3000 pairs (1950 positive, 0 skipped) from local file entity_disjoint.jsonl; stride 1, limit 0, config sample_1000)",
+  "namedSubset": {
+    "pairs": 2964,
+    "positives": 1914,
+    "bestF1": 0.9088693957115009,
+    "bestPrecision": 0.8515981735159818,
+    "bestRecall": 0.9743991640543365,
+    "bestThresholdBits": 9.508365180553728,
+    "f1AtHalf": 0.871747639880267,
+    "precisionAtHalf": 0.7793330588719638,
+    "recallAtHalf": 0.9890282131661442,
+    "lambda": 0.8355103528718083,
+    "comparisons": [
+      "name:alias_set",
+      "birthDate:date_diff",
+      "lastName:ensemble",
+      "firstName:ensemble",
+      "phone:exact",
+      "modifiedAt:date_diff",
+      "address:token_sort",
+      "incorporationDate:date_diff",
+      "ogrnCode:numeric_diff",
+      "kppCode:exact"
+    ],
+    "wallMs": 3855,
+    "excludedPairs": 36,
+    "excludedPositives": 36
+  }
 }

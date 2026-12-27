@@ -106,10 +106,11 @@ export function buildPipelineConfig(
   };
   if (options?.useLLM && options?.llmApiKey) {
     // The gate reads the pairs nearest the threshold; the count is the budget.
-    // 400 pairs with a 200,000-token ceiling is the configuration the width
-    // sweep measured best under both merge rules (+0.0498..+0.0591 B³ under
-    // connected merge, +0.0103..+0.0157 under one-to-one); the ceiling caps
-    // spend at the sweep's cost (~$0.03 per 17,000-pair cell).
+    // 800 pairs with an 800,000-token ceiling is the width measured best on
+    // the OpenSanctions Pairs analyst-judged split (0.9685 best F1, P 0.9677 /
+    // R 0.9692, 632,668 realized tokens = $0.0957; 400 pairs / 400,000 tokens
+    // stopped at 340 pairs and 0.9602, 400 pairs / 200,000 at 195 and 0.9484).
+    // The ceiling bounds spend per run at the measured cost.
     config.boundaryGate = {
       apiKey: options.llmApiKey,
       provider: 'deepseek',

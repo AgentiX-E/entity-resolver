@@ -27,10 +27,10 @@ on:
         default: 'analyst'
       gate_pairs:
         description: 'Boundary pairs requested by the bounded gate (positive integer)'
-        default: '400'
+        default: '800'
       gate_budget:
         description: 'Total token budget of the bounded gate (positive integer)'
-        default: '200000'
+        default: '800000'
       gate_max_tokens:
         description: 'Completion token cap per gated pair (positive integer)'
         default: '600'

@@ -25,3 +25,14 @@ recall and without-alias accuracy as secondary readings. See
 `benchmarks/suites/tgtm-company.ts` for the full protocol and
 `benchmarks/output/tgtm-company-report.md` for the measured rows and the
 published leaderboard snapshot.
+
+The zero-config reading is 0.8475 accuracy (rank 10 of 21). An opt-in bounded LLM gate on the same runs through the
+shipped boundary gate: it reads the 400 weakest pairs at or above the fixed
+0.5 probability cut (label-free, `--gate=1` with `DEEPSEEK_API_KEY` in the
+environment) and lifts the board to **0.9169 accuracy** (P 0.8855 / R 0.9575
+/ F1 0.9201, rank **4 of 21**) and 0.9087 accuracy at the fixed 0.5 cut
+(0.7575 ungated), for 50,073 prompt + 19,002 completion tokens = $0.012336
+($0.0073 per 1,000 pairs). `--gate-pairs`, `--gate-budget`, `--gate-max-tokens`
+and `--gate-model` are validated before a request is made; the board reports
+the baseline reading unchanged so the gated arm never replaces the token-free
+headline.

@@ -19,3 +19,14 @@ EM prior lambda 0.8241; comparisons: name:alias_set, birthDate:date_diff, lastNa
 | gpt-5-nano | 0.8957 | yes | API |
 | nomenklatura RegressionV1 | 0.8580 | no | Python |
 | llama-3.1-8b | 0.7653 | yes | Python (open weights) |
+
+### Named-entity subset (both endpoints have a name caption, not a schema label)
+
+Pairs: 2964 of 3000 (98.8%); 36 pairs touch a placeholder-caption entity (36 of the 1950 positives).
+
+| Reading | F1 | Precision | Recall |
+| --- | ---: | ---: | ---: |
+| Best operating point (weight bits) | 0.9089 | 0.8516 | 0.9744 |
+| Fixed 0.5 probability cut | 0.8717 | 0.7793 | 0.9890 |
+
+EM prior lambda 0.8355; comparisons: name:alias_set, birthDate:date_diff, lastName:ensemble, firstName:ensemble, phone:exact, modifiedAt:date_diff, address:token_sort, incorporationDate:date_diff, ogrnCode:numeric_diff, kppCode:exact.

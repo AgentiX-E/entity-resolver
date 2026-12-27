@@ -21,6 +21,33 @@
     "wikidataId:exact",
     "description:idf_cosine"
   ],
-  "wallMs": 3074,
-  "sample": "OpenSanctions Pairs official source_disjoint split (prepared 3000 pairs (2865 positive, 0 skipped) from local file source_disjoint.jsonl; stride 1, limit 0, config sample_1000)"
+  "wallMs": 3912,
+  "sample": "OpenSanctions Pairs official source_disjoint split (prepared 3000 pairs (2865 positive, 0 skipped) from local file source_disjoint.jsonl; stride 1, limit 0, config sample_1000)",
+  "namedSubset": {
+    "pairs": 2935,
+    "positives": 2800,
+    "bestF1": 0.9829120683517266,
+    "bestPrecision": 0.9797728885734563,
+    "bestRecall": 0.9860714285714286,
+    "bestThresholdBits": -0.83020353378314,
+    "f1AtHalf": 0.9776106036181265,
+    "precisionAtHalf": 0.9805964786201941,
+    "recallAtHalf": 0.9746428571428571,
+    "lambda": 0.955090896462717,
+    "comparisons": [
+      "name:alias_set",
+      "address:token_sort",
+      "lastName:ensemble",
+      "birthDate:date_diff",
+      "firstName:ensemble",
+      "createdAt:date_diff",
+      "modifiedAt:date_diff",
+      "email:exact",
+      "wikidataId:exact",
+      "description:idf_cosine"
+    ],
+    "wallMs": 3801,
+    "excludedPairs": 65,
+    "excludedPositives": 65
+  }
 }

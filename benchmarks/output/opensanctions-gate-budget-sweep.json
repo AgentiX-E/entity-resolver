@@ -36,7 +36,8 @@
       "gatedBestPrecision": 0.9459041731066461,
       "gatedBestRecall": 0.9415384615384615,
       "gatedPrecisionAtHalf": 0.8784222737819025,
-      "gatedRecallAtHalf": 0.9707692307692307
+      "gatedRecallAtHalf": 0.9707692307692307,
+      "pairsPerRun": 400
     },
     {
       "budgetTokens": 200000,
@@ -53,7 +54,8 @@
       "gatedBestPrecision": 0.9274509803921569,
       "gatedBestRecall": 0.9702564102564103,
       "gatedPrecisionAtHalf": 0.9274509803921569,
-      "gatedRecallAtHalf": 0.9702564102564103
+      "gatedRecallAtHalf": 0.9702564102564103,
+      "pairsPerRun": 400
     },
     {
       "budgetTokens": 400000,
@@ -70,8 +72,27 @@
       "gatedBestPrecision": 0.9502762430939227,
       "gatedBestRecall": 0.9702564102564103,
       "gatedPrecisionAtHalf": 0.9502762430939227,
-      "gatedRecallAtHalf": 0.9702564102564103
+      "gatedRecallAtHalf": 0.9702564102564103,
+      "pairsPerRun": 400
+    },
+    {
+      "budgetTokens": 800000,
+      "runId": 52084993191,
+      "pairsPerRun": 800,
+      "evaluated": 800,
+      "accepted": 571,
+      "rejected": 229,
+      "promptTokens": 582132,
+      "completionTokens": 50536,
+      "costUSD": 0.095661,
+      "gatedPairs": 2771,
+      "gatedBestF1": 0.9684857801691007,
+      "gatedF1AtHalf": 0.9684857801691007,
+      "gatedBestPrecision": 0.967741935483871,
+      "gatedBestRecall": 0.9692307692307692,
+      "gatedPrecisionAtHalf": 0.967741935483871,
+      "gatedRecallAtHalf": 0.9692307692307692
     }
   ],
-  "note": "All runs stopped at the token budget. Baseline reading repeats bit-identically across the three runs; the earlier 0.9432/0.9180 artifact predates commit 6995351 (tightened numeric thresholds)."
+  "note": "Runs at 8a6800a for the first three cells (pairsPerRun 400) and at 868207c for the 800,000-token cell (pairsPerRun 800); the baseline reading is bit-identical across all four runs. The first three stop at the token budget; the 800k cell evaluates all 800 requested pairs and stops on the pair cap with 632,668 of 800,000 tokens spent."
 }

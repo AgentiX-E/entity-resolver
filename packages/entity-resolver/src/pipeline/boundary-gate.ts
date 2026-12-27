@@ -44,25 +44,27 @@ export const GATE_THRESHOLD = 0.5;
 /**
  * How many boundary pairs one run reads by default.
  *
- * 400 is the largest width measured on the WDC Products multi-class grid
- * (100 / 200 / 400 boundary pairs per cell under a 200,000-token ceiling).
- * The F1 gain was monotone in width under both merge rules — connected merge
+ * The WDC Products multi-class grid measured the gain monotone through 400
+ * pairs per cell under a 200,000-token ceiling (connected merge
  * +0.0180..+0.0320 at 200 and +0.0498..+0.0591 at 400, one-to-one merge
- * +0.0019..+0.0157 — and the cost stayed linear: 399-599 tokens per read pair,
- * $0.064-$0.072 per 1,000 candidate pairs. 400 reads about 0.07% of a
- * 17,000-pair cell and buys the top of the measured curve for roughly $0.03.
+ * +0.0019..+0.0157, 399-599 tokens per pair). The OpenSanctions Pairs
+ * analyst-judged split then measured the width past 400: 400 pairs under a
+ * 400,000-token ceiling read 0.9602 best F1 (340 evaluated), while 800 pairs
+ * under an 800,000-token ceiling evaluated all 800 and read **0.9685**
+ * (P 0.9677 / R 0.9692, 582,132 + 50,536 tokens = $0.0957). The default
+ * follows the top of that measured range.
  */
-export const DEFAULT_PAIRS_PER_RUN = 400;
+export const DEFAULT_PAIRS_PER_RUN = 800;
 
 /**
  * Default total-token ceiling for one gated run (prompt + completion).
  *
- * Matches the ceiling the width sweep ran under. The measured per-pair cost
- * (399-599 tokens) puts 400 pairs at 160,000-240,000 tokens, so the ceiling is
- * a real stop rather than a decoration: on one of the eighteen sweep cells it
- * stopped at 375 of 400 pairs and the run still finished with a positive gain.
+ * 800,000 tokens covers the 800-pair width measured on OpenSanctions Pairs
+ * (realized 632,668 tokens, $0.0957); tighter ceilings stop mid-boundary
+ * (200,000 stopped at 195 pairs and 0.9484, 400,000 at 340 pairs and 0.9602),
+ * so the ceiling is a real stop rather than a decoration.
  */
-export const DEFAULT_GATE_TOKEN_BUDGET = 200_000;
+export const DEFAULT_GATE_TOKEN_BUDGET = 800_000;
 
 /**
  * Room for a reasoning model to think and still emit its JSON.

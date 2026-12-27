@@ -264,8 +264,8 @@ describe('SOP → pipeline config', () => {
     expect(plan.comparisons.length).toBeGreaterThan(0);
     expect(plan.blocking.passes).toHaveLength(3);
     expect(plan.boundaryGate?.apiKey).toBe('k');
-    expect(plan.boundaryGate?.pairsPerRun).toBe(400);
-    expect(plan.boundaryGate?.tokenBudget).toBe(200_000);
+    expect(plan.boundaryGate?.pairsPerRun).toBe(800);
+    expect(plan.boundaryGate?.tokenBudget).toBe(800_000);
   });
 
   it('omits the boundary gate without a key', () => {
