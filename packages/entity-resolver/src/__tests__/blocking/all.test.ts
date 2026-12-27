@@ -110,6 +110,21 @@ describe('applyBlockingTransforms', () => {
     expect(applyBlockingTransforms('أبو بكر', ['transliterate'])).toBe('abw bkr');
     expect(applyBlockingTransforms('שלום', ['transliterate'])).toBe('shlvm');
   });
+
+  it('bridges Hanzi and Latin spellings with pinyin', () => {
+    expect(applyBlockingTransforms('杨慧', ['pinyin'])).toBe('yang hui yanghui');
+    expect(applyBlockingTransforms('張偉', ['pinyin'])).toBe('zhang wei zhangwei');
+    expect(applyBlockingTransforms('Yang Hui', ['pinyin'])).toBe('yang hui');
+  });
+
+  it('expands digit-bearing word windows with compact_boundaries', () => {
+    expect(applyBlockingTransforms('RA NAM 3', ['lowercase', 'compact_boundaries'])).toBe(
+      'ra nam 3 nam3 ranam3',
+    );
+    expect(applyBlockingTransforms('Al Smith', ['lowercase', 'compact_boundaries'])).toBe(
+      'al smith',
+    );
+  });
 });
 
 // ─── Standard Blocking ─────────────────────────────────────────

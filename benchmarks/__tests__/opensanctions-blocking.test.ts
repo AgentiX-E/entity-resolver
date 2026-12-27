@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 describe('corpus blocking strategies', () => {
-  it('evaluates eight key families through the shipped key builders', () => {
+  it('evaluates ten key families through the shipped key builders', () => {
     expect(OS_BLOCKING_STRATEGIES.map((s) => s.name)).toStrictEqual([
       'name_tokens',
       'name_tokens_vocab',
@@ -79,6 +79,8 @@ describe('corpus blocking strategies', () => {
       'primary_prefix4',
       'primary_exact',
       'name_tokens_translit',
+      'name_tokens_pinyin',
+      'name_tokens_boundary_free',
     ]);
     const tokens = OS_BLOCKING_STRATEGIES[0]!;
     expect(tokens.pass).toStrictEqual({
@@ -100,6 +102,18 @@ describe('corpus blocking strategies', () => {
     expect(translit.pass).toStrictEqual({
       fields: ['name'],
       transforms: ['lowercase', 'transliterate'],
+      strategy: 'token',
+    });
+    const pinyin = OS_BLOCKING_STRATEGIES[8]!;
+    expect(pinyin.pass).toStrictEqual({
+      fields: ['name'],
+      transforms: ['lowercase', 'pinyin'],
+      strategy: 'token',
+    });
+    const boundaryFree = OS_BLOCKING_STRATEGIES[9]!;
+    expect(boundaryFree.pass).toStrictEqual({
+      fields: ['name'],
+      transforms: ['lowercase', 'compact_boundaries'],
       strategy: 'token',
     });
   });
@@ -154,7 +168,7 @@ describe('corpus blocking board on a prepared directory', () => {
     const dir = makePreparedDir();
     const report = await runOpenSanctionsBlockingBoard(dir);
     expect(report.meta.entities).toBe(4);
-    expect(report.strategies).toHaveLength(8);
+    expect(report.strategies).toHaveLength(10);
     const byName = Object.fromEntries(report.strategies.map((s) => [s.name, s]));
     for (const reading of report.strategies) {
       expect(reading.entities).toBe(4);
@@ -309,10 +323,18 @@ describe('corpus blocking board on a prepared directory', () => {
     const translit = report.strategies.find((s) => s.name === 'name_tokens_translit')!;
     expect(translit.namedPositiveMisses).toBe(0);
     expect(translit.uncoveredExamples).toStrictEqual([]);
+    // The pinyin and boundary-free families keep the same short name pairs.
+    for (const family of ['name_tokens_pinyin', 'name_tokens_boundary_free']) {
+      const reading = report.strategies.find((s) => s.name === family)!;
+      expect(reading.namedPositives).toBe(2);
+      expect(reading.namedPositiveMisses).toBe(1);
+    }
     const markdown = renderOpenSanctionsBlockingMarkdown(report);
     expect(markdown).toContain('## Uncovered named positives');
     expect(markdown).toContain('`p1` (Ivan Petrov) vs `p2` (Иван Петров)');
     expect(markdown).toContain('name_tokens_translit');
+    expect(markdown).toContain('name_tokens_pinyin');
+    expect(markdown).toContain('name_tokens_boundary_free');
   });
 
   it('separates placeholder-caption pairs from named-entity pairs', async () => {

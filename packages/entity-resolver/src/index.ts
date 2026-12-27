@@ -240,6 +240,7 @@ export type { TransliterationFolds } from './preprocessing/romanization.js';
 
 // Deterministic Cyrillic, Greek, Arabic and Hebrew transliteration
 export { transliterateToLatin } from './preprocessing/transliteration.js';
+export { compactBoundaryText, pinyinBlockingText } from './preprocessing/blocking-expansions.js';
 
 // Fellegi-Sunter Probability Model
 export type { FSParameters } from './fellegi-sunter/parameters.js';

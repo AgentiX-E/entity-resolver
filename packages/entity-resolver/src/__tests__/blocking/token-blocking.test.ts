@@ -102,6 +102,26 @@ describe('splitBlockingTokens', () => {
     expect(splitBlockingTokens('서울', ['cjk_romanize'])).toEqual(['seoul']);
     expect(splitBlockingTokens('Seoul', ['cjk_romanize'])).toEqual(['seoul']);
   });
+
+  it('bridges Hanzi and pinyin spellings with pinyin', () => {
+    expect(splitBlockingTokens('杨慧', ['pinyin'])).toEqual(['yang', 'hui', 'yanghui']);
+    expect(splitBlockingTokens('Yang Hui', ['pinyin'])).toEqual(['yang', 'hui']);
+    expect(splitBlockingTokens('北京', ['pinyin'])).toEqual(['bei', 'jing', 'beijing']);
+    expect(splitBlockingTokens('Beijing', ['pinyin'])).toEqual(['beijing']);
+  });
+
+  it('joins digit-bearing word boundaries with compact_boundaries', () => {
+    expect(splitBlockingTokens('RA NAM 3', ['lowercase', 'compact_boundaries'])).toEqual([
+      'ra',
+      'nam',
+      'nam3',
+      'ranam3',
+    ]);
+    expect(splitBlockingTokens('Ranam 3', ['lowercase', 'compact_boundaries'])).toEqual([
+      'ranam',
+      'ranam3',
+    ]);
+  });
 });
 
 describe('standardBlocking with cjk_romanize', () => {

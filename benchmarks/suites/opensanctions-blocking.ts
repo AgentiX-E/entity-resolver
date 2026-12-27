@@ -11,14 +11,18 @@
  * Protocol:
  * - Corpus: every entity of the release with its names (primary name, aliases
  *   and caption joined) — the attributes the shipped blocking passes read.
- * - Key families: the shipped `buildBlockingKeys` for eight passes — word
+ * - Key families: the shipped `buildBlockingKeys` for ten passes — word
  *   tokens over all names (raw key set), the same with the shipped corpus-wide
  *   frequency ceiling (`buildTokenVocabulary`, default ceiling
  *   max(32, 1% of records)), character tri-grams of the word tokens (the
  *   shipped `trigram` tokenisation), word tokens with a four-character minimum,
  *   three- and four-character prefixes of the primary name, the exact primary
  *   name, and word tokens after the shipped `transliterate` transform
- *   (Cyrillic, Greek, Arabic and Hebrew to Latin; the cross-script bridge).
+ *   (Cyrillic, Greek, Arabic and Hebrew to Latin; the cross-script bridge),
+ *   word tokens after the shipped `pinyin` transform (Hanzi runs expanded to
+ *   pinyin syllables plus a concatenated syllable token; the Hanzi↔pinyin
+ *   bridge) and word tokens after `compact_boundaries` (compact concatenations
+ *   of digit-bearing two/three-word windows; the word-boundary bridge).
  *   No key is built by this board: every strategy calls the product's own key
  *   builders.
  * - Truth: the release's labelled pairs (positives and negatives) and the
@@ -65,7 +69,7 @@ export interface OsBlockingStrategy {
   readonly vocabulary?: boolean;
 }
 
-/** The eight key families evaluated on the corpus. */
+/** The ten key families evaluated on the corpus. */
 export const OS_BLOCKING_STRATEGIES: readonly OsBlockingStrategy[] = [
   {
     name: 'name_tokens',
@@ -122,6 +126,18 @@ export const OS_BLOCKING_STRATEGIES: readonly OsBlockingStrategy[] = [
     description:
       'word tokens after transliterating Cyrillic, Greek, Arabic and Hebrew to Latin (cross-script bridge)',
     pass: { fields: ['name'], transforms: ['lowercase', 'transliterate'], strategy: 'token' },
+  },
+  {
+    name: 'name_tokens_pinyin',
+    description:
+      'word tokens after expanding Hanzi runs to pinyin syllables and a concatenated syllable token (Hanzi to pinyin bridge)',
+    pass: { fields: ['name'], transforms: ['lowercase', 'pinyin'], strategy: 'token' },
+  },
+  {
+    name: 'name_tokens_boundary_free',
+    description:
+      'word tokens plus compact concatenations of digit-bearing two/three-word windows (word-boundary bridge)',
+    pass: { fields: ['name'], transforms: ['lowercase', 'compact_boundaries'], strategy: 'token' },
   },
 ];
 

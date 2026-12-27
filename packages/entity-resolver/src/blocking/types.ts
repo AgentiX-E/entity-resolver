@@ -6,6 +6,7 @@ import { BlockingError } from '../errors/hierarchy.js';
 import { traditionalToSimplified } from '../preprocessing/cjk.js';
 import { cjkRomanizeKey } from '../preprocessing/romanization.js';
 import { transliterateToLatin } from '../preprocessing/transliteration.js';
+import { compactBoundaryText, pinyinBlockingText } from '../preprocessing/blocking-expansions.js';
 import { comparisonTokens } from '../matching/tokenize.js';
 
 /** A candidate pair of record IDs to be compared in the matching phase. */
@@ -266,7 +267,19 @@ export type BlockingTransform =
    * `Papadopoulos`) shares a token key. Deterministic per-character tables;
    * see `transliterateToLatin`. Other scripts pass through unchanged.
    */
-  | 'transliterate';
+  | 'transliterate'
+  /**
+   * Expand Hanzi runs to pinyin syllables plus one concatenated syllable token
+   * so `杨慧`, `Yang Hui` and `YangHui` share a token key. Deterministic
+   * primary readings; other scripts pass through. See `pinyinBlockingText`.
+   */
+  | 'pinyin'
+  /**
+   * Keep the lower-cased text and append compact concatenations of adjacent
+   * two/three-word windows that contain a digit, so `RA NAM 3` also emits
+   * `nam3` and `ranam3` and meets `Ranam 3`. See `compactBoundaryText`.
+   */
+  | 'compact_boundaries';
 
 /** Result of a blocking operation. */
 export interface BlockingResult {
@@ -353,6 +366,12 @@ export function applyBlockingTransforms(
       case 'transliterate':
         result = transliterateToLatin(result);
         break;
+      case 'pinyin':
+        result = pinyinBlockingText(result);
+        break;
+      case 'compact_boundaries':
+        result = compactBoundaryText(result);
+        break;
       default: {
         const match = /^substring:(\d+):(\d+)$/.exec(transform);
         if (match === null) {
@@ -361,7 +380,7 @@ export function applyBlockingTransforms(
           throw new BlockingError(
             `Unsupported blocking transform "${transform}". ` +
               `Supported: lowercase, uppercase, strip, digits_only, digit_runs, alpha_only, ` +
-              `soundex, metaphone, cjk_fold, cjk_romanize, transliterate, substring:<start>:<length>.`,
+              `soundex, metaphone, cjk_fold, cjk_romanize, transliterate, pinyin, compact_boundaries, substring:<start>:<length>.`,
           );
         }
         const start = Number(match[1]);
