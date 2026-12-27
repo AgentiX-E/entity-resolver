@@ -55,6 +55,10 @@ export interface GateAuditInput {
   readonly secondOpinions?: readonly GateAuditSecondOpinion[];
   /** Score a second opinion needed to overrule a rejection (default: gateThreshold). */
   readonly secondOpinionThreshold?: number;
+  /** Independent reviewer answers about above-margin rejections (see `runBoundaryGate`). */
+  readonly reviewerOpinions?: readonly GateAuditSecondOpinion[];
+  /** Score the independent reviewer needed to overrule a rejection (default: gateThreshold). */
+  readonly reviewerThreshold?: number;
   /** Verdicts returned by `runBoundaryGate`. */
   readonly verdicts: readonly GateAuditVerdict[];
 }
@@ -88,6 +92,8 @@ export interface GateAuditRow {
   readonly cause?: string;
   /** Conflict-framed re-ask score, present only when the run asked for one. */
   readonly secondOpinion?: number;
+  /** Independent reviewer score, present only when the run enabled the reviewer. */
+  readonly reviewer?: number;
   readonly positive: boolean;
 }
 
@@ -97,6 +103,7 @@ export interface GateAudit {
   readonly beyondRejectBelow: number;
   readonly promotionThreshold: number;
   readonly secondOpinionThreshold: number;
+  readonly reviewerThreshold: number;
   readonly populations: readonly GateAuditPopulation[];
   readonly bins: readonly GateAuditBin[];
   readonly rows: readonly GateAuditRow[];
@@ -184,6 +191,19 @@ export function buildGateAudit(input: GateAuditInput): GateAudit {
     opinions.set(index, opinion);
   }
 
+  const reviewerThreshold = input.reviewerThreshold ?? input.gateThreshold;
+  const reviews = new Map<number, GateAuditSecondOpinion>();
+  for (const review of input.reviewerOpinions ?? []) {
+    const index = indexOfKey(review.key);
+    if (index < 0 || index >= count) {
+      throw new Error(`gate audit: reviewer key "${review.key}" is outside ${count} pairs`);
+    }
+    if (reviews.has(index)) {
+      throw new Error(`gate audit: duplicate reviewer opinion for pair ${index}`);
+    }
+    reviews.set(index, review);
+  }
+
   const promotionThreshold = input.promotionThreshold ?? input.gateThreshold;
   const populations = new Map<GateAuditPopulationName, { pairs: number; positives: number }>(
     GATE_AUDIT_POPULATIONS.map((name) => [name, { pairs: 0, positives: 0 }]),
@@ -217,6 +237,7 @@ export function buildGateAudit(input: GateAuditInput): GateAudit {
       continue;
     }
     const opinion = opinions.get(index);
+    const review = reviews.get(index);
     const population = populationOf(
       base,
       found.score,
@@ -225,7 +246,7 @@ export function buildGateAudit(input: GateAuditInput): GateAudit {
       input.gateThreshold,
       input.beyondRejectBelow,
       promotionThreshold,
-      opinion?.recovered === true,
+      opinion?.recovered === true || review?.recovered === true,
     );
     const cell = populations.get(population)!;
     cell.pairs++;
@@ -241,6 +262,7 @@ export function buildGateAudit(input: GateAuditInput): GateAudit {
       side: found.side,
       ...(found.cause === undefined ? {} : { cause: found.cause }),
       ...(opinion === undefined ? {} : { secondOpinion: opinion.score }),
+      ...(review === undefined ? {} : { reviewer: review.score }),
       positive,
     });
   }
@@ -251,6 +273,7 @@ export function buildGateAudit(input: GateAuditInput): GateAudit {
     beyondRejectBelow: input.beyondRejectBelow,
     promotionThreshold,
     secondOpinionThreshold,
+    reviewerThreshold,
     populations: GATE_AUDIT_POPULATIONS.map((name) => ({
       population: name,
       pairs: populations.get(name)!.pairs,

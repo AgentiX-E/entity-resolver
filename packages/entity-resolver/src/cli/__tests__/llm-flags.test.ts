@@ -47,11 +47,14 @@ describe('CLI LLM gate flags', () => {
   let logs: string[];
   let errors: string[];
   let originalKey: string | undefined;
+  let originalReviewerKey: string | undefined;
   let bodies: string[];
 
   beforeEach(() => {
     originalKey = process.env.DEEPSEEK_API_KEY;
+    originalReviewerKey = process.env.ZHIPU_API_KEY;
     delete process.env.DEEPSEEK_API_KEY;
+    delete process.env.ZHIPU_API_KEY;
     logs = [];
     errors = [];
     bodies = [];
@@ -70,6 +73,8 @@ describe('CLI LLM gate flags', () => {
     vi.unstubAllGlobals();
     if (originalKey === undefined) delete process.env.DEEPSEEK_API_KEY;
     else process.env.DEEPSEEK_API_KEY = originalKey;
+    if (originalReviewerKey === undefined) delete process.env.ZHIPU_API_KEY;
+    else process.env.ZHIPU_API_KEY = originalReviewerKey;
     process.exitCode = 0;
     try {
       if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true, force: true });
@@ -211,6 +216,76 @@ describe('CLI LLM gate flags', () => {
     expect(logs.join('\n')).toContain('Boundary gate:');
   });
 
+  it('requires ZHIPU_API_KEY when --gate-reviewer is on', async () => {
+    process.env.DEEPSEEK_API_KEY = 'test-key';
+    const csv = writeTempCsv('dup.csv', DUPLICATES_CSV);
+    await main(['dedupe', csv, '--use-llm', '--gate-reviewer']);
+    expect(process.exitCode).toBe(1);
+    expect(errors.join('\n')).toContain('ZHIPU_API_KEY');
+  });
+
+  it('reviews rejected above-cut pairs with the independent Zhipu model and reports its recovery', async () => {
+    process.env.DEEPSEEK_API_KEY = 'test-key';
+    process.env.ZHIPU_API_KEY = 'zhipu-key';
+    const csv = writeTempCsv('dup.csv', DUPLICATES_CSV);
+    const calls: { url: string; body: string }[] = [];
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const body = String(init?.body ?? '{}');
+      calls.push({ url: url, body });
+      // The first pass rejects everything; the reviewer confirms no conflict.
+      return Promise.resolve(
+        verdictResponse(body.includes('CONFLICTS, not similarities') ? 0.95 : 0.1),
+      );
+    });
+
+    await main([
+      'dedupe',
+      csv,
+      '--use-llm',
+      '--gate-reviewer',
+      '--gate-reviewer-model',
+      'glm-4.7-flashx',
+      '--gate-reviewer-threshold',
+      '0.9',
+      '--gate-reviewer-floor',
+      '0',
+    ]);
+
+    expect(process.exitCode).toBe(0);
+    const reviews = calls.filter((call) => call.url.includes('bigmodel.cn'));
+    expect(reviews.length).toBeGreaterThan(0);
+    const review = JSON.parse(reviews[0]!.body) as {
+      model: string;
+      thinking?: { type: string };
+      messages: { content: string }[];
+    };
+    expect(review.model).toBe('glm-4.7-flashx');
+    expect(review.thinking).toStrictEqual({ type: 'disabled' });
+    expect(review.messages[1]!.content).toContain('CONFLICTS, not similarities');
+    expect(logs.join('\n')).toContain('Boundary gate:');
+    expect(logs.join('\n')).toContain('reviewed');
+    expect(logs.join('\n')).toContain('recovered');
+  });
+
+  it('defaults the reviewer to the free GLM model when no model flag is given', async () => {
+    process.env.DEEPSEEK_API_KEY = 'test-key';
+    process.env.ZHIPU_API_KEY = 'zhipu-key';
+    const csv = writeTempCsv('dup.csv', DUPLICATES_CSV);
+    const models: string[] = [];
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const body = String(init?.body ?? '{}');
+      if (url.includes('bigmodel.cn')) {
+        models.push((JSON.parse(body) as { model: string }).model);
+        return Promise.resolve(verdictResponse(0.95));
+      }
+      return Promise.resolve(verdictResponse(0.1));
+    });
+    await main(['dedupe', csv, '--use-llm', '--gate-reviewer', '--gate-reviewer-floor', '0']);
+    expect(process.exitCode).toBe(0);
+    expect(models.length).toBeGreaterThan(0);
+    expect(new Set(models)).toStrictEqual(new Set(['glm-4.7-flash']));
+  });
+
   it('runs the gate on match (link) and reports its spend', async () => {
     process.env.DEEPSEEK_API_KEY = 'test-key';
     const left = writeTempCsv('left.csv', LEFT_CSV);
@@ -270,6 +345,12 @@ describe('CLI LLM gate flags', () => {
         'abc',
         '--gate-second-opinion-floor must be a number between 0 and 1',
       ],
+      [
+        '--gate-reviewer-threshold',
+        '1.5',
+        '--gate-reviewer-threshold must be a number between 0 and 1',
+      ],
+      ['--gate-reviewer-floor', 'abc', '--gate-reviewer-floor must be a number between 0 and 1'],
     ] as const) {
       process.exitCode = 0;
       errors = [];
@@ -290,6 +371,11 @@ describe('CLI LLM gate flags', () => {
     expect(help).toContain('--gate-second-opinion');
     expect(help).toContain('--gate-second-opinion-threshold');
     expect(help).toContain('--gate-second-opinion-floor');
+    expect(help).toContain('--gate-reviewer');
+    expect(help).toContain('--gate-reviewer-model');
+    expect(help).toContain('--gate-reviewer-threshold');
+    expect(help).toContain('--gate-reviewer-floor');
+    expect(help).toContain('ZHIPU_API_KEY');
     expect(help).toContain('DEEPSEEK_API_KEY');
   });
 });

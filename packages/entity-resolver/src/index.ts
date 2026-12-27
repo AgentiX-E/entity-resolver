@@ -558,6 +558,7 @@ export {
   DEFAULT_MAX_TOKENS_PER_PAIR,
   DEFAULT_PROMOTION_THRESHOLD,
   DEFAULT_SECOND_OPINION_BASE_FLOOR,
+  DEFAULT_REVIEWER_BASE_FLOOR,
   PROMOTED_WEIGHT_BITS,
   PROMOTED_PROBABILITY,
 } from './pipeline/boundary-gate.js';
@@ -567,6 +568,7 @@ export type {
   BoundaryGateOutcome,
   GateMode,
   GateSecondOpinion,
+  GateReviewerOpinion,
   GateVerdict,
 } from './pipeline/boundary-gate.js';
 export {

@@ -42,6 +42,21 @@ on:
       gate_second_opinion_floor:
         description: 'Only re-ask rejections whose base probability is at or above this floor (0-1; 0 = all)'
         default: '0.999'
+      gate_reviewer:
+        description: 'Re-ask above-margin rejections with an independent Zhipu reviewer (true/false; uses ZHIPU_API_KEY, free flash model)'
+        default: 'false'
+      gate_reviewer_provider:
+        description: 'Provider of the independent reviewer'
+        default: 'zhipu'
+      gate_reviewer_model:
+        description: 'Model id of the independent reviewer'
+        default: 'glm-4.7-flash'
+      gate_reviewer_threshold:
+        description: 'Verdict the independent reviewer needs to overrule a rejection (0-1; default = the cut)'
+        default: '0.5'
+      gate_reviewer_floor:
+        description: 'Only review rejections whose base probability is at or above this floor (0-1)'
+        default: '0.9'
       gate_batch:
         description: 'Pairs per prompt in the bounded gate (positive integer; 1 = one request per pair)'
         default: '1'
@@ -108,6 +123,12 @@ jobs:
           GATE_SECOND_OPINION: ${{ github.event.inputs.gate_second_opinion || 'false' }}
           GATE_SECOND_OPINION_THRESHOLD: ${{ github.event.inputs.gate_second_opinion_threshold || '0.5' }}
           GATE_SECOND_OPINION_FLOOR: ${{ github.event.inputs.gate_second_opinion_floor || '0.999' }}
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+          GATE_REVIEWER: ${{ github.event.inputs.gate_reviewer || 'false' }}
+          GATE_REVIEWER_PROVIDER: ${{ github.event.inputs.gate_reviewer_provider || 'zhipu' }}
+          GATE_REVIEWER_MODEL: ${{ github.event.inputs.gate_reviewer_model || 'glm-4.7-flash' }}
+          GATE_REVIEWER_THRESHOLD: ${{ github.event.inputs.gate_reviewer_threshold || '0.5' }}
+          GATE_REVIEWER_FLOOR: ${{ github.event.inputs.gate_reviewer_floor || '0.9' }}
           GATE_BATCH: ${{ github.event.inputs.gate_batch || '1' }}
           GATE_AUDIT: ${{ github.event.inputs.gate_audit || 'false' }}
           GATE_POLICY: ${{ github.event.inputs.gate_policy || '' }}
@@ -116,6 +137,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${DEEPSEEK_API_KEY}"
+          if [ "${GATE_REVIEWER}" = "true" ]; then test -n "${ZHIPU_API_KEY}"; fi
           POLICY_FLAG=""
           if [ -n "${GATE_POLICY}" ]; then POLICY_FLAG="--gate-policy=${GATE_POLICY}"; fi
           node --import tsx benchmarks/tgtm-company.ts \
@@ -125,6 +147,9 @@ jobs:
             --gate-second-opinion="${GATE_SECOND_OPINION}" \
             --gate-second-opinion-threshold="${GATE_SECOND_OPINION_THRESHOLD}" \
             --gate-second-opinion-floor="${GATE_SECOND_OPINION_FLOOR}" \
+            --gate-reviewer="${GATE_REVIEWER}" --gate-reviewer-provider="${GATE_REVIEWER_PROVIDER}" \
+            --gate-reviewer-model="${GATE_REVIEWER_MODEL}" \
+            --gate-reviewer-threshold="${GATE_REVIEWER_THRESHOLD}" --gate-reviewer-floor="${GATE_REVIEWER_FLOOR}" \
             --gate-batch="${GATE_BATCH}" --gate-audit="${GATE_AUDIT}" \
             --gate-max-tokens="${GATE_MAX_TOKENS}" --gate-model="${GATE_MODEL}" \
             ${POLICY_FLAG}

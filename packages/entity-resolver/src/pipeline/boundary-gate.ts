@@ -117,6 +117,21 @@ export const DEFAULT_PROMOTION_THRESHOLD = 0.9;
 export const DEFAULT_SECOND_OPINION_BASE_FLOOR = 0.999;
 
 /**
+ * Base posterior an above-margin rejection needs before the independent
+ * reviewer reads it (0.9).
+ *
+ * The conflict-framed second opinion shares the first pass's model, so its
+ * blind spots are the first pass's blind spots; the audit's remaining error is
+ * concentrated there — on the TGTM company board 72 of the 96 rejected true
+ * matches sat below the 0.999 saturated stratum, many of them renamings the
+ * similarity model itself had confidently rejected. A model from another
+ * vendor does not inherit that prompt's failure mode. 0.9 keeps the review on
+ * confident rejections (where the base ranking had real evidence) and leaves
+ * the weak tail alone; pass 0 to review every above-margin rejection.
+ */
+export const DEFAULT_REVIEWER_BASE_FLOOR = 0.9;
+
+/**
  * Room for a reasoning model to think and still emit its JSON.
  *
  * 200 tokens truncated `deepseek-reasoner` in 56% of replies, and a truncated
@@ -242,6 +257,39 @@ export interface BoundaryGateConfig {
    */
   readonly secondOpinionBaseFloor?: number;
   /**
+   * Re-ask above-margin rejections with an independent reviewer from another
+   * vendor (default: false).
+   *
+   * The second opinion asks the same model a different question; the blind
+   * spot it shares with the first pass stays. The reviewer is a different
+   * vendor's model (default Zhipu GLM-4.7-Flash, free) answering the same
+   * conflict-framed question, so a rejection survives only if two
+   * independent models agree it stands. That costs one request per reviewed
+   * rejection, inside the same token budget. Default false: an extra read is
+   * an arm until the runner measures it.
+   */
+  readonly reviewer?: boolean;
+  /** Provider of the independent reviewer (default: `'zhipu'`). */
+  readonly reviewerProvider?: LLMProviderKind;
+  /** Model of the independent reviewer (default: the provider's chat model). */
+  readonly reviewerModel?: string;
+  /** API key for the reviewer's provider. Required when `reviewer` is true. */
+  readonly reviewerApiKey?: string;
+  /** Base URL override for the reviewer's provider (never inherited from the first pass). */
+  readonly reviewerBaseUrl?: string;
+  /**
+   * Score the reviewer must reach to overrule a rejection (default:
+   * gateThreshold). A neutral (0.5) review abstains and the rejection stands.
+   * Must lie in [0, 1].
+   */
+  readonly reviewerThreshold?: number;
+  /**
+   * Only review above-margin rejections whose base posterior is at or above
+   * this floor (default: `DEFAULT_REVIEWER_BASE_FLOOR`, 0.9; 0 reviews every
+   * rejection). Must lie in [0, 1].
+   */
+  readonly reviewerBaseFloor?: number;
+  /**
    * Calibrated decision policy (default: none).
    *
    * A table fitted by `calibrateGatePolicy` from labelled audit rows: in each
@@ -345,6 +393,14 @@ export interface BoundaryGateReport {
   readonly secondOpinionThreshold: number;
   /** Base posterior an above-margin rejection needed to be re-asked. */
   readonly secondOpinionBaseFloor: number;
+  /** Above-margin rejections sent to the independent reviewer (0 when off). */
+  readonly reviewerEvaluated: number;
+  /** Rejections the independent reviewer overruled and kept (0 when off). */
+  readonly reviewerRecovered: number;
+  /** Score the independent reviewer needed to overrule a rejection. */
+  readonly reviewerThreshold: number;
+  /** Base posterior a rejection needed before the independent reviewer read it. */
+  readonly reviewerBaseFloor: number;
   /** Above-margin rejections overruled by the calibrated policy (0 when none). */
   readonly policyOverruledRejections: number;
   /** Above-margin acceptances overruled by the calibrated policy (0 when none). */
@@ -375,6 +431,22 @@ export interface GateSecondOpinion {
   readonly recovered: boolean;
 }
 
+/**
+ * What the independent reviewer said about one above-margin rejection.
+ *
+ * Same shape as {@link GateSecondOpinion}: the first pass rejected the pair
+ * and a model from another vendor answered the conflict-framed question. The
+ * score lives on the same 0-1 axis; `recovered` means it overruled the
+ * rejection and the pair was kept as the base scorer ranked it.
+ */
+export interface GateReviewerOpinion {
+  readonly key: string;
+  /** Score from the reviewer's conflict-framed prompt, on the same 0-1 axis. */
+  readonly score: number;
+  /** True when the score overruled the rejection. */
+  readonly recovered: boolean;
+}
+
 /** The pairs after the gate, and the run that decided them. */
 export interface BoundaryGateOutcome {
   readonly pairs: readonly ScoredPair[];
@@ -390,6 +462,8 @@ export interface BoundaryGateOutcome {
   readonly verdicts: readonly GateVerdict[];
   /** The conflict-framed re-asks of above-margin rejections (empty when off). */
   readonly secondOpinions: readonly GateSecondOpinion[];
+  /** The independent reviewer's answers about above-margin rejections (empty when off). */
+  readonly reviewerOpinions: readonly GateReviewerOpinion[];
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -585,6 +659,7 @@ export function applyGate(
   promotionThreshold: number = Math.max(gateThreshold, DEFAULT_PROMOTION_THRESHOLD),
   secondOpinions: readonly GateSecondOpinion[] = [],
   policy?: GatePolicy,
+  reviewerOpinions: readonly GateReviewerOpinion[] = [],
 ): ScoredPair[] {
   const byKey = new Map<string, number>();
   const sideOf = new Map<string, 'above' | 'below' | 'beyond' | undefined>();
@@ -594,6 +669,9 @@ export function applyGate(
   }
   const recovered = new Set<string>();
   for (const opinion of secondOpinions) {
+    if (opinion.recovered) recovered.add(opinion.key);
+  }
+  for (const opinion of reviewerOpinions) {
     if (opinion.recovered) recovered.add(opinion.key);
   }
 
@@ -679,6 +757,10 @@ function emptyReport(config: BoundaryGateConfig, threshold: number): BoundaryGat
     secondOpinionRecovered: 0,
     secondOpinionThreshold: config.secondOpinionThreshold ?? config.gateThreshold ?? GATE_THRESHOLD,
     secondOpinionBaseFloor: config.secondOpinionBaseFloor ?? DEFAULT_SECOND_OPINION_BASE_FLOOR,
+    reviewerEvaluated: 0,
+    reviewerRecovered: 0,
+    reviewerThreshold: config.reviewerThreshold ?? config.gateThreshold ?? GATE_THRESHOLD,
+    reviewerBaseFloor: config.reviewerBaseFloor ?? DEFAULT_REVIEWER_BASE_FLOOR,
     policyOverruledRejections: 0,
     policyOverruledAcceptances: 0,
     unparseable: 0,
@@ -729,6 +811,11 @@ export async function runBoundaryGate(
   const secondOpinion = config.secondOpinion === true;
   const secondOpinionThreshold = config.secondOpinionThreshold ?? gateThreshold;
   const secondOpinionBaseFloor = config.secondOpinionBaseFloor ?? DEFAULT_SECOND_OPINION_BASE_FLOOR;
+  const reviewer = config.reviewer === true;
+  const reviewerThreshold = config.reviewerThreshold ?? gateThreshold;
+  const reviewerBaseFloor = config.reviewerBaseFloor ?? DEFAULT_REVIEWER_BASE_FLOOR;
+  const reviewerProvider: LLMProviderKind = config.reviewerProvider ?? 'zhipu';
+  const reviewerApiKey = config.reviewerApiKey ?? '';
   const pairsPerRun = config.pairsPerRun ?? DEFAULT_PAIRS_PER_RUN;
   const pairsPerPrompt = config.pairsPerPrompt ?? 1;
   const empty = emptyReport(config, threshold);
@@ -787,7 +874,33 @@ export async function runBoundaryGate(
       `BoundaryGateConfig.secondOpinionBaseFloor must lie in [0, 1], got ${secondOpinionBaseFloor}`,
     );
   }
-  if (pairsPerRun <= 0) return { pairs, report: empty, verdicts: [], secondOpinions: [] };
+  // The reviewer's threshold and floor carry the same [0, 1] contract as the
+  // second opinion's: a value outside it is a typo, not a clamping request.
+  if (!Number.isFinite(reviewerThreshold) || reviewerThreshold < 0 || reviewerThreshold > 1) {
+    throw new LLMError(
+      `BoundaryGateConfig.reviewerThreshold must lie in [0, 1], got ${reviewerThreshold}`,
+    );
+  }
+  if (!Number.isFinite(reviewerBaseFloor) || reviewerBaseFloor < 0 || reviewerBaseFloor > 1) {
+    throw new LLMError(
+      `BoundaryGateConfig.reviewerBaseFloor must lie in [0, 1], got ${reviewerBaseFloor}`,
+    );
+  }
+  // An enabled reviewer without its own key would silently authenticate the
+  // other vendor with the first pass's key (or send an empty bearer token).
+  if (reviewer && reviewerApiKey.length === 0) {
+    throw new LLMError('BoundaryGateConfig.reviewerApiKey is required when reviewer is enabled');
+  }
+  // Independence is the point of the arm: the same provider is the
+  // conflict-framed second opinion under another name, not a second vendor.
+  if (reviewer && reviewerProvider === (config.provider ?? 'deepseek')) {
+    throw new LLMError(
+      `BoundaryGateConfig.reviewerProvider must differ from the first pass (${reviewerProvider})`,
+    );
+  }
+  if (pairsPerRun <= 0) {
+    return { pairs, report: empty, verdicts: [], secondOpinions: [], reviewerOpinions: [] };
+  }
 
   const selectedAbove = selectBoundaryPairs(pairs, threshold, pairsPerRun);
   const belowRequested = config.belowPairs ?? 0;
@@ -802,7 +915,9 @@ export async function runBoundaryGate(
   // buys precision, then recall, and only then the band where rejections are a
   // coin flip.
   const selected = [...selectedAbove, ...selectedBelow, ...selectedBeyond];
-  if (selected.length === 0) return { pairs, report: empty, verdicts: [], secondOpinions: [] };
+  if (selected.length === 0) {
+    return { pairs, report: empty, verdicts: [], secondOpinions: [], reviewerOpinions: [] };
+  }
   const sideOfKey = new Map<string, 'below' | 'beyond'>();
   for (const pair of selectedBelow) sideOfKey.set(keyOf(pair), 'below');
   for (const pair of selectedBeyond) sideOfKey.set(keyOf(pair), 'beyond');
@@ -907,6 +1022,74 @@ export async function runBoundaryGate(
     }
   }
 
+  // Independent reviewer: the same conflict-framed question asked of another
+  // vendor's model. It runs before the same-model second opinion because it
+  // is the cheaper, independent read where both are enabled: a rejection it
+  // recovers is kept and the paid re-ask is not spent on it.
+  const rejectedAbove = new Set(
+    verdicts
+      .filter((v) => v.side === 'above' && v.score !== GATE_THRESHOLD && v.score < gateThreshold)
+      .map((v) => v.key),
+  );
+  const promptKey = (pair: ScoredPair): string => `${pair.leftId}:${pair.rightId - offset}`;
+  const toReviewBy = (floor: number, skip: ReadonlySet<string> = new Set()): ScoredPair[] =>
+    promptPairs.filter(
+      (pair) =>
+        rejectedAbove.has(promptKey(pair)) &&
+        !skip.has(promptKey(pair)) &&
+        !rejectionPolicyOverrules(policy, pairScore(pair)) &&
+        pairScore(pair) >= floor,
+    );
+  const reviewerOpinions: GateReviewerOpinion[] = [];
+  if (reviewer) {
+    const toReview = toReviewBy(reviewerBaseFloor);
+    const reviewerScorerConfig = {
+      apiKey: reviewerApiKey,
+      provider: reviewerProvider,
+      promptStyle: 'conflict' as const,
+      maxTokens: scorerConfig.maxTokens,
+      ...(config.reviewerModel === undefined ? {} : { model: config.reviewerModel }),
+      ...(config.reviewerBaseUrl === undefined ? {} : { apiBaseUrl: config.reviewerBaseUrl }),
+      ...(config.maxRetries === undefined ? {} : { maxRetries: config.maxRetries }),
+      ...(config.retryBaseMs === undefined ? {} : { retryBaseMs: config.retryBaseMs }),
+      ...(config.circuitBreakerThreshold === undefined
+        ? {}
+        : { circuitBreakerThreshold: config.circuitBreakerThreshold }),
+      ...(config.pairsPerPrompt === undefined ? {} : { pairsPerPrompt: config.pairsPerPrompt }),
+    };
+    for (let start = 0; start < toReview.length; start += REQUESTS_PER_BATCH) {
+      if (
+        config.tokenBudget !== undefined &&
+        promptTokens + completionTokens >= config.tokenBudget
+      ) {
+        stoppedForBudget = true;
+        break;
+      }
+      const batch = toReview.slice(start, start + REQUESTS_PER_BATCH);
+      // Provider failures come back per request as neutral verdicts (which
+      // leave the rejection standing); a configuration error would have
+      // thrown in the first pass, so there is no separate fail-open path.
+      const results = await scoreWithLLM(batch, promptRecords, reviewerScorerConfig, logger);
+      for (const result of results) {
+        const score = result.llmScore;
+        reviewerOpinions.push({
+          key: `${result.leftId}:${result.rightId - offset}`,
+          score,
+          // A neutral review abstains: the first rejection stands.
+          recovered: score !== GATE_THRESHOLD && score >= reviewerThreshold,
+        });
+        if (result.cost !== undefined) {
+          promptTokens += result.cost.promptTokens;
+          completionTokens += result.cost.completionTokens;
+          costUSD += result.cost.costUSD;
+        }
+      }
+    }
+  }
+  const reviewerRecovered = new Set(
+    reviewerOpinions.filter((opinion) => opinion.recovered).map((opinion) => opinion.key),
+  );
+
   // Second opinion: re-ask only the above-margin rejections, with the
   // conflict-framed prompt. It reads a different question, not more of the
   // same one: the audit put the remaining error in confident rejections of
@@ -914,18 +1097,7 @@ export async function runBoundaryGate(
   // confidently wrong. A neutral or low re-ask leaves the rejection standing.
   const secondOpinions: GateSecondOpinion[] = [];
   if (secondOpinion) {
-    const rejectedAbove = new Set(
-      verdicts
-        .filter((v) => v.side === 'above' && v.score !== GATE_THRESHOLD && v.score < gateThreshold)
-        .map((v) => v.key),
-    );
-    const reviewKey = (pair: ScoredPair): string => `${pair.leftId}:${pair.rightId - offset}`;
-    const toReview = promptPairs.filter(
-      (pair) =>
-        rejectedAbove.has(reviewKey(pair)) &&
-        !rejectionPolicyOverrules(policy, pairScore(pair)) &&
-        pairScore(pair) >= secondOpinionBaseFloor,
-    );
+    const toReview = toReviewBy(secondOpinionBaseFloor, reviewerRecovered);
     for (let start = 0; start < toReview.length; start += REQUESTS_PER_BATCH) {
       if (
         config.tokenBudget !== undefined &&
@@ -972,6 +1144,7 @@ export async function runBoundaryGate(
     promotionThreshold,
     secondOpinions,
     policy,
+    reviewerOpinions,
   );
   const counts = countVerdicts(verdicts, gateThreshold, beyondRejectBelow, promotionThreshold);
   const complete: BoundaryGateReport = {
@@ -979,6 +1152,8 @@ export async function runBoundaryGate(
     ...counts,
     secondOpinionEvaluated: secondOpinions.length,
     secondOpinionRecovered: secondOpinions.filter((o) => o.recovered).length,
+    reviewerEvaluated: reviewerOpinions.length,
+    reviewerRecovered: reviewerRecovered.size,
     policyOverruledRejections,
     policyOverruledAcceptances,
   };
@@ -993,6 +1168,9 @@ export async function runBoundaryGate(
     secondOpinionEvaluated: complete.secondOpinionEvaluated,
     secondOpinionRecovered: complete.secondOpinionRecovered,
     secondOpinionBaseFloor: complete.secondOpinionBaseFloor,
+    reviewerEvaluated: complete.reviewerEvaluated,
+    reviewerRecovered: complete.reviewerRecovered,
+    reviewerBaseFloor: complete.reviewerBaseFloor,
     policyOverruledRejections: complete.policyOverruledRejections,
     policyOverruledAcceptances: complete.policyOverruledAcceptances,
     promptTokens: complete.promptTokens,
@@ -1000,7 +1178,7 @@ export async function runBoundaryGate(
     stoppedForBudget,
   });
 
-  return { pairs: withVerdicts, report: complete, verdicts, secondOpinions };
+  return { pairs: withVerdicts, report: complete, verdicts, secondOpinions, reviewerOpinions };
 }
 
 /** Tally verdicts into the report's decision and failure columns. */

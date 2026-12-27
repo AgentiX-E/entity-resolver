@@ -70,6 +70,20 @@ export interface PairwiseGateOptions {
   readonly secondOpinionThreshold?: number;
   /** Only re-ask rejections whose base score is at or above this floor (0-1; default 0). */
   readonly secondOpinionBaseFloor?: number;
+  /** Re-ask above-margin rejections with an independent reviewer from another vendor (default false). */
+  readonly reviewer?: boolean;
+  /** Provider of the independent reviewer (default 'zhipu'). */
+  readonly reviewerProvider?: string;
+  /** Model of the independent reviewer (default the provider's chat model). */
+  readonly reviewerModel?: string;
+  /** API key for the reviewer's provider (resolved from the environment by the flag reader). */
+  readonly reviewerApiKey?: string;
+  /** Base URL override for the reviewer's provider. */
+  readonly reviewerBaseUrl?: string;
+  /** Score the reviewer needs to overrule a rejection (0-1; default the cut). */
+  readonly reviewerThreshold?: number;
+  /** Only review rejections whose base score is at or above this floor (0-1; default 0.9). */
+  readonly reviewerBaseFloor?: number;
   /** Attach the labelled per-pair audit to the reading (default false). */
   readonly audit?: boolean;
   /** Calibrated policy fitted from a labelled audit (default none). */
@@ -102,6 +116,12 @@ export interface PairwiseGateReading {
   readonly secondOpinionThreshold: number;
   /** Base score an above-margin rejection needed to be re-asked. */
   readonly secondOpinionBaseFloor: number;
+  readonly reviewerEvaluated: number;
+  readonly reviewerRecovered: number;
+  /** Score the independent reviewer needed to overrule an above-margin rejection. */
+  readonly reviewerThreshold: number;
+  /** Base score an above-margin rejection needed before the independent reviewer read it. */
+  readonly reviewerBaseFloor: number;
   /** Above-margin rejections the calibrated policy kept instead. */
   readonly policyOverruledRejections: number;
   /** Acceptances the calibrated policy dropped instead. */
@@ -245,6 +265,62 @@ export function gateOptionsFromFlags(
     }
     return value;
   })();
+  const reviewer = (() => {
+    const raw = readFlag('gate-reviewer');
+    if (raw === undefined) return undefined;
+    const normalized = raw.trim().toLowerCase();
+    if (normalized === '1' || normalized === 'true' || normalized === 'yes') return true;
+    if (normalized === '0' || normalized === 'false' || normalized === 'no') return false;
+    throw new Error(`--gate-reviewer must be true/false, got "${raw}"`);
+  })();
+  const reviewerThreshold = (() => {
+    const raw = readFlag('gate-reviewer-threshold');
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new Error(`--gate-reviewer-threshold must be a number between 0 and 1, got "${raw}"`);
+    }
+    return value;
+  })();
+  const reviewerBaseFloor = (() => {
+    const raw = readFlag('gate-reviewer-floor');
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new Error(`--gate-reviewer-floor must be a number between 0 and 1, got "${raw}"`);
+    }
+    return value;
+  })();
+  const reviewerProvider = textFlag('gate-reviewer-provider');
+  const reviewerModel = textFlag('gate-reviewer-model');
+  const reviewerBaseUrl = textFlag('gate-reviewer-base-url');
+  // The reviewer authenticates with its own vendor's key; it never borrows
+  // the first pass's key. Only hosted providers with a conventional key
+  // variable are accepted, so a typo in the provider name fails before any
+  // request instead of sending an unauthenticated one.
+  const reviewerApiKey = (() => {
+    if (reviewer !== true) return undefined;
+    const provider = reviewerProvider ?? 'zhipu';
+    const keyEnv: Readonly<Record<string, string>> = {
+      zhipu: 'ZHIPU_API_KEY',
+      deepseek: 'DEEPSEEK_API_KEY',
+      openai: 'OPENAI_API_KEY',
+      anthropic: 'ANTHROPIC_API_KEY',
+    };
+    const envName = keyEnv[provider];
+    if (envName === undefined) {
+      throw new Error(
+        `--gate-reviewer-provider=${provider} has no key variable; use zhipu, deepseek, openai or anthropic`,
+      );
+    }
+    const key = env[envName];
+    if (key === undefined || key.length === 0) {
+      throw new Error(
+        `${envName} is required with --gate-reviewer=1 (reviewer provider ${provider})`,
+      );
+    }
+    return key;
+  })();
   const audit = (() => {
     const raw = readFlag('gate-audit');
     if (raw === undefined) return undefined;
@@ -272,6 +348,13 @@ export function gateOptionsFromFlags(
     ...(secondOpinion === undefined ? {} : { secondOpinion }),
     ...(secondOpinionThreshold === undefined ? {} : { secondOpinionThreshold }),
     ...(secondOpinionBaseFloor === undefined ? {} : { secondOpinionBaseFloor }),
+    ...(reviewer === undefined ? {} : { reviewer }),
+    ...(reviewerProvider === undefined ? {} : { reviewerProvider }),
+    ...(reviewerModel === undefined ? {} : { reviewerModel }),
+    ...(reviewerApiKey === undefined ? {} : { reviewerApiKey }),
+    ...(reviewerBaseUrl === undefined ? {} : { reviewerBaseUrl }),
+    ...(reviewerThreshold === undefined ? {} : { reviewerThreshold }),
+    ...(reviewerBaseFloor === undefined ? {} : { reviewerBaseFloor }),
     ...(audit === undefined ? {} : { audit }),
     ...(policy === undefined ? {} : { policy }),
     ...(tokenBudget === undefined ? {} : { tokenBudget }),
@@ -403,6 +486,25 @@ export async function scorePairwisePairs(
         ...(gateOptions.secondOpinionBaseFloor === undefined
           ? {}
           : { secondOpinionBaseFloor: gateOptions.secondOpinionBaseFloor }),
+        ...(gateOptions.reviewer === undefined ? {} : { reviewer: gateOptions.reviewer }),
+        ...(gateOptions.reviewerProvider === undefined
+          ? {}
+          : { reviewerProvider: gateOptions.reviewerProvider }),
+        ...(gateOptions.reviewerModel === undefined
+          ? {}
+          : { reviewerModel: gateOptions.reviewerModel }),
+        ...(gateOptions.reviewerApiKey === undefined
+          ? {}
+          : { reviewerApiKey: gateOptions.reviewerApiKey }),
+        ...(gateOptions.reviewerBaseUrl === undefined
+          ? {}
+          : { reviewerBaseUrl: gateOptions.reviewerBaseUrl }),
+        ...(gateOptions.reviewerThreshold === undefined
+          ? {}
+          : { reviewerThreshold: gateOptions.reviewerThreshold }),
+        ...(gateOptions.reviewerBaseFloor === undefined
+          ? {}
+          : { reviewerBaseFloor: gateOptions.reviewerBaseFloor }),
         ...(gateOptions.policy === undefined ? {} : { policy: gateOptions.policy }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
@@ -455,6 +557,10 @@ export async function scorePairwisePairs(
       secondOpinionRecovered: report.secondOpinionRecovered,
       secondOpinionThreshold: report.secondOpinionThreshold,
       secondOpinionBaseFloor: report.secondOpinionBaseFloor,
+      reviewerEvaluated: report.reviewerEvaluated,
+      reviewerRecovered: report.reviewerRecovered,
+      reviewerThreshold: report.reviewerThreshold,
+      reviewerBaseFloor: report.reviewerBaseFloor,
       policyOverruledRejections: report.policyOverruledRejections,
       policyOverruledAcceptances: report.policyOverruledAcceptances,
       unparseable: report.unparseable,
@@ -483,6 +589,12 @@ export async function scorePairwisePairs(
               promotionThreshold: report.promotionThreshold,
               secondOpinionThreshold: report.secondOpinionThreshold,
               secondOpinions: outcome.secondOpinions as readonly {
+                key: string;
+                score: number;
+                recovered: boolean;
+              }[],
+              reviewerThreshold: report.reviewerThreshold,
+              reviewerOpinions: outcome.reviewerOpinions as readonly {
                 key: string;
                 score: number;
                 recovered: boolean;
@@ -570,6 +682,10 @@ export function renderPairwiseMarkdown(
       gate.secondOpinionEvaluated > 0
         ? `; ${gate.secondOpinionEvaluated} rejected above-cut pairs re-asked with the conflict prompt and ${gate.secondOpinionRecovered} recovered at verdict >= ${gate.secondOpinionThreshold}`
         : '';
+    const reviewerNote =
+      gate.reviewerEvaluated > 0
+        ? `; ${gate.reviewerEvaluated} rejected above-cut pairs reviewed by an independent model and ${gate.reviewerRecovered} recovered at verdict >= ${gate.reviewerThreshold}`
+        : '';
     const policyNote =
       gate.policyOverruledRejections > 0 || gate.policyOverruledAcceptances > 0
         ? `; the calibrated policy overruled ${gate.policyOverruledRejections} rejection(s) and ${gate.policyOverruledAcceptances} acceptance(s)`
@@ -578,7 +694,7 @@ export function renderPairwiseMarkdown(
       '',
       '### Bounded LLM gate (opt-in, label-free boundary)',
       '',
-      `Boundary drawn at the fixed ${gate.threshold} probability cut; ${gate.evaluated} of ${requested} requested pairs read: ${gate.accepted} accepted, ${gate.rejected} rejected, ${gate.neutral} neutral (${gate.unparseable} unparseable, ${gate.circuitOpen} circuit open, ${gate.requestFailed} failed, ${gate.declined} declined)${belowNote}${beyondNote}${secondOpinionNote}${policyNote}${gate.stoppedForBudget ? '; stopped at the token budget' : ''}.`,
+      `Boundary drawn at the fixed ${gate.threshold} probability cut; ${gate.evaluated} of ${requested} requested pairs read: ${gate.accepted} accepted, ${gate.rejected} rejected, ${gate.neutral} neutral (${gate.unparseable} unparseable, ${gate.circuitOpen} circuit open, ${gate.requestFailed} failed, ${gate.declined} declined)${belowNote}${beyondNote}${secondOpinionNote}${reviewerNote}${policyNote}${gate.stoppedForBudget ? '; stopped at the token budget' : ''}.`,
       '',
       '| Gated reading | F1 | Precision | Recall |',
       '| --- | ---: | ---: | ---: |',

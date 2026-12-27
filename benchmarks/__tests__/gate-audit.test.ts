@@ -223,6 +223,61 @@ describe('buildGateAudit', () => {
     expect(audit.secondOpinionThreshold).toBe(0.5);
   });
 
+  it('attributes a reviewer recovery to above-recovered and keeps its score on the row', () => {
+    const audit = buildGateAudit({
+      base,
+      positives,
+      threshold: 0.5,
+      gateThreshold: 0.5,
+      beyondRejectBelow: 0.2,
+      reviewerThreshold: 0.7,
+      verdicts,
+      reviewerOpinions: [
+        { key: '1:1', score: 0.85, recovered: true },
+        // A neutral first verdict stays neutral: a review cannot reclassify it.
+        { key: '2:2', score: 0.9, recovered: true },
+      ],
+    });
+    const counts = Object.fromEntries(
+      audit.populations.map((p) => [p.population, [p.pairs, p.positives]]),
+    );
+    expect(audit.reviewerThreshold).toBe(0.7);
+    expect(counts['above-recovered']).toStrictEqual([1, 0]);
+    expect(counts['above-rejected']).toStrictEqual([0, 0]);
+    expect(counts['above-neutral']).toStrictEqual([1, 1]);
+    expect(audit.rows[1]).toMatchObject({ index: 1, reviewer: 0.85 });
+    expect(audit.rows[2]).toMatchObject({ index: 2, reviewer: 0.9 });
+    expect(audit.rows[0]).not.toHaveProperty('reviewer');
+    // The default threshold follows the gate threshold like the second opinion's.
+    expect(build().reviewerThreshold).toBe(0.5);
+  });
+
+  it('fails loudly on a reviewer opinion that cannot be joined to a pair', () => {
+    const input = {
+      base: [0.7, 0.3],
+      positives: [true, false],
+      threshold: 0.5,
+      gateThreshold: 0.5,
+      beyondRejectBelow: 0.5,
+      verdicts: [{ key: '0:0', score: 0.1 }],
+    };
+    expect(() =>
+      buildGateAudit({
+        ...input,
+        reviewerOpinions: [{ key: '9:9', score: 0.9, recovered: true }],
+      }),
+    ).toThrow(/reviewer key .* outside 2 pairs/);
+    expect(() =>
+      buildGateAudit({
+        ...input,
+        reviewerOpinions: [
+          { key: '0:0', score: 0.9, recovered: true },
+          { key: '0:0', score: 0.8, recovered: true },
+        ],
+      }),
+    ).toThrow(/duplicate reviewer opinion/);
+  });
+
   it('fails loudly on a second opinion that cannot be joined to a pair', () => {
     const input = {
       base: [0.7, 0.3],

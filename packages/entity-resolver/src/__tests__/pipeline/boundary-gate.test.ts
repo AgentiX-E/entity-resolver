@@ -1467,3 +1467,377 @@ describe('runBoundaryGate — the second opinion', () => {
     expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([1]);
   });
 });
+
+/**
+ * Answer by endpoint: the reviewer posts to the Zhipu gateway, the first pass
+ * and the same-model second opinion to the configured DeepSeek base.
+ */
+function stubReviewer(
+  onReview: (prompt: string) => number,
+  onFirst: (prompt: string) => number,
+  onSecond: (prompt: string) => number = onReview,
+): { reviewer: { url: string; body: Record<string, unknown>; prompt: string }[] } {
+  const reviewer: { url: string; body: Record<string, unknown>; prompt: string }[] = [];
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as Record<string, unknown> & {
+      messages: { content: string }[];
+    };
+    const prompt = body.messages.map((m) => m.content).join('\n');
+    if (url.includes('bigmodel.cn')) {
+      reviewer.push({ url: url, body, prompt });
+      return Promise.resolve(answer(onReview(prompt)));
+    }
+    const score = prompt.includes('CONFLICTS, not similarities')
+      ? onSecond(prompt)
+      : onFirst(prompt);
+    return Promise.resolve(answer(score));
+  });
+  return { reviewer };
+}
+
+describe('applyGate — the independent reviewer', () => {
+  it('keeps an above-cut pair whose rejection the reviewer overruled, at its base score', () => {
+    const pairs = [pair(0, 0, 0.8), pair(1, 1, 0.7), pair(2, 2, 0.65)];
+    const verdicts = [
+      { key: '0:0', score: 0.1, side: 'above' as const },
+      { key: '1:1', score: 0.1, side: 'above' as const },
+      { key: '2:2', score: 0.1, side: 'above' as const },
+    ];
+    const kept = applyGate(pairs, verdicts, 'gate', 0.5, 0.5, 0.9, [], undefined, [
+      { key: '0:0', score: 0.9, recovered: true },
+      { key: '1:1', score: 0.3, recovered: false },
+    ]);
+    expect(kept).toStrictEqual([pairs[0]]);
+  });
+
+  it('never lets a reviewer recovery lift a below-cut pair or save a beyond rejection', () => {
+    const pairs = [pair(0, 0, 0.3), pair(1, 1, 0.95)];
+    const verdicts = [
+      { key: '0:0', score: 0.1, side: 'below' as const },
+      { key: '1:1', score: 0.1, side: 'beyond' as const },
+    ];
+    const kept = applyGate(pairs, verdicts, 'gate', 0.5, 0.5, 0.9, [], undefined, [
+      { key: '0:0', score: 0.95, recovered: true },
+      { key: '1:1', score: 0.95, recovered: true },
+    ]);
+    expect(kept).toStrictEqual([pairs[0]]);
+  });
+});
+
+describe('runBoundaryGate — the independent reviewer', () => {
+  const reviewerConfig = (overrides: Partial<BoundaryGateConfig> = {}): BoundaryGateConfig =>
+    baseConfig({ reviewer: true, reviewerApiKey: 'reviewer-key', ...overrides });
+
+  it('asks another vendor only about rejected above-margin pairs, in the conflict framing', async () => {
+    const { reviewer } = stubReviewer(
+      () => 0.9,
+      (prompt) => (prompt.includes('Alpha') ? 0.1 : 0.95),
+    );
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.95), pair(1, 1, 0.95), pair(2, 2, 0.3)],
+      { left: NAMED },
+      reviewerConfig({ pairsPerRun: 2, belowPairs: 1, reviewerBaseFloor: 0 }),
+      0.5,
+    );
+    // One review: Alpha was rejected; Beta was accepted and Gamma is below cut.
+    expect(reviewer).toHaveLength(1);
+    expect(reviewer[0]!.url).toBe('https://open.bigmodel.cn/api/paas/v4/chat/completions');
+    expect(reviewer[0]!.body.model).toBe('glm-4.7-flash');
+    expect(reviewer[0]!.body.thinking).toStrictEqual({ type: 'disabled' });
+    expect(reviewer[0]!.prompt).toContain('CONFLICTS, not similarities');
+    expect(reviewer[0]!.prompt).toContain('name: Alpha');
+    expect(reviewer[0]!.prompt).not.toContain('Gamma');
+    expect(outcome.reviewerOpinions).toStrictEqual([{ key: '0:0', score: 0.9, recovered: true }]);
+    expect(outcome.report.reviewerEvaluated).toBe(1);
+    expect(outcome.report.reviewerRecovered).toBe(1);
+    expect(outcome.report.reviewerThreshold).toBe(0.5);
+    expect(outcome.report.reviewerBaseFloor).toBe(0);
+    // The recovered pair keeps its base score and the accepted pair survives;
+    // the below-cut pair stays in the list, cut by the threshold as before.
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([0, 1, 2]);
+    expect(outcome.pairs[0]?.probability).toBe(0.95);
+  });
+
+  it('leaves the rejection standing on a neutral review verdict', async () => {
+    const { reviewer } = stubReviewer(
+      () => 0.5,
+      () => 0.1,
+    );
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.95)],
+      { left: NAMED },
+      reviewerConfig({ pairsPerRun: 1 }),
+      0.5,
+    );
+    expect(reviewer).toHaveLength(1);
+    expect(outcome.report.reviewerEvaluated).toBe(1);
+    expect(outcome.report.reviewerRecovered).toBe(0);
+    expect(outcome.reviewerOpinions).toStrictEqual([{ key: '0:0', score: 0.5, recovered: false }]);
+    expect(outcome.pairs).toStrictEqual([]);
+  });
+
+  it('honours the configured reviewer threshold', async () => {
+    stubReviewer(
+      () => 0.6,
+      () => 0.1,
+    );
+    const strict = await runBoundaryGate(
+      [pair(0, 0, 0.95)],
+      { left: NAMED },
+      reviewerConfig({ pairsPerRun: 1, reviewerThreshold: 0.7 }),
+      0.5,
+    );
+    expect(strict.report.reviewerRecovered).toBe(0);
+    expect(strict.report.reviewerThreshold).toBe(0.7);
+    expect(strict.pairs).toStrictEqual([]);
+
+    const loose = await runBoundaryGate(
+      [pair(0, 0, 0.95)],
+      { left: NAMED },
+      reviewerConfig({ pairsPerRun: 1, reviewerThreshold: 0.6 }),
+      0.5,
+    );
+    expect(loose.report.reviewerRecovered).toBe(1);
+    expect(loose.pairs.map((p) => p.rightId)).toStrictEqual([0]);
+  });
+
+  it('defaults the base floor to 0.9 and reads no weaker rejection', async () => {
+    const { reviewer } = stubReviewer(
+      () => 0.9,
+      () => 0.1,
+    );
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.6), pair(1, 1, 0.95)],
+      { left: NAMED },
+      reviewerConfig({ pairsPerRun: 2 }),
+      0.5,
+    );
+    expect(reviewer).toHaveLength(1);
+    expect(reviewer[0]!.prompt.toLowerCase()).toContain('beta');
+    expect(outcome.report.reviewerBaseFloor).toBe(0.9);
+    expect(outcome.reviewerOpinions).toStrictEqual([{ key: '1:1', score: 0.9, recovered: true }]);
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([1]);
+  });
+
+  it('does not review a rejection the calibrated policy already overruled', async () => {
+    const policy = calibrateGatePolicy([
+      ...Array.from({ length: 40 }, (_, i) => ({ base: 0.9995, verdict: 0.05, positive: i < 34 })),
+    ]);
+    const { reviewer } = stubReviewer(
+      () => 0.9,
+      () => 0.05,
+    );
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.9995)],
+      { left: NAMED },
+      reviewerConfig({ pairsPerRun: 1, policy }),
+      0.5,
+    );
+    expect(reviewer).toHaveLength(0);
+    expect(outcome.report.reviewerEvaluated).toBe(0);
+    expect(outcome.report.policyOverruledRejections).toBe(1);
+    // The policy kept the pair; that keep is not a reviewer recovery.
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([0]);
+  });
+
+  it('spares the same-model second opinion a rejection the reviewer recovered', async () => {
+    const { reviewer } = stubReviewer(
+      (prompt) => (prompt.toLowerCase().includes('alpha') ? 0.95 : 0.2),
+      () => 0.1,
+      () => 0.95,
+    );
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.96), pair(1, 1, 0.96)],
+      { left: NAMED },
+      reviewerConfig({
+        pairsPerRun: 2,
+        reviewerBaseFloor: 0,
+        secondOpinion: true,
+        secondOpinionBaseFloor: 0,
+      }),
+      0.5,
+    );
+    expect(reviewer).toHaveLength(2);
+    // Alpha recovered by the reviewer; Beta still rejected, so only Beta is re-asked.
+    expect(outcome.reviewerOpinions).toStrictEqual([
+      { key: '0:0', score: 0.95, recovered: true },
+      { key: '1:1', score: 0.2, recovered: false },
+    ]);
+    expect(outcome.secondOpinions).toStrictEqual([{ key: '1:1', score: 0.95, recovered: true }]);
+    expect(outcome.report.reviewerRecovered).toBe(1);
+    expect(outcome.report.secondOpinionEvaluated).toBe(1);
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([0, 1]);
+  });
+
+  it('counts the reviewer tokens and keeps the free model at zero cost', async () => {
+    const outcome = await (async () => {
+      const { reviewer } = stubReviewer(
+        () => 0.9,
+        () => 0.1,
+      );
+      const result = await runBoundaryGate(
+        [pair(0, 0, 0.95)],
+        { left: NAMED },
+        reviewerConfig({ pairsPerRun: 1 }),
+        0.5,
+      );
+      expect(reviewer).toHaveLength(1);
+      return result;
+    })();
+    // 11 + 3 (first pass) + 11 + 3 (review) tokens. The only bill is the
+    // first pass's DeepSeek call: 11 prompt + 3 completion = $0.000002; the
+    // free flash review adds its tokens at zero cost.
+    expect(outcome.report.promptTokens).toBe(22);
+    expect(outcome.report.completionTokens).toBe(6);
+    expect(outcome.report.costUSD).toBe(0.000002);
+  });
+
+  it('carries the reviewer model, gateway and batching into its own request', async () => {
+    const calls: { url: string; body: Record<string, unknown>; prompt: string }[] = [];
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown> & {
+        messages: { content: string }[];
+      };
+      const prompt = body.messages.map((m) => m.content).join('\n');
+      calls.push({ url: url, body, prompt });
+      return Promise.resolve(answer(prompt.includes('CONFLICTS') ? 0.9 : 0.1));
+    });
+    await runBoundaryGate(
+      [pair(0, 0, 0.95)],
+      { left: NAMED },
+      reviewerConfig({
+        pairsPerRun: 1,
+        reviewerProvider: 'zhipu',
+        reviewerModel: 'glm-4.7-flashx',
+        reviewerBaseUrl: 'https://review.invalid/v4',
+        pairsPerPrompt: 1,
+        circuitBreakerThreshold: 2,
+      }),
+      0.5,
+    );
+    const review = calls.find((call) => call.prompt.includes('CONFLICTS'));
+    // The reviewer's base URL is its own: it never inherits the first pass's.
+    expect(review?.url).toBe('https://review.invalid/v4/chat/completions');
+    expect(review?.body.model).toBe('glm-4.7-flashx');
+    expect(calls[0]!.url).toBe('https://gate.invalid/v1/chat/completions');
+  });
+
+  it('falls back to the scorer defaults when no provider or retry settings are given', async () => {
+    const { reviewer } = stubReviewer(
+      () => 0.9,
+      () => 0.1,
+    );
+    const config: BoundaryGateConfig = {
+      apiKey: 'test-key',
+      apiBaseUrl: 'https://gate.invalid/v1',
+      reviewer: true,
+      reviewerApiKey: 'reviewer-key',
+      pairsPerRun: 1,
+    };
+    const outcome = await runBoundaryGate([pair(0, 0, 0.95)], { left: NAMED }, config, 0.5);
+    expect(outcome.report.reviewerRecovered).toBe(1);
+    expect(reviewer).toHaveLength(1);
+  });
+
+  it('counts a reviewer reply without usage as costing no tokens', async () => {
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { messages: { content: string }[] };
+      const prompt = body.messages.map((m) => m.content).join('\n');
+      if (url.includes('bigmodel.cn')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              choices: [{ message: { content: JSON.stringify({ score: 0.9, reasoning: 'ok' }) } }],
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      expect(prompt.includes('CONFLICTS, not similarities')).toBe(false);
+      return Promise.resolve(answer(0.1));
+    });
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.95)],
+      { left: NAMED },
+      reviewerConfig({ pairsPerRun: 1 }),
+      0.5,
+    );
+    expect(outcome.report.reviewerRecovered).toBe(1);
+    expect(outcome.report.promptTokens).toBe(11);
+    expect(outcome.report.completionTokens).toBe(3);
+  });
+
+  it('stops the reviewer at the token budget', async () => {
+    const { reviewer } = stubReviewer(
+      () => 0.9,
+      () => 0.1,
+    );
+    const pairs = Array.from({ length: 5 }, (_, i) => pair(i, i, 0.9 + i * 0.01));
+    const outcome = await runBoundaryGate(
+      pairs,
+      { left: NAMED },
+      reviewerConfig({ pairsPerRun: 5, tokenBudget: 70 }),
+      0.5,
+    );
+    expect(outcome.report.evaluated).toBe(5);
+    expect(outcome.report.reviewerEvaluated).toBe(0);
+    expect(outcome.report.stoppedForBudget).toBe(true);
+    expect(reviewer).toHaveLength(0);
+  });
+
+  it('requires its own API key when enabled', async () => {
+    await expect(
+      runBoundaryGate([pair(0, 0, 0.95)], { left: RECORDS }, baseConfig({ reviewer: true }), 0.5),
+    ).rejects.toThrow(/reviewerApiKey/);
+  });
+
+  it('refuses a reviewer on the first pass’s own provider', async () => {
+    await expect(
+      runBoundaryGate(
+        [pair(0, 0, 0.95)],
+        { left: RECORDS },
+        baseConfig({ reviewer: true, reviewerApiKey: 'k', reviewerProvider: 'deepseek' }),
+        0.5,
+      ),
+    ).rejects.toThrow(/reviewerProvider must differ/);
+  });
+
+  it('refuses a reviewer threshold or base floor outside [0, 1]', async () => {
+    for (const bad of [-0.1, 1.1, Number.NaN]) {
+      await expect(
+        runBoundaryGate(
+          [pair(0, 0, 0.95)],
+          { left: RECORDS },
+          reviewerConfig({ reviewerThreshold: bad }),
+          0.5,
+        ),
+      ).rejects.toThrow(/reviewerThreshold/);
+      await expect(
+        runBoundaryGate(
+          [pair(0, 0, 0.95)],
+          { left: RECORDS },
+          reviewerConfig({ reviewerBaseFloor: bad }),
+          0.5,
+        ),
+      ).rejects.toThrow(/reviewerBaseFloor/);
+    }
+  });
+
+  it('reports the reviewer fields as off by default', async () => {
+    stubReviewer(
+      () => 0.9,
+      () => 0.1,
+    );
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.95)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1 }),
+      0.5,
+    );
+    expect(outcome.reviewerOpinions).toStrictEqual([]);
+    expect(outcome.report.reviewerEvaluated).toBe(0);
+    expect(outcome.report.reviewerRecovered).toBe(0);
+    expect(outcome.report.reviewerThreshold).toBe(0.5);
+    expect(outcome.report.reviewerBaseFloor).toBe(0.9);
+  });
+});

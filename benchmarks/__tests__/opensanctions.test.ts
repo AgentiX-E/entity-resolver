@@ -316,6 +316,57 @@ describe('bounded LLM gate on the pairwise board', () => {
     });
   });
 
+  it('routes above-cut rejections through the independent reviewer and reports its recovery', async () => {
+    const server = createServer((request, response) => {
+      let body = '';
+      request.on('data', (chunk: Buffer) => {
+        body += chunk.toString();
+      });
+      request.on('end', () => {
+        const score = body.includes('CONFLICTS, not similarities') ? 0.95 : 0.1;
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            choices: [
+              { message: { content: JSON.stringify({ score, reasoning: 'synthetic verdict' }) } },
+            ],
+            usage: { prompt_tokens: 17, completion_tokens: 5 },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const reading = await scoreOpenSanctionsPairs(pairs, {
+        randomPairs: 200,
+        gate: {
+          apiKey: 'test-key',
+          apiBaseUrl: `http://127.0.0.1:${port}/v1`,
+          pairsPerRun: 2,
+          threshold: 0.5,
+          reviewer: true,
+          reviewerApiKey: 'reviewer-key',
+          reviewerBaseUrl: `http://127.0.0.1:${port}/v1`,
+          reviewerBaseFloor: 0,
+        },
+      });
+      const gate = reading.gate!;
+      expect(gate.rejected).toBeGreaterThan(0);
+      expect(gate.reviewerEvaluated).toBe(gate.rejected);
+      expect(gate.reviewerRecovered).toBe(gate.evaluated);
+      expect(gate.reviewerThreshold).toBe(0.5);
+      expect(gate.reviewerBaseFloor).toBe(0);
+      // Every rejection recovered: the gated ranking is the unfiltered one.
+      expect(gate.gatedPairs).toBe(reading.pairs);
+      const markdown = renderOpenSanctionsMarkdown({ ...reading, sample: 'synthetic-reviewer' });
+      expect(markdown).toContain('reviewed by an independent model');
+      expect(markdown).toContain(`${gate.reviewerRecovered} recovered at verdict >= 0.5`);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it('keeps accepted boundary pairs unchanged', async () => {
     await withFakeProvider(0.95, async (baseUrl) => {
       const reading = await scoreOpenSanctionsPairs(pairs, {
@@ -626,6 +677,94 @@ describe('gateOptionsFromFlags', () => {
     );
   });
 
+  it('parses the independent reviewer flags and resolves its own vendor key', () => {
+    const options = gateOptionsFromFlags(
+      read({
+        gate: '1',
+        'gate-reviewer': ' true ',
+        'gate-reviewer-provider': ' zhipu ',
+        'gate-reviewer-model': ' glm-4.7-flash ',
+        'gate-reviewer-base-url': ' https://review.invalid/v4 ',
+        'gate-reviewer-threshold': ' 0.6 ',
+        'gate-reviewer-floor': ' 0.95 ',
+      }),
+      { DEEPSEEK_API_KEY: 'first-key', ZHIPU_API_KEY: 'zhipu-key' },
+    );
+    expect(options).toStrictEqual({
+      apiKey: 'first-key',
+      reviewer: true,
+      reviewerProvider: 'zhipu',
+      reviewerModel: 'glm-4.7-flash',
+      reviewerApiKey: 'zhipu-key',
+      reviewerBaseUrl: 'https://review.invalid/v4',
+      reviewerThreshold: 0.6,
+      reviewerBaseFloor: 0.95,
+    });
+  });
+
+  it('defaults the reviewer to Zhipu and demands its own key only when it is on', () => {
+    expect(
+      gateOptionsFromFlags(read({ gate: '1', 'gate-reviewer': '1' }), {
+        DEEPSEEK_API_KEY: 'first-key',
+        ZHIPU_API_KEY: 'zhipu-key',
+      }),
+    ).toStrictEqual({ apiKey: 'first-key', reviewer: true, reviewerApiKey: 'zhipu-key' });
+    expect(() =>
+      gateOptionsFromFlags(read({ gate: '1', 'gate-reviewer': '1' }), { DEEPSEEK_API_KEY: 'k' }),
+    ).toThrow(/ZHIPU_API_KEY/);
+    expect(gateOptionsFromFlags(read({ gate: '1', 'gate-reviewer': 'false' }), env)).toStrictEqual({
+      apiKey: 'test-key',
+      reviewer: false,
+    });
+  });
+
+  it('reads the reviewer key from the chosen provider’s environment variable', () => {
+    const reviewerEnv = {
+      DEEPSEEK_API_KEY: 'first-key',
+      OPENAI_API_KEY: 'openai-key',
+      ANTHROPIC_API_KEY: 'anthropic-key',
+    };
+    expect(
+      gateOptionsFromFlags(
+        read({ gate: '1', 'gate-reviewer': '1', 'gate-reviewer-provider': 'deepseek' }),
+        reviewerEnv,
+      ),
+    ).toStrictEqual({
+      apiKey: 'first-key',
+      reviewer: true,
+      reviewerProvider: 'deepseek',
+      reviewerApiKey: 'first-key',
+    });
+    expect(
+      gateOptionsFromFlags(
+        read({ gate: '1', 'gate-reviewer': '1', 'gate-reviewer-provider': 'openai' }),
+        reviewerEnv,
+      ),
+    ).toStrictEqual({
+      apiKey: 'first-key',
+      reviewer: true,
+      reviewerProvider: 'openai',
+      reviewerApiKey: 'openai-key',
+    });
+    expect(
+      gateOptionsFromFlags(
+        read({ gate: '1', 'gate-reviewer': '1', 'gate-reviewer-provider': 'anthropic' }),
+        reviewerEnv,
+      ),
+    ).toStrictEqual({
+      apiKey: 'first-key',
+      reviewer: true,
+      reviewerProvider: 'anthropic',
+      reviewerApiKey: 'anthropic-key',
+    });
+    expect(() =>
+      gateOptionsFromFlags(
+        read({ gate: '1', 'gate-reviewer': '1', 'gate-reviewer-provider': 'ollama' }),
+        reviewerEnv,
+      ),
+    ).toThrow(/no key variable/);
+  });
+
   it('rejects malformed numeric limits and empty text flags', () => {
     for (const [name, value] of [
       ['gate-pairs', '0'],
@@ -657,6 +796,15 @@ describe('gateOptionsFromFlags', () => {
       ['gate-batch', '0'],
       ['gate-batch', '1.5'],
       ['gate-audit', 'maybe'],
+      ['gate-reviewer', 'maybe'],
+      ['gate-reviewer-threshold', '-0.1'],
+      ['gate-reviewer-threshold', '1.1'],
+      ['gate-reviewer-threshold', 'NaN'],
+      ['gate-reviewer-threshold', 'abc'],
+      ['gate-reviewer-floor', '-0.1'],
+      ['gate-reviewer-floor', '1.1'],
+      ['gate-reviewer-floor', 'NaN'],
+      ['gate-reviewer-floor', 'abc'],
     ] as const) {
       expect(() => gateOptionsFromFlags(read({ gate: '1', [name]: value }), env)).toThrow(
         new RegExp(`--${name}`),
@@ -667,7 +815,14 @@ describe('gateOptionsFromFlags', () => {
         /--gate-threshold/,
       );
     }
-    for (const name of ['gate-provider', 'gate-model', 'gate-base-url']) {
+    for (const name of [
+      'gate-provider',
+      'gate-model',
+      'gate-base-url',
+      'gate-reviewer-provider',
+      'gate-reviewer-model',
+      'gate-reviewer-base-url',
+    ]) {
       expect(() => gateOptionsFromFlags(read({ gate: '1', [name]: '  ' }), env)).toThrow(
         new RegExp(`--${name}`),
       );

@@ -15,6 +15,8 @@ import {
   DEFAULT_MAX_TOKENS_PER_PAIR,
   DEFAULT_PAIRS_PER_RUN,
   DEFAULT_PROMOTION_THRESHOLD,
+  DEFAULT_REVIEWER_BASE_FLOOR,
+  DEFAULT_SECOND_OPINION_BASE_FLOOR,
   PROMOTED_PROBABILITY,
   PROMOTED_WEIGHT_BITS,
 } from '../../packages/entity-resolver/dist/index.js';
@@ -27,6 +29,8 @@ describe('shipped gate defaults agree with the measured optimum', () => {
     expect(DEFAULT_GATE_TOKEN_BUDGET).toBe(800_000);
     expect(DEFAULT_MAX_TOKENS_PER_PAIR).toBe(900);
     expect(DEFAULT_PROMOTION_THRESHOLD).toBe(0.9);
+    expect(DEFAULT_SECOND_OPINION_BASE_FLOOR).toBe(0.999);
+    expect(DEFAULT_REVIEWER_BASE_FLOOR).toBe(0.9);
   });
 
   it('keeps the two-sided promotion floor at one bit (2/3 probability)', () => {
@@ -71,6 +75,21 @@ describe('shipped gate defaults agree with the measured optimum', () => {
       // The calibrated policy arm is opt-in and takes a labelled audit path.
       expect(text, file).toContain('gate_policy:');
       expect(text, file).toContain('--gate-policy=');
+      // The independent reviewer is an opt-in arm on another vendor's model
+      // and its own key, with the measured floor as the default.
+      expect(text, file).toContain('gate_reviewer:');
+      expect(text, file).toContain('gate_reviewer_provider:');
+      expect(text, file).toContain('gate_reviewer_model:');
+      expect(text, file).toContain('gate_reviewer_threshold:');
+      expect(text, file).toContain('gate_reviewer_floor:');
+      expect(text, file).toContain('--gate-reviewer=');
+      expect(text, file).toContain('--gate-reviewer-provider=');
+      expect(text, file).toContain('--gate-reviewer-model=');
+      expect(text, file).toContain('--gate-reviewer-threshold=');
+      expect(text, file).toContain('--gate-reviewer-floor=');
+      expect(text, file).toContain('ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}');
+      expect(text, file).toContain(`default: '${DEFAULT_REVIEWER_BASE_FLOOR}'`);
+      expect(text, file).toContain("default: 'glm-4.7-flash'");
     }
   });
 });

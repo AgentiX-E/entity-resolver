@@ -505,6 +505,14 @@ export interface TgtmGateReading {
   readonly secondOpinionThreshold: number;
   /** Base score an above-margin rejection needed to be re-asked. */
   readonly secondOpinionBaseFloor: number;
+  /** Above-margin rejections sent to the independent reviewer (0 when off). */
+  readonly reviewerEvaluated: number;
+  /** Rejections the independent reviewer overruled and kept (0 when off). */
+  readonly reviewerRecovered: number;
+  /** Score the independent reviewer needed to overrule a rejection. */
+  readonly reviewerThreshold: number;
+  /** Base score a rejection needed before the independent reviewer read it. */
+  readonly reviewerBaseFloor: number;
   /** Above-margin rejections the calibrated policy kept instead. */
   readonly policyOverruledRejections: number;
   /** Acceptances the calibrated policy dropped instead. */
@@ -595,6 +603,9 @@ export function renderTgtmMarkdown(report: TgtmBoardReport): string {
               : '') +
             (report.gate.secondOpinionEvaluated > 0
               ? `; ${report.gate.secondOpinionEvaluated} rejected above-cut pairs re-asked with the conflict prompt, ${report.gate.secondOpinionRecovered} recovered at verdict >= ${report.gate.secondOpinionThreshold}`
+              : '') +
+            (report.gate.reviewerEvaluated > 0
+              ? `; ${report.gate.reviewerEvaluated} rejected above-cut pairs reviewed by an independent model, ${report.gate.reviewerRecovered} recovered at verdict >= ${report.gate.reviewerThreshold}`
               : '') +
             (report.gate.policyOverruledRejections > 0 || report.gate.policyOverruledAcceptances > 0
               ? `; the calibrated policy overruled ${report.gate.policyOverruledRejections} rejection(s) and ${report.gate.policyOverruledAcceptances} acceptance(s)`
@@ -728,6 +739,25 @@ export async function runTgtmCompanyBoard(
         ...(gateOptions.secondOpinionBaseFloor === undefined
           ? {}
           : { secondOpinionBaseFloor: gateOptions.secondOpinionBaseFloor }),
+        ...(gateOptions.reviewer === undefined ? {} : { reviewer: gateOptions.reviewer }),
+        ...(gateOptions.reviewerProvider === undefined
+          ? {}
+          : { reviewerProvider: gateOptions.reviewerProvider }),
+        ...(gateOptions.reviewerModel === undefined
+          ? {}
+          : { reviewerModel: gateOptions.reviewerModel }),
+        ...(gateOptions.reviewerApiKey === undefined
+          ? {}
+          : { reviewerApiKey: gateOptions.reviewerApiKey }),
+        ...(gateOptions.reviewerBaseUrl === undefined
+          ? {}
+          : { reviewerBaseUrl: gateOptions.reviewerBaseUrl }),
+        ...(gateOptions.reviewerThreshold === undefined
+          ? {}
+          : { reviewerThreshold: gateOptions.reviewerThreshold }),
+        ...(gateOptions.reviewerBaseFloor === undefined
+          ? {}
+          : { reviewerBaseFloor: gateOptions.reviewerBaseFloor }),
         ...(gateOptions.policy === undefined ? {} : { policy: gateOptions.policy }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
@@ -768,6 +798,10 @@ export async function runTgtmCompanyBoard(
       secondOpinionRecovered: report.secondOpinionRecovered,
       secondOpinionThreshold: report.secondOpinionThreshold,
       secondOpinionBaseFloor: report.secondOpinionBaseFloor,
+      reviewerEvaluated: report.reviewerEvaluated,
+      reviewerRecovered: report.reviewerRecovered,
+      reviewerThreshold: report.reviewerThreshold,
+      reviewerBaseFloor: report.reviewerBaseFloor,
       policyOverruledRejections: report.policyOverruledRejections,
       policyOverruledAcceptances: report.policyOverruledAcceptances,
       unparseable: report.unparseable,
@@ -797,6 +831,12 @@ export async function runTgtmCompanyBoard(
               promotionThreshold: report.promotionThreshold,
               secondOpinionThreshold: report.secondOpinionThreshold,
               secondOpinions: outcome.secondOpinions as readonly {
+                key: string;
+                score: number;
+                recovered: boolean;
+              }[],
+              reviewerThreshold: report.reviewerThreshold,
+              reviewerOpinions: outcome.reviewerOpinions as readonly {
                 key: string;
                 score: number;
                 recovered: boolean;

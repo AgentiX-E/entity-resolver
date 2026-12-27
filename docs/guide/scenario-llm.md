@@ -130,6 +130,22 @@ they were measured, not assumed:
   own audit, e.g. `calibrateGatePolicy(auditRows)`; the benchmark side fits
   it from a report's `gate.audit.rows` via `--gate-policy=<report>`. The
   report adds `policyOverruledRejections` and `policyOverruledAcceptances`.
+- `reviewer`: re-ask above-margin rejections with an **independent reviewer**
+  from another vendor — by default Zhipu GLM-4.7-Flash (free), which needs its
+  own `reviewerApiKey` and is refused when `reviewerProvider` equals the first
+  pass's provider. It asks the same conflict-framed question as the second
+  opinion, so a rejection survives only when two independent models agree it
+  stands; the reviewer runs first and a rejection it recovers is not re-asked
+  by the same-model second opinion. `reviewerThreshold` (default
+  `gateThreshold`) is the score it needs to overrule a rejection and
+  `reviewerBaseFloor` (default 0.9) limits the review to confident rejections
+  (pass 0 to review every rejection). Zhipu requests carry
+  `thinking: { type: 'disabled' }` because the GLM-4.7 family thinks by default
+  and a thinking turn spends the completion cap before it writes the JSON
+  verdict; no other provider sees the field. The reviewer never inherits the
+  first pass's base URL; `reviewerBaseUrl` or `reviewerModel` selects another
+  gateway or a paid GLM model, priced per model id (`glm-4.7-flash` is free,
+  `glm-4.7-flashx` $0.07/$0.40, `glm-4.7` $0.60/$2.20 per 1M tokens).
 
 ### The report
 
@@ -157,6 +173,10 @@ interface BoundaryGateReport {
   secondOpinionRecovered: number; //   …and the overruled rejections kept
   secondOpinionThreshold: number; // verdict a second opinion needed to overrule
   secondOpinionBaseFloor: number; // base a rejection needed to be re-asked (default 0.999)
+  reviewerEvaluated: number; // above-cut rejections sent to the independent reviewer (0 when off)
+  reviewerRecovered: number; //   …and the rejections it overruled
+  reviewerThreshold: number; // verdict the reviewer needed to overrule
+  reviewerBaseFloor: number; // base a rejection needed for review (default 0.9)
   policyOverruledRejections: number; // above-margin rejections a calibrated policy kept
   policyOverruledAcceptances: number; // acceptances a calibrated policy dropped
   promptTokens: number;
@@ -178,7 +198,9 @@ negatives needs, and what lets a paid run be replayed offline against a
 different rule. When `secondOpinion` is on, `outcome.secondOpinions` carries the
 conflict-framed re-ask of each above-cut rejection — `{ key, score, recovered }`
 — so the audit can attribute a pair to `above-recovered` instead of
-`above-rejected`, and the replay can price the rule without paying again.
+`above-rejected`, and the replay can price the rule without paying again. The
+independent reviewer's answers travel the same way in
+`outcome.reviewerOpinions`.
 
 ## Why not a score band
 
@@ -309,8 +331,8 @@ The in-memory `linkRecords` takes the same `boundaryGate` option on its
 ## Providers
 
 The gate is provider-agnostic: `deepseek` (default), `openai`, `anthropic`,
-`ollama`, or any OpenAI-compatible endpoint via `provider: 'custom'` plus
-`apiBaseUrl`.
+`ollama`, `zhipu`, or any OpenAI-compatible endpoint via `provider: 'custom'`
+plus `apiBaseUrl`.
 
 ```typescript
 // A local model: no per-token cost, no data leaves the machine.
@@ -330,7 +352,8 @@ decision.
 
 `dedupe` and `match` (alias `link`) expose the gate as opt-in flags. The key is
 read from `DEEPSEEK_API_KEY` — never from a flag — and every limit defaults to
-the shipped, measured value, so the CLI cannot drift from the library:
+the shipped, measured value, so the CLI cannot drift from the library. The
+independent reviewer, when enabled, reads its own `ZHIPU_API_KEY`:
 
 ```bash
 export DEEPSEEK_API_KEY=sk-...
@@ -349,6 +372,10 @@ entity-resolver match left.csv right.csv --use-llm \
 | `--gate-second-opinion`        | re-ask above-cut rejections with the conflict prompt       | off                 |
 | `--gate-second-opinion-threshold N` | verdict a second opinion needs to keep a rejected pair (0-1) | `gateThreshold` (0.5) |
 | `--gate-second-opinion-floor N` | only re-ask rejections whose base probability is >= N (0 = all) | 0.999 |
+| `--gate-reviewer`               | re-ask above-cut rejections with the independent Zhipu reviewer (reads `ZHIPU_API_KEY`) | off |
+| `--gate-reviewer-model <id>`    | reviewer model id                                          | `glm-4.7-flash`     |
+| `--gate-reviewer-threshold N`   | verdict the reviewer needs to keep a rejected pair (0-1)   | `gateThreshold` (0.5) |
+| `--gate-reviewer-floor N`       | only review rejections whose base probability is >= N (0 = all) | 0.9 |
 | `--gate-budget N`              | total token ceiling for the run                            | 800000              |
 | `--gate-max-tokens N`          | completion cap per pair                                    | 900                 |
 | `--gate-batch N`               | pairs per prompt                                           | 1                   |

@@ -313,8 +313,12 @@ async function cmdExtract(args: string[]): Promise<void> {
 /** Report what the boundary gate read and spent, when one ran. */
 function logGateSummary(gate: BoundaryGateReport | undefined): void {
   if (gate === undefined) return;
+  const review =
+    gate.reviewerEvaluated > 0
+      ? `, ${gate.reviewerEvaluated} reviewed, ${gate.reviewerRecovered} recovered`
+      : '';
   console.log(
-    `Boundary gate: ${gate.evaluated} pairs read, ${gate.rejected} rejected, ${gate.promoted} promoted, $${gate.costUSD.toFixed(6)}`,
+    `Boundary gate: ${gate.evaluated} pairs read, ${gate.rejected} rejected, ${gate.promoted} promoted${review}, $${gate.costUSD.toFixed(6)}`,
   );
 }
 
@@ -386,6 +390,16 @@ async function gateConfigFromArgs(args: string[]): Promise<BoundaryGateConfig | 
   const secondOpinion = parseSwitchFlag(args, '--gate-second-opinion');
   const secondOpinionThreshold = parseFractionFlag(args, '--gate-second-opinion-threshold');
   const secondOpinionBaseFloor = parseFractionFlag(args, '--gate-second-opinion-floor');
+  const reviewer = parseSwitchFlag(args, '--gate-reviewer');
+  const reviewerThreshold = parseFractionFlag(args, '--gate-reviewer-threshold');
+  const reviewerBaseFloor = parseFractionFlag(args, '--gate-reviewer-floor');
+  const reviewerModel = parseStringFlag(args, '--gate-reviewer-model');
+  // An independent reviewer is another vendor's model and authenticates with
+  // its own key; the first pass's DeepSeek key is never reused for it.
+  const reviewerKey = process.env.ZHIPU_API_KEY;
+  if (reviewer && (reviewerKey === undefined || reviewerKey.trim().length === 0)) {
+    throw new Error('--gate-reviewer requires ZHIPU_API_KEY in the environment');
+  }
   return {
     apiKey,
     provider: 'deepseek',
@@ -399,6 +413,12 @@ async function gateConfigFromArgs(args: string[]): Promise<BoundaryGateConfig | 
     ...(secondOpinion ? { secondOpinion: true } : {}),
     ...(secondOpinionThreshold === undefined ? {} : { secondOpinionThreshold }),
     ...(secondOpinionBaseFloor === undefined ? {} : { secondOpinionBaseFloor }),
+    ...(reviewer && reviewerKey !== undefined
+      ? { reviewer: true, reviewerProvider: 'zhipu' as const, reviewerApiKey: reviewerKey }
+      : {}),
+    ...(reviewerThreshold === undefined ? {} : { reviewerThreshold }),
+    ...(reviewerBaseFloor === undefined ? {} : { reviewerBaseFloor }),
+    ...(reviewerModel === undefined ? {} : { reviewerModel }),
   };
 }
 
@@ -472,6 +492,14 @@ LLM options (dedupe, match):
   --gate-second-opinion-floor N
                         Only re-ask rejections whose base probability is >= N (default: 0.999;
                         0 re-asks every rejection)
+  --gate-reviewer       Re-ask above-cut rejections with an independent Zhipu GLM reviewer
+                        (default: off; reads ZHIPU_API_KEY from the environment)
+  --gate-reviewer-model <id>
+                        Model id for the reviewer (default: glm-4.7-flash, free)
+  --gate-reviewer-threshold N
+                        Verdict the reviewer needs to keep a rejected pair (default: 0.5)
+  --gate-reviewer-floor N
+                        Only review rejections whose base probability is >= N (default: 0.9)
 
 TUI Renderers (imported programmatically):
   renderWaterfallTUI    Render match weight waterfall chart

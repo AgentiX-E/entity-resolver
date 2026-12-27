@@ -21,10 +21,13 @@ import type { ILogger } from '../interfaces/ILogger.js';
 // ═══════════════════════════════════════════════════════════════
 
 /** Supported LLM providers. */
-export type LLMProviderKind = 'deepseek' | 'openai' | 'anthropic' | 'ollama' | 'custom';
+export type LLMProviderKind = 'deepseek' | 'openai' | 'anthropic' | 'ollama' | 'zhipu' | 'custom';
 
 /** How the pair prompt frames the matching question. */
 export type PromptStyle = 'similarity' | 'conflict';
+
+/** Chain-of-thought switch for providers that expose one. */
+export type ThinkingMode = 'enabled' | 'disabled';
 
 /** Provider-specific defaults. */
 interface ProviderDefaults {
@@ -61,6 +64,15 @@ const PROVIDER_DEFAULTS: Readonly<Record<LLMProviderKind, ProviderDefaults>> = {
     inputPricePer1M: 0,
     outputPricePer1M: 0,
   },
+  // GLM-4.7-Flash is the free 30B-class chat model on the BigModel API; the
+  // paid GLM-4.7 variants are selected by passing their model id. A second
+  // vendor is an independent reviewer, not a different prompt on the same one.
+  zhipu: {
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    model: 'glm-4.7-flash',
+    inputPricePer1M: 0,
+    outputPricePer1M: 0,
+  },
   custom: {
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
@@ -68,6 +80,33 @@ const PROVIDER_DEFAULTS: Readonly<Record<LLMProviderKind, ProviderDefaults>> = {
     outputPricePer1M: 0.28,
   },
 };
+
+/**
+ * Per-model prices (USD per 1M tokens) for providers whose price depends on
+ * the model id rather than the vendor.
+ *
+ * Zhipu prices the GLM family per model: `glm-4.7-flash` is free while the
+ * paid variants run from $0.07/$0.40 (flashx) to $0.60/$2.24 (glm-4.7). A
+ * provider-level table would report a paid reviewer as $0 — a cost claim that
+ * is wrong is worse than no claim, so the model id decides the price when it
+ * is known and the provider default applies otherwise.
+ */
+const MODEL_PRICES: Readonly<
+  Record<string, { readonly inputPricePer1M: number; readonly outputPricePer1M: number }>
+> = {
+  'glm-4.7-flash': { inputPricePer1M: 0, outputPricePer1M: 0 },
+  'glm-4.7-flashx': { inputPricePer1M: 0.07, outputPricePer1M: 0.4 },
+  'glm-4.7': { inputPricePer1M: 0.6, outputPricePer1M: 2.2 },
+  'glm-5.3-flash': { inputPricePer1M: 0.15, outputPricePer1M: 0.5 },
+};
+
+/** The price actually charged for one provider/model pair. */
+function priceFor(
+  provider: LLMProviderKind,
+  model: string,
+): { readonly inputPricePer1M: number; readonly outputPricePer1M: number } {
+  return MODEL_PRICES[model] ?? PROVIDER_DEFAULTS[provider];
+}
 
 /** LLM provider configuration. */
 export interface LLMScorerProviderConfig {
@@ -116,6 +155,16 @@ export interface LLMScorerProviderConfig {
    * stay comparable with the first pass.
    */
   readonly promptStyle?: PromptStyle;
+  /**
+   * Chain-of-thought switch (default: off on Zhipu, unset elsewhere).
+   *
+   * The GLM-4.7 family enables thinking by default and a JSON score answer is
+   * not a reasoning task: a thinking turn spends the completion cap before it
+   * writes the verdict. The scorer therefore sends
+   * `thinking: { type: 'disabled' }` to Zhipu unless the caller asks for
+   * reasoning explicitly; other providers never see the field.
+   */
+  readonly thinking?: ThinkingMode;
   /** Maximum retry attempts on transient failures. Default: 3. */
   readonly maxRetries?: number;
   /** Base delay for exponential backoff (ms). Default: 1000. */
@@ -224,20 +273,22 @@ const TOKENS_PER_FIELD = 8;
  * @param pairCount — Number of record pairs to score
  * @param averageFieldsPerRecord — Average number of fields per record
  * @param provider — LLM provider for pricing
+ * @param model — Model id whose price overrides the provider default, when known
  */
 export function estimateLLMCost(
   pairCount: number,
   averageFieldsPerRecord: number,
   provider: LLMProviderKind = 'deepseek',
+  model?: string,
 ): LLMCostEstimate {
-  const defaults = PROVIDER_DEFAULTS[provider];
+  const prices = model === undefined ? PROVIDER_DEFAULTS[provider] : priceFor(provider, model);
   // Prompt: system + instructions + 2 records × fields
   const promptTokens = pairCount * (50 + 2 * averageFieldsPerRecord * TOKENS_PER_FIELD);
   // Completion: ~20 tokens per pair for JSON response
   const completionTokens = pairCount * 20;
 
-  const inputCost = (promptTokens / 1_000_000) * defaults.inputPricePer1M;
-  const outputCost = (completionTokens / 1_000_000) * defaults.outputPricePer1M;
+  const inputCost = (promptTokens / 1_000_000) * prices.inputPricePer1M;
+  const outputCost = (completionTokens / 1_000_000) * prices.outputPricePer1M;
 
   return {
     estimatedPromptTokens: promptTokens,
@@ -250,10 +301,11 @@ function computeCost(
   promptTokens: number,
   completionTokens: number,
   provider: LLMProviderKind,
+  model: string,
 ): number {
-  const defaults = PROVIDER_DEFAULTS[provider];
-  const inputCost = (promptTokens / 1_000_000) * defaults.inputPricePer1M;
-  const outputCost = (completionTokens / 1_000_000) * defaults.outputPricePer1M;
+  const prices = priceFor(provider, model);
+  const inputCost = (promptTokens / 1_000_000) * prices.inputPricePer1M;
+  const outputCost = (completionTokens / 1_000_000) * prices.outputPricePer1M;
   return Math.round((inputCost + outputCost) * 1e6) / 1e6;
 }
 
@@ -372,6 +424,7 @@ export async function scoreWithLLM(
     }));
   }
 
+  const thinking = config.thinking ?? (provider === 'zhipu' ? 'disabled' : undefined);
   const sharedState: SharedState = {
     apiBase,
     apiKey: config.apiKey,
@@ -381,6 +434,9 @@ export async function scoreWithLLM(
     batchSize: config.batchSize ?? 5,
     pairsPerPrompt,
     promptStyle: config.promptStyle ?? 'similarity',
+    // Thinking is off by default on Zhipu and unset everywhere else: the
+    // field is described only for providers that define it.
+    ...(thinking === undefined ? {} : { thinking }),
     maxRetries,
     retryBaseMs,
     circuit,
@@ -471,7 +527,12 @@ async function processBatches(
               cost: {
                 promptTokens: share.promptTokens,
                 completionTokens: share.completionTokens,
-                costUSD: computeCost(share.promptTokens, share.completionTokens, state.provider),
+                costUSD: computeCost(
+                  share.promptTokens,
+                  share.completionTokens,
+                  state.provider,
+                  state.model,
+                ),
               },
             }),
           });
@@ -541,6 +602,7 @@ interface SharedState {
   batchSize: number;
   pairsPerPrompt: number;
   promptStyle: PromptStyle;
+  thinking?: ThinkingMode;
   maxRetries: number;
   retryBaseMs: number;
   circuit: CircuitState;
@@ -558,7 +620,14 @@ async function callLLMWithRetry(prompt: string, state: SharedState): Promise<LLM
   // trailing "unreachable" error.
   for (let attempt = 0; ; attempt++) {
     try {
-      return await callLLM(state.apiBase, state.apiKey, state.model, prompt, state.maxTokens);
+      return await callLLM(
+        state.apiBase,
+        state.apiKey,
+        state.model,
+        prompt,
+        state.maxTokens,
+        state.thinking,
+      );
     } catch (err: unknown) {
       const error = err instanceof Error ? err : new Error(String(err));
 
@@ -776,6 +845,7 @@ async function callLLM(
   model: string,
   prompt: string,
   maxTokens: number,
+  thinking?: ThinkingMode,
 ): Promise<LLMCompletion> {
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
@@ -794,6 +864,7 @@ async function callLLM(
       ],
       max_tokens: maxTokens,
       temperature: 0,
+      ...(thinking === undefined ? {} : { thinking: { type: thinking } }),
     }),
   });
 

@@ -274,6 +274,10 @@ describe('renderTgtmMarkdown', () => {
         secondOpinionRecovered: 0,
         secondOpinionThreshold: 0.5,
         secondOpinionBaseFloor: 0,
+        reviewerEvaluated: 0,
+        reviewerRecovered: 0,
+        reviewerThreshold: 0.5,
+        reviewerBaseFloor: 0.9,
         policyOverruledRejections: 0,
         policyOverruledAcceptances: 0,
         unparseable: 0,
@@ -334,6 +338,21 @@ describe('renderTgtmMarkdown', () => {
     });
     expect(withPolicy).toContain(
       'the calibrated policy overruled 3 rejection(s) and 1 acceptance(s)',
+    );
+    const withReviewer = renderTgtmMarkdown({
+      ...report,
+      gate: {
+        ...report.gate!,
+        belowPairs: 0,
+        belowEvaluated: 0,
+        promoted: 0,
+        reviewerEvaluated: 12,
+        reviewerRecovered: 5,
+        reviewerThreshold: 0.7,
+      },
+    });
+    expect(withReviewer).toContain(
+      '12 rejected above-cut pairs reviewed by an independent model, 5 recovered at verdict >= 0.7',
     );
   });
 });
