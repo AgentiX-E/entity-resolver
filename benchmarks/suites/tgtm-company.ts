@@ -455,11 +455,31 @@ export function publishedRank(
  * A rejected pair is marked `gatedOut` rather than dropped so the test
  * universe keeps its 1,600 pairs and the accuracy denominator is unchanged.
  */
+/**
+ * Weight and probability a confirmed below-cut pair is promoted to.
+ * Mirrors `PROMOTED_WEIGHT_BITS` / `PROMOTED_PROBABILITY` in the shipped gate
+ * (one bit = 2/3 probability, the smallest weight past the 0.5 cut); a bench
+ * test asserts the two stay equal.
+ */
+export const TGTM_PROMOTED_WEIGHT_BITS = 1;
+export const TGTM_PROMOTED_PROBABILITY = 2 / 3;
+
 export function gateTgtmScoredRows(
   scored: readonly TgtmScoredPair[],
   surviving: ReadonlySet<number>,
+  promoted: ReadonlySet<number> = new Set(),
 ): TgtmScoredPair[] {
-  return scored.map((row, index) => (surviving.has(index) ? row : { ...row, gatedOut: true }));
+  return scored.map((row, index) => {
+    if (!surviving.has(index)) return { ...row, gatedOut: true };
+    if (promoted.has(index)) {
+      return {
+        ...row,
+        weight: Math.max(row.weight, TGTM_PROMOTED_WEIGHT_BITS),
+        probability: Math.max(row.probability, TGTM_PROMOTED_PROBABILITY),
+      };
+    }
+    return row;
+  });
 }
 
 /** What the bounded gate spent and what the gated ranking reads. */
@@ -469,6 +489,9 @@ export interface TgtmGateReading {
   readonly evaluated: number;
   readonly accepted: number;
   readonly rejected: number;
+  readonly belowPairs: number;
+  readonly belowEvaluated: number;
+  readonly promoted: number;
   readonly neutral: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
@@ -544,8 +567,12 @@ export function renderTgtmMarkdown(report: TgtmBoardReport): string {
           `| Gated best operating point | ${report.gate.gatedBestAccuracy.toFixed(4)} | ${report.gate.gatedBestPrecision.toFixed(4)} | ${report.gate.gatedBestRecall.toFixed(4)} | ${report.gate.gatedBestF1.toFixed(4)} |`,
           `| Gated 0.5 probability cut | ${report.gate.gatedAtHalf.accuracy.toFixed(4)} | ${report.gate.gatedAtHalf.precision.toFixed(4)} | ${report.gate.gatedAtHalf.recall.toFixed(4)} | ${report.gate.gatedAtHalf.f1.toFixed(4)} |`,
           '',
-          `Gate: ${report.gate.evaluated} of ${report.gate.pairsPerRun} boundary pairs evaluated ` +
-            `(${report.gate.accepted} accepted, ${report.gate.rejected} rejected, ${report.gate.neutral} neutral); ` +
+          `Gate: ${report.gate.evaluated} of ${report.gate.pairsPerRun + report.gate.belowPairs} boundary pairs evaluated ` +
+            `(${report.gate.accepted} accepted, ${report.gate.rejected} rejected, ${report.gate.neutral} neutral` +
+            (report.gate.belowPairs > 0
+              ? `; ${report.gate.belowEvaluated} below-cut read, ${report.gate.promoted} promoted`
+              : '') +
+            `); ` +
             `${report.gate.promptTokens} prompt + ${report.gate.completionTokens} completion tokens = ` +
             `$${report.gate.costUSD.toFixed(6)}; stopped for budget: ${report.gate.stoppedForBudget ? 'yes' : 'no'}; ` +
             `gated rank ${report.gate.gatedRank} of ${report.methods.filter((m) => m.ranked).length + 1}.`,
@@ -646,6 +673,7 @@ export async function runTgtmCompanyBoard(
         ...(gateOptions.model === undefined ? {} : { model: gateOptions.model }),
         ...(gateOptions.apiBaseUrl === undefined ? {} : { apiBaseUrl: gateOptions.apiBaseUrl }),
         ...(gateOptions.pairsPerRun === undefined ? {} : { pairsPerRun: gateOptions.pairsPerRun }),
+        ...(gateOptions.belowPairs === undefined ? {} : { belowPairs: gateOptions.belowPairs }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
           ? {}
@@ -653,8 +681,17 @@ export async function runTgtmCompanyBoard(
       },
       threshold,
     );
-    const surviving = new Set<number>(outcome.pairs.map((pair: { leftId: number }) => pair.leftId));
-    const gatedRows = gateTgtmScoredRows(scored, surviving);
+    const surviving = new Set<number>();
+    const promoted = new Set<number>();
+    for (const pair of outcome.pairs as readonly { leftId: number; weight?: number }[]) {
+      surviving.add(pair.leftId);
+      const original = scored[pair.leftId];
+      // The gate only rewrites a below-cut row's weight when it promotes it.
+      if (original !== undefined && pair.weight !== undefined && pair.weight > original.weight) {
+        promoted.add(pair.leftId);
+      }
+    }
+    const gatedRows = gateTgtmScoredRows(scored, surviving, promoted);
     const gatedCut = bestTgtmCut(gatedRows);
     const gatedSummary = summariseTgtmScoring(gatedRows, gatedCut);
     const report = outcome.report;
@@ -664,6 +701,9 @@ export async function runTgtmCompanyBoard(
       evaluated: report.evaluated,
       accepted: report.accepted,
       rejected: report.rejected,
+      belowPairs: report.belowPairs,
+      belowEvaluated: report.belowEvaluated,
+      promoted: report.promoted,
       neutral: report.neutral,
       unparseable: report.unparseable,
       circuitOpen: report.circuitOpen,

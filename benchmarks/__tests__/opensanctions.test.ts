@@ -298,6 +298,73 @@ describe('bounded LLM gate on the pairwise board', () => {
     });
   });
 
+  it('promotes a below-cut pair when the model confirms it', async () => {
+    // Balanced fixture: four exact copies and four distinct negatives, so the
+    // EM prior leaves a real below-0.5 tail for the below half to read.
+    const twoSided = [
+      {
+        left: { name: "['John Smith']", birthDate: '1970-01-02', city: 'Boston' },
+        right: { name: "['John Smith']", birthDate: '1970-01-02', city: 'Boston' },
+        positive: true,
+      },
+      {
+        left: { name: "['Mary Jones']", birthDate: '1981-03-04', city: 'Austin' },
+        right: { name: "['Mary Jones']", birthDate: '1981-03-04', city: 'Austin' },
+        positive: true,
+      },
+      {
+        left: { name: "['Ivan Petrov']", birthDate: '1980-05-05', city: 'Moscow' },
+        right: { name: "['Ivan Petrov']", birthDate: '1980-05-05', city: 'Moscow' },
+        positive: true,
+      },
+      {
+        left: { name: "['Bob Chen']", birthDate: '1990-07-07', city: 'Seattle' },
+        right: { name: "['Bob Chen']", birthDate: '1990-07-07', city: 'Seattle' },
+        positive: true,
+      },
+      {
+        left: { name: "['Acme Corp']", registrationNumber: '111', city: 'Boston' },
+        right: { name: "['Globex Ltd']", registrationNumber: '222', city: 'Boston' },
+        positive: false,
+      },
+      {
+        left: { name: "['Zebra Holdings']", birthDate: '1901-01-01', city: 'Lagos' },
+        right: { name: "['Quantum Widgets']", birthDate: '1999-12-31', city: 'Oslo' },
+        positive: false,
+      },
+      {
+        left: { name: "['Delta LLC']", birthDate: '1955-06-06', city: 'Lima' },
+        right: { name: "['Omega Inc']", birthDate: '2001-02-02', city: 'Tokyo' },
+        positive: false,
+      },
+      {
+        left: { name: "['Nova Partners']", birthDate: '1944-04-04', city: 'Cairo' },
+        right: { name: "['Pioneer Group']", birthDate: '2010-10-10', city: 'Paris' },
+        positive: false,
+      },
+    ];
+    await withFakeProvider(0.95, async (baseUrl) => {
+      const reading = await scoreOpenSanctionsPairs(twoSided, {
+        randomPairs: 200,
+        gate: {
+          apiKey: 'test-key',
+          apiBaseUrl: baseUrl,
+          pairsPerRun: 1,
+          belowPairs: 2,
+          threshold: 0.5,
+        },
+      });
+      const gate = reading.gate!;
+      expect(gate.belowPairs).toBe(2);
+      expect(gate.evaluated).toBe(3);
+      expect(gate.belowEvaluated).toBe(2);
+      expect(gate.promoted).toBe(2);
+      expect(gate.gatedPairs).toBe(twoSided.length);
+      const markdown = renderOpenSanctionsMarkdown({ ...reading, sample: 'synthetic-twosided' });
+      expect(markdown).toContain('2 below-cut pairs read and 2 promoted');
+    });
+  });
+
   it('refuses a gated run without an API key', async () => {
     await expect(
       scoreOpenSanctionsPairs(pairs, {
@@ -338,6 +405,7 @@ describe('gateOptionsFromFlags', () => {
         'gate-model': ' deepseek-chat ',
         'gate-base-url': ' http://127.0.0.1:8080/v1 ',
         'gate-pairs': '400',
+        'gate-below': '200',
         'gate-budget': '600000',
         'gate-max-tokens': '600',
         'gate-threshold': '0.65',
@@ -350,6 +418,7 @@ describe('gateOptionsFromFlags', () => {
       model: 'deepseek-chat',
       apiBaseUrl: 'http://127.0.0.1:8080/v1',
       pairsPerRun: 400,
+      belowPairs: 200,
       tokenBudget: 600000,
       maxTokensPerPair: 600,
       threshold: 0.65,
@@ -367,6 +436,8 @@ describe('gateOptionsFromFlags', () => {
       ['gate-pairs', 'abc'],
       ['gate-budget', '-1'],
       ['gate-max-tokens', '0'],
+      ['gate-below', '-1'],
+      ['gate-below', '1.5'],
     ] as const) {
       expect(() => gateOptionsFromFlags(read({ gate: '1', [name]: value }), env)).toThrow(
         new RegExp(`--${name}`),

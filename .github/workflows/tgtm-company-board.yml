@@ -17,10 +17,13 @@ on:
         default: 'false'
       gate_pairs:
         description: 'Boundary pairs requested by the bounded gate (positive integer)'
-        default: '400'
+        default: '800'
       gate_budget:
         description: 'Total token budget of the bounded gate (positive integer)'
-        default: '200000'
+        default: '800000'
+      gate_below:
+        description: 'Pairs read just below the fixed 0.5 cut, closest first (non-negative integer; 0 = one-sided)'
+        default: '0'
       gate_max_tokens:
         description: 'Completion token cap per gated pair (positive integer)'
         default: '600'
@@ -69,15 +72,16 @@ jobs:
         if: github.event.inputs.gate == 'true'
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          GATE_PAIRS: ${{ github.event.inputs.gate_pairs || '400' }}
-          GATE_BUDGET: ${{ github.event.inputs.gate_budget || '200000' }}
+          GATE_PAIRS: ${{ github.event.inputs.gate_pairs || '800' }}
+          GATE_BUDGET: ${{ github.event.inputs.gate_budget || '800000' }}
+          GATE_BELOW: ${{ github.event.inputs.gate_below || '0' }}
           GATE_MAX_TOKENS: ${{ github.event.inputs.gate_max_tokens || '600' }}
           GATE_MODEL: ${{ github.event.inputs.gate_model || 'deepseek-chat' }}
         run: |
           set -euo pipefail
           test -n "${DEEPSEEK_API_KEY}"
           node --import tsx benchmarks/tgtm-company.ts \
-            --gate=1 --gate-pairs="${GATE_PAIRS}" --gate-budget="${GATE_BUDGET}" \
+            --gate=1 --gate-pairs="${GATE_PAIRS}" --gate-below="${GATE_BELOW}" --gate-budget="${GATE_BUDGET}" \
             --gate-max-tokens="${GATE_MAX_TOKENS}" --gate-model="${GATE_MODEL}"
 
       - name: Upload the TGTM report

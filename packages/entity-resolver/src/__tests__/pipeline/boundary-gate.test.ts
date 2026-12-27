@@ -15,8 +15,11 @@ import {
   applyGate,
   pairScore,
   runBoundaryGate,
+  selectBelowBoundaryPairs,
   selectBoundaryPairs,
   GATE_THRESHOLD,
+  PROMOTED_PROBABILITY,
+  PROMOTED_WEIGHT_BITS,
 } from '../../pipeline/boundary-gate.js';
 import type { BoundaryGateConfig } from '../../pipeline/boundary-gate.js';
 import { resetCircuitBreaker } from '../../llm/scorer.js';
@@ -397,5 +400,133 @@ describe('runBoundaryGate', () => {
     // measured truncating 56% of replies.
     expect(bodies[0]?.model).toBe('deepseek-reasoner');
     expect(bodies[0]?.max_tokens).toBe(900);
+  });
+});
+
+describe('selectBelowBoundaryPairs', () => {
+  it('selects the pairs closest to the cut from below and never one above it', () => {
+    const pairs = [
+      pair(0, 1, 0.2),
+      pair(2, 3, 0.45),
+      pair(4, 5, 0.4),
+      pair(6, 7, 0.5),
+      pair(8, 9, 0.6),
+    ];
+    expect(selectBelowBoundaryPairs(pairs, 0.5, 2).map((p) => p.rightId)).toStrictEqual([3, 5]);
+  });
+
+  it('breaks ties by pair key so a rerun reads the same pairs', () => {
+    const pairs = [pair(4, 5, 0.3), pair(0, 1, 0.3), pair(2, 3, 0.3)];
+    const first = selectBelowBoundaryPairs(pairs, 0.5, 2).map((p) => p.leftId);
+    const second = selectBelowBoundaryPairs([...pairs].reverse(), 0.5, 2).map((p) => p.leftId);
+    expect(first).toStrictEqual([0, 2]);
+    expect(second).toStrictEqual(first);
+  });
+
+  it('returns nothing for a zero budget or when no pair sits below the cut', () => {
+    const pairs = [pair(0, 1, 0.6)];
+    expect(selectBelowBoundaryPairs(pairs, 0.5, 0)).toStrictEqual([]);
+    expect(selectBelowBoundaryPairs(pairs, 0.5, 5)).toStrictEqual([]);
+    expect(selectBelowBoundaryPairs([], 0.5, 5)).toStrictEqual([]);
+  });
+});
+
+describe('applyGate — the below half of the boundary', () => {
+  const pairs = [
+    { leftId: 0, rightId: 1, score: 0.9, probability: 0.9, weight: 3 },
+    { leftId: 2, rightId: 3, score: 0.3, probability: 0.3, weight: -1.2 },
+    { leftId: 4, rightId: 5, score: 0.45, probability: 0.45 },
+  ];
+
+  it('promotes a confirmed below-cut pair over the boundary', () => {
+    const gated = applyGate(pairs, [{ key: '2:3', score: 0.9, side: 'below' }]);
+    const promoted = gated.find((p) => p.rightId === 3);
+    expect(promoted?.probability).toBeCloseTo(PROMOTED_PROBABILITY, 10);
+    expect(promoted?.score).toBeCloseTo(PROMOTED_PROBABILITY, 10);
+    expect(promoted?.weight).toBe(PROMOTED_WEIGHT_BITS);
+  });
+
+  it('promotes a below-cut pair without inventing a weight it never had', () => {
+    const gated = applyGate(pairs, [{ key: '4:5', score: 0.9, side: 'below' }]);
+    const promoted = gated.find((p) => p.rightId === 5);
+    expect(promoted?.probability).toBeCloseTo(PROMOTED_PROBABILITY, 10);
+    expect(promoted?.weight).toBeUndefined();
+  });
+
+  it('leaves a rejected or neutral below-cut pair where the cut left it', () => {
+    const rejected = applyGate(pairs, [{ key: '2:3', score: 0.1, side: 'below' }]);
+    expect(rejected).toHaveLength(3);
+    expect(rejected.find((p) => p.rightId === 3)?.probability).toBe(0.3);
+    const neutral = applyGate(pairs, [{ key: '2:3', score: GATE_THRESHOLD, side: 'below' }]);
+    expect(neutral.find((p) => p.rightId === 3)?.probability).toBe(0.3);
+  });
+
+  it('honours a stricter gate threshold on the promotion floor', () => {
+    const refused = applyGate(pairs, [{ key: '2:3', score: 0.6, side: 'below' }], 'gate', 0.8);
+    expect(refused.find((p) => p.rightId === 3)?.probability).toBeCloseTo(0.3, 10);
+    const lifted = applyGate(pairs, [{ key: '2:3', score: 0.9, side: 'below' }], 'gate', 0.8);
+    expect(lifted.find((p) => p.rightId === 3)?.probability).toBeCloseTo(0.8, 10);
+    expect(lifted.find((p) => p.rightId === 3)?.weight).toBeCloseTo(2, 10);
+  });
+
+  it('promotes a perfect verdict at a threshold of one without a zero-width odds tail', () => {
+    const lifted = applyGate(pairs, [{ key: '2:3', score: 1, side: 'below' }], 'gate', 1);
+    const promoted = lifted.find((p) => p.rightId === 3);
+    expect(promoted?.probability).toBe(1);
+    expect(promoted?.weight).toBe(PROMOTED_WEIGHT_BITS);
+  });
+});
+
+describe('runBoundaryGate — the two-sided boundary', () => {
+  it('reads the below cut after the above cut and promotes a confirmed pair', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.9)));
+    const outcome = await runBoundaryGate(
+      [pair(0, 1, 0.7), pair(2, 3, 0.3)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1, belowPairs: 1 }),
+      0.5,
+    );
+    expect(outcome.report.evaluated).toBe(2);
+    expect(outcome.report.belowPairs).toBe(1);
+    expect(outcome.report.belowEvaluated).toBe(1);
+    expect(outcome.report.promoted).toBe(1);
+    expect(outcome.report.accepted).toBe(2);
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([1, 3]);
+    expect(outcome.pairs.find((p) => p.rightId === 3)?.probability).toBeCloseTo(
+      PROMOTED_PROBABILITY,
+      10,
+    );
+  });
+
+  it('keeps an unconfirmed below-cut pair as it was and still drops a rejected above-cut pair', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.1)));
+    const outcome = await runBoundaryGate(
+      [pair(0, 1, 0.7), pair(2, 3, 0.3)],
+      { left: RECORDS },
+      baseConfig({ pairsPerRun: 1, belowPairs: 1 }),
+      0.5,
+    );
+    expect(outcome.report.belowEvaluated).toBe(1);
+    expect(outcome.report.promoted).toBe(0);
+    expect(outcome.report.rejected).toBe(2);
+    expect(outcome.pairs.map((p) => p.rightId)).toStrictEqual([3]);
+    expect(outcome.pairs[0]?.probability).toBe(0.3);
+  });
+
+  it('spends the budget on the above cut before the below cut', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer(0.9)));
+    const pairs = [
+      ...Array.from({ length: 6 }, (_, i) => pair(i, i, 0.6 + i * 0.01)),
+      pair(7, 7, 0.3),
+    ];
+    const outcome = await runBoundaryGate(
+      pairs,
+      { left: Array.from({ length: 8 }, (_, i) => ({ name: `r${i}` })) },
+      baseConfig({ pairsPerRun: 6, belowPairs: 1, tokenBudget: 70 }),
+      0.5,
+    );
+    expect(outcome.report.evaluated).toBe(5);
+    expect(outcome.report.belowEvaluated).toBe(0);
+    expect(outcome.report.promoted).toBe(0);
   });
 });

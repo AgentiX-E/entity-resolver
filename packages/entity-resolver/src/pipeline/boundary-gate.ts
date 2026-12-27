@@ -67,6 +67,21 @@ export const DEFAULT_PAIRS_PER_RUN = 800;
 export const DEFAULT_GATE_TOKEN_BUDGET = 800_000;
 
 /**
+ * Where a confirmed below-threshold pair is lifted to.
+ *
+ * The gate above the threshold can only remove; a pair below it was already
+ * cut, so no "remove" verdict can change a prediction there. A pair the model
+ * confirms on the below side is a recovered false negative, and it only
+ * changes the prediction if its score clears the cut: the decision boundary is
+ * 0.5 probability = 0 bits, so one bit (2/3 probability) is the smallest
+ * positive weight that turns it into a match without pretending the pair is a
+ * near-certain duplicate. A pair that already weighed more keeps its weight.
+ */
+export const PROMOTED_WEIGHT_BITS = 1;
+/** Probability matching {@link PROMOTED_WEIGHT_BITS} (2/3). */
+export const PROMOTED_PROBABILITY = 2 / 3;
+
+/**
  * Room for a reasoning model to think and still emit its JSON.
  *
  * 200 tokens truncated `deepseek-reasoner` in 56% of replies, and a truncated
@@ -95,6 +110,18 @@ export interface BoundaryGateConfig {
   readonly model?: string;
   /** Base URL override for OpenAI-compatible gateways. */
   readonly apiBaseUrl?: string;
+  /**
+   * Pairs read just *below* `threshold`, closest to the cut first (default: 0).
+   *
+   * The one-sided gate can only remove, and its pairs are already predicted
+   * matches. A pair below the cut that the model confirms is a false negative
+   * the one-sided boundary cannot see; this is the second half of the
+   * boundary. Below pairs are read only after the above pairs, so a tight
+   * budget still buys precision first, and a confirmed below pair is promoted
+   * to {@link PROMOTED_WEIGHT_BITS} bits (2/3 probability) instead of dropped.
+   * Zero keeps the measured one-sided behaviour bit-identical.
+   */
+  readonly belowPairs?: number;
   /**
    * Boundary pairs to read per run (default: 400).
    *
@@ -148,6 +175,12 @@ export interface BoundaryGateReport {
   readonly accepted: number;
   /** Verdicts rejecting a pair — the only source of precision here. */
   readonly rejected: number;
+  /** Below-threshold pairs requested with `belowPairs` (0 when one-sided). */
+  readonly belowPairs: number;
+  /** Below-threshold pairs actually sent to the model. */
+  readonly belowEvaluated: number;
+  /** Below-threshold pairs the model confirmed and lifted over the cut. */
+  readonly promoted: number;
   /** Verdicts that decided nothing; these pairs were kept. */
   readonly neutral: number;
   readonly unparseable: number;
@@ -216,6 +249,31 @@ export function selectBoundaryPairs(
   return byMargin.slice(0, pairsPerRun);
 }
 
+/**
+ * The `pairsPerRun` strongest pairs strictly below `threshold` — the other half
+ * of the boundary.
+ *
+ * Closest to the cut first, mirroring `selectBoundaryPairs`: a pair far below
+ * the threshold is a clear non-match and reading it would change nothing.
+ * Ties break on the pair key so a rerun reads the same pairs.
+ */
+export function selectBelowBoundaryPairs(
+  pairs: readonly ScoredPair[],
+  threshold: number,
+  pairsPerRun: number,
+): ScoredPair[] {
+  if (pairsPerRun <= 0) return [];
+  const below = pairs.filter((pair) => pairScore(pair) < threshold);
+  const byMargin = [...below].sort((a, b) => {
+    const delta = pairScore(b) - pairScore(a);
+    if (delta !== 0) return delta;
+    const ka = keyOf(a);
+    const kb = keyOf(b);
+    return (ka > kb ? 1 : 0) - (ka < kb ? 1 : 0);
+  });
+  return byMargin.slice(0, pairsPerRun);
+}
+
 // ═══════════════════════════════════════════════════════════════
 // Applying verdicts
 // ═══════════════════════════════════════════════════════════════
@@ -224,8 +282,40 @@ export function selectBoundaryPairs(
 export interface GateVerdict {
   readonly key: string;
   readonly score: number;
+  /**
+   * Which side of the threshold the verdict answers for.
+   *
+   * Absent means `above`: the original one-sided gate, where an accepted
+   * verdict keeps the pair and a rejected one drops it. `below` is the
+   * recall half — a rejected or neutral verdict leaves the pair cut, and an
+   * accepted verdict lifts it over the boundary.
+   */
+  readonly side?: 'above' | 'below';
   /** Present only on a neutral verdict — why the model did not answer. */
   readonly cause?: NeutralCause;
+}
+
+/**
+ * Lift a confirmed below-threshold pair over the decision boundary.
+ *
+ * The weight is raised to the promotion floor (one bit, 2/3 probability) and
+ * the probability follows; a pair whose own weight already clears the floor
+ * keeps it. `gateThreshold` is a floor of its own: a caller that asked the
+ * model for more confidence must still see the promoted pair above the cut it
+ * is answering for.
+ */
+function promotePair(pair: ScoredPair, gateThreshold: number): ScoredPair {
+  const probability = Math.max(PROMOTED_PROBABILITY, Math.min(gateThreshold, 1));
+  const bits =
+    probability < 1
+      ? Math.max(PROMOTED_WEIGHT_BITS, Math.log2(probability / (1 - probability)))
+      : PROMOTED_WEIGHT_BITS;
+  return {
+    ...pair,
+    score: probability,
+    probability,
+    ...(pair.weight === undefined ? {} : { weight: Math.max(pair.weight, bits) }),
+  };
 }
 
 /** A verdict this module produced, which always knows its own cause. */
@@ -256,7 +346,11 @@ export function applyGate(
   gateThreshold: number = GATE_THRESHOLD,
 ): ScoredPair[] {
   const byKey = new Map<string, number>();
-  for (const verdict of verdicts) byKey.set(verdict.key, verdict.score);
+  const sideOf = new Map<string, 'above' | 'below' | undefined>();
+  for (const verdict of verdicts) {
+    byKey.set(verdict.key, verdict.score);
+    sideOf.set(verdict.key, verdict.side);
+  }
 
   const out: ScoredPair[] = [];
   for (const pair of pairs) {
@@ -267,6 +361,16 @@ export function applyGate(
     }
     if (mode === 'replace') {
       out.push({ ...pair, score: verdict, probability: verdict });
+      continue;
+    }
+    if (sideOf.get(keyOf(pair)) === 'below') {
+      // The below half of the boundary: the pair is already cut, so only a
+      // confirmation changes anything — it lifts the pair over the boundary.
+      if (verdict >= gateThreshold && verdict !== GATE_THRESHOLD) {
+        out.push(promotePair(pair, gateThreshold));
+      } else {
+        out.push(pair);
+      }
       continue;
     }
     if (verdict >= gateThreshold || verdict === GATE_THRESHOLD) out.push(pair);
@@ -290,6 +394,9 @@ function emptyReport(config: BoundaryGateConfig, threshold: number): BoundaryGat
     evaluated: 0,
     accepted: 0,
     rejected: 0,
+    belowPairs: config.belowPairs ?? 0,
+    belowEvaluated: 0,
+    promoted: 0,
     neutral: 0,
     unparseable: 0,
     circuitOpen: 0,
@@ -341,8 +448,14 @@ export async function runBoundaryGate(
   }
   if (pairsPerRun <= 0) return { pairs, report: empty };
 
-  const selected = selectBoundaryPairs(pairs, threshold, pairsPerRun);
+  const selectedAbove = selectBoundaryPairs(pairs, threshold, pairsPerRun);
+  const belowRequested = config.belowPairs ?? 0;
+  const selectedBelow =
+    belowRequested > 0 ? selectBelowBoundaryPairs(pairs, threshold, belowRequested) : [];
+  const selected = [...selectedAbove, ...selectedBelow];
   if (selected.length === 0) return { pairs, report: empty };
+  const belowKeys = new Set<string>();
+  for (const pair of selectedBelow) belowKeys.add(keyOf(pair));
 
   const right = pools.right;
   const offset = right === undefined ? 0 : pools.left.length;
@@ -396,9 +509,11 @@ export async function runBoundaryGate(
     }
 
     for (const result of results) {
+      const key = `${result.leftId}:${result.rightId - offset}`;
       verdicts.push({
-        key: `${result.leftId}:${result.rightId - offset}`,
+        key,
         score: result.llmScore,
+        side: belowKeys.has(key) ? 'below' : 'above',
         // The scorer states the cause; a neutral verdict with no cause is the
         // model's own answer of 0.5, which is a decline and nothing else.
         cause: result.neutralCause ?? 'declined',
@@ -438,10 +553,20 @@ function countVerdicts(
   gateThreshold: number,
 ): Pick<
   BoundaryGateReport,
-  'accepted' | 'rejected' | 'neutral' | 'unparseable' | 'circuitOpen' | 'requestFailed' | 'declined'
+  | 'accepted'
+  | 'rejected'
+  | 'belowEvaluated'
+  | 'promoted'
+  | 'neutral'
+  | 'unparseable'
+  | 'circuitOpen'
+  | 'requestFailed'
+  | 'declined'
 > {
   let accepted = 0;
   let rejected = 0;
+  let belowEvaluated = 0;
+  let promoted = 0;
   let neutral = 0;
   let unparseable = 0;
   let circuitOpen = 0;
@@ -449,6 +574,7 @@ function countVerdicts(
   let declined = 0;
 
   for (const verdict of verdicts) {
+    if (verdict.side === 'below') belowEvaluated++;
     if (verdict.score === GATE_THRESHOLD) {
       neutral++;
       const cause = verdict.cause;
@@ -456,9 +582,21 @@ function countVerdicts(
       else if (cause === 'circuitOpen') circuitOpen++;
       else if (cause === 'requestFailed') requestFailed++;
       else declined++;
-    } else if (verdict.score >= gateThreshold) accepted++;
-    else rejected++;
+    } else if (verdict.score >= gateThreshold) {
+      accepted++;
+      if (verdict.side === 'below') promoted++;
+    } else rejected++;
   }
 
-  return { accepted, rejected, neutral, unparseable, circuitOpen, requestFailed, declined };
+  return {
+    accepted,
+    rejected,
+    belowEvaluated,
+    promoted,
+    neutral,
+    unparseable,
+    circuitOpen,
+    requestFailed,
+    declined,
+  };
 }

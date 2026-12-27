@@ -548,11 +548,15 @@ export type { PipelineConfig, PipelineOptions } from './pipeline/runner.js';
 export {
   runBoundaryGate,
   selectBoundaryPairs,
+  selectBelowBoundaryPairs,
   applyGate,
   pairScore,
   GATE_THRESHOLD,
   DEFAULT_PAIRS_PER_RUN,
+  DEFAULT_GATE_TOKEN_BUDGET,
   DEFAULT_MAX_TOKENS_PER_PAIR,
+  PROMOTED_WEIGHT_BITS,
+  PROMOTED_PROBABILITY,
 } from './pipeline/boundary-gate.js';
 export type {
   BoundaryGateConfig,

@@ -51,6 +51,8 @@ export interface PairwiseGateOptions {
   readonly model?: string;
   readonly apiBaseUrl?: string;
   readonly pairsPerRun?: number;
+  /** Pairs read just below the threshold, closest to the cut first (default 0). */
+  readonly belowPairs?: number;
   readonly tokenBudget?: number;
   readonly maxTokensPerPair?: number;
   /** Score threshold the boundary is drawn around (default 0.5, label-free). */
@@ -64,6 +66,9 @@ export interface PairwiseGateReading {
   readonly evaluated: number;
   readonly accepted: number;
   readonly rejected: number;
+  readonly belowPairs: number;
+  readonly belowEvaluated: number;
+  readonly promoted: number;
   readonly neutral: number;
   readonly unparseable: number;
   readonly circuitOpen: number;
@@ -135,6 +140,15 @@ export function gateOptionsFromFlags(
     return value;
   };
   const pairsPerRun = positiveIntegerFlag('gate-pairs');
+  const belowPairs = (() => {
+    const raw = readFlag('gate-below');
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 0) {
+      throw new Error(`--gate-below must be a non-negative integer, got "${raw}"`);
+    }
+    return value;
+  })();
   const tokenBudget = positiveIntegerFlag('gate-budget');
   const maxTokensPerPair = positiveIntegerFlag('gate-max-tokens');
   const provider = textFlag('gate-provider');
@@ -146,6 +160,7 @@ export function gateOptionsFromFlags(
     ...(model === undefined ? {} : { model }),
     ...(apiBaseUrl === undefined ? {} : { apiBaseUrl }),
     ...(pairsPerRun === undefined ? {} : { pairsPerRun }),
+    ...(belowPairs === undefined ? {} : { belowPairs }),
     ...(tokenBudget === undefined ? {} : { tokenBudget }),
     ...(maxTokensPerPair === undefined ? {} : { maxTokensPerPair }),
     ...(threshold === undefined ? {} : { threshold }),
@@ -255,6 +270,7 @@ export async function scorePairwisePairs(
         ...(gateOptions.model === undefined ? {} : { model: gateOptions.model }),
         ...(gateOptions.apiBaseUrl === undefined ? {} : { apiBaseUrl: gateOptions.apiBaseUrl }),
         ...(gateOptions.pairsPerRun === undefined ? {} : { pairsPerRun: gateOptions.pairsPerRun }),
+        ...(gateOptions.belowPairs === undefined ? {} : { belowPairs: gateOptions.belowPairs }),
         ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
         ...(gateOptions.maxTokensPerPair === undefined
           ? {}
@@ -262,8 +278,29 @@ export async function scorePairwisePairs(
       },
       threshold,
     );
-    const surviving = new Set<number>(outcome.pairs.map((pair: { leftId: number }) => pair.leftId));
-    const gated = scored.filter((pair) => surviving.has(pair.leftId));
+    const after = new Map<number, { score: number; probability?: number; weight?: number }>();
+    for (const pair of outcome.pairs as readonly {
+      leftId: number;
+      score: number;
+      probability?: number;
+      weight?: number;
+    }[]) {
+      after.set(pair.leftId, pair);
+    }
+    // The gate's survivors carry the gate's scores: a promoted pair has its
+    // probability and weight lifted, so reusing the original row would hide
+    // the promotion from both readings.
+    const gated = scored
+      .filter((pair) => after.has(pair.leftId))
+      .map((pair) => {
+        const kept = after.get(pair.leftId)!;
+        return {
+          ...pair,
+          score: kept.score,
+          probability: kept.probability ?? kept.score,
+          ...(kept.weight === undefined ? {} : { weight: kept.weight }),
+        };
+      });
     const gatedBest = bestOperatingPoint(gated, positives, ids, ids, 0.5);
     const gatedHalf = computeMetrics(gated, positives, ids, ids, 0.5);
     const report = outcome.report;
@@ -273,6 +310,9 @@ export async function scorePairwisePairs(
       evaluated: report.evaluated,
       accepted: report.accepted,
       rejected: report.rejected,
+      belowPairs: report.belowPairs,
+      belowEvaluated: report.belowEvaluated,
+      promoted: report.promoted,
       neutral: report.neutral,
       unparseable: report.unparseable,
       circuitOpen: report.circuitOpen,
@@ -354,7 +394,7 @@ export function renderPairwiseMarkdown(
       '',
       '### Bounded LLM gate (opt-in, label-free boundary)',
       '',
-      `Boundary drawn at the fixed ${gate.threshold} probability cut; ${gate.evaluated} of ${gate.pairsPerRun} requested pairs read: ${gate.accepted} accepted, ${gate.rejected} rejected, ${gate.neutral} neutral (${gate.unparseable} unparseable, ${gate.circuitOpen} circuit open, ${gate.requestFailed} failed, ${gate.declined} declined)${gate.stoppedForBudget ? '; stopped at the token budget' : ''}.`,
+      `Boundary drawn at the fixed ${gate.threshold} probability cut; ${gate.evaluated} of ${gate.pairsPerRun + gate.belowPairs} requested pairs read: ${gate.accepted} accepted, ${gate.rejected} rejected, ${gate.neutral} neutral (${gate.unparseable} unparseable, ${gate.circuitOpen} circuit open, ${gate.requestFailed} failed, ${gate.declined} declined)${gate.belowPairs > 0 ? `; ${gate.belowEvaluated} below-cut pairs read and ${gate.promoted} promoted` : ''}${gate.stoppedForBudget ? '; stopped at the token budget' : ''}.`,
       '',
       '| Gated reading | F1 | Precision | Recall |',
       '| --- | ---: | ---: | ---: |',

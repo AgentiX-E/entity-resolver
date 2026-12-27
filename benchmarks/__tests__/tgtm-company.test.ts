@@ -9,6 +9,8 @@ import {
   TGTM_GROUPS,
   TGTM_PAIRS_SHA256,
   TGTM_PAIRS_URL,
+  TGTM_PROMOTED_PROBABILITY,
+  TGTM_PROMOTED_WEIGHT_BITS,
   TGTM_PUBLISHED_METHODS,
   TGTM_RECENT_GROUP,
   bestTgtmCut,
@@ -165,6 +167,34 @@ describe('gateTgtmScoredRows', () => {
     // The gated-out recent rename is a miss at the cut.
     expect(summary.recentRenameRecall).toBe(0);
   });
+
+  it('promotes a confirmed below-cut row past the weight cut', () => {
+    const rows: TgtmScoredPair[] = [
+      { weight: -1.5, probability: 0.26, positive: true, group: 'recent rename' },
+      { weight: 4, probability: 0.98, positive: true, group: 'brand vs legal name' },
+      { weight: -0.2, probability: 0.46, positive: false, group: 'look-alike name' },
+    ];
+    const gated = gateTgtmScoredRows(rows, new Set([0, 1, 2]), new Set([0, 2]));
+    expect(gated[0]!.weight).toBe(TGTM_PROMOTED_WEIGHT_BITS);
+    expect(gated[0]!.probability).toBeCloseTo(TGTM_PROMOTED_PROBABILITY, 10);
+    expect(gated[1]!.weight).toBe(4);
+    expect(gated[2]!.weight).toBe(TGTM_PROMOTED_WEIGHT_BITS);
+    expect(gated[2]!.gatedOut).toBeUndefined();
+  });
+
+  it('mirrors the promotion constants of the shipped gate', async () => {
+    const core = (await import('../../packages/entity-resolver/dist/index.js')) as {
+      PROMOTED_WEIGHT_BITS: number;
+      PROMOTED_PROBABILITY: number;
+      DEFAULT_PAIRS_PER_RUN: number;
+      DEFAULT_GATE_TOKEN_BUDGET: number;
+    };
+    expect(core.PROMOTED_WEIGHT_BITS).toBe(TGTM_PROMOTED_WEIGHT_BITS);
+    expect(core.PROMOTED_PROBABILITY).toBeCloseTo(TGTM_PROMOTED_PROBABILITY, 12);
+    // The shipped gate defaults are the 800-pair optimum the sweep measured.
+    expect(core.DEFAULT_PAIRS_PER_RUN).toBe(800);
+    expect(core.DEFAULT_GATE_TOKEN_BUDGET).toBe(800_000);
+  });
 });
 
 describe('publishedRank', () => {
@@ -232,6 +262,9 @@ describe('renderTgtmMarkdown', () => {
         evaluated: 2,
         accepted: 1,
         rejected: 1,
+        belowPairs: 4,
+        belowEvaluated: 2,
+        promoted: 1,
         neutral: 0,
         unparseable: 0,
         circuitOpen: 0,
@@ -254,9 +287,17 @@ describe('renderTgtmMarkdown', () => {
     const md = renderTgtmMarkdown(report);
     expect(md).toContain('## Bounded LLM gate (fixed 0.5 probability boundary, label-free)');
     expect(md).toContain('| Gated best operating point | 1.0000 |');
-    expect(md).toContain('2 of 400 boundary pairs evaluated (1 accepted, 1 rejected, 0 neutral)');
+    expect(md).toContain(
+      '2 of 404 boundary pairs evaluated (1 accepted, 1 rejected, 0 neutral; 2 below-cut read, 1 promoted)',
+    );
     expect(md).toContain('2000 prompt + 80 completion tokens = $0.000310');
     expect(md).toContain('stopped for budget: no');
     expect(md).toContain('gated rank 1 of 21');
+    const oneSided = renderTgtmMarkdown({
+      ...report,
+      gate: { ...report.gate!, belowPairs: 0, belowEvaluated: 0, promoted: 0 },
+    });
+    expect(oneSided).toContain('2 of 400 boundary pairs evaluated');
+    expect(oneSided).not.toContain('below-cut read');
   });
 });

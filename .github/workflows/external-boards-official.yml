@@ -31,6 +31,9 @@ on:
       gate_budget:
         description: 'Total token budget of the bounded gate (positive integer)'
         default: '800000'
+      gate_below:
+        description: 'Pairs read just below the fixed 0.5 cut, closest first (non-negative integer; 0 = one-sided)'
+        default: '0'
       gate_max_tokens:
         description: 'Completion token cap per gated pair (positive integer)'
         default: '600'
@@ -121,8 +124,9 @@ jobs:
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           GATE_SPLIT: ${{ github.event.inputs.gate_split || 'analyst' }}
-          GATE_PAIRS: ${{ github.event.inputs.gate_pairs || '400' }}
-          GATE_BUDGET: ${{ github.event.inputs.gate_budget || '200000' }}
+          GATE_PAIRS: ${{ github.event.inputs.gate_pairs || '800' }}
+          GATE_BUDGET: ${{ github.event.inputs.gate_budget || '800000' }}
+          GATE_BELOW: ${{ github.event.inputs.gate_below || '0' }}
           GATE_MAX_TOKENS: ${{ github.event.inputs.gate_max_tokens || '600' }}
           GATE_MODEL: ${{ github.event.inputs.gate_model || 'deepseek-chat' }}
         run: |
@@ -152,8 +156,8 @@ jobs:
           fi
           node --import tsx benchmarks/suites/opensanctions.ts \
             --data="${DATA}" \
-            --sample="OpenSanctions Pairs official ${LABEL} split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=${GATE_SPLIT}, pairs=${GATE_PAIRS}, budget=${GATE_BUDGET})" \
-            --gate=1 --gate-pairs="${GATE_PAIRS}" --gate-budget="${GATE_BUDGET}" \
+            --sample="OpenSanctions Pairs official ${LABEL} split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=${GATE_SPLIT}, pairs=${GATE_PAIRS}, below=${GATE_BELOW}, budget=${GATE_BUDGET})" \
+            --gate=1 --gate-pairs="${GATE_PAIRS}" --gate-below="${GATE_BELOW}" --gate-budget="${GATE_BUDGET}" \
             --gate-max-tokens="${GATE_MAX_TOKENS}" --gate-model="${GATE_MODEL}" \
             --out="${OUT}"
 
