@@ -324,6 +324,31 @@ describe('ApiEmbeddingProvider', () => {
     await expect(provider.embed(['a'])).rejects.toThrow(/JSON/);
   });
 
+  it('sends a sized request body instead of a chunked one', async () => {
+    const server = await startServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ embedding: [1] }] }));
+    });
+    servers.push(server);
+
+    const provider = new ApiEmbeddingProvider({
+      name: 'test-embed',
+      dimensions: 1,
+      endpoint: server.url,
+      headers: {},
+      ...openAiStyle(),
+    });
+
+    await provider.embed(['你好']);
+
+    const recorded = server.requests[0]!;
+    expect(recorded.body).toBe('{"input":["你好"]}');
+    expect(recorded.headers['transfer-encoding']).toBeUndefined();
+    expect(recorded.headers['content-length']).toBe(
+      String(Buffer.byteLength(recorded.body, 'utf8')),
+    );
+  });
+
   it('rejects a non-2xx response with its status and body before parsing', async () => {
     const server = await startServer((_req, res) => {
       res.writeHead(429, { 'Content-Type': 'application/json' });

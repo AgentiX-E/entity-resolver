@@ -70,9 +70,19 @@ export class ApiEmbeddingProvider implements IEmbeddingProvider {
     return new Promise<Record<string, unknown>>((resolve, reject) => {
       const url = new URL(this._endpoint);
       const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+      // A sized body: node's http client otherwise falls back to chunked
+      // transfer encoding, which gateways in front of embedding endpoints
+      // reject as a malformed request (Zhipu answers HTTP 400 code 1210 for a
+      // body that is valid JSON). The byte length, not the string length, is
+      // what the header declares.
+      const payload = Buffer.from(body, 'utf8');
       const req: ClientRequest = send(
         url,
-        { method: 'POST', headers: this._headers, timeout: this._timeout },
+        {
+          method: 'POST',
+          headers: { ...this._headers, 'Content-Length': String(payload.length) },
+          timeout: this._timeout,
+        },
         (res: IncomingMessage) => {
           res.setEncoding('utf8');
           let data = '';
@@ -109,7 +119,7 @@ export class ApiEmbeddingProvider implements IEmbeddingProvider {
         req.destroy();
         reject(new Error('API timeout'));
       });
-      req.write(body);
+      req.write(payload);
       req.end();
     });
   }
