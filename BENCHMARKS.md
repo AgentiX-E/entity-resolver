@@ -920,6 +920,7 @@ rather than sandbox probes, and both datasets are the official releases:
   token_set).
 - **Bounded LLM gate on the official splits** (`--gate=1`, workflow inputs
   `gate=true`, `gate_split` = `analyst` | `script_eval`, `gate_pairs`,
+  `gate_below`, `gate_beyond`, `gate_beyond_reject_below`, `gate_batch`,
   `gate_budget`, `gate_max_tokens`, `gate_model`; `DEEPSEEK_API_KEY` from the
   org secret; dispatch-only, costs tokens). The shipped fail-open
   `runBoundaryGate` selects the weakest pairs at or above the fixed 0.5
@@ -957,6 +958,28 @@ rather than sandbox probes, and both datasets are the official releases:
   arm reads **0.9836 best / 0.9829 at the fixed 0.5 cut** (1,300 evaluated,
   500 below-cut pairs read, 11 promoted, 1,450,651 + 94,183 tokens =
   $0.229472) from 0.9470 / 0.9112.
+  A beyond-margin arm (`--gate-beyond=N`, `--gate-beyond-reject-below=x`) reads
+  the `N` pairs that come right after the margin with a stricter rejection rule:
+  a beyond verdict in `[x, 0.5)` is kept unchanged and counted `uncertain`,
+  only a verdict below `x` rejects. The 800+800 cell at `x = 0.25` read 1,600
+  pairs (1,301 accepted, 297 rejected, **2 uncertain**, 1,116,684 + 101,690
+  tokens = $0.184827) and scored **0.9674 best = 0.9674 at the fixed 0.5 cut**
+  (P 0.9841 / R 0.9513; TP 1,855, FP 30, FN 95) — a negligible +0.05 point
+  over the plain 1.6M one-sided cell (0.9669) and still below the 800-pair
+  arm (0.9685). The rejections beyond the margin were not uncertain: the model
+  rejects true matches there with confident low scores, so a confidence rule
+  cannot recover them. The shipped default keeps `beyondPairs = 0`.
+  A batched-prompt arm (`--gate-batch=5`) asks five pairs per request on the
+  one-sided 800-pair cell: 800 evaluated, 568 accepted, 230 rejected, 2 neutral
+  (declined), 542,457 + 42,303 tokens = **$0.087804**, **0.9682 best = 0.9682
+  at the fixed 0.5 cut** (P 0.9677 / R 0.9687) against 0.9685 / $0.095661 for
+  the single-pair prompt. Batching saved 6.8 % of prompt tokens, 16.3 % of
+  completion tokens and 8.2 % of cost — not the 4x-7x reported by BATCHER,
+  because the single-pair prompt carries only ~60 tokens of instruction and the
+  rendered records dominate (~728 -> 678 prompt tokens per pair); the verdicts
+  moved slightly (568 vs 571 accepted, 2 declined). `pairsPerPrompt = 1` stays
+  the default; the completion cap scales with the group size so a batched
+  prompt gets one `maxTokensPerPair` per pair.
   Artifact: `benchmarks/output/opensanctions-gate-budget-sweep.{json,md}`. The same
   200k budget on the 2,000-pair
   script_eval split stopped at 145 of 400 requested pairs: 28 accepted, 117

@@ -50,7 +50,7 @@ const result = await runPipeline(records, {
   // The gate. The key is injected — it is never read from the environment.
   boundaryGate: {
     apiKey: process.env['DEEPSEEK_API_KEY']!,
-    pairsPerRun: 400, // the cost dial (the shipped default)
+    pairsPerRun: 800, // the cost dial (the shipped default)
   },
 });
 
@@ -63,13 +63,26 @@ What it does:
    margin of the decision, where a rejection can actually change the result. A
    pair below the threshold is already not a match; a verdict about it would be a
    no-op.
-2. Asks the model about each one.
+2. Asks the model about each one (or about a small group per prompt when
+   `pairsPerPrompt` is set above 1).
 3. Drops the pairs the model rejects. Keeps the rest **at their original
    score**.
 4. Reports what it read, what it decided, and what it cost.
 
 It never re-ranks. The Fellegi-Sunter score is calibrated; a model's 1–10
 enthusiasm is not, and mixing the two scales loses more than it gains.
+
+Two optional arms widen the boundary and are off by default because they were
+measured, not assumed:
+
+- `belowPairs`: read that many strongest pairs strictly **below** the cut after
+  the margin; a confirmed below-cut pair is promoted to one bit (2/3
+  probability) instead of dropped.
+- `beyondPairs` + `beyondRejectBelow`: read that many pairs right after the
+  margin, keeping any verdict in `[beyondRejectBelow, 0.5)` unchanged and
+  counting it `uncertain`. On OpenSanctions Pairs the beyond-margin rejections
+  were confident, not uncertain, so the band did not recover the true matches
+  it dropped; `beyondPairs` stays 0.
 
 ### The report
 
@@ -86,6 +99,12 @@ interface BoundaryGateReport {
   circuitOpen: number; //   …because the breaker was open
   requestFailed: number; //   …because the request failed
   declined: number; //   …because the model would not commit
+  belowPairs: number; // below-cut pairs requested (0 when one-sided)
+  belowEvaluated: number; //   …and actually read
+  promoted: number; // confirmed below-cut pairs lifted to one bit
+  beyondPairs: number; // beyond-margin pairs requested (0 when off)
+  beyondEvaluated: number; //   …and actually read
+  uncertain: number; // beyond verdicts kept on an unsure rejection
   promptTokens: number;
   completionTokens: number;
   costUSD: number;
@@ -122,27 +141,32 @@ of survivors alone. `mode: 'replace'` exists for ablation; it is not recommended
 
 Cost is linear in `pairsPerRun` and the F1 return is concave, so the right value
 is found by measuring, not by maximising. The shipped default is
-`pairsPerRun: 400`, and `buildPipelineConfig` pairs it with a `tokenBudget` of
-200,000 when `useLLM` is on: 400 is the width that measured best on the WDC
-Products multi-class grid and 200,000 tokens bounds it. Three settings bound it:
+`pairsPerRun: 800`, and `buildPipelineConfig` pairs it with a `tokenBudget` of
+800,000 when `useLLM` is on: 800 pairs is the width that measured best on the
+OpenSanctions analyst-judged split (0.9437 -> 0.9685 best F1, $0.0957) and
+800,000 tokens bounds it. Three settings bound it:
 
 ```typescript
 boundaryGate: {
   apiKey,
-  pairsPerRun: 200,         // pairs read per run (default 400)
-  maxTokensPerPair: 900,    // reply ceiling — see below
-  tokenBudget: 200_000,     // hard stop for the whole run (default in buildPipelineConfig)
+  pairsPerRun: 400,         // pairs read per run (default 800)
+  maxTokensPerPair: 900,    // completion ceiling per pair — see below
+  tokenBudget: 400_000,     // hard stop for the whole run (default in buildPipelineConfig: 800_000)
 }
 ```
 
 `tokenBudget` is checked between round trips, so the overshoot is at most one
-batch of five. When it stops, the unread pairs keep their lexical scores and
-`stoppedForBudget` says so.
+batch of five pairs. When it stops, the unread pairs keep their lexical scores
+and `stoppedForBudget` says so.
 
 `maxTokensPerPair` defaults to 900 because a reasoning model needs room to think
 before it emits its JSON. At 200 tokens, 56% of `deepseek-reasoner` replies were
 truncated — and a truncated reply is not an abstention, which is exactly why the
-neutral causes are counted separately now.
+neutral causes are counted separately now. The cap is per pair: with
+`pairsPerPrompt: k` the request ceiling is `k * maxTokensPerPair` so a group
+cannot truncate its JSON array back to a single-pair budget. `pairsPerPrompt`
+defaults to 1; batching five pairs per prompt was measured as an 8.2 % cost
+saving with a -0.03 point F1 move on the analyst split, so it stays opt-in.
 
 ### Failure behaviour
 
@@ -237,8 +261,10 @@ decision.
 
 ## Operational notes
 
-- **Concurrency.** `batchSize` (default 5) is the number of requests in flight;
-  each request carries one pair, so a failure costs one verdict, not a batch.
+- **Concurrency.** `batchSize` (default 5) is the number of pairs in flight;
+  with `pairsPerPrompt` at its default of 1 each request carries one pair, so a
+  failure costs one verdict, not a batch. With batching, one failed prompt marks
+  all pairs it carried as `requestFailed` but counts as one provider failure.
 - **Retries.** Transient failures (429, 500, 502, 503) back off exponentially.
   Authentication failures (401, 403) are never retried.
 - **Circuit breaker.** After `circuitBreakerThreshold` consecutive failures the

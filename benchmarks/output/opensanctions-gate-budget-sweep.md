@@ -7,7 +7,7 @@ The baseline reading is bit-identical in every run: **0.9437 best F1** (P 0.9459
 R 0.9415) and **0.9163 at the fixed 0.5 cut** (P 0.8676 / R 0.9708), EM prior
 lambda 0.730867.
 
-Two arms are measured against the same baseline:
+Four arms are measured against the same baseline:
 
 - **One-sided** (`--gate-below=0`, the shipped default): the `pairsPerRun`
   weakest pairs at or above the fixed 0.5 cut; a rejected verdict drops the pair.
@@ -15,6 +15,10 @@ Two arms are measured against the same baseline:
   strongest pairs strictly below the cut, read after the above pairs; a
   confirmed below-cut pair is promoted to one bit (2/3 probability), a rejected
   or neutral one keeps its lexical score.
+- **Beyond** (`--gate-beyond=N --gate-beyond-reject-below=x`): the `N` pairs
+  right after the margin, read with a stricter rejection rule that keeps a
+  verdict in `[x, 0.5)` and counts it `uncertain`.
+- **Batched** (`--gate-batch=k`): the one-sided arm with `k` pairs per prompt.
 
 ## common_analyst_judged (3,000 pairs, 1,950 positive)
 
@@ -83,9 +87,11 @@ recover.
 - Every run reports zero neutral, unparseable, circuit-open, failed and declined
   pairs.
 - `stoppedForBudget` is false only for the 800k one-sided cell (632,668 of
-  800,000 tokens), the 1.6M one-sided cell (1,218,259 of 1,600,000), the
-  script_eval two-sided cell (1,544,834 of 1,600,000) and the TGTM cells; the
-  800k two-sided cell and both 1.6M analyst cells stop on the token budget.
+  800,000 tokens), the 1.6M one-sided cell (1,218,259 of 1,600,000), the 1.6M
+  beyond cell (1,218,374 of 1,600,000), the 800k batched cell (584,760 of
+  800,000), the script_eval two-sided cell (1,544,834 of 1,600,000) and the
+  TGTM cells; the 800k two-sided cell and the two-sided 1.6M analyst cell stop
+  on the token budget.
 - A promoted pair is lifted to one bit (2/3 probability) and keeps its weight
   when that weight is higher, so the weight-ranked sweep and the fixed 0.5
   probability cut both count it as a match.
@@ -93,3 +99,29 @@ recover.
   and `benchmarks/output/opensanctions-script_eval-gated-report.{json,md}` (the
   two-sided 1.6M readings), `benchmarks/output/tgtm-company-report.{json,md}`
   (the two-sided TGTM reading); the earlier cells are recorded in this table.
+
+## Iteration 129 arms: beyond band and batched prompts
+
+Both cells run on the same `common_analyst_judged` split and baseline (0.9437
+best / 0.9163 at the fixed 0.5 cut).
+
+| Arm | Budget (tokens) | Pairs / below / beyond | rejectBelow | Batch | Run | Evaluated | Accepted | Rejected | Uncertain | Promoted | Neutral | Prompt + completion tokens | Cost (USD) | Pairs after gate | Gated best F1 | Gated 0.5-cut F1 | P (0.5 cut) | R (0.5 cut) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| beyond | 1,600,000 | 800 / 0 / 800 | 0.25 | 1 | `52097233816` | 1,600 | 1,301 | 297 | 2 | 0 | 0 | 1,116,684 + 101,690 | $0.184827 | 2,703 | 0.9674 | 0.9674 | 0.9841 | 0.9513 |
+| batched | 800,000 | 800 / 0 / 0 | 0.5 | 5 | `52097242275` | 800 | 568 | 230 | 0 | 0 | 2 | 542,457 + 42,303 | $0.087804 | 2,770 | 0.9682 | 0.9682 | 0.9677 | 0.9687 |
+
+The beyond cell reads the same 1,600 pairs as the one-sided 1.6M cell but only
+rejects a beyond-margin verdict below 0.25; just **2** of the 800 beyond
+verdicts fell in `[0.25, 0.5)`, so the reading is 0.9674 (TP 1,855, FP 30,
+FN 95) against 0.9669 for the plain 1.6M cell - still 0.11 below the 800-pair
+arm (0.9685). The model rejects true matches beyond the margin confidently;
+the confidence rule cannot tell them apart from its correct rejections.
+
+The batched cell saves 39,675 prompt tokens (6.8 %), 8,233 completion tokens
+(16.3 %) and $0.007857 (8.2 %) against the single-pair 800-pair arm
+(582,132 + 50,536, $0.095661) while F1 moves 0.9685 -> 0.9682 (568 vs 571
+accepted, 2 declined neutral). The saving is small because the single-pair
+prompt spends only ~60 tokens on instruction; the rendered record text
+dominates (~728 -> 678 prompt tokens per pair), so BATCHER's 4x-7x reduction
+does not transfer to this prompt shape. Both arms stay opt-in:
+`beyondPairs = 0` and `pairsPerPrompt = 1` remain the shipped defaults.
