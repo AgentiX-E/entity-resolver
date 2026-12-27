@@ -23,6 +23,9 @@ import { DEFAULT_TOP_K } from '../blocking/types.js';
 import type { EmbeddingRunOptions } from '../matching/embedding-cosine.js';
 import { connectedComponents } from '../clustering/algorithms.js';
 import type { ConditionalDependenceOption } from '../fellegi-sunter/conditional-dependence.js';
+import { pairKey } from '../matching/sql-comparison.js';
+import { runBoundaryGate } from './boundary-gate.js';
+import type { BoundaryGateConfig, BoundaryGateReport } from './boundary-gate.js';
 
 // ─── Gazetteer Matching ──────────────────────────────────────────
 
@@ -36,6 +39,14 @@ export interface GazetteerConfig {
   readonly blockOnFields?: readonly string[];
   /** Pairwise conditional-dependence extension (see `runPipeline`). */
   readonly conditionalDependence?: ConditionalDependenceOption;
+  /**
+   * The bounded LLM gate on the scored cross pairs (see `boundary-gate.ts`).
+   *
+   * Same contract as the dedupe pipeline's gate: a rejected pair is dropped,
+   * every survivor keeps its calibrated score, and a failure leaves the
+   * unread pairs untouched. Absent, linkage spends zero tokens.
+   */
+  readonly boundaryGate?: BoundaryGateConfig;
 }
 
 /**
@@ -170,6 +181,14 @@ export interface RecordLinkConfig {
   readonly matchThreshold: number;
   /** Pairwise conditional-dependence extension (see `runPipeline`). */
   readonly conditionalDependence?: ConditionalDependenceOption;
+  /**
+   * The bounded LLM gate on the scored cross pairs (see `boundary-gate.ts`).
+   *
+   * Same contract as the dedupe pipeline's gate: a rejected pair is dropped,
+   * every survivor keeps its calibrated score, and a failure leaves the
+   * unread pairs untouched. Absent, linkage spends zero tokens.
+   */
+  readonly boundaryGate?: BoundaryGateConfig;
 }
 
 /**
@@ -181,7 +200,6 @@ export interface RecordLinkConfig {
  * This is the standard "record linkage" workflow for joining two tables
  * without a common key.
  */
-// eslint-disable-next-line @typescript-eslint/require-await -- async signature for API consistency; future versions may add async I/O
 export async function linkRecords(
   leftRecords: RawRecord[],
   rightRecords: RawRecord[],
@@ -309,7 +327,28 @@ export async function linkRecords(
     });
   }
 
-  const filtered = scoredPairs.filter((p) => p.score >= config.matchThreshold);
+  // The boundary gate reads the cross pairs nearest the cut. `runBoundaryGate`
+  // keys right ids pool-locally and rebases them onto the appended pool, while
+  // these pairs already carry their concatenated-pool ids, so the shift is
+  // undone on the way in and redone on the way out.
+  let gatedPairs = scoredPairs;
+  let gateReport: BoundaryGateReport | undefined;
+  if (config.boundaryGate !== undefined) {
+    const local = scoredPairs.map((pair) => ({ ...pair, rightId: pair.rightId - leftCount }));
+    const gated = await runBoundaryGate(
+      local,
+      { left, right },
+      config.boundaryGate,
+      config.matchThreshold,
+    );
+    const kept = new Set(gated.pairs.map((pair) => pairKey(pair.leftId, pair.rightId)));
+    gatedPairs = scoredPairs.filter((pair) =>
+      kept.has(pairKey(pair.leftId, pair.rightId - leftCount)),
+    );
+    gateReport = gated.report;
+  }
+
+  const filtered = gatedPairs.filter((p) => p.score >= config.matchThreshold);
   const clustering = connectedComponents(filtered, totalRecords, config.matchThreshold);
 
   return {
@@ -317,6 +356,7 @@ export async function linkRecords(
     scoredPairs: filtered,
     singletons: clustering.singletons,
     crossPairs: filtered,
+    ...(gateReport === undefined ? {} : { boundaryGate: gateReport }),
     statistics: {
       totalRecords,
       totalClusters: clustering.metadata.numClusters,

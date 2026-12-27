@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { BenchmarkResult } from '../index.js';
+import type { BoundaryGateConfig, BoundaryGateReport } from '../pipeline/boundary-gate.js';
 
 // TUI Diagnostics
 export {
@@ -129,20 +130,26 @@ function cmdHealth(): void {
 async function cmdDedupe(args: string[]): Promise<void> {
   const file = args[0];
   if (!file) {
-    console.error('Usage: entity-resolver dedupe <file.csv> [--threshold N]');
+    console.error('Usage: entity-resolver dedupe <file.csv> [--threshold N] [--use-llm]');
     process.exitCode = 1;
     return;
   }
   try {
     const records = readCsvFile(file);
     const threshold = parseFloatFlag(args, '--threshold') ?? 0.5;
+    const boundaryGate = await gateConfigFromArgs(args);
     const { runPipeline, autoConfigure } = await import('../index.js');
     const auto = autoConfigure(records);
-    const result = await runPipeline(records, { ...auto.config, matchThreshold: threshold });
+    const result = await runPipeline(records, {
+      ...auto.config,
+      matchThreshold: threshold,
+      ...(boundaryGate === undefined ? {} : { boundaryGate }),
+    });
     console.log(`Records: ${result.statistics.totalRecords}`);
     console.log(`Clusters: ${result.statistics.totalClusters}`);
     console.log(`Match rate: ${(result.statistics.matchRate * 100).toFixed(1)}%`);
     console.log(`Time: ${result.statistics.executionTimeMs}ms`);
+    logGateSummary(result.boundaryGate);
   } catch (err) {
     console.error(errorMessage(err));
     process.exitCode = 1;
@@ -152,7 +159,9 @@ async function cmdDedupe(args: string[]): Promise<void> {
 async function cmdMatch(args: string[]): Promise<void> {
   const [leftFile, rightFile] = args;
   if (!leftFile || !rightFile) {
-    console.error('Usage: entity-resolver match <left.csv> <right.csv> [--threshold N]');
+    console.error(
+      'Usage: entity-resolver match <left.csv> <right.csv> [--threshold N] [--use-llm]',
+    );
     process.exitCode = 1;
     return;
   }
@@ -160,11 +169,17 @@ async function cmdMatch(args: string[]): Promise<void> {
     const left = readCsvFile(leftFile);
     const right = readCsvFile(rightFile);
     const threshold = parseFloatFlag(args, '--threshold') ?? 0.5;
+    const boundaryGate = await gateConfigFromArgs(args);
     const { linkRecords, autoConfigure } = await import('../index.js');
     const auto = autoConfigure([...left, ...right]);
-    const result = await linkRecords(left, right, { ...auto.config, matchThreshold: threshold });
+    const result = await linkRecords(left, right, {
+      ...auto.config,
+      matchThreshold: threshold,
+      ...(boundaryGate === undefined ? {} : { boundaryGate }),
+    });
     console.log(`Cross pairs: ${result.crossPairs.length}`);
     console.log(`Match rate: ${result.statistics.matchRate}`);
+    logGateSummary(result.boundaryGate);
   } catch (err) {
     console.error(errorMessage(err));
     process.exitCode = 1;
@@ -295,6 +310,90 @@ async function cmdExtract(args: string[]): Promise<void> {
   }
 }
 
+/** Report what the boundary gate read and spent, when one ran. */
+function logGateSummary(gate: BoundaryGateReport | undefined): void {
+  if (gate === undefined) return;
+  console.log(
+    `Boundary gate: ${gate.evaluated} pairs read, ${gate.rejected} rejected, ${gate.promoted} promoted, $${gate.costUSD.toFixed(6)}`,
+  );
+}
+
+/** Read a boolean switch: a bare `--flag` enables it, `--flag=false` disables it. */
+function parseSwitchFlag(args: string[], flag: string): boolean {
+  let enabled = false;
+  for (const arg of args) {
+    if (arg === flag) {
+      enabled = true;
+      continue;
+    }
+    if (!arg.startsWith(`${flag}=`)) continue;
+    const value = arg
+      .slice(flag.length + 1)
+      .trim()
+      .toLowerCase();
+    if (value === '1' || value === 'true' || value === 'yes') enabled = true;
+    else if (value === '0' || value === 'false' || value === 'no') enabled = false;
+    else throw new Error(`${flag} must be true/false, got "${value}"`);
+  }
+  return enabled;
+}
+
+/** Read a positive integer flag, failing loudly on anything else. */
+function parsePositiveIntFlag(args: string[], flag: string): number | undefined {
+  const raw = parseStringFlag(args, flag);
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`${flag} must be a positive integer, got "${raw}"`);
+  }
+  return value;
+}
+
+/** Read a non-negative integer flag, failing loudly on anything else. */
+function parseNonNegativeIntFlag(args: string[], flag: string): number | undefined {
+  const raw = parseStringFlag(args, flag);
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`${flag} must be a non-negative integer, got "${raw}"`);
+  }
+  return value;
+}
+
+/**
+ * Build the boundary gate from CLI flags.
+ *
+ * Off unless `--use-llm` is passed. The key is injected from
+ * `DEEPSEEK_API_KEY` — never from a flag, so it stays out of shell history and
+ * process listings — and every limit defaults to the shipped, measured values
+ * so the CLI and the library cannot drift apart.
+ */
+async function gateConfigFromArgs(args: string[]): Promise<BoundaryGateConfig | undefined> {
+  if (!parseSwitchFlag(args, '--use-llm')) return undefined;
+  const apiKey = process.env.DEEPSEEK_API_KEY;
+  if (apiKey === undefined || apiKey.trim().length === 0) {
+    throw new Error('--use-llm requires DEEPSEEK_API_KEY in the environment');
+  }
+  const { DEFAULT_GATE_TOKEN_BUDGET, DEFAULT_MAX_TOKENS_PER_PAIR, DEFAULT_PAIRS_PER_RUN } =
+    await import('../pipeline/boundary-gate.js');
+  const model = parseStringFlag(args, '--llm-model');
+  const pairsPerRun = parsePositiveIntFlag(args, '--gate-pairs');
+  const belowPairs = parseNonNegativeIntFlag(args, '--gate-below');
+  const tokenBudget = parsePositiveIntFlag(args, '--gate-budget');
+  const maxTokensPerPair = parsePositiveIntFlag(args, '--gate-max-tokens');
+  const pairsPerPrompt = parsePositiveIntFlag(args, '--gate-batch');
+  return {
+    apiKey,
+    provider: 'deepseek',
+    pairsPerRun: pairsPerRun ?? DEFAULT_PAIRS_PER_RUN,
+    maxTokensPerPair: maxTokensPerPair ?? DEFAULT_MAX_TOKENS_PER_PAIR,
+    tokenBudget: tokenBudget ?? DEFAULT_GATE_TOKEN_BUDGET,
+    ...(model === undefined ? {} : { model }),
+    ...(belowPairs === undefined ? {} : { belowPairs }),
+    ...(pairsPerPrompt === undefined ? {} : { pairsPerPrompt }),
+  };
+}
+
 function parseStringFlag(args: string[], flag: string): string | undefined {
   const idx = args.indexOf(flag);
   if (idx >= 0 && idx + 1 < args.length) {
@@ -321,9 +420,9 @@ Commands:
   health                    Check CLI health and Node.js version
   help                      Show this help message
 
-  dedupe <file> [--threshold N]     Deduplicate records in a CSV/JSON file
-  match <left> <right> [--threshold N]  Cross-dataset record linkage
-  link <left> <right> [--threshold N]   Alias for match
+  dedupe <file> [--threshold N] [--use-llm]     Deduplicate records in a CSV/JSON file
+  match <left> <right> [--threshold N] [--use-llm]  Cross-dataset record linkage
+  link <left> <right> [--threshold N] [--use-llm]   Alias for match
   gazetteer <query> <index> [--threshold N]  Gazetteer matching
   benchmark [dataset]               Run benchmarks (all or specific)
   autoconfigure <file>             Auto-detect field semantics
@@ -336,6 +435,16 @@ Extract options:
 
 Options:
   --threshold N    Match threshold (0-1, default 0.5)
+
+LLM options (dedupe, match):
+  --use-llm             Enable the bounded LLM boundary gate; reads DEEPSEEK_API_KEY
+                        from the environment and spends zero tokens when absent
+  --llm-model <id>      Model id for the gate (default: the provider's chat model)
+  --gate-pairs N        Boundary pairs read per run (default: 800)
+  --gate-below N        Strongest pairs below the cut to read as well (default: 0)
+  --gate-budget N       Total token ceiling for the run (default: 800000)
+  --gate-max-tokens N   Completion token cap per pair (default: 900)
+  --gate-batch N        Pairs per prompt (default: 1)
 
 TUI Renderers (imported programmatically):
   renderWaterfallTUI    Render match weight waterfall chart

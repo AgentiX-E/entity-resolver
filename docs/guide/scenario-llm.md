@@ -6,7 +6,7 @@ and are different things, while `IBM` and `International Business Machines` shar
 almost none and are the same. A model can read the pair and decide.
 
 This guide covers the shipped path for that — the **boundary gate** — and the
-lower-level scoring primitive underneath it. It also says what does *not* work,
+lower-level scoring primitive underneath it. It also says what does _not_ work,
 because three plausible designs were measured and rejected, and the numbers are
 the reason this page looks the way it does.
 
@@ -14,15 +14,15 @@ the reason this page looks the way it does.
 
 On the standard linkage benchmarks, with DeepSeek as the model:
 
-| Dataset | Pipeline alone | With the gate | Net of a same-size re-cut | Tokens | Cost |
-|---|---|---|---|---|---|
-| Abt-Buy (`deepseek-chat`) | 0.5603 | **0.6343** | +9.89 pts | 145K | ¥0.18 |
-| Abt-Buy (`deepseek-reasoner`) | 0.5603 | **0.6412** | +12.58 pts | 234K | ¥0.34 |
-| Amazon-Google (`deepseek-chat`) | 0.5343 | **0.5673** | +3.71 pts | 144K | ¥0.18 |
+| Dataset                         | Pipeline alone | With the gate | Net of a same-size re-cut | Tokens | Cost  |
+| ------------------------------- | -------------- | ------------- | ------------------------- | ------ | ----- |
+| Abt-Buy (`deepseek-chat`)       | 0.5603         | **0.6343**    | +9.89 pts                 | 145K   | ¥0.18 |
+| Abt-Buy (`deepseek-reasoner`)   | 0.5603         | **0.6412**    | +12.58 pts                | 234K   | ¥0.34 |
+| Amazon-Google (`deepseek-chat`) | 0.5343         | **0.5673**    | +3.71 pts                 | 144K   | ¥0.18 |
 
 The "same-size re-cut" column is the honest one. Dropping pairs always raises
-precision, so the gate's gain only counts if it beats discarding the *same
-number* of pairs by score alone. That control is what the last column measures.
+precision, so the gate's gain only counts if it beats discarding the _same
+number_ of pairs by score alone. That control is what the last column measures.
 
 The reasoning model buys 0.0069 F1 for 61% more tokens: real, but not the
 default. Start with `deepseek-chat`.
@@ -117,12 +117,18 @@ A gate that reports `rejected: 0, neutral: 140, unparseable: 140` did not improv
 precision — it failed, loudly, and left every pair where the lexical matcher put
 it.
 
+The outcome also exposes the raw `verdicts` array — `{ key, score, side, cause? }`
+in read order. The report tallies a run; the trail lets a caller join each
+decision back to its pair, which is what an audit of false positives and false
+negatives needs, and what lets a paid run be replayed offline against a
+different rule.
+
 ## Why not a score band
 
 The obvious design is "send pairs scoring between 0.3 and 0.7". It is wrong for a
 reason that only shows up on real data: the posterior is **bimodal**, not
 bell-shaped. On Abt-Buy the median pair scores 0.0038 and the F1-optimal cut sits
-at 0.9437 — the 90th percentile. A `[0.4, 0.8]` band selects *zero* of 400 pairs,
+at 0.9437 — the 90th percentile. A `[0.4, 0.8]` band selects _zero_ of 400 pairs,
 and the feature silently does nothing while looking enabled.
 
 Selecting from the accepted margin needs no knowledge of the distribution,
@@ -239,6 +245,10 @@ const linked = await runSqlLinkage(leftRecords, rightRecords, config, backend);
 // linked.boundaryGate — what it cost
 ```
 
+The in-memory `linkRecords` takes the same `boundaryGate` option on its
+`RecordLinkConfig`; it gates the scored cross pairs and returns the report on
+`result.boundaryGate`. Gazetteer matching has no gate.
+
 ## Providers
 
 The gate is provider-agnostic: `deepseek` (default), `openai`, `anthropic`,
@@ -258,6 +268,29 @@ boundaryGate: {
 The API key is always passed in. It is never read from the environment by the
 library, so where it comes from — and whether it exists at all — stays your
 decision.
+
+## CLI
+
+`dedupe` and `match` (alias `link`) expose the gate as opt-in flags. The key is
+read from `DEEPSEEK_API_KEY` — never from a flag — and every limit defaults to
+the shipped, measured value, so the CLI cannot drift from the library:
+
+```bash
+export DEEPSEEK_API_KEY=sk-...
+entity-resolver dedupe people.csv --use-llm
+entity-resolver match left.csv right.csv --use-llm \
+  --gate-pairs 800 --gate-below 800 --gate-budget 1600000
+```
+
+| Flag                  | Meaning                                                    | Default             |
+| --------------------- | ---------------------------------------------------------- | ------------------- |
+| `--use-llm`           | turn the boundary gate on (`--use-llm=false` keeps it off) | off                 |
+| `--llm-model <id>`    | model id                                                   | provider chat model |
+| `--gate-pairs N`      | boundary pairs read per run                                | 800                 |
+| `--gate-below N`      | strongest pairs below the cut to read too                  | 0                   |
+| `--gate-budget N`     | total token ceiling for the run                            | 800000              |
+| `--gate-max-tokens N` | completion cap per pair                                    | 900                 |
+| `--gate-batch N`      | pairs per prompt                                           | 1                   |
 
 ## Operational notes
 

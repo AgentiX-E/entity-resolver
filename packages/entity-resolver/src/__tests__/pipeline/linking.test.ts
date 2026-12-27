@@ -1,7 +1,8 @@
 // Tests for Record Linking and Gazetteer matching APIs.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { gazetteerMatch, linkRecords, autoConfigure } from '../../index.js';
+import { resetCircuitBreaker } from '../../llm/scorer.js';
 
 // ═══════════════════════════════════════════════════════════════
 // Helpers
@@ -337,5 +338,90 @@ describe('scored-pair weight contract', () => {
 
     expect(result.queryToIndexMatches.length).toBeGreaterThan(0);
     expect(result.queryToIndexMatches.every((p) => typeof p.weight === 'number')).toBe(true);
+  });
+});
+
+describe('linkRecords — bounded LLM gate', () => {
+  const left = [
+    { name: 'Alice', city: 'NYC' },
+    { name: 'Bob', city: 'LA' },
+  ];
+  const right = [
+    { name: 'Alice', city: 'New York' },
+    { name: 'Bob', city: 'Los Angeles' },
+  ];
+
+  function verdict(score: number): Response {
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ score, reasoning: 'stub' }) } }],
+        usage: { prompt_tokens: 12, completion_tokens: 4 },
+      }),
+      { status: 200 },
+    );
+  }
+
+  function gate(overrides: Record<string, unknown> = {}) {
+    return {
+      apiKey: 'test-key',
+      provider: 'deepseek' as const,
+      model: 'stub-model',
+      apiBaseUrl: 'https://gate.invalid/v1',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      pairsPerRun: 100,
+      ...overrides,
+    };
+  }
+
+  beforeEach(() => {
+    resetCircuitBreaker();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('drops cross pairs the model rejects and reports what it spent', async () => {
+    const comparisons = makeComparisons([...left, ...right]);
+    vi.stubGlobal('fetch', () => Promise.resolve(verdict(0.1)));
+
+    const result = await linkRecords(left, right, {
+      comparisons,
+      matchThreshold: 0,
+      boundaryGate: gate(),
+    });
+
+    expect(result.boundaryGate).toBeDefined();
+    expect(result.boundaryGate!.evaluated).toBe(4);
+    expect(result.boundaryGate!.rejected).toBe(4);
+    expect(result.boundaryGate!.accepted).toBe(0);
+    expect(result.boundaryGate!.promptTokens).toBe(48);
+    expect(result.boundaryGate!.completionTokens).toBe(16);
+    expect(result.crossPairs).toHaveLength(0);
+    expect(result.scoredPairs).toHaveLength(0);
+  });
+
+  it('keeps confirmed pairs at their calibrated score, matching the ungated run', async () => {
+    const comparisons = makeComparisons([...left, ...right]);
+    const ungated = await linkRecords(left, right, { comparisons, matchThreshold: 0 });
+    vi.stubGlobal('fetch', () => Promise.resolve(verdict(0.9)));
+
+    const gated = await linkRecords(left, right, {
+      comparisons,
+      matchThreshold: 0,
+      boundaryGate: gate(),
+    });
+
+    expect(gated.boundaryGate!.accepted).toBe(4);
+    expect(gated.crossPairs.map((p) => [p.leftId, p.rightId, p.score])).toStrictEqual(
+      ungated.crossPairs.map((p) => [p.leftId, p.rightId, p.score]),
+    );
+  });
+
+  it('leaves the result without a gate report when no gate is configured', async () => {
+    const comparisons = makeComparisons([...left, ...right]);
+    const result = await linkRecords(left, right, { comparisons, matchThreshold: 0 });
+    expect(result.boundaryGate).toBeUndefined();
   });
 });
