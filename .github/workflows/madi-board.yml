@@ -1,0 +1,54 @@
+name: MaDI Board
+
+# Runs the MaDI-Bench entity-matching board on a GitHub runner so the reading
+# is reproducible outside a development sandbox. The pinned upstream commit is
+# fetched by `benchmarks/datasets/madi-em/prepare.py` (~26 MB, four base tasks);
+# the board itself is zero-config and spends zero model tokens. Dispatch-only:
+# a normal push does not re-download the corpus.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: madi-board-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  madi-em:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Download the pinned MaDI-Bench inputs
+        run: python3 benchmarks/datasets/madi-em/prepare.py
+
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run the MaDI entity-matching board
+        run: node --import tsx benchmarks/madi-em.ts
+
+      - name: Upload the MaDI report
+        uses: actions/upload-artifact@v7
+        with:
+          name: madi-em-report
+          path: |
+            benchmarks/output/madi-em-report.json
+            benchmarks/output/madi-em-report.md
+          retention-days: 7

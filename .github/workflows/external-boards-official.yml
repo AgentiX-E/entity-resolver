@@ -20,6 +20,23 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      gate_split:
+        description: 'Official split scored by the bounded gate: analyst or script_eval'
+        type: choice
+        options: ['analyst', 'script_eval']
+        default: 'analyst'
+      gate_pairs:
+        description: 'Boundary pairs requested by the bounded gate (positive integer)'
+        default: '400'
+      gate_budget:
+        description: 'Total token budget of the bounded gate (positive integer)'
+        default: '200000'
+      gate_max_tokens:
+        description: 'Completion token cap per gated pair (positive integer)'
+        default: '600'
+      gate_model:
+        description: 'Model id used by the bounded gate'
+        default: 'deepseek-chat'
 
 permissions:
   contents: read
@@ -99,18 +116,46 @@ jobs:
             --sample="OpenSanctions Pairs official common_analyst_judged split (n=3000, seed 42, rebuilt from corpus 4044cf5f; $(grep '^prepared ' /tmp/prep-analyst.log | tail -1))" \
             --out=benchmarks/output/opensanctions-analyst-judged-report
 
-      - name: Bounded LLM gate on the analyst-judged split
+      - name: Bounded LLM gate on the selected official split
         if: github.event.inputs.gate == 'true'
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GATE_SPLIT: ${{ github.event.inputs.gate_split || 'analyst' }}
+          GATE_PAIRS: ${{ github.event.inputs.gate_pairs || '400' }}
+          GATE_BUDGET: ${{ github.event.inputs.gate_budget || '200000' }}
+          GATE_MAX_TOKENS: ${{ github.event.inputs.gate_max_tokens || '600' }}
+          GATE_MODEL: ${{ github.event.inputs.gate_model || 'deepseek-chat' }}
         run: |
           set -euo pipefail
           test -n "${DEEPSEEK_API_KEY}"
+          case "${GATE_SPLIT}" in
+            analyst)
+              SPLIT_FILE=/tmp/osint/data/splits/common_analyst_judged.jsonl
+              DATA=/tmp/os-analyst.jsonl
+              OUT=benchmarks/output/opensanctions-analyst-judged-gated-report
+              LABEL=common_analyst_judged
+              ;;
+            script_eval)
+              SPLIT_FILE=/tmp/osint/data/splits/script_eval.jsonl
+              DATA=/tmp/os-gate-script_eval.jsonl
+              OUT=benchmarks/output/opensanctions-script_eval-gated-report
+              LABEL=script_eval
+              ;;
+            *)
+              echo "unknown gate_split: ${GATE_SPLIT}" >&2
+              exit 1
+              ;;
+          esac
+          if [ ! -s "${DATA}" ]; then
+            python3 benchmarks/datasets/opensanctions-pairs/prepare.py \
+              --file="${SPLIT_FILE}" --out="${DATA}"
+          fi
           node --import tsx benchmarks/suites/opensanctions.ts \
-            --data=/tmp/os-analyst.jsonl \
-            --sample="OpenSanctions Pairs official common_analyst_judged split (n=3000, seed 42; bounded LLM gate at the fixed 0.5 cut)" \
-            --gate=1 --gate-pairs=400 --gate-budget=200000 --gate-max-tokens=600 --gate-model=deepseek-chat \
-            --out=benchmarks/output/opensanctions-analyst-judged-gated-report
+            --data="${DATA}" \
+            --sample="OpenSanctions Pairs official ${LABEL} split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=${GATE_SPLIT}, pairs=${GATE_PAIRS}, budget=${GATE_BUDGET})" \
+            --gate=1 --gate-pairs="${GATE_PAIRS}" --gate-budget="${GATE_BUDGET}" \
+            --gate-max-tokens="${GATE_MAX_TOKENS}" --gate-model="${GATE_MODEL}" \
+            --out="${OUT}"
 
       - name: Score the combined analyst-judged and auto-merge splits
         run: |
@@ -146,6 +191,8 @@ jobs:
             benchmarks/output/opensanctions-analyst-judged-report.md
             benchmarks/output/opensanctions-analyst-judged-gated-report.json
             benchmarks/output/opensanctions-analyst-judged-gated-report.md
+            benchmarks/output/opensanctions-script_eval-gated-report.json
+            benchmarks/output/opensanctions-script_eval-gated-report.md
             benchmarks/output/opensanctions-analyst-plus-automerge-report.json
             benchmarks/output/opensanctions-analyst-plus-automerge-report.md
             benchmarks/output/opensanctions-entity_disjoint-report.json

@@ -10,7 +10,11 @@ import {
   jsLevenshteinSimilarity,
   jsDice,
 } from '../../matching/scorers/native-js.js';
-import { openAICompatibleAdapter, vertexAIAdapter } from '../../embedding/adapters.js';
+import {
+  openAICompatibleAdapter,
+  readEmbeddingUsage,
+  vertexAIAdapter,
+} from '../../embedding/adapters.js';
 import {
   selectBlockingStrategies,
   selectComparisons,
@@ -146,6 +150,18 @@ describe('embedding adapters', () => {
     expect(adapter.buildRequest(['a'])).toStrictEqual({ model: 'embedding-3', input: ['a'] });
     const vectors = adapter.parseResponse({ data: [{ embedding: [1, '2'] }] });
     expect(Array.from(vectors[0]!)).toStrictEqual([1, 2]);
+  });
+
+  it('reads embedding usage from prompt_tokens, total_tokens and rejects absent or malformed blocks', () => {
+    expect(readEmbeddingUsage({ usage: { prompt_tokens: 12, total_tokens: 15 } })).toStrictEqual({
+      promptTokens: 12,
+    });
+    expect(readEmbeddingUsage({ usage: { total_tokens: 9 } })).toStrictEqual({ promptTokens: 9 });
+    expect(readEmbeddingUsage({})).toBeUndefined();
+    expect(readEmbeddingUsage({ usage: null })).toBeUndefined();
+    expect(readEmbeddingUsage({ usage: { prompt_tokens: '12' } })).toBeUndefined();
+    expect(readEmbeddingUsage({ usage: { prompt_tokens: -1 } })).toBeUndefined();
+    expect(readEmbeddingUsage({ usage: { total_tokens: Number.NaN } })).toBeUndefined();
   });
 
   it('rejects an OpenAI-compatible payload without data', () => {

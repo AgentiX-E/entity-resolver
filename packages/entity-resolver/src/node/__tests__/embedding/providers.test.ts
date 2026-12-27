@@ -175,6 +175,55 @@ describe('ApiEmbeddingProvider', () => {
     expect(JSON.parse(server.requests[0]!.body)).toStrictEqual({ input: ['ann', 'bob'] });
   });
 
+  it('reports provider-reported usage once per request and ignores a missing block', async () => {
+    const server = await startServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          data: [{ embedding: [1] }, { embedding: [2] }],
+          usage: { prompt_tokens: 7, total_tokens: 7 },
+        }),
+      );
+    });
+    servers.push(server);
+
+    const reported: number[] = [];
+    const provider = new ApiEmbeddingProvider({
+      name: 'test-embed',
+      dimensions: 1,
+      endpoint: server.url,
+      headers: {},
+      maxBatchSize: 2,
+      onUsage: (usage) => reported.push(usage.promptTokens),
+      ...openAiStyle(),
+    });
+
+    await provider.embed(['a', 'b', 'c']);
+    expect(reported).toStrictEqual([7, 7]);
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it('does not invent usage when the response omits it', async () => {
+    const server = await startServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ embedding: [1] }] }));
+    });
+    servers.push(server);
+
+    const reported: number[] = [];
+    const provider = new ApiEmbeddingProvider({
+      name: 'test-embed',
+      dimensions: 1,
+      endpoint: server.url,
+      headers: {},
+      onUsage: (usage) => reported.push(usage.promptTokens),
+      ...openAiStyle(),
+    });
+
+    await provider.embed(['a']);
+    expect(reported).toStrictEqual([]);
+  });
+
   it('splits requests according to maxBatchSize', async () => {
     const server = await startServer((_req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });

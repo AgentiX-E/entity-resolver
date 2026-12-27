@@ -5,6 +5,7 @@ import type { ClientRequest, IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import type { IEmbeddingProvider } from '../../index.js';
 import type { ApiEmbeddingConfig } from '../../index.js';
+import { readEmbeddingUsage } from '../../embedding/adapters.js';
 
 export type EmbedRequestBuilder = (texts: readonly string[]) => Record<string, unknown>;
 export type EmbedResponseParser = (json: Record<string, unknown>) => Float32Array[];
@@ -20,6 +21,7 @@ export class ApiEmbeddingProvider implements IEmbeddingProvider {
   private _parseResp: EmbedResponseParser;
   private _maxBatch: number;
   private _timeout: number;
+  private _onUsage: ApiEmbeddingConfig['onUsage'];
   private _ok = false;
 
   constructor(cfg: ApiEmbeddingConfig) {
@@ -31,6 +33,7 @@ export class ApiEmbeddingProvider implements IEmbeddingProvider {
     this._parseResp = cfg.parseResponse;
     this._maxBatch = cfg.maxBatchSize ?? 100;
     this._timeout = cfg.timeoutMs ?? 30000;
+    this._onUsage = cfg.onUsage;
   }
 
   initialize(): Promise<void> {
@@ -46,6 +49,8 @@ export class ApiEmbeddingProvider implements IEmbeddingProvider {
       const body = JSON.stringify(this._buildReq(batch));
       const json = await this._post(body);
       for (const v of this._parseResp(json)) out.push(v);
+      const usage = readEmbeddingUsage(json);
+      if (usage !== undefined) this._onUsage?.(usage);
     }
     return out;
   }

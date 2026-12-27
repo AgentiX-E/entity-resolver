@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   OPEN_SANCTIONS_DATASET,
   OS_PUBLISHED_BASELINES,
+  gateOptionsFromFlags,
   parseOpenSanctionsPairs,
   projectOpenSanctionsEntity,
   renderOpenSanctionsMarkdown,
@@ -240,5 +241,82 @@ describe('bounded LLM gate on the pairwise board', () => {
         gate: { apiKey: '', pairsPerRun: 2 },
       }),
     ).rejects.toThrow(/apiKey/);
+  });
+});
+
+describe('gateOptionsFromFlags', () => {
+  const read = (values: Record<string, string>) => (name: string) => values[name];
+  const env = { DEEPSEEK_API_KEY: 'test-key' };
+
+  it('returns undefined when the gate switch is absent or disabled', () => {
+    expect(gateOptionsFromFlags(read({}), env)).toBeUndefined();
+    for (const value of ['0', 'false', 'no', ' FALSE ']) {
+      expect(gateOptionsFromFlags(read({ gate: value }), {})).toBeUndefined();
+    }
+  });
+
+  it('rejects an unrecognised gate value', () => {
+    expect(() => gateOptionsFromFlags(read({ gate: 'maybe' }), env)).toThrow(/--gate/);
+  });
+
+  it('requires the API key only when the gate is enabled', () => {
+    expect(() => gateOptionsFromFlags(read({ gate: '1' }), {})).toThrow(/DEEPSEEK_API_KEY/);
+    expect(() => gateOptionsFromFlags(read({ gate: 'true' }), { DEEPSEEK_API_KEY: '' })).toThrow(
+      /DEEPSEEK_API_KEY/,
+    );
+  });
+
+  it('parses every gate flag and trims text values', () => {
+    const options = gateOptionsFromFlags(
+      read({
+        gate: 'YES',
+        'gate-provider': ' deepseek ',
+        'gate-model': ' deepseek-chat ',
+        'gate-base-url': ' http://127.0.0.1:8080/v1 ',
+        'gate-pairs': '400',
+        'gate-budget': '600000',
+        'gate-max-tokens': '600',
+        'gate-threshold': '0.65',
+      }),
+      env,
+    );
+    expect(options).toStrictEqual({
+      apiKey: 'test-key',
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      apiBaseUrl: 'http://127.0.0.1:8080/v1',
+      pairsPerRun: 400,
+      tokenBudget: 600000,
+      maxTokensPerPair: 600,
+      threshold: 0.65,
+    });
+  });
+
+  it('leaves omitted limits to the shipped defaults', () => {
+    expect(gateOptionsFromFlags(read({ gate: '1' }), env)).toStrictEqual({ apiKey: 'test-key' });
+  });
+
+  it('rejects malformed numeric limits and empty text flags', () => {
+    for (const [name, value] of [
+      ['gate-pairs', '0'],
+      ['gate-pairs', '1.5'],
+      ['gate-pairs', 'abc'],
+      ['gate-budget', '-1'],
+      ['gate-max-tokens', '0'],
+    ] as const) {
+      expect(() => gateOptionsFromFlags(read({ gate: '1', [name]: value }), env)).toThrow(
+        new RegExp(`--${name}`),
+      );
+    }
+    for (const value of ['-0.1', '1.1', 'NaN']) {
+      expect(() => gateOptionsFromFlags(read({ gate: '1', 'gate-threshold': value }), env)).toThrow(
+        /--gate-threshold/,
+      );
+    }
+    for (const name of ['gate-provider', 'gate-model', 'gate-base-url']) {
+      expect(() => gateOptionsFromFlags(read({ gate: '1', [name]: '  ' }), env)).toThrow(
+        new RegExp(`--${name}`),
+      );
+    }
   });
 });

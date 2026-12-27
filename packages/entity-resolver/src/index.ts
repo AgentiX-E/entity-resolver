@@ -713,9 +713,14 @@ export type { BlockingPredicate } from './blocking/composable.js';
 export type {
   EmbedRequestBuilder,
   EmbedResponseParser,
+  EmbeddingUsage,
   ApiEmbeddingConfig,
 } from './embedding/adapters.js';
-export { openAICompatibleAdapter, vertexAIAdapter } from './embedding/adapters.js';
+export {
+  openAICompatibleAdapter,
+  vertexAIAdapter,
+  readEmbeddingUsage,
+} from './embedding/adapters.js';
 
 // LLM Adapter — model-agnostic review pipeline
 export type {

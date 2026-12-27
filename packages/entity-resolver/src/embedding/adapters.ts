@@ -5,6 +5,11 @@
 export type EmbedRequestBuilder = (texts: readonly string[]) => Record<string, unknown>;
 export type EmbedResponseParser = (json: Record<string, unknown>) => Float32Array[];
 
+/** Token usage an embedding provider reports for one request, when present. */
+export interface EmbeddingUsage {
+  readonly promptTokens: number;
+}
+
 export interface ApiEmbeddingConfig {
   readonly name: string;
   readonly endpoint: string;
@@ -14,6 +19,32 @@ export interface ApiEmbeddingConfig {
   readonly parseResponse: EmbedResponseParser;
   readonly maxBatchSize?: number;
   readonly timeoutMs?: number;
+  /**
+   * Called with the provider-reported token usage after each successful
+   * embedding request. A response without a valid usage block reports nothing
+   * rather than an invented zero.
+   */
+  readonly onUsage?: (usage: EmbeddingUsage) => void;
+}
+
+/**
+ * Extract token usage from an embedding response body.
+ *
+ * OpenAI-compatible gateways report `prompt_tokens` (and `total_tokens`); a
+ * gateway that reports only the total still bills input tokens for an embedding
+ * request, so the total is the fallback. Missing, non-numeric or negative
+ * values return `undefined` — the caller keeps an honest "unreported" reading.
+ */
+export function readEmbeddingUsage(json: Record<string, unknown>): EmbeddingUsage | undefined {
+  const usage = json.usage;
+  if (usage === null || typeof usage !== 'object') return undefined;
+  const record = usage as Record<string, unknown>;
+  const prompt = record.prompt_tokens;
+  const total = record.total_tokens;
+  const tokens =
+    typeof prompt === 'number' ? prompt : typeof total === 'number' ? total : undefined;
+  if (tokens === undefined || !Number.isFinite(tokens) || tokens < 0) return undefined;
+  return { promptTokens: tokens };
 }
 
 /** OpenAI-compatible adapter (works with Zhipu GLM, DeepSeek, OpenAI). */

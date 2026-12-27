@@ -51,6 +51,7 @@ import { getDatasetPipelineConfig } from './accuracy.js';
 import {
   COMPOSED_SEMANTIC_LEVELS,
   TITLE_SEMANTIC_LEVELS,
+  openAICompatibleAdapter,
   withCompositeSemanticView,
   withContinuousAggregation,
   withSemanticView,
@@ -89,6 +90,170 @@ export const ALL_EMBEDDING_DATASETS = [...EMBEDDING_DATASETS, ...MULTICLASS_EMBE
 
 /** Model behind the study; local ONNX, no network call at comparison time. */
 export const EMBEDDING_MODEL = 'Xenova/bge-small-en-v1.5';
+
+/** Provider choices for the embedding comparator study. */
+export type EmbeddingStudyProviderKind = 'local' | 'zhipu';
+
+/** Opt-in provider configuration; the default stays the offline local model. */
+export interface EmbeddingStudyOptions {
+  readonly provider?: EmbeddingStudyProviderKind;
+  readonly model?: string;
+  readonly apiKey?: string;
+  readonly baseUrl?: string;
+  readonly dimensions?: number;
+}
+
+/** Zhipu Embedding-3 defaults (docs verified 2026-12-27). */
+export const ZHIPU_EMBEDDING_MODEL = 'embedding-3';
+export const ZHIPU_EMBEDDING_DIMENSIONS = 2048;
+export const ZHIPU_EMBEDDING_ENDPOINT = 'https://open.bigmodel.cn/api/paas/v4';
+/** Official Zhipu Embedding-3 price: CNY 0.5 per million input tokens. */
+export const ZHIPU_EMBEDDING_CNY_PER_MILLION_TOKENS = 0.5;
+const ZHIPU_MAX_BATCH_SIZE = 64;
+const PROVIDER_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+
+/** A validated provider choice before any client is constructed. */
+export interface ResolvedEmbeddingStudyProvider {
+  readonly provider: EmbeddingStudyProviderKind;
+  readonly model: string;
+  readonly dimensions: number;
+  readonly apiKey?: string;
+  readonly baseUrl?: string;
+}
+
+/**
+ * Validate the provider selection without touching the network.
+ *
+ * The local model is fixed to the released archive; the API arm requires an
+ * explicit key (read from `ZHIPU_API_KEY` by the caller), a valid model id and
+ * a positive integer width. Making these explicit here keeps a typo from
+ * turning into a silent fallback to the offline model that is already cached.
+ */
+export function resolveEmbeddingStudyProvider(
+  options: EmbeddingStudyOptions = {},
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ResolvedEmbeddingStudyProvider {
+  const provider = options.provider ?? 'local';
+  if (provider === 'local') {
+    return { provider: 'local', model: EMBEDDING_MODEL, dimensions: 384 };
+  }
+  if (provider !== 'zhipu') {
+    throw new Error(`unsupported embedding provider "${String(provider)}": use local or zhipu`);
+  }
+  const rawModel = options.model ?? ZHIPU_EMBEDDING_MODEL;
+  const model = rawModel.trim();
+  if (!PROVIDER_MODEL_PATTERN.test(model)) {
+    throw new Error(`invalid Zhipu embedding model id "${rawModel}"`);
+  }
+  const dimensions = options.dimensions ?? ZHIPU_EMBEDDING_DIMENSIONS;
+  if (!Number.isInteger(dimensions) || dimensions <= 0) {
+    throw new Error(
+      `embedding dimensions must be a positive integer, got ${String(options.dimensions)}`,
+    );
+  }
+  const apiKey = options.apiKey ?? env['ZHIPU_API_KEY'];
+  if (apiKey === undefined || apiKey.length === 0) {
+    throw new Error(
+      'ZHIPU_API_KEY is required for --provider=zhipu: the API embedding arm is opt-in',
+    );
+  }
+  const baseUrl = (options.baseUrl ?? ZHIPU_EMBEDDING_ENDPOINT).trim().replace(/\/+$/, '');
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    throw new Error(`invalid embedding base URL "${baseUrl}"`);
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(`embedding base URL must use http or https, got "${baseUrl}"`);
+  }
+  return { provider: 'zhipu', model, dimensions, apiKey, baseUrl };
+}
+
+/** A constructed provider plus the measured tokens it reported. */
+export interface EmbeddingStudyProviderHandle {
+  readonly provider: CountingProvider;
+  readonly providerKind: 'local' | 'api';
+  readonly model: string;
+  readonly dimensions: number;
+  readonly tokens: () => number;
+}
+
+/**
+ * Build the study provider: offline ONNX by default, Zhipu Embedding-3 when
+ * opted in. Both satisfy the product's `IEmbeddingProvider` contract; the API
+ * arm goes through the shipped `ApiEmbeddingProvider` so batching, headers and
+ * usage accounting are the product path, not a benchmark copy.
+ */
+export async function createEmbeddingStudyProvider(
+  options: EmbeddingStudyOptions = {},
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<EmbeddingStudyProviderHandle> {
+  const resolved = resolveEmbeddingStudyProvider(options, env);
+  if (resolved.provider === 'local') {
+    const embMod = (await import(
+      new URL('../../packages/entity-resolver/dist/node/index.js', import.meta.url).href
+    )) as {
+      createLocalEmbeddingProvider: (options?: { batchSize?: number }) => Promise<{
+        provider: CountingProvider['inner'];
+        asset: { cached: boolean; modelDir: string };
+      }>;
+    };
+    const local = await embMod.createLocalEmbeddingProvider({ batchSize: 32 });
+    console.log(
+      `Embedding model ${EMBEDDING_MODEL}: ${local.asset.cached ? 'verified cache hit' : 'downloaded and verified'} (${local.asset.modelDir})`,
+    );
+    const provider = new CountingProvider(local.provider);
+    return {
+      provider,
+      providerKind: 'local',
+      model: EMBEDDING_MODEL,
+      dimensions: provider.dimensions,
+      tokens: () => 0,
+    };
+  }
+  const apiMod = (await import(
+    new URL('../../packages/entity-resolver/dist/node/index.js', import.meta.url).href
+  )) as {
+    ApiEmbeddingProvider: new (config: {
+      readonly name: string;
+      readonly endpoint: string;
+      readonly dimensions: number;
+      readonly headers: Record<string, string>;
+      readonly buildRequest: ReturnType<typeof openAICompatibleAdapter>['buildRequest'];
+      readonly parseResponse: ReturnType<typeof openAICompatibleAdapter>['parseResponse'];
+      readonly maxBatchSize?: number;
+      readonly timeoutMs?: number;
+      readonly onUsage?: (usage: { readonly promptTokens: number }) => void;
+    }) => CountingProvider['inner'];
+  };
+  const adapter = openAICompatibleAdapter(resolved.model);
+  let tokens = 0;
+  const inner = new apiMod.ApiEmbeddingProvider({
+    name: `zhipu:${resolved.model}`,
+    endpoint: `${resolved.baseUrl ?? ZHIPU_EMBEDDING_ENDPOINT}/embeddings`,
+    dimensions: resolved.dimensions,
+    headers: { Authorization: `Bearer ${resolved.apiKey ?? ''}` },
+    buildRequest: adapter.buildRequest,
+    parseResponse: adapter.parseResponse,
+    maxBatchSize: ZHIPU_MAX_BATCH_SIZE,
+    timeoutMs: 60_000,
+    onUsage: (usage) => {
+      tokens += usage.promptTokens;
+    },
+  });
+  const provider = new CountingProvider(inner);
+  console.log(
+    `Embedding model ${resolved.model}: Zhipu API (${resolved.dimensions}-d, batches of ${ZHIPU_MAX_BATCH_SIZE})`,
+  );
+  return {
+    provider,
+    providerKind: 'api',
+    model: resolved.model,
+    dimensions: resolved.dimensions,
+    tokens: () => tokens,
+  };
+}
 
 /**
  * Calibrated ladder for the semantic title view (single-field text).
@@ -157,10 +322,17 @@ export interface EmbeddingRow {
   readonly baselineMs: number;
   readonly embeddingMs: number;
   readonly compositeMs: number;
+  /** Provider that produced the vectors: offline local model or API. */
+  readonly provider?: 'local' | 'api';
+  readonly model?: string;
+  readonly dimensions?: number;
+  /** Provider-reported input tokens per arm (zero for the local ONNX model). */
+  readonly embeddingTokens?: number;
+  readonly compositeTokens?: number;
 }
 
 /** Counts what actually reached the model, so the cost is measured not assumed. */
-class CountingProvider {
+export class CountingProvider {
   readonly name: string;
   readonly dimensions: number;
   texts = 0;
@@ -276,6 +448,7 @@ function toClusterRow(point: ClusterPoint | null): ClusterRowMetrics | undefined
 
 export async function runEmbeddingStudy(
   datasets: readonly string[] = ALL_EMBEDDING_DATASETS,
+  options: EmbeddingStudyOptions = {},
 ): Promise<EmbeddingRow[]> {
   const here = new URL('.', import.meta.url).pathname;
   const core = (await import(resolve(here, '../../packages/entity-resolver/dist/index.js'))) as {
@@ -311,32 +484,20 @@ export async function runEmbeddingStudy(
   const nodeMod = (await import(
     resolve(here, '../../packages/entity-resolver/dist/node/duckdb-backend.js')
   )) as { NodeDuckDBBackend: new (path: string) => { close(): Promise<void> } };
-  const embMod = (await import(
-    resolve(here, '../../packages/entity-resolver/dist/node/index.js')
-  )) as {
-    createLocalEmbeddingProvider: (options?: { batchSize?: number }) => Promise<{
-      provider: CountingProvider['inner'];
-      asset: { cached: boolean; modelDir: string };
-    }>;
-  };
   const { runSqlLinkage, runPipeline } = core;
   const { NodeDuckDBBackend } = nodeMod;
 
   // One provider and one cache for the whole study: the model loads once and
   // a text already embedded for one cell (in either task shape) is a hit in
-  // the next. The provider is the product's own offline path
+  // the next. The default provider is the product's own offline path
   // (`createLocalEmbeddingProvider`): it downloads the released archive,
   // verifies every file against its sha256 descriptor, and runs Transformers.js
-  // with remote resolution disabled. Constructing `TransformersEmbeddingProvider`
-  // directly let the harness read whatever Transformers.js happened to cache
-  // from the Hub, which is a different artefact from the one the product ships
-  // and made the study drift from the product path.
+  // with remote resolution disabled. The opt-in Zhipu arm goes through the
+  // shipped API provider and records the tokens the provider reports.
+  const study = await createEmbeddingStudyProvider(options);
+  const provider = study.provider;
+  const providerTokens = study.tokens;
   const cache = new Map<string, Float32Array>();
-  const local = await embMod.createLocalEmbeddingProvider({ batchSize: 32 });
-  console.log(
-    `Embedding model ${EMBEDDING_MODEL}: ${local.asset.cached ? 'verified cache hit' : 'downloaded and verified'} (${local.asset.modelDir})`,
-  );
-  const provider = new CountingProvider(local.provider);
 
   const rows: EmbeddingRow[] = [];
 
@@ -421,9 +582,11 @@ export async function runEmbeddingStudy(
       ms: number;
       texts: number;
       calls: number;
+      tokens: number;
     }> => {
       const beforeTexts = provider.texts;
       const beforeCalls = provider.calls;
+      const beforeTokens = providerTokens();
       const { pairs, ms } = await runConfig(variantConfig, {
         provider,
         cache,
@@ -437,6 +600,7 @@ export async function runEmbeddingStudy(
         ms,
         texts: provider.texts - beforeTexts,
         calls: provider.calls - beforeCalls,
+        tokens: providerTokens() - beforeTokens,
       };
     };
 
@@ -473,6 +637,11 @@ export async function runEmbeddingStudy(
       baselineMs: Math.round(baselineRun.ms),
       embeddingMs: Math.round(titleRun.ms),
       compositeMs: Math.round(compositeRun.ms),
+      provider: study.providerKind,
+      model: study.model,
+      dimensions: study.dimensions,
+      embeddingTokens: titleRun.tokens,
+      compositeTokens: compositeRun.tokens,
     };
     rows.push(row);
 
@@ -521,18 +690,44 @@ export function renderEmbeddingMarkdown(rows: readonly EmbeddingRow[]): string {
   const titleWins = rows.filter((row) => row.deltaF1 > 0).length;
   const compositeWins = rows.filter((row) => row.deltaCompositeF1 > 0).length;
   lines.push('');
+  const totals = embeddingStudyTotals(rows);
+  const providerDetail =
+    totals.provider === 'api'
+      ? `Zhipu API); measured provider input tokens ${totals.tokens} (CNY ${totals.costCny.toFixed(4)})`
+      : 'quantized, local ONNX); zero provider tokens';
   lines.push(
     `Mean ΔF1 title ${titleMean >= 0 ? '+' : ''}${titleMean.toFixed(4)} (${titleWins}/${rows.length} cells); ` +
       `composite ${compositeMean >= 0 ? '+' : ''}${compositeMean.toFixed(4)} (${compositeWins}/${rows.length} cells); ` +
-      'settled model ' +
-      EMBEDDING_MODEL +
-      ' (384-d, quantized, local ONNX); composite text = title + description.',
+      `settled model ${totals.model} (${totals.dimensions}-d, ${providerDetail}; composite text = title + description.`,
   );
   const continuousTable = renderContinuousTable(rows);
   if (continuousTable.length > 0) {
     lines.push('', ...continuousTable);
   }
   return lines.join('\n');
+}
+
+/** Aggregate provider, measured token and CNY totals from the study rows. */
+export function embeddingStudyTotals(rows: readonly EmbeddingRow[]): {
+  readonly provider: 'local' | 'api';
+  readonly model: string;
+  readonly dimensions: number;
+  readonly tokens: number;
+  readonly costCny: number;
+} {
+  const first = rows[0];
+  const provider = first?.provider ?? 'local';
+  const model = first?.model ?? EMBEDDING_MODEL;
+  const dimensions = first?.dimensions ?? (provider === 'local' ? 384 : 0);
+  const tokens = rows.reduce(
+    (sum, row) => sum + (row.embeddingTokens ?? 0) + (row.compositeTokens ?? 0),
+    0,
+  );
+  const costCny =
+    provider === 'api'
+      ? Number(((tokens * ZHIPU_EMBEDDING_CNY_PER_MILLION_TOKENS) / 1_000_000).toFixed(6))
+      : 0;
+  return { provider, model, dimensions, tokens, costCny };
 }
 
 /**
@@ -631,25 +826,34 @@ export function renderMulticlassMarkdown(rows: readonly EmbeddingRow[]): string 
 export async function runAndWriteEmbeddingStudy(
   datasets?: readonly string[],
   suffix = '',
+  options: EmbeddingStudyOptions = {},
 ): Promise<EmbeddingRow[]> {
   mkdirSync(OUTPUT_DIR, { recursive: true });
   console.log('═══════════════════════════════════════════════════');
   console.log('  Entity Resolver — Embedding Comparator Study');
   console.log('═══════════════════════════════════════════════════');
 
-  const rows = await runEmbeddingStudy(datasets);
+  const rows = await runEmbeddingStudy(datasets, options);
   const pairwise = rows.filter((row) => row.mode === 'pairwise');
   const multiclass = rows.filter((row) => row.mode === 'multiclass');
   const sections: string[] = [];
   if (pairwise.length > 0) sections.push(renderEmbeddingMarkdown(pairwise));
   if (multiclass.length > 0) sections.push(renderMulticlassMarkdown(multiclass));
   const markdown = sections.join('\n\n');
+  const totals = embeddingStudyTotals(rows);
   writeFileSync(
     resolve(OUTPUT_DIR, `embedding-report${suffix}.json`),
     JSON.stringify(
       {
         generatedAt: new Date().toISOString(),
-        model: EMBEDDING_MODEL,
+        model: totals.model,
+        provider: {
+          kind: totals.provider,
+          model: totals.model,
+          dimensions: totals.dimensions,
+          tokens: totals.tokens,
+          costCny: totals.costCny,
+        },
         levels: EMBEDDING_LEVELS,
         compositeLevels: COMPOSITE_EMBEDDING_LEVELS,
         compositeTextFields: COMPOSITE_TEXT_FIELDS,

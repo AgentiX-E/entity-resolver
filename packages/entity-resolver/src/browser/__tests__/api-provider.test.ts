@@ -78,6 +78,29 @@ describe('BrowserApiEmbeddingProvider', () => {
     expect(vectors.map((v) => v[0])).toStrictEqual([1, 2, 3, 4, 5]);
   });
 
+  it('reports usage per request and tolerates a response without a usage block', async () => {
+    let call = 0;
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { input: string[] };
+      call++;
+      const payload =
+        call === 1
+          ? {
+              data: body.input.map((t) => ({ embedding: [t.length, 1] })),
+              usage: { total_tokens: 11 },
+            }
+          : { data: body.input.map((t) => ({ embedding: [t.length, 1] })) };
+      return Promise.resolve(jsonResponse(payload));
+    });
+
+    const reported: number[] = [];
+    const provider = new BrowserApiEmbeddingProvider(
+      config({ maxBatchSize: 1, onUsage: (usage) => reported.push(usage.promptTokens) }),
+    );
+    await provider.embed(['a', 'bb']);
+    expect(reported).toStrictEqual([11]);
+  });
+
   it('defaults the batch size to 100 texts', async () => {
     const batches: number[] = [];
     vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {

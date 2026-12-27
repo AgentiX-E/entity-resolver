@@ -6,6 +6,7 @@
  */
 import type { IEmbeddingProvider } from '../../index.js';
 import type { ApiEmbeddingConfig } from '../../index.js';
+import { readEmbeddingUsage } from '../../embedding/adapters.js';
 
 export type { ApiEmbeddingConfig };
 export { openAICompatibleAdapter, vertexAIAdapter } from '../../index.js';
@@ -53,6 +54,8 @@ export class BrowserApiEmbeddingProvider implements IEmbeddingProvider {
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text().catch(() => '')}`);
       const json = (await res.json()) as Record<string, unknown>;
       for (const v of this._cfg.parseResponse(json)) out.push(v);
+      const usage = readEmbeddingUsage(json);
+      if (usage !== undefined) this._cfg.onUsage?.(usage);
     }
 
     return out;

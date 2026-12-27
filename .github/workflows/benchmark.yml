@@ -61,6 +61,14 @@ on:
         type: choice
         options: ['false', 'true']
         default: 'false'
+      embedding_provider:
+        description: 'Embedding comparator provider: local ONNX or opt-in Zhipu Embedding-3 (costs API tokens)'
+        type: choice
+        options: ['local', 'zhipu']
+        default: 'local'
+      embedding_model:
+        description: 'Zhipu embedding model id when embedding_provider=zhipu'
+        default: 'embedding-3'
       full:
         description: 'Also run the standing jobs (linkage, extraction, held-out, hard, frontier) on a dispatch'
         type: choice
@@ -298,7 +306,10 @@ jobs:
   # its own job so a model download can never eat into the accuracy job's
   # 60-minute ceiling.
   embedding:
-    if: github.event_name == 'push' || github.event.inputs.full == 'true'
+    if: >-
+      github.event_name == 'push' ||
+      github.event.inputs.full == 'true' ||
+      github.event.inputs.embedding_provider == 'zhipu'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -333,9 +344,19 @@ jobs:
         run: pip install pandas
 
       - name: Run embedding comparator study
-        run: node --import tsx benchmarks/embedding.ts
+        run: |
+          set -euo pipefail
+          if [ "${EMBEDDING_PROVIDER}" = "zhipu" ]; then
+            node --import tsx benchmarks/embedding.ts \
+              --provider=zhipu --model="${EMBEDDING_MODEL}" --suffix=-zhipu
+          else
+            node --import tsx benchmarks/embedding.ts
+          fi
         env:
           NODE_OPTIONS: --max-old-space-size=7168
+          EMBEDDING_PROVIDER: ${{ github.event.inputs.embedding_provider || 'local' }}
+          EMBEDDING_MODEL: ${{ github.event.inputs.embedding_model || 'embedding-3' }}
+          ZHIPU_API_KEY: ${{ github.event.inputs.embedding_provider == 'zhipu' && secrets.ZHIPU_API_KEY || '' }}
 
       - name: Upload embedding artifact
         if: always()
@@ -343,8 +364,8 @@ jobs:
         with:
           name: embedding-report
           path: |
-            benchmarks/output/embedding-report.json
-            benchmarks/output/embedding-report.md
+            benchmarks/output/embedding-report*.json
+            benchmarks/output/embedding-report*.md
           retention-days: 7
 
   # The anti-leakage synthetic board: four deterministic tiers over nonce-bound

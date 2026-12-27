@@ -165,30 +165,73 @@ export async function scoreOpenSanctionsPairs(
   return scorePairwisePairs(pairs, options);
 }
 
-/** Build the optional gate configuration from CLI flags and the environment. */
-function gateOptionsFromFlags(): PairwiseGateOptions | undefined {
-  if (flag('gate') === undefined) return undefined;
-  const apiKey = process.env['DEEPSEEK_API_KEY'];
+/**
+ * Build the optional gate configuration from CLI flags and the environment.
+ *
+ * `--gate` is a real switch: `--gate=0`, `--gate=false` and `--gate=no` disable
+ * the gate instead of silently spending tokens because the flag was present.
+ * Numeric limits are validated before a single request is made, so a typo
+ * stops the run rather than turning into `NaN` inside the budget arithmetic.
+ */
+export function gateOptionsFromFlags(
+  readFlag: (name: string) => string | undefined = flag,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): PairwiseGateOptions | undefined {
+  const rawGate = readFlag('gate');
+  if (rawGate === undefined) return undefined;
+  const normalizedGate = rawGate.trim().toLowerCase();
+  if (normalizedGate === '0' || normalizedGate === 'false' || normalizedGate === 'no') {
+    return undefined;
+  }
+  if (normalizedGate !== '1' && normalizedGate !== 'true' && normalizedGate !== 'yes') {
+    throw new Error(`--gate must be true/false, got "${rawGate}"`);
+  }
+  const apiKey = env['DEEPSEEK_API_KEY'];
   if (apiKey === undefined || apiKey.length === 0) {
     throw new Error(
       'DEEPSEEK_API_KEY is required with --gate=1: a gated run without a model measures nothing',
     );
   }
-  const numberFlag = (name: string): number | undefined =>
-    flag(name) === undefined ? undefined : Number(flag(name));
+  const positiveIntegerFlag = (name: string): number | undefined => {
+    const raw = readFlag(name);
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value <= 0) {
+      throw new Error(`--${name} must be a positive integer, got "${raw}"`);
+    }
+    return value;
+  };
+  const threshold = (() => {
+    const raw = readFlag('gate-threshold');
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new Error(`--gate-threshold must be a number between 0 and 1, got "${raw}"`);
+    }
+    return value;
+  })();
+  const textFlag = (name: string): string | undefined => {
+    const raw = readFlag(name);
+    if (raw === undefined) return undefined;
+    const value = raw.trim();
+    if (value.length === 0) throw new Error(`--${name} must not be empty`);
+    return value;
+  };
+  const pairsPerRun = positiveIntegerFlag('gate-pairs');
+  const tokenBudget = positiveIntegerFlag('gate-budget');
+  const maxTokensPerPair = positiveIntegerFlag('gate-max-tokens');
+  const provider = textFlag('gate-provider');
+  const model = textFlag('gate-model');
+  const apiBaseUrl = textFlag('gate-base-url');
   return {
     apiKey,
-    ...(flag('gate-provider') === undefined ? {} : { provider: flag('gate-provider') }),
-    ...(flag('gate-model') === undefined ? {} : { model: flag('gate-model') }),
-    ...(flag('gate-base-url') === undefined ? {} : { apiBaseUrl: flag('gate-base-url') }),
-    ...(numberFlag('gate-pairs') === undefined ? {} : { pairsPerRun: numberFlag('gate-pairs') }),
-    ...(numberFlag('gate-budget') === undefined ? {} : { tokenBudget: numberFlag('gate-budget') }),
-    ...(numberFlag('gate-max-tokens') === undefined
-      ? {}
-      : { maxTokensPerPair: numberFlag('gate-max-tokens') }),
-    ...(numberFlag('gate-threshold') === undefined
-      ? {}
-      : { threshold: numberFlag('gate-threshold') }),
+    ...(provider === undefined ? {} : { provider }),
+    ...(model === undefined ? {} : { model }),
+    ...(apiBaseUrl === undefined ? {} : { apiBaseUrl }),
+    ...(pairsPerRun === undefined ? {} : { pairsPerRun }),
+    ...(tokenBudget === undefined ? {} : { tokenBudget }),
+    ...(maxTokensPerPair === undefined ? {} : { maxTokensPerPair }),
+    ...(threshold === undefined ? {} : { threshold }),
   };
 }
 
