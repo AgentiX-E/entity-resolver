@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 jobs:
-  study:
+  lengths:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -24,73 +24,52 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
           pip install --quiet pandas
-      - name: Replicate the study calls against Zhipu
+      - name: Find the Zhipu single-text length ceiling
         env:
           ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
         run: |
-          cat > probe-study.mts <<'EOF'
+          cat > probe-lengths.mts <<'EOF'
           import { STANDARD_DATASETS } from './benchmarks/configs/standard.js';
-          import { loadCsvViaPython, ensureIds } from './benchmarks/lib/csv.js';
-          import { getDatasetPipelineConfig } from './benchmarks/suites/accuracy.js';
-          import { createEmbeddingStudyProvider, embeddingVariantConfig } from './benchmarks/suites/embedding.js';
-          import { NodeDuckDBBackend } from './packages/entity-resolver/dist/node/duckdb-backend.js';
-          import { runSqlLinkage } from './packages/entity-resolver/dist/index.js';
+          import { loadCsvViaPython } from './benchmarks/lib/csv.js';
+          import { openAICompatibleAdapter } from './packages/entity-resolver/dist/index.js';
+          import { ApiEmbeddingProvider } from './packages/entity-resolver/dist/node/index.js';
 
           const ds = STANDARD_DATASETS.find((d: any) => d.name === 'WDC-Products')!;
           const left = loadCsvViaPython(ds.leftPath, ds.encoding);
           const right = loadCsvViaPython(ds.rightPath, ds.encoding, ds.renameColumns);
-          ensureIds(left, right);
-          const study = await createEmbeddingStudyProvider({ provider: 'zhipu' });
-          const inner = study.provider;
-          const cache = new Map<string, Float32Array>();
-          let call = 0;
-
-          const bisect = async (texts: readonly string[]): Promise<void> => {
-            console.log('BISECT batch n', texts.length, 'chars', texts.reduce((s, t) => s + t.length, 0),
-              'maxLen', Math.max(...texts.map((t) => t.length)));
-            for (let i = 0; i < texts.length; i++) {
-              const t = texts[i]!;
-              try {
-                await inner.embed([t]);
-              } catch (e) {
-                console.log('BISECT ITEM FAIL', i, 'len', t.length, 'msg', (e as Error).message.slice(0, 160));
-                console.log('BISECT ITEM TEXT', JSON.stringify(t.slice(0, 400)));
-                console.log('BISECT ITEM CODES', Array.from(t.slice(0, 200)).map((c) => c.charCodeAt(0)).filter((c) => c < 32 || c > 126).join(','));
-              }
+          let long = '';
+          for (const rec of [...left, ...right]) {
+            const title = String((rec as any).title ?? '').trim();
+            const desc = String((rec as any).description ?? '').trim();
+            if (title.startsWith('ASUS TUF Gaming X570-Plus')) {
+              const text = [title, desc].filter((t) => t !== '').join(' ');
+              if (text.length > long.length) long = text;
             }
-            console.log('BISECT done');
-          };
+          }
+          console.log('found text len', long.length);
 
-          const wrapper = {
-            name: inner.name,
-            dimensions: inner.dimensions,
-            initialize: () => inner.initialize(),
-            dispose: () => inner.dispose(),
-            async embed(texts: readonly string[]) {
-              call++;
-              console.log('EMBED', call, 'n', texts.length, 'chars', texts.reduce((s, t) => s + t.length, 0),
-                'maxLen', Math.max(...texts.map((t) => t.length)));
-              try {
-                return await inner.embed(texts);
-              } catch (e) {
-                console.log('EMBED FAIL', (e as Error).message.slice(0, 200));
-                await bisect(texts);
-                throw e;
-              }
-            },
-          };
+          const token = process.env['ZHIPU_API_KEY'] ?? '';
+          const adapter = openAICompatibleAdapter('embedding-3');
+          const provider = new ApiEmbeddingProvider({
+            name: 'probe',
+            dimensions: 2048,
+            endpoint: 'https://open.bigmodel.cn/api/paas/v4/embeddings',
+            headers: { Authorization: `Bearer ${token}` },
+            buildRequest: adapter.buildRequest,
+            parseResponse: adapter.parseResponse,
+            maxBatchSize: 1,
+            timeoutMs: 60000,
+            onUsage: (u) => console.log('tokens', u.promptTokens),
+          });
 
-          for (const variant of ['title', 'composite'] as const) {
-            const cfg = embeddingVariantConfig(getDatasetPipelineConfig('WDC-Products'), variant);
-            const backend = new NodeDuckDBBackend(':memory:');
+          for (const cap of [2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, long.length]) {
+            const text = long.slice(0, cap);
             try {
-              const r = await runSqlLinkage(left, right, cfg, backend, { provider: wrapper, cache, maxTexts: 4096 });
-              console.log('VARIANT', variant, 'OK pairs', r.pairs.length, 'tokens', study.tokens());
+              await provider.embed([text]);
+              console.log('CAP', cap, 'OK');
             } catch (e) {
-              console.log('VARIANT', variant, 'FAIL', (e as Error).message.slice(0, 200), 'tokens', study.tokens());
-            } finally {
-              await backend.close();
+              console.log('CAP', cap, 'FAIL', (e as Error).message.slice(0, 120));
             }
           }
           EOF
-          node --import tsx probe-study.mts
+          node --import tsx probe-lengths.mts
