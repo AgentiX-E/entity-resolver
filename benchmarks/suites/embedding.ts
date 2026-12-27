@@ -114,12 +114,14 @@ export const ZHIPU_EMBEDDING_CNY_PER_MILLION_TOKENS = 0.5;
  *
  * Embedding-3 accepts at most 3,072 tokens of one text and answers HTTP 400
  * code 1210 ("parameter error") when a single text crosses it. Measured on
- * the longest WDC Products composite text (9,318 chars): 7,000 chars read
- * 3,010 tokens and passed, 8,000 chars failed, so the token density reaches
- * 0.43 tokens per character. 6,000 characters stays under the ceiling at that
- * density while keeping almost all of a product description.
+ * the longest WDC Products composite texts: the densest one (12,821 chars,
+ * model codes and years) reads 2,626 tokens at 5,000 chars (0.525 tokens per
+ * character) and is rejected at 6,000 chars, while the 9,318-char mainboard
+ * text reads 2,681 tokens at 6,000 chars. 5,000 characters keeps the densest
+ * text 446 tokens under the ceiling; CJK-heavy text, which tokenises denser
+ * than Latin, should lower the cap.
  */
-export const ZHIPU_MAX_INPUT_CHARS = 6000;
+export const ZHIPU_MAX_INPUT_CHARS = 5000;
 const ZHIPU_MAX_BATCH_SIZE = 64;
 const PROVIDER_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 
