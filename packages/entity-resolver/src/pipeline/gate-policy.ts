@@ -45,6 +45,24 @@
  * is strictly below `riskTolerance` (default 0.5: act only when the bound says
  * acting is more likely right than wrong). Pass `joint: false` for the marginal
  * per-stratum table at `confidence` without the multiplicity correction.
+ *
+ * The rejection table and the acceptance table ask different questions and
+ * `acceptanceRule` chooses which side of the acceptance bound acts:
+ *
+ * - `'risk'` (default) overrules an acceptance only when the upper bound on
+ *   `P(true match | accepted)` lies below `riskTolerance`: the bin is
+ *   certified more likely wrong than right. A bin the audit cannot settle is
+ *   left as the model scored it.
+ * - `'floor'` turns the lower bound into a precision floor: an acceptance is
+ *   kept only when the lower bound on `P(true match | accepted)` reaches
+ *   `1 - riskTolerance`; every other bin with enough support is dropped. With
+ *   the default tolerance 0.5 the surviving accepted pairs are certified more
+ *   likely true than false, which is the same statement the rejection table
+ *   applies to a strata it trusts. The price is that a small bin whose point
+ *   estimate is promising but whose bound is wide is dropped as well.
+ *
+ * Both rules are label-free at inference time and leave the scores of kept
+ * pairs untouched; the choice only changes which accepted pairs survive.
  */
 
 import { ValidationError } from '../errors/hierarchy.js';
@@ -87,6 +105,18 @@ export const DEFAULT_POLICY_RISK_TOLERANCE = 0.5;
  * it rather than turned into a rule.
  */
 export const DEFAULT_POLICY_MIN_SUPPORT = 5;
+
+/**
+ * How the acceptance table acts on a bin the bounds do not certify as wrong.
+ *
+ * `'risk'` drops only a bin certified more likely wrong than right (upper bound
+ * below `riskTolerance`); `'floor'` keeps only a bin whose lower bound reaches
+ * `1 - riskTolerance` and drops every other bin with enough support.
+ */
+export type GatePolicyAcceptanceRule = 'risk' | 'floor';
+
+/** Default acceptance rule: overrule only a bin certified more likely wrong. */
+export const DEFAULT_POLICY_ACCEPTANCE_RULE: GatePolicyAcceptanceRule = 'risk';
 
 /** The part of one labelled audit row the calibration reads. */
 export interface GatePolicyRow {
@@ -137,6 +167,8 @@ export interface GatePolicy {
   readonly riskTolerance: number;
   /** Pairs a bin needs before the policy may act on it. */
   readonly minSupport: number;
+  /** Which acceptance bound acts: `'risk'` (upper bound, drop certified-wrong) or `'floor'` (lower bound, keep certified-right). */
+  readonly acceptanceRule: GatePolicyAcceptanceRule;
   /** Verdict at or above which an above-side pair counted as accepted. */
   readonly gateThreshold: number;
   /** Strata of the base posterior for rejections (sorted by `lo`). */
@@ -161,6 +193,13 @@ export interface GatePolicyOptions {
   readonly acceptanceEdges?: readonly number[];
   /** Verdict at or above which an above-side pair counts as accepted (default 0.5). */
   readonly gateThreshold?: number;
+  /**
+   * Acceptance rule (default `'risk'`): `'risk'` overrules only a bin whose
+   * upper bound on P(true match | accepted) is below `riskTolerance`;
+   * `'floor'` keeps a bin only when its lower bound reaches
+   * `1 - riskTolerance`.
+   */
+  readonly acceptanceRule?: GatePolicyAcceptanceRule;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -352,6 +391,7 @@ function finalizeBins(
   minSupport: number,
   direction: 'reject' | 'accept',
   riskTolerance: number,
+  acceptanceRule: GatePolicyAcceptanceRule,
 ): GatePolicyBin[] {
   return layout.map((edges, i) => {
     const { pairs, positives } = tallies[i]!;
@@ -359,7 +399,12 @@ function finalizeBins(
     const lower = pairs === 0 ? 0 : clopperPearsonLowerBound(positives, pairs, confidence);
     const upper = pairs === 0 ? 1 : clopperPearsonUpperBound(positives, pairs, confidence);
     const risk = direction === 'reject' ? 1 - lower : upper;
-    const overrule = pairs >= minSupport && risk < riskTolerance;
+    const overrule =
+      pairs < minSupport
+        ? false
+        : direction === 'reject' || acceptanceRule === 'risk'
+          ? risk < riskTolerance
+          : lower < 1 - riskTolerance;
     return { lo: edges.lo, hi: edges.hi, pairs, positives, lower, upper, risk, overrule };
   });
 }
@@ -381,6 +426,13 @@ export function calibrateGatePolicy(
   const riskTolerance = options.riskTolerance ?? DEFAULT_POLICY_RISK_TOLERANCE;
   const minSupport = options.minSupport ?? DEFAULT_POLICY_MIN_SUPPORT;
   const gateThreshold = options.gateThreshold ?? 0.5;
+  const requestedRule: unknown = options.acceptanceRule ?? DEFAULT_POLICY_ACCEPTANCE_RULE;
+  if (requestedRule !== 'risk' && requestedRule !== 'floor') {
+    throw new ValidationError(
+      `GatePolicyOptions.acceptanceRule must be "risk" or "floor", got ${String(requestedRule)}`,
+    );
+  }
+  const acceptanceRule: GatePolicyAcceptanceRule = requestedRule;
   if (!Number.isFinite(confidence) || confidence <= 0 || confidence >= 1) {
     throw new ValidationError(`GatePolicyOptions.confidence must lie in (0, 1), got ${confidence}`);
   }
@@ -436,6 +488,7 @@ export function calibrateGatePolicy(
     strata,
     riskTolerance,
     minSupport,
+    acceptanceRule,
     gateThreshold,
     rejection: finalizeBins(
       rejectionLayout,
@@ -444,6 +497,7 @@ export function calibrateGatePolicy(
       minSupport,
       'reject',
       riskTolerance,
+      acceptanceRule,
     ),
     acceptance: finalizeBins(
       acceptanceLayout,
@@ -452,6 +506,7 @@ export function calibrateGatePolicy(
       minSupport,
       'accept',
       riskTolerance,
+      acceptanceRule,
     ),
   };
 }

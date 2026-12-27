@@ -90,4 +90,39 @@ describe('gateOptionsFromFlags — the calibrated policy flag', () => {
       /--gate-policy/,
     );
   });
+
+  it('passes --gate-policy-rule=floor to the calibration', () => {
+    // Twenty above-side acceptances at verdict 0.8, nine of them true: the
+    // default rule keeps the 0.7-0.9 bin, the floor rule drops it.
+    const audit = Array.from({ length: 20 }, (_, i) => ({
+      index: i,
+      base: 0.8,
+      verdict: 0.8,
+      side: 'above',
+      positive: i < 9,
+    }));
+    const file = tempReport({ gate: { audit: { rows: audit } } });
+    const risk = gateOptionsFromFlags(read({ gate: '1', 'gate-policy': file }), env);
+    expect(risk?.policy?.acceptanceRule).toBe('risk');
+    expect(risk?.policy?.acceptance.find((bin) => bin.lo === 0.7)?.overrule).toBe(false);
+    const floor = gateOptionsFromFlags(
+      read({ gate: '1', 'gate-policy': file, 'gate-policy-rule': 'floor' }),
+      env,
+    );
+    expect(floor?.policy?.acceptanceRule).toBe('floor');
+    expect(floor?.policy?.acceptance.find((bin) => bin.lo === 0.7)?.overrule).toBe(true);
+  });
+
+  it('refuses an unknown rule or a rule without a policy', () => {
+    const file = tempReport({ gate: { audit: { rows: [] } } });
+    expect(() =>
+      gateOptionsFromFlags(
+        read({ gate: '1', 'gate-policy': file, 'gate-policy-rule': 'mean' }),
+        env,
+      ),
+    ).toThrow(/--gate-policy-rule must be/);
+    expect(() =>
+      gateOptionsFromFlags(read({ gate: '1', 'gate-policy-rule': 'floor' }), env),
+    ).toThrow(/requires --gate-policy/);
+  });
 });

@@ -583,9 +583,11 @@ export {
   DEFAULT_POLICY_JOINT,
   DEFAULT_POLICY_RISK_TOLERANCE,
   DEFAULT_POLICY_MIN_SUPPORT,
+  DEFAULT_POLICY_ACCEPTANCE_RULE,
 } from './pipeline/gate-policy.js';
 export type {
   GatePolicy,
+  GatePolicyAcceptanceRule,
   GatePolicyBin,
   GatePolicyOptions,
   GatePolicyRow,

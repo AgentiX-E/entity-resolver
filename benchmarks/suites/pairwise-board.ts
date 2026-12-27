@@ -343,7 +343,20 @@ export function gateOptionsFromFlags(
   const model = textFlag('gate-model');
   const apiBaseUrl = textFlag('gate-base-url');
   const policyPath = textFlag('gate-policy');
-  const policy = policyPath === undefined ? undefined : loadGatePolicyFromAudit(policyPath);
+  const policyRule = textFlag('gate-policy-rule');
+  if (policyRule !== undefined && policyPath === undefined) {
+    throw new Error('--gate-policy-rule requires --gate-policy=<report>');
+  }
+  if (policyRule !== undefined && policyRule !== 'risk' && policyRule !== 'floor') {
+    throw new Error(`--gate-policy-rule must be "risk" or "floor", got "${policyRule}"`);
+  }
+  const policy =
+    policyPath === undefined
+      ? undefined
+      : loadGatePolicyFromAudit(
+          policyPath,
+          policyRule === undefined ? {} : { acceptanceRule: policyRule },
+        );
   return {
     apiKey,
     ...(provider === undefined ? {} : { provider }),

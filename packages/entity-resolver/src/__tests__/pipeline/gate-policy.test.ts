@@ -14,11 +14,13 @@ import {
   clopperPearsonUpperBound,
   rejectionPolicyOverrules,
   DEFAULT_ACCEPTANCE_EDGES,
+  DEFAULT_POLICY_ACCEPTANCE_RULE,
   DEFAULT_POLICY_CONFIDENCE,
   DEFAULT_POLICY_JOINT,
   DEFAULT_POLICY_MIN_SUPPORT,
   DEFAULT_POLICY_RISK_TOLERANCE,
   DEFAULT_REJECTION_EDGES,
+  type GatePolicyAcceptanceRule,
   type GatePolicyRow,
 } from '../../pipeline/gate-policy.js';
 
@@ -120,6 +122,8 @@ describe('calibrateGatePolicy', () => {
     expect(policy.strata).toBe(8);
     expect(policy.riskTolerance).toBe(DEFAULT_POLICY_RISK_TOLERANCE);
     expect(policy.minSupport).toBe(DEFAULT_POLICY_MIN_SUPPORT);
+    expect(policy.acceptanceRule).toBe(DEFAULT_POLICY_ACCEPTANCE_RULE);
+    expect(DEFAULT_POLICY_ACCEPTANCE_RULE).toBe('risk');
     expect(policy.gateThreshold).toBe(0.5);
     expect(policy.rejection.map((b) => [b.lo, b.hi])).toStrictEqual([
       [0, 0.9],
@@ -324,6 +328,85 @@ describe('calibrateGatePolicy', () => {
     expect(acceptancePolicyOverrules({ ...policy, acceptance: [] }, 0.6)).toBe(false);
   });
 
+  it('drops an uncertified acceptance only under the precision-floor rule', () => {
+    // Analyst's mixed strata: 9 of 20 accepted pairs at verdict 0.8 are true
+    // (lower 0.186603, upper 0.735720), 134 of 139 at 0.95 (lower 0.903701),
+    // and a perfect 13 of 13 at verdict 0.6 (lower 0.676787). The default
+    // upper-bound rule keeps all three; the floor rule drops only the mixed
+    // 0.7-0.9 bin because its lower bound misses the 0.5 floor.
+    const sample = [
+      ...rows(20, 9, 0.8, 0.8),
+      ...rows(139, 134, 0.9, 0.95),
+      ...rows(13, 13, 0.8, 0.6),
+    ];
+    const risk = calibrateGatePolicy(sample);
+    expect(risk.acceptanceRule).toBe('risk');
+    expect(risk.acceptance.find((b) => b.lo === 0.7)!.overrule).toBe(false);
+    expect(acceptancePolicyOverrules(risk, 0.8)).toBe(false);
+
+    const floor = calibrateGatePolicy(sample, { acceptanceRule: 'floor' });
+    expect(floor.acceptanceRule).toBe('floor');
+    const mixed = floor.acceptance.find((b) => b.lo === 0.7)!;
+    expect(mixed.pairs).toBe(20);
+    expect(mixed.positives).toBe(9);
+    expect(mixed.lower).toBeCloseTo(0.186603, 5);
+    expect(mixed.upper).toBeCloseTo(0.73572, 5);
+    expect(mixed.risk).toBeCloseTo(0.73572, 5);
+    expect(mixed.overrule).toBe(true);
+    expect(acceptancePolicyOverrules(floor, 0.8)).toBe(true);
+
+    const high = floor.acceptance.find((b) => b.lo === 0.9)!;
+    expect(high.lower).toBeCloseTo(0.903701, 5);
+    expect(high.overrule).toBe(false);
+    expect(acceptancePolicyOverrules(floor, 0.95)).toBe(false);
+
+    const low = floor.acceptance.find((b) => b.lo === 0)!;
+    expect(low.lower).toBeCloseTo(0.676787, 5);
+    expect(low.overrule).toBe(false);
+    expect(acceptancePolicyOverrules(floor, 0.6)).toBe(false);
+  });
+
+  it('does not act on a bin below the minimum support under the floor rule', () => {
+    // Four accepted pairs with one true match: the lower bound is 0.001566,
+    // but four observations are not enough for the policy to drop the bin.
+    const four = calibrateGatePolicy(rows(4, 1, 0.8, 0.8), { acceptanceRule: 'floor' });
+    const small = four.acceptance.find((b) => b.lo === 0.7)!;
+    expect(small.pairs).toBe(4);
+    expect(small.lower).toBeCloseTo(0.001566, 5);
+    expect(small.overrule).toBe(false);
+    expect(acceptancePolicyOverrules(four, 0.8)).toBe(false);
+    // Once the bin reaches five observations (9 rows, 5 true: lower 0.153588)
+    // the floor rule drops it.
+    const nine = calibrateGatePolicy(rows(9, 5, 0.8, 0.75), { acceptanceRule: 'floor' });
+    expect(nine.acceptance.find((b) => b.lo === 0.7)!.overrule).toBe(true);
+  });
+
+  it('leaves the rejection table unchanged under the floor rule', () => {
+    const sample = [...rows(40, 34, 0.9995, 0.05), ...rows(20, 9, 0.8, 0.8)];
+    const risk = calibrateGatePolicy(sample);
+    const floor = calibrateGatePolicy(sample, { acceptanceRule: 'floor' });
+    expect(floor.rejection).toStrictEqual(risk.rejection);
+    expect(floor.strata).toBe(8);
+    expect(rejectionPolicyOverrules(floor, 0.9995)).toBe(true);
+    // The tolerance is shared: the rejection table still acts on 0.340087.
+    expect(floor.rejection.at(-1)!.risk).toBeCloseTo(0.340087, 5);
+  });
+
+  it('reads the floor as one minus the risk tolerance', () => {
+    // 9 of 20 has lower 0.186603: at tolerance 0.7 the floor moves to 0.3 and
+    // the bin still drops; at 0.85 it moves to 0.15 and the bin is kept.
+    const tight = calibrateGatePolicy(rows(20, 9, 0.8, 0.8), {
+      acceptanceRule: 'floor',
+      riskTolerance: 0.7,
+    });
+    expect(tight.acceptance.find((b) => b.lo === 0.7)!.overrule).toBe(true);
+    const loose = calibrateGatePolicy(rows(20, 9, 0.8, 0.8), {
+      acceptanceRule: 'floor',
+      riskTolerance: 0.85,
+    });
+    expect(loose.acceptance.find((b) => b.lo === 0.7)!.overrule).toBe(false);
+  });
+
   it('refuses malformed rows and options', () => {
     expect(() => calibrateGatePolicy([{ base: 1.2, verdict: 0.1, positive: true }])).toThrow(
       ValidationError,
@@ -346,5 +429,8 @@ describe('calibrateGatePolicy', () => {
     expect(() => calibrateGatePolicy([], { rejectionEdges: [0.99, 0.9] })).toThrow(ValidationError);
     expect(() => calibrateGatePolicy([], { acceptanceEdges: [0.7, 1] })).toThrow(ValidationError);
     expect(() => calibrateGatePolicy([], { acceptanceEdges: [0, 0.9] })).toThrow(ValidationError);
+    expect(() =>
+      calibrateGatePolicy([], { acceptanceRule: 'mean' as unknown as GatePolicyAcceptanceRule }),
+    ).toThrow(ValidationError);
   });
 });

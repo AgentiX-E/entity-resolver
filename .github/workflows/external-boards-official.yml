@@ -76,6 +76,9 @@ on:
       gate_policy:
         description: 'Path to a labelled audit report whose rows calibrate the gate policy (empty = no policy)'
         default: ''
+      gate_policy_rule:
+        description: 'Acceptance rule of the calibrated policy: risk (default) or floor (precision floor)'
+        default: ''
       gate_max_tokens:
         description: 'Completion token cap per gated pair (positive integer)'
         default: '900'
@@ -187,6 +190,7 @@ jobs:
           GATE_BATCH: ${{ github.event.inputs.gate_batch || '1' }}
           GATE_AUDIT: ${{ github.event.inputs.gate_audit || 'false' }}
           GATE_POLICY: ${{ github.event.inputs.gate_policy || '' }}
+          GATE_POLICY_RULE: ${{ github.event.inputs.gate_policy_rule || '' }}
           GATE_MAX_TOKENS: ${{ github.event.inputs.gate_max_tokens || '900' }}
           GATE_MODEL: ${{ github.event.inputs.gate_model || 'deepseek-chat' }}
         run: |
@@ -217,6 +221,7 @@ jobs:
           fi
           POLICY_FLAG=""
           if [ -n "${GATE_POLICY}" ]; then POLICY_FLAG="--gate-policy=${GATE_POLICY}"; fi
+          if [ -n "${GATE_POLICY_RULE}" ]; then POLICY_FLAG="${POLICY_FLAG} --gate-policy-rule=${GATE_POLICY_RULE}"; fi
           node --import tsx benchmarks/suites/opensanctions.ts \
             --data="${DATA}" \
             --sample="OpenSanctions Pairs official ${LABEL} split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=${GATE_SPLIT}, pairs=${GATE_PAIRS}, below=${GATE_BELOW}, beyond=${GATE_BEYOND}, rejectBelow=${GATE_BEYOND_REJECT_BELOW}, secondOpinion=${GATE_SECOND_OPINION}, batch=${GATE_BATCH}, audit=${GATE_AUDIT}, budget=${GATE_BUDGET})" \

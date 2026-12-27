@@ -131,12 +131,19 @@ they were measured, not assumed:
   acting on it: `1 - lower` for a rejection, `upper` for an acceptance), and
   it overrules only when `pairs >= minSupport` (default 5) and
   `risk < riskTolerance` (default 0.5). Pass `joint: false` for the marginal
-  per-stratum table. An overruled rejection is kept at its base score and is
-  **not** re-asked: there is nothing left to ask. In production the table is applied
-  by comparison — no label and no token — and is built by the caller from its
-  own audit, e.g. `calibrateGatePolicy(auditRows)`; the benchmark side fits
-  it from a report's `gate.audit.rows` via `--gate-policy=<report>`. The
-  report adds `policyOverruledRejections` and `policyOverruledAcceptances`.
+  per-stratum table. `acceptanceRule` chooses which acceptance bound acts:
+  `'risk'` (default) drops a bin only when its upper bound on
+  `P(true match | accepted)` is below `riskTolerance` (certified more likely
+  wrong than right); `'floor'` keeps a bin only when its lower bound reaches
+  `1 - riskTolerance`, so the surviving accepted pairs are certified more
+  likely true than false and every other bin with enough support is dropped
+  (`--gate-policy-rule=floor` on the benchmark side). An overruled rejection is
+  kept at its base score and is **not** re-asked: there is nothing left to
+  ask. In production the table is applied by comparison — no label and no
+  token — and is built by the caller from its own audit, e.g.
+  `calibrateGatePolicy(auditRows)`; the benchmark side fits it from a
+  report's `gate.audit.rows` via `--gate-policy=<report>`. The report adds
+  `policyOverruledRejections` and `policyOverruledAcceptances`.
 - `reviewer`: re-ask above-margin rejections with an **independent reviewer**
   from another vendor — by default Zhipu GLM-4.7-Flash (free), which needs its
   own `reviewerApiKey` and is refused when `reviewerProvider` equals the first
