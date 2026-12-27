@@ -14,7 +14,8 @@
  * - Inputs are the base task's source tables projected onto the target schema
  *   with the task's gold schema mapping (`sm_mapping_gold.json`) — schema
  *   matching is not measured here, and values are raw (the paper's pipelines
- *   normalize first; this board reports the un-normalized zero-config stage).
+ *   normalize first; this board reports the raw zero-config stage and, for
+ *   products, a second arm over unit/text-normalised records).
  * - The pair universe is the task's held-out test split (`*_test.csv`), one or
  *   more source pairs per domain; as in our other pair-wise boards candidate
  *   pairs outside the labelled universe are neither predictions nor false
@@ -35,6 +36,7 @@ import { execSync } from 'node:child_process';
 import { bestOperatingPoint, keyedAtThreshold, pairKey, rankScore } from '../lib/metrics.js';
 import type { ClassificationMetrics } from '../lib/types.js';
 import { loadCsvViaPython } from '../lib/csv.js';
+import { normalizeProductRecord } from '../lib/products-normalization.js';
 
 /** Pinned MaDI-Bench commit the board's dataset recipe downloads from. */
 export const MADI_COMMIT = '062058d09c8abd97026e6d4e9908b433753f58d3';
@@ -268,6 +270,13 @@ export interface PairOutcome {
   readonly wallMs: number;
 }
 
+/** Normalised-products arm of one domain (products only). */
+export interface NormalizedDomainOutcome {
+  readonly pairs: readonly PairOutcome[];
+  readonly macroBestF1: number;
+  readonly macroTestAtValF1: number | null;
+}
+
 export interface DomainOutcome {
   readonly name: string;
   readonly pairs: readonly PairOutcome[];
@@ -275,6 +284,8 @@ export interface DomainOutcome {
   readonly macroTestAtValF1: number | null;
   readonly publishedP2: number;
   readonly publishedP3: number;
+  /** Present for products: the same zero-config pipeline after unit/text normalisation. */
+  readonly normalized?: NormalizedDomainOutcome;
 }
 
 export interface MadiEmReport {
@@ -367,35 +378,24 @@ export async function runMadiEntityMatchingBoard(datasetRoot: string): Promise<M
     new URL('../../packages/entity-resolver/dist/index.js', import.meta.url).href
   )) as any;
   const domains: DomainOutcome[] = [];
+  const mean = (values: number[]) =>
+    values.length === 0 ? 0 : values.reduce((s, v) => s + v, 0) / values.length;
 
   for (const domain of MADI_DOMAINS) {
     const domainDir = path.join(datasetRoot, domain.name);
     const mapping = loadMapping(path.join(domainDir, 'schemamatching', 'sm_mapping_gold.json'));
     const outcomes: PairOutcome[] = [];
+    const normalizedOutcomes: PairOutcome[] = [];
 
-    for (const spec of domain.pairs) {
-      const leftRows = loadSourceRows(domainDir, spec.leftSource);
-      const rightRows = loadSourceRows(domainDir, spec.rightSource);
-      // Products gold mappings name their sources `products_N` while the task
-      // files are `dataset_N.json`; every other domain uses the file stem.
-      const mappingKey = (source: string) => source.replace(/^dataset_/, 'products_');
-      const left = projectToTargetSchema(
-        leftRows,
-        mappingKey(spec.leftSource),
-        mapping,
-        spec.leftAlias,
-      );
-      const right = projectToTargetSchema(
-        rightRows,
-        mappingKey(spec.rightSource),
-        mapping,
-        spec.rightAlias,
-      );
-      const { testUniverse, testPositives, valUniverse, valPositives } = readLabeledSets(
-        path.join(domainDir, 'entitymatching'),
-        spec,
-      );
-
+    const scorePair = async (
+      name: string,
+      left: Array<Record<string, string>>,
+      right: Array<Record<string, string>>,
+      testUniverse: Set<string>,
+      testPositives: Set<string>,
+      valUniverse: Set<string>,
+      valPositives: Set<string>,
+    ): Promise<PairOutcome> => {
       const t0 = performance.now();
       // Fields are detected over both sides: a target attribute that only one
       // side carries (a rare field in a sparse schema) must still be compared.
@@ -471,8 +471,8 @@ export async function runMadiEntityMatchingBoard(datasetRoot: string): Promise<M
         testAtValRecall = testAtVal.recall;
       }
 
-      outcomes.push({
-        name: spec.name,
+      return {
+        name,
         leftRows: left.length,
         rightRows: right.length,
         positives: testPositives.size,
@@ -488,11 +488,60 @@ export async function runMadiEntityMatchingBoard(datasetRoot: string): Promise<M
         testAtValPrecision,
         testAtValRecall,
         wallMs,
-      });
+      };
+    };
+
+    for (const spec of domain.pairs) {
+      const leftRows = loadSourceRows(domainDir, spec.leftSource);
+      const rightRows = loadSourceRows(domainDir, spec.rightSource);
+      // Products gold mappings name their sources `products_N` while the task
+      // files are `dataset_N.json`; every other domain uses the file stem.
+      const mappingKey = (source: string) => source.replace(/^dataset_/, 'products_');
+      const left = projectToTargetSchema(
+        leftRows,
+        mappingKey(spec.leftSource),
+        mapping,
+        spec.leftAlias,
+      );
+      const right = projectToTargetSchema(
+        rightRows,
+        mappingKey(spec.rightSource),
+        mapping,
+        spec.rightAlias,
+      );
+      const { testUniverse, testPositives, valUniverse, valPositives } = readLabeledSets(
+        path.join(domainDir, 'entitymatching'),
+        spec,
+      );
+
+      outcomes.push(
+        await scorePair(
+          spec.name,
+          left,
+          right,
+          testUniverse,
+          testPositives,
+          valUniverse,
+          valPositives,
+        ),
+      );
+      if (domain.name === 'products') {
+        // The normalisation arm runs the identical pipeline over records
+        // cleaned by the bench-side products rules; nothing enters the engine.
+        normalizedOutcomes.push(
+          await scorePair(
+            spec.name,
+            left.map(normalizeProductRecord),
+            right.map(normalizeProductRecord),
+            testUniverse,
+            testPositives,
+            valUniverse,
+            valPositives,
+          ),
+        );
+      }
     }
 
-    const mean = (values: number[]) =>
-      values.length === 0 ? 0 : values.reduce((s, v) => s + v, 0) / values.length;
     const published = MADI_PUBLISHED_EM_F1[domain.name]!;
     domains.push({
       name: domain.name,
@@ -503,6 +552,17 @@ export async function runMadiEntityMatchingBoard(datasetRoot: string): Promise<M
         : null,
       publishedP2: published.p2,
       publishedP3: published.p3,
+      ...(domain.name === 'products'
+        ? {
+            normalized: {
+              pairs: normalizedOutcomes,
+              macroBestF1: mean(normalizedOutcomes.map((o) => o.bestF1)),
+              macroTestAtValF1: normalizedOutcomes.every((o) => o.testAtValF1 !== null)
+                ? mean(normalizedOutcomes.map((o) => o.testAtValF1 as number))
+                : null,
+            },
+          }
+        : {}),
     });
   }
 
@@ -522,6 +582,35 @@ export function renderMadiEmMarkdown(report: MadiEmReport): string {
           `${pair.bestF1.toFixed(4)} | ` +
           `${pair.testAtValF1 === null ? '—' : pair.testAtValF1.toFixed(4)} | ` +
           `${domain.publishedP2.toFixed(4)} | ${domain.publishedP3.toFixed(4)} |`,
+      );
+    }
+  }
+  const normalizedDomains = report.domains.filter((d) => d.normalized !== undefined);
+  if (normalizedDomains.length > 0) {
+    lines.push(
+      '',
+      '## Products normalised arm (bench-side unit/text canonicalisation)',
+      '',
+      '| Source pair | Baseline best F1 | Normalised best F1 | Δ | Normalised val-calibrated F1 |',
+      '| --- | ---: | ---: | ---: | ---: |',
+    );
+    for (const domain of normalizedDomains) {
+      const baseline = new Map(domain.pairs.map((p) => [p.name, p]));
+      for (const pair of domain.normalized!.pairs) {
+        const base = baseline.get(pair.name);
+        const delta = base === undefined ? 0 : pair.bestF1 - base.bestF1;
+        lines.push(
+          `| ${pair.name} | ${base === undefined ? '—' : base.bestF1.toFixed(4)} | ` +
+            `${pair.bestF1.toFixed(4)} | ${delta >= 0 ? '+' : ''}${delta.toFixed(4)} | ` +
+            `${pair.testAtValF1 === null ? '—' : pair.testAtValF1.toFixed(4)} |`,
+        );
+      }
+      lines.push(
+        `| **macro** | ${domain.macroBestF1.toFixed(4)} | ${domain.normalized!.macroBestF1.toFixed(4)} | ` +
+          `${domain.normalized!.macroBestF1 - domain.macroBestF1 >= 0 ? '+' : ''}${(
+            domain.normalized!.macroBestF1 - domain.macroBestF1
+          ).toFixed(4)} | ` +
+          `${domain.normalized!.macroTestAtValF1 === null ? '—' : domain.normalized!.macroTestAtValF1.toFixed(4)} |`,
       );
     }
   }
@@ -548,7 +637,7 @@ export async function runAndWriteMadiEmSuite(
   );
   fs.writeFileSync(
     path.join(outDir, 'madi-em-report.md'),
-    `# MaDI-Bench entity-matching stage (base tasks, zero-config, no normalization)\n\n` +
+    `# MaDI-Bench entity-matching stage (base tasks, zero-config; products normalisation arm)\n\n` +
       `Pinned commit: \`${report.commit}\`.\n\n` +
       renderMadiEmMarkdown(report),
     'utf-8',

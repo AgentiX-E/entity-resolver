@@ -14,7 +14,7 @@ import {
   scoreSplitAtCut,
 } from '../suites/madi-em.js';
 import { bestOperatingPoint } from '../lib/metrics.js';
-import type { MadiEmReport, MadiMappingRow } from '../suites/madi-em.js';
+import type { MadiEmReport, MadiMappingRow, PairOutcome } from '../suites/madi-em.js';
 
 describe('MaDI-Bench board registry', () => {
   it('pins the upstream commit and carries the four base domains', () => {
@@ -156,6 +156,56 @@ describe('renderMadiEmMarkdown', () => {
     expect(table).toContain(
       '| companies | forbes_dbpedia | 63 | 10674 | 0.8673 | 0.8077 | 0.8929 | 0.9068 |',
     );
+    expect(table).not.toContain('Products normalised arm');
+  });
+
+  it('renders the products normalised arm with per-pair delta and macro row', () => {
+    const base: PairOutcome = {
+      name: 'prod1_prod2',
+      leftRows: 812,
+      rightRows: 812,
+      positives: 100,
+      candidates: 640,
+      positivesInCandidates: 90,
+      bestF1: 0.75,
+      bestPrecision: 0.8,
+      bestRecall: 0.7,
+      bestThreshold: 1,
+      valThreshold: 0.9,
+      valF1: 0.74,
+      testAtValF1: 0.73,
+      testAtValPrecision: 0.78,
+      testAtValRecall: 0.69,
+      wallMs: 1000,
+    };
+    const normalized: PairOutcome = {
+      ...base,
+      bestF1: 0.78,
+      testAtValF1: 0.76,
+      wallMs: 1100,
+    };
+    const report: MadiEmReport = {
+      commit: MADI_COMMIT,
+      domains: [
+        {
+          name: 'products',
+          pairs: [base],
+          macroBestF1: 0.75,
+          macroTestAtValF1: 0.73,
+          publishedP2: 0.8548,
+          publishedP3: 0.66,
+          normalized: {
+            pairs: [normalized],
+            macroBestF1: 0.78,
+            macroTestAtValF1: 0.76,
+          },
+        },
+      ],
+    };
+    const table = renderMadiEmMarkdown(report);
+    expect(table).toContain('## Products normalised arm (bench-side unit/text canonicalisation)');
+    expect(table).toContain('| prod1_prod2 | 0.7500 | 0.7800 | +0.0300 | 0.7600 |');
+    expect(table).toContain('| **macro** | 0.7500 | 0.7800 | +0.0300 | 0.7600 |');
   });
 });
 

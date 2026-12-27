@@ -16,7 +16,10 @@ node --import tsx benchmarks/madi-em.ts
 
 The board measures the entity-matching stage only: sources are projected onto
 the target schema with the task's gold mapping and compared on raw values
-(`autoConfigure` + supervised-free Fellegi-Sunter EM). Schema matching, value
-normalization, blocking and data fusion are reported by the upstream benchmark,
-not by this board. See `benchmarks/suites/madi-em.ts` for the full protocol and
-`benchmarks/output/madi-em-report.md` for the measured rows.
+(`autoConfigure` + supervised-free Fellegi-Sunter EM). For products a second
+arm runs the same pipeline over records cleaned by the generic unit/text rules
+in `benchmarks/lib/products-normalization.ts` (bench-side only; no rule enters
+the product). Schema matching, value normalization, blocking and data fusion
+remain reported by the upstream benchmark. See `benchmarks/suites/madi-em.ts`
+for the full protocol and `benchmarks/output/madi-em-report.md` for the measured
+rows.

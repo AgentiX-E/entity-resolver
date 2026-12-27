@@ -21,6 +21,9 @@ try {
         (domain.macroTestAtValF1 === null
           ? ''
           : `, val-calibrated ${domain.macroTestAtValF1.toFixed(4)}`) +
+        (domain.normalized === undefined
+          ? ''
+          : `, normalised arm ${domain.normalized.macroBestF1.toFixed(4)}`) +
         ` (paper P2 ${domain.publishedP2.toFixed(4)}, P3 ${domain.publishedP3.toFixed(4)})`,
     );
   }
