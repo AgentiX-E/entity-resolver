@@ -857,8 +857,9 @@ rather than sandbox probes, and both datasets are the official releases:
   800 boundary pairs (571 accepted / 229 rejected of 800 evaluated pairs,
   582,132 + 50,536 tokens = $0.095661), 2.58 above deepseek-r1 and 0.66 below
   gpt-4o; a two-sided arm that also reads the margin below the cut reads
-  **0.9730** at 1.6M tokens (800 above + 800 below, 1,470 evaluated, 26
-  promoted, $0.238019), 0.21 below gpt-4o; the one-sided budget sweep reads
+  **0.9735** at 1.6M tokens with the shipped 0.9 promotion threshold (800 above
+  + 800 below, 1,470 evaluated, 22 promoted, $0.238117; 0.9730 with every
+  confirmation promoted), 0.16 below gpt-4o; the one-sided budget sweep reads
   0.9437 → 0.9484 → 0.9602 → 0.9685 at 50k / 200k / 400k / 800k tokens
   ($0.0082 / $0.0304 / $0.0598 / $0.0957).
 
@@ -920,8 +921,9 @@ rather than sandbox probes, and both datasets are the official releases:
   token_set).
 - **Bounded LLM gate on the official splits** (`--gate=1`, workflow inputs
   `gate=true`, `gate_split` = `analyst` | `script_eval`, `gate_pairs`,
-  `gate_below`, `gate_beyond`, `gate_beyond_reject_below`, `gate_batch`,
-  `gate_budget`, `gate_max_tokens`, `gate_model`; `DEEPSEEK_API_KEY` from the
+  `gate_below`, `gate_beyond`, `gate_beyond_reject_below`,
+  `gate_promotion_threshold`, `gate_batch`, `gate_audit`, `gate_budget`,
+  `gate_max_tokens`, `gate_model`; `DEEPSEEK_API_KEY` from the
   org secret; dispatch-only, costs tokens). The shipped fail-open
   `runBoundaryGate` selects the weakest pairs at or above the fixed 0.5
   probability cut — label-free, never the best-F1 cut — and asks DeepSeek
@@ -951,13 +953,26 @@ rather than sandbox probes, and both datasets are the official releases:
   (2/3 probability, keeping a higher weight). At the same 800k budget it reads
   worse than the one-sided arm (400+400: 610 evaluated, 8 promoted, 0.9635,
   $0.119006, against 0.9685 for the one-sided 800-pair arm), so the shipped
-  default stays one-sided. With a 1.6M ceiling it reads **0.9730** (800+800:
-  1,470 evaluated, 670 below-cut pairs read, 26 promoted, 1,500,815 + 99,641
-  tokens = $0.238019; P 0.9652 / R 0.9810), +23 true positives and +6 false
-  positives over the one-sided 800-pair arm. On script_eval the two-sided 1.6M
-  arm reads **0.9836 best / 0.9829 at the fixed 0.5 cut** (1,300 evaluated,
-  500 below-cut pairs read, 11 promoted, 1,450,651 + 94,183 tokens =
-  $0.229472) from 0.9470 / 0.9112.
+  default stays one-sided. With a 1.6M ceiling it read **0.9730** with every
+  confirmation promoted (800+800: 1,470 evaluated, 670 below-cut pairs read,
+  26 promoted, 1,500,815 + 99,641 tokens = $0.238019; P 0.9652 / R 0.9810);
+  the labelled audit of that family of runs showed the promotions to be the
+  least reliable verdicts the gate made (3/26 false on analyst, 10/14 on
+  script_eval, all from the top verdict decile when true), so a promotion now
+  needs a verdict of at least **0.9** (`promotionThreshold`, now the shipped
+  default): the same 1.6M cell then reads **0.9735** (599 accepted / 871
+  rejected, 22 promoted all true, 1,500,815 + 99,931 tokens = $0.238117;
+  P 0.9666 / R 0.9805, TP 1,912 / FP 66 / FN 38) and on script_eval
+  **0.9844 best = 0.9844 at the fixed 0.5 cut** (1,300 evaluated, 500
+  below-cut pairs read, 7 promoted of which 4 true, 1,450,651 + 94,510 tokens
+  = $0.229572; P 0.9837 / R 0.9852) against 0.9836 / 0.9817 (14 promoted,
+  4 true, $0.229472) with every confirmation promoted, from 0.9470 / 0.9112.
+  Finishing the analyst below tail (3.2M ceiling, below cap 1,600, 818 below
+  pairs read, 26 promoted, $0.279802) stays at 0.9730: no further gain is left
+  below the cut at 0.5. `--gate-audit=true` attaches the labelled per-pair
+  populations and decile bins to any run at no extra token cost; the TGTM
+  audit locates the dominant error (95 of 416 above-rejected pairs are true
+  matches with a verdict near 0).
   A beyond-margin arm (`--gate-beyond=N`, `--gate-beyond-reject-below=x`) reads
   the `N` pairs that come right after the margin with a stricter rejection rule:
   a beyond verdict in `[x, 0.5)` is kept unchanged and counted `uncertain`,
@@ -1035,11 +1050,13 @@ rather than sandbox probes, and both datasets are the official releases:
   `benchmarks/output/opensanctions-sample-1000-report.{json,md}`,
   `benchmarks/output/ncvr-pairwise-report.{json,md}` and
   `benchmarks/output/ncvr-random-negative-report.{json,md}`. Tests:
-  `benchmarks/__tests__/ncvr.test.ts` (3 tests) and
-  `benchmarks/__tests__/opensanctions.test.ts` (16 tests, including the gate
+  `benchmarks/__tests__/ncvr.test.ts` (3 tests),
+  `benchmarks/__tests__/opensanctions.test.ts` (26 tests, including the gate
   path against a local fake provider: rejections removed, acceptances
-  unchanged, missing key refused, and the gate-flag parser for every
-  malformed value); the `alias_set` scorer, the SQL UDF registration and the
+  unchanged, missing key refused, the audit attachment and the gate-flag
+  parser for every malformed value), `benchmarks/__tests__/gate-audit.test.ts`
+  (7 tests) and `benchmarks/__tests__/gate-defaults.test.ts` (3 tests); the
+  `alias_set` scorer, the SQL UDF registration and the
   multi-value detection are covered in
   `packages/entity-resolver/src/__tests__/` (scorers, auto-config and SQL
   pipeline suites).

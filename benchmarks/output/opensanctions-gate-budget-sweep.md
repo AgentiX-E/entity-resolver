@@ -2,7 +2,8 @@
 
 Every cell was produced by the dispatch-only `External Boards Official` workflow
 on a GitHub runner, split `common_analyst_judged` (3,000 pairs, 1,950 positive)
-unless noted, gate flags `gate=1 gate-max-tokens=600 gate-model=deepseek-chat`.
+unless noted, gate flags `gate=1 gate-model=deepseek-chat` (completion cap 600 in
+the `8a6800a`..i128 cells and 900 from i130, the shipped default).
 The baseline reading is bit-identical in every run: **0.9437 best F1** (P 0.9459 /
 R 0.9415) and **0.9163 at the fixed 0.5 cut** (P 0.8676 / R 0.9708), EM prior
 lambda 0.730867.
@@ -19,6 +20,11 @@ Four arms are measured against the same baseline:
   right after the margin, read with a stricter rejection rule that keeps a
   verdict in `[x, 0.5)` and counts it `uncertain`.
 - **Batched** (`--gate-batch=k`): the one-sided arm with `k` pairs per prompt.
+- **Promotion threshold** (`--gate-promotion-threshold=x`, shipped default
+  0.9): a below-cut pair is lifted only when its verdict is at least `x`; a
+  confirmation in `[0.5, x)` counts as accepted but leaves the pair cut.
+- **Audit** (`--gate-audit=true`): attaches the labelled per-pair populations
+  and verdict-decile bins to the reading; no extra tokens.
 
 ## common_analyst_judged (3,000 pairs, 1,950 positive)
 
@@ -97,8 +103,9 @@ recover.
   probability cut both count it as a match.
 - Artifacts: `benchmarks/output/opensanctions-analyst-judged-gated-report.{json,md}`
   and `benchmarks/output/opensanctions-script_eval-gated-report.{json,md}` (the
-  two-sided 1.6M readings), `benchmarks/output/tgtm-company-report.{json,md}`
-  (the two-sided TGTM reading); the earlier cells are recorded in this table.
+  i130 promotion-0.9 two-sided 1.6M readings, with the labelled audit),
+  `benchmarks/output/tgtm-company-report.{json,md}` (the i130 audited two-sided
+  TGTM reading); the earlier cells are recorded in this table.
 
 ## Iteration 129 arms: beyond band and batched prompts
 
@@ -125,3 +132,59 @@ prompt spends only ~60 tokens on instruction; the rendered record text
 dominates (~728 -> 678 prompt tokens per pair), so BATCHER's 4x-7x reduction
 does not transfer to this prompt shape. Both arms stay opt-in:
 `beyondPairs = 0` and `pairsPerPrompt = 1` remain the shipped defaults.
+
+## Iteration 130 arms: error audit and the promotion threshold
+
+The labelled audit reads the same paid runs at zero extra tokens: each pair is
+attributed to a population (accepted / rejected / neutral / unread per side,
+below-promoted / below-unpromoted / below-rejected) and its verdict is binned
+by decile. On analyst (3.2M, below cap 1,600) the below tail is finished (818
+below-cut pairs read) and the 26 promotions add nothing to the 1.6M reading
+(0.9730 both); on that run 3 of the 26 promoted pairs were false, and on
+script_eval 10 of 14 were. Every promoted pair came from the top verdict
+decile; confirmations below 0.9 were mostly false. Requiring a verdict of at
+least 0.9 to promote keeps the confident recoveries.
+
+| Split | Arm | Budget (tokens) | Below cap | Promotion | Run | Evaluated | Accepted | Rejected | Below read | Promoted | Prompt + completion tokens | Cost (USD) | Pairs after gate | Gated best F1 | Gated 0.5-cut F1 | P (0.5 cut) | R (0.5 cut) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| analyst | two-sided (below tail) | 3,200,000 | 1,600 | 0.5 | `52105617596` | 1,618 | 600 | 1,018 | 818 | 26 | 1,776,057 + 111,198 | $0.279802 | 2,774 | 0.9730 | 0.9730 | 0.9652 | 0.9810 |
+| analyst | two-sided (promotion 0.9) | 1,600,000 | 800 | 0.9 | `52107560065` | 1,470 | 599 | 871 | 670 | 22 | 1,500,815 + 99,931 | $0.238117 | 2,774 | **0.9735** | **0.9735** | 0.9666 | 0.9805 |
+| script_eval | two-sided (audit) | 1,600,000 | 800 | 0.5 | `52105625116` | 1,300 | 589 | 710 | 500 | 14 | 1,450,651 + 94,530 | $0.229571 | 1,776 | 0.9836 | 0.9817 | 0.9874 | 0.9797 |
+| script_eval | two-sided (promotion 0.9) | 1,600,000 | 800 | 0.9 | `52107556869` | 1,300 | 589 | 710 | 500 | 7 | 1,450,651 + 94,510 | $0.229572 | 1,778 | **0.9844** | **0.9844** | 0.9837 | 0.9852 |
+
+Exact floats: analyst promotion 0.9 `gatedBestF1 = gatedF1AtHalf =
+0.9735234215885947`, P 0.9666329625884732, R 0.9805128205128205, TP 1,912 /
+FP 66 / FN 38, `stoppedForBudget = true` (1,600,746 of 1,600,000 tokens);
+scripts_eval promotion 0.9 `gatedBestF1 = gatedF1AtHalf = 0.984423676012461`,
+P 0.9836575875486381, R 0.9851909586905689, TP 1,264 / FP 21 / FN 19,
+`stoppedForBudget = false` (1,545,161 of 1,600,000).
+
+Audit populations (pairs / positives):
+
+| Population | analyst 3.2M (p=0.5) | analyst 1.6M (p=0.9) | script_eval 1.6M (p=0.5) | script_eval 1.6M (p=0.9) | TGTM 1.6M (p=0.5) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| above-accepted | 574 / 550 | 574 / 550 | 575 / 565 | 578 / 567 | 384 / 384 |
+| above-rejected | 226 / 3 | 226 / 3 | 224 / 9 | 222 / 8 | 416 / 95 |
+| above-neutral | 0 / 0 | 0 / 0 | 1 / 1 | 0 / 0 | 0 / 0 |
+| above-unread | 1,382 / 1,340 | 1,382 / 1,340 | 700 / 693 | 700 / 693 | 458 / 406 |
+| below-promoted | 26 / 23 | 22 / 22 | 14 / 4 | 7 / 4 | 1 / 1 |
+| below-unpromoted | 0 / 0 | 3 / 1 | 0 / 0 | 4 / 0 | 0 / 0 |
+| below-rejected | 792 / 34 | 645 / 34 | 486 / 11 | 488 / 11 | 441 / 14 |
+| below-neutral | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 0 | 0 / 0 |
+| below-unread | 0 / 0 | 148 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+Two error sources are now located rather than guessed. Below-cut promotions
+were the least reliable decision the gate made (3/26 and 10/14 false; the
+unpromoted band at 0.9 drops 4 false positives on script_eval and 3 on
+analyst while keeping every true promotion on analyst). Above-margin
+rejections are the other: on TGTM 95 of the 416 rejected above-cut pairs are
+true matches and the model gave most of them a verdict near 0 — confident
+wrongness that no threshold on the verdict can separate. The shipped default
+is now `promotionThreshold = 0.9` (floored by `gateThreshold`); the audit
+stays a benchmark switch (`--gate-audit=true`).
+
+The TGTM audit re-run (`52105632150`) reads 0.9194 accuracy (385 accepted /
+857 rejected, 442 below read, 1 promoted, 156,907 + 58,306 tokens = $0.038314,
+rank 4 of 21) against 0.9213 for the first two-sided cell (`52089847503`):
+the two runs differ by 3 accepted pairs on the same deterministic pair
+selection, which is the run-to-run spread of the model itself.

@@ -1,6 +1,6 @@
 # OpenSanctions Pairs — zero-config pairwise board
 
-Sample: OpenSanctions Pairs official common_analyst_judged split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=analyst, pairs=800, below=800, budget=1600000). Pairs: 3000 (1950 positive).
+Sample: OpenSanctions Pairs official common_analyst_judged split (n from the manifest-checked split; bounded LLM gate at the fixed 0.5 cut, split=analyst, pairs=800, below=800, beyond=0, rejectBelow=0.5, batch=1, audit=true, budget=1600000). Pairs: 3000 (1950 positive).
 
 | Reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
@@ -22,14 +22,26 @@ EM prior lambda 0.7309; comparisons: name:alias_set, lastName:ensemble, address:
 
 ### Bounded LLM gate (opt-in, label-free boundary)
 
-Boundary drawn at the fixed 0.5 probability cut; 1470 of 1600 requested pairs read: 600 accepted, 870 rejected, 0 neutral (0 unparseable, 0 circuit open, 0 failed, 0 declined); 670 below-cut pairs read and 26 promoted; stopped at the token budget.
+Boundary drawn at the fixed 0.5 probability cut; 1470 of 1600 requested pairs read: 599 accepted, 871 rejected, 0 neutral (0 unparseable, 0 circuit open, 0 failed, 0 declined); 670 below-cut pairs read and 22 promoted at verdict >= 0.9; stopped at the token budget.
 
 | Gated reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
-| Best operating point (weight bits) | 0.9730 | 0.9652 | 0.9810 |
-| Fixed 0.5 probability cut | 0.9730 | 0.9652 | 0.9810 |
+| Best operating point (weight bits) | 0.9735 | 0.9666 | 0.9805 |
+| Fixed 0.5 probability cut | 0.9735 | 0.9666 | 0.9805 |
 
-Gate cost: 1500815 prompt + 99641 completion tokens = $0.238019 for 3000 pairs (2774 pairs after the gate).
+Gate cost: 1500815 prompt + 99931 completion tokens = $0.238117 for 3000 pairs (2774 pairs after the gate).
+
+#### Gate audit (labelled populations)
+
+| Gate audit population | Pairs | Positives |
+| --- | ---: | ---: |
+| above-accepted | 574 | 550 |
+| above-rejected | 226 | 3 |
+| above-unread | 1382 | 1340 |
+| below-promoted | 22 | 22 |
+| below-unpromoted | 3 | 1 |
+| below-rejected | 645 | 34 |
+| below-unread | 148 | 0 |
 
 ### Named-entity subset (both endpoints have a name caption, not a schema label)
 

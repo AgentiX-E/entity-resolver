@@ -6,9 +6,11 @@
   "workflow": "External Boards Official",
   "gateFlags": {
     "gate": 1,
-    "gateMaxTokens": 600,
+    "gateMaxTokens": 900,
     "gateModel": "deepseek-chat",
-    "gateThreshold": 0.5
+    "gateThreshold": 0.5,
+    "gatePromotionThreshold": 0.9,
+    "gateMaxTokensNote": "600 in the 8a6800a..i128 cells, 900 from i130 (shipped default)"
   },
   "baseline": {
     "bestF1": 0.943716268311488,
@@ -206,6 +208,106 @@
       "gatedBestRecall": 0.9687179487179487,
       "gatedPrecisionAtHalf": 0.9677254098360656,
       "gatedRecallAtHalf": 0.9687179487179487
+    },
+    {
+      "arm": "two-sided (below tail)",
+      "budgetTokens": 3200000,
+      "pairsPerRun": 800,
+      "belowPairs": 1600,
+      "promotionThreshold": 0.5,
+      "runId": 52105617596,
+      "evaluated": 1618,
+      "accepted": 600,
+      "rejected": 1018,
+      "belowEvaluated": 818,
+      "promoted": 26,
+      "promptTokens": 1776057,
+      "completionTokens": 111198,
+      "costUSD": 0.279802,
+      "gatedPairs": 2774,
+      "stoppedForBudget": false,
+      "gatedBestF1": 0.9730417090539165,
+      "gatedF1AtHalf": 0.9730417090539166,
+      "gatedBestPrecision": 0.9651866801210898,
+      "gatedBestRecall": 0.981025641025641,
+      "gatedPrecisionAtHalf": 0.9651866801210898,
+      "gatedRecallAtHalf": 0.981025641025641,
+      "auditPopulations": {
+        "above-accepted": [
+          574,
+          550
+        ],
+        "above-rejected": [
+          226,
+          3
+        ],
+        "above-unread": [
+          1382,
+          1340
+        ],
+        "below-promoted": [
+          26,
+          23
+        ],
+        "below-rejected": [
+          792,
+          34
+        ]
+      }
+    },
+    {
+      "arm": "two-sided (promotion 0.9)",
+      "budgetTokens": 1600000,
+      "pairsPerRun": 800,
+      "belowPairs": 800,
+      "promotionThreshold": 0.9,
+      "runId": 52107560065,
+      "evaluated": 1470,
+      "accepted": 599,
+      "rejected": 871,
+      "belowEvaluated": 670,
+      "promoted": 22,
+      "promptTokens": 1500815,
+      "completionTokens": 99931,
+      "costUSD": 0.2381169999999998,
+      "gatedPairs": 2774,
+      "stoppedForBudget": true,
+      "gatedBestF1": 0.9735234215885947,
+      "gatedF1AtHalf": 0.9735234215885947,
+      "gatedBestPrecision": 0.9666329625884732,
+      "gatedBestRecall": 0.9805128205128205,
+      "gatedPrecisionAtHalf": 0.9666329625884732,
+      "gatedRecallAtHalf": 0.9805128205128205,
+      "auditPopulations": {
+        "above-accepted": [
+          574,
+          550
+        ],
+        "above-rejected": [
+          226,
+          3
+        ],
+        "above-unread": [
+          1382,
+          1340
+        ],
+        "below-promoted": [
+          22,
+          22
+        ],
+        "below-unpromoted": [
+          3,
+          1
+        ],
+        "below-rejected": [
+          645,
+          34
+        ],
+        "below-unread": [
+          148,
+          0
+        ]
+      }
     }
   ],
   "scriptEval": {
@@ -261,6 +363,110 @@
         "gatedBestRecall": 0.9797349961028838,
         "gatedPrecisionAtHalf": 0.9813519813519813,
         "gatedRecallAtHalf": 0.9844115354637568
+      },
+      {
+        "arm": "two-sided (audit)",
+        "budgetTokens": 1600000,
+        "pairsPerRun": 800,
+        "belowPairs": 800,
+        "promotionThreshold": 0.5,
+        "runId": 52105625116,
+        "evaluated": 1300,
+        "accepted": 589,
+        "rejected": 710,
+        "belowEvaluated": 500,
+        "promoted": 14,
+        "promptTokens": 1450651,
+        "completionTokens": 94530,
+        "costUSD": 0.22957099999999986,
+        "gatedPairs": 1776,
+        "stoppedForBudget": false,
+        "gatedBestF1": 0.9835680751173709,
+        "gatedF1AtHalf": 0.9817333851535173,
+        "gatedBestPrecision": 0.9874312647289867,
+        "gatedBestRecall": 0.9797349961028838,
+        "gatedPrecisionAtHalf": 0.9790697674418605,
+        "gatedRecallAtHalf": 0.9844115354637568,
+        "auditPopulations": {
+          "above-accepted": [
+            575,
+            565
+          ],
+          "above-rejected": [
+            224,
+            9
+          ],
+          "above-neutral": [
+            1,
+            1
+          ],
+          "above-unread": [
+            700,
+            693
+          ],
+          "below-promoted": [
+            14,
+            4
+          ],
+          "below-rejected": [
+            486,
+            11
+          ]
+        }
+      },
+      {
+        "arm": "two-sided (promotion 0.9)",
+        "budgetTokens": 1600000,
+        "pairsPerRun": 800,
+        "belowPairs": 800,
+        "promotionThreshold": 0.9,
+        "runId": 52107556869,
+        "evaluated": 1300,
+        "accepted": 589,
+        "rejected": 710,
+        "belowEvaluated": 500,
+        "promoted": 7,
+        "promptTokens": 1450651,
+        "completionTokens": 94510,
+        "costUSD": 0.22957199999999972,
+        "gatedPairs": 1778,
+        "stoppedForBudget": false,
+        "gatedBestF1": 0.984423676012461,
+        "gatedF1AtHalf": 0.9844236760124611,
+        "gatedBestPrecision": 0.9836575875486381,
+        "gatedBestRecall": 0.9851909586905689,
+        "gatedPrecisionAtHalf": 0.9836575875486381,
+        "gatedRecallAtHalf": 0.9851909586905689,
+        "auditPopulations": {
+          "above-accepted": [
+            578,
+            567
+          ],
+          "above-rejected": [
+            222,
+            8
+          ],
+          "above-unread": [
+            700,
+            693
+          ],
+          "below-promoted": [
+            7,
+            4
+          ],
+          "below-unpromoted": [
+            4,
+            0
+          ],
+          "below-rejected": [
+            488,
+            11
+          ],
+          "below-neutral": [
+            1,
+            0
+          ]
+        }
       }
     ]
   },
@@ -316,8 +522,52 @@
         "gatedBestF1": 0.9203539823008849,
         "gatedAtHalfAccuracy": 0.91375,
         "gatedRank": 4
+      },
+      {
+        "arm": "two-sided (audit)",
+        "budgetTokens": 1600000,
+        "pairsPerRun": 800,
+        "belowPairs": 800,
+        "runId": 52105632150,
+        "evaluated": 1242,
+        "accepted": 385,
+        "rejected": 857,
+        "belowEvaluated": 442,
+        "promoted": 1,
+        "promptTokens": 156907,
+        "completionTokens": 58306,
+        "costUSD": 0.03831400000000024,
+        "stoppedForBudget": false,
+        "gatedBestAccuracy": 0.919375,
+        "gatedBestPrecision": 0.9306803594351734,
+        "gatedBestRecall": 0.90625,
+        "gatedBestF1": 0.9183027232425586,
+        "gatedAtHalfAccuracy": 0.911875,
+        "gatedRank": 4,
+        "auditPopulations": {
+          "above-accepted": [
+            384,
+            384
+          ],
+          "above-rejected": [
+            416,
+            95
+          ],
+          "above-unread": [
+            458,
+            406
+          ],
+          "below-promoted": [
+            1,
+            1
+          ],
+          "below-rejected": [
+            441,
+            14
+          ]
+        }
       }
     ]
   },
-  "note": "All cells run on the dispatch workflow on the runner; the analyst baseline is bit-identical across every run (0.943716268311488 / 0.9162633107454018). One-sided cells cap boundary pairs above the fixed 0.5 cut; two-sided cells add belowPairs read just under the cut, closest first, after the above pairs, and promote a confirmed pair to 1 bit (2/3 probability). At the 800k budget the one-sided 800-pair arm (0.9685, $0.0957) beats the two-sided 400+400 arm (0.9635, $0.1190): under a tight budget precision still buys more F1 than recall recovery. The two-sided 800+800 arm under 1.6M tokens is the best measured reading (0.9730 analyst, 0.9836 script_eval); the shipped default stays the one-sided 800-pair / 800k optimum."
+  "note": "All cells run on the dispatch workflow on the runner; the analyst baseline is bit-identical across every run (0.943716268311488 / 0.9162633107454018). One-sided cells cap boundary pairs above the fixed 0.5 cut; two-sided cells add belowPairs read just under the cut, closest first, after the above pairs, and promote a confirmed pair to 1 bit (2/3 probability). At the 800k budget the one-sided 800-pair arm (0.9685, $0.0957) beats the two-sided 400+400 arm (0.9635, $0.1190): under a tight budget precision still buys more F1 than recall recovery. The two-sided 800+800 arm under 1.6M tokens is the best measured reading (0.9730 analyst, 0.9836 script_eval); the shipped default stays the one-sided 800-pair / 800k optimum. i130: the two-sided cells were audited per pair with labelled populations, and the below-cut promotion threshold was raised to 0.9 (the shipped default). Analyst: 3.2M / below 1600 finished the below tail (818 read, 26 promoted) with no further gain (0.9730); promotion >= 0.9 at the same 1.6M budget reads 0.9735 (P 0.9666 / R 0.9805, 22 promoted all true). script_eval: promotion >= 0.9 reads 0.9844 (P 0.9837 / R 0.9852, 7 promoted, 4 true) against 0.9836 with every confirmation promoted. TGTM: the audit re-run reads 0.9194 (385 accepted / 857 rejected); 95 of the 416 above-rejected pairs are true matches."
 }

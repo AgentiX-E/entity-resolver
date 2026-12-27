@@ -40,8 +40,14 @@ trade-off the OpenSanctions sweep shows. A two-sided arm (`--gate-below=800`)
 also reads the 442 below-cut pairs (1,242 evaluated, 1 promoted): **0.9213
 accuracy** (P 0.9309 / R 0.9100 / F1 0.9204, rank 4 of 21) and 0.9138 at the
 fixed 0.5 cut for 156,907 + 58,333 tokens = $0.038325 — only one below-cut
-pair in this corpus is a true match, so the below half buys +0.19 points.
+pair in this corpus is a true match, so the below half buys +0.19 points. A
+re-run with the labelled audit (`--gate-audit=true`, run `52105632150`) reads
+0.9194 (385 accepted / 857 rejected, 156,907 + 58,306 tokens = $0.038314) and
+locates the error: 95 of the 416 rejected above-cut pairs are true matches,
+almost all given a verdict near 0 — confident wrongness that a verdict
+threshold cannot separate.
 `--gate-pairs`, `--gate-below`, `--gate-beyond`, `--gate-beyond-reject-below`,
-`--gate-batch`, `--gate-budget`, `--gate-max-tokens` and `--gate-model` are
+`--gate-promotion-threshold`, `--gate-batch`, `--gate-audit`, `--gate-budget`,
+`--gate-max-tokens` and `--gate-model` are
 validated before a request is made; the board reports the baseline reading
 unchanged so the gated arm never replaces the token-free headline.
