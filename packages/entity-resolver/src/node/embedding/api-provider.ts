@@ -12,6 +12,12 @@ export type EmbedResponseParser = (json: Record<string, unknown>) => Float32Arra
 export type { ApiEmbeddingConfig };
 export { openAICompatibleAdapter, vertexAIAdapter } from '../../index.js';
 
+/** Collapse a failed response body to a bounded single-line error detail. */
+function snippet(body: string): string {
+  const text = body.trim().replace(/\s+/g, ' ');
+  return text.length > 300 ? `${text.slice(0, 300)}…` : text;
+}
+
 export class ApiEmbeddingProvider implements IEmbeddingProvider {
   readonly name: string;
   readonly dimensions: number;
@@ -74,6 +80,15 @@ export class ApiEmbeddingProvider implements IEmbeddingProvider {
             data += chunk;
           });
           res.on('end', () => {
+            // A gateway error (`HTTP 401/429`, `{"error": ...}`) is not a
+            // schema surprise: without the status the parser only reports the
+            // absent `data[]` and the real cause disappears. A response event
+            // always carries a status code.
+            const status = res.statusCode!;
+            if (Math.floor(status / 100) !== 2) {
+              reject(new Error(`Embedding API HTTP ${String(status)}: ${snippet(data)}`));
+              return;
+            }
             try {
               const parsed: unknown = JSON.parse(data);
               if (parsed === null || typeof parsed !== 'object') {

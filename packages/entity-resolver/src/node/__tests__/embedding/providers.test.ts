@@ -324,6 +324,43 @@ describe('ApiEmbeddingProvider', () => {
     await expect(provider.embed(['a'])).rejects.toThrow(/JSON/);
   });
 
+  it('rejects a non-2xx response with its status and body before parsing', async () => {
+    const server = await startServer((_req, res) => {
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { code: '1302', message: 'rate limit reached' } }));
+    });
+    servers.push(server);
+
+    const provider = new ApiEmbeddingProvider({
+      name: 'test-embed',
+      dimensions: 1,
+      endpoint: server.url,
+      headers: {},
+      ...openAiStyle(),
+    });
+
+    await expect(provider.embed(['a'])).rejects.toThrow(/HTTP 429.*rate limit reached/);
+    expect(server.requests).toHaveLength(1);
+  });
+
+  it('bounds a long error body in the rejection message', async () => {
+    const server = await startServer((_req, res) => {
+      res.writeHead(502, { 'Content-Type': 'text/html' });
+      res.end(`<html>${'x'.repeat(500)}</html>`);
+    });
+    servers.push(server);
+
+    const provider = new ApiEmbeddingProvider({
+      name: 'test-embed',
+      dimensions: 1,
+      endpoint: server.url,
+      headers: {},
+      ...openAiStyle(),
+    });
+
+    await expect(provider.embed(['a'])).rejects.toThrow(/^Embedding API HTTP 502: <html>x+…$/);
+  });
+
   it('rejects on a timeout', async () => {
     const server = await startServer(() => {
       // Never respond; the client-side timeout must fire.

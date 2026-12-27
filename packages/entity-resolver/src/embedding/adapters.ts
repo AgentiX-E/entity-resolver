@@ -47,6 +47,17 @@ export function readEmbeddingUsage(json: Record<string, unknown>): EmbeddingUsag
   return { promptTokens: tokens };
 }
 
+/**
+ * Summarise a provider error payload carried inside a 2xx JSON body so the
+ * parser reports the gateway's own message instead of only the missing field.
+ */
+function providerErrorDetail(json: Record<string, unknown>): string {
+  const error = json.error;
+  if (error === null || typeof error !== 'object') return '';
+  const message = (error as { message?: unknown }).message;
+  return typeof message === 'string' && message.length > 0 ? ` (provider error: ${message})` : '';
+}
+
 /** OpenAI-compatible adapter (works with Zhipu GLM, DeepSeek, OpenAI). */
 export function openAICompatibleAdapter(model: string): {
   buildRequest: EmbedRequestBuilder;
@@ -56,7 +67,9 @@ export function openAICompatibleAdapter(model: string): {
     buildRequest: (texts) => ({ model, input: texts }),
     parseResponse: (json) => {
       const data = (json as { data?: unknown }).data;
-      if (!Array.isArray(data)) throw new Error('Missing data[].embedding');
+      if (!Array.isArray(data)) {
+        throw new Error(`Missing data[].embedding${providerErrorDetail(json)}`);
+      }
       return data.map((entry: unknown) => {
         const embedding = (entry as { embedding?: unknown }).embedding;
         if (!Array.isArray(embedding)) throw new Error('Missing data[].embedding');

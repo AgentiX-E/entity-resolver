@@ -170,6 +170,15 @@ describe('embedding adapters', () => {
     expect(() => adapter.parseResponse({ data: [{}] })).toThrow(/Missing data/);
   });
 
+  it('names the provider error carried in a 2xx body that lacks data', () => {
+    const adapter = openAICompatibleAdapter('m');
+    expect(() => adapter.parseResponse({ error: { message: 'quota exhausted' } })).toThrow(
+      /Missing data\[\]\.embedding \(provider error: quota exhausted\)/,
+    );
+    expect(() => adapter.parseResponse({ error: { message: '' } })).toThrow(/Missing data/);
+    expect(() => adapter.parseResponse({ error: { code: '1214' } })).toThrow(/Missing data/);
+  });
+
   it('builds and parses a Vertex AI payload', () => {
     const adapter = vertexAIAdapter();
     expect(adapter.buildRequest(['a'])).toStrictEqual({ instances: [{ content: 'a' }] });
