@@ -879,11 +879,13 @@ function generateComparisons(fields: readonly DetectedField[]): ComparisonSpec[]
         // ── Multi-value scorer selection ──
         // A multi-valued name (or company) column is an alias list: the two
         // records carry the names different sources recorded for the same
-        // entity. `alias_set` compares the best matching alias pair with the
-        // same ensemble measure a single-valued name uses, so a primary name
-        // contained in a long translated alias list reads as an exact match,
-        // while `token_sort` charged for every extra alias and `token_set`
-        // diluted a contained name across the union. Other multi-value columns
+        // entity. `alias_set` compares the best matching alias pair by token
+        // Jaccard, so a primary name contained in a long translated alias list
+        // reads as an exact match, while `token_sort` charged for every extra
+        // alias and `token_set` diluted a contained name across the union.
+        // The character-level ensemble was measured and rejected here: its
+        // prefix credit inflated partial names on the official splits (0.9240
+        // against 0.9432 with the token measure). Other multi-value columns
         // are not alias sets of one identity and keep `token_sort`.
         if (f.multiValue) {
           scorer =

@@ -31,6 +31,55 @@ export interface PairwiseBoardReading {
   readonly lambda: number;
   readonly comparisons: readonly string[];
   readonly wallMs: number;
+  /** Present only when the bounded LLM gate was requested (`--gate=1`). */
+  readonly gate?: PairwiseGateReading;
+}
+
+/**
+ * Opt-in bounded LLM gate on the pairwise score list.
+ *
+ * The selection is label-free: the boundary is drawn around the fixed 0.5
+ * probability cut, never around the best-F1 cut. Choosing the cut with the
+ * labels and then spending tokens around it would report a model that was
+ * handed the answer. Cost is bounded by `tokenBudget` and `pairsPerRun`; a
+ * provider error stops the loop and leaves every unread pair at its lexical
+ * score (the shipped gate is fail-open).
+ */
+export interface PairwiseGateOptions {
+  readonly apiKey: string;
+  readonly provider?: string;
+  readonly model?: string;
+  readonly apiBaseUrl?: string;
+  readonly pairsPerRun?: number;
+  readonly tokenBudget?: number;
+  readonly maxTokensPerPair?: number;
+  /** Score threshold the boundary is drawn around (default 0.5, label-free). */
+  readonly threshold?: number;
+}
+
+/** What the gate spent and what the gated ranking reads. */
+export interface PairwiseGateReading {
+  readonly threshold: number;
+  readonly pairsPerRun: number;
+  readonly evaluated: number;
+  readonly accepted: number;
+  readonly rejected: number;
+  readonly neutral: number;
+  readonly unparseable: number;
+  readonly circuitOpen: number;
+  readonly requestFailed: number;
+  readonly declined: number;
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+  readonly costUSD: number;
+  readonly stoppedForBudget: boolean;
+  readonly gatedPairs: number;
+  readonly gatedBestF1: number;
+  readonly gatedBestPrecision: number;
+  readonly gatedBestRecall: number;
+  readonly gatedF1AtHalf: number;
+  readonly gatedPrecisionAtHalf: number;
+  readonly gatedRecallAtHalf: number;
 }
 
 /** Deterministic 32-bit PRNG for the chance-pair sample. */
@@ -50,7 +99,11 @@ export function mulberry32(seed: number): () => number {
  */
 export async function scorePairwisePairs(
   pairs: readonly PairwiseInput[],
-  options: { readonly randomPairs?: number; readonly seed?: number } = {},
+  options: {
+    readonly randomPairs?: number;
+    readonly seed?: number;
+    readonly gate?: PairwiseGateOptions;
+  } = {},
 ): Promise<PairwiseBoardReading> {
   const core = (await import(
     new URL('../../packages/entity-resolver/dist/index.js', import.meta.url).href
@@ -112,6 +165,62 @@ export async function scorePairwisePairs(
   );
   const best = bestOperatingPoint(scored, positives, ids, ids, 0.5);
   const atHalf = computeMetrics(scored, positives, ids, ids, 0.5);
+  let gate: PairwiseGateReading | undefined;
+  if (options.gate !== undefined) {
+    const gateOptions = options.gate;
+    const threshold = gateOptions.threshold ?? 0.5;
+    const outcome = await core.runBoundaryGate(
+      scored.map((pair) => ({
+        leftId: pair.leftId,
+        rightId: pair.rightId,
+        score: pair.probability,
+        probability: pair.probability,
+        weight: pair.weight,
+      })),
+      { left, right },
+      {
+        apiKey: gateOptions.apiKey,
+        mode: 'gate',
+        ...(gateOptions.provider === undefined ? {} : { provider: gateOptions.provider }),
+        ...(gateOptions.model === undefined ? {} : { model: gateOptions.model }),
+        ...(gateOptions.apiBaseUrl === undefined ? {} : { apiBaseUrl: gateOptions.apiBaseUrl }),
+        ...(gateOptions.pairsPerRun === undefined ? {} : { pairsPerRun: gateOptions.pairsPerRun }),
+        ...(gateOptions.tokenBudget === undefined ? {} : { tokenBudget: gateOptions.tokenBudget }),
+        ...(gateOptions.maxTokensPerPair === undefined
+          ? {}
+          : { maxTokensPerPair: gateOptions.maxTokensPerPair }),
+      },
+      threshold,
+    );
+    const surviving = new Set<number>(outcome.pairs.map((pair: { leftId: number }) => pair.leftId));
+    const gated = scored.filter((pair) => surviving.has(pair.leftId));
+    const gatedBest = bestOperatingPoint(gated, positives, ids, ids, 0.5);
+    const gatedHalf = computeMetrics(gated, positives, ids, ids, 0.5);
+    const report = outcome.report;
+    gate = {
+      threshold,
+      pairsPerRun: report.pairsPerRun,
+      evaluated: report.evaluated,
+      accepted: report.accepted,
+      rejected: report.rejected,
+      neutral: report.neutral,
+      unparseable: report.unparseable,
+      circuitOpen: report.circuitOpen,
+      requestFailed: report.requestFailed,
+      declined: report.declined,
+      promptTokens: report.promptTokens,
+      completionTokens: report.completionTokens,
+      costUSD: report.costUSD,
+      stoppedForBudget: report.stoppedForBudget,
+      gatedPairs: gated.length,
+      gatedBestF1: gatedBest.metrics.f1,
+      gatedBestPrecision: gatedBest.metrics.precision,
+      gatedBestRecall: gatedBest.metrics.recall,
+      gatedF1AtHalf: gatedHalf.f1,
+      gatedPrecisionAtHalf: gatedHalf.precision,
+      gatedRecallAtHalf: gatedHalf.recall,
+    };
+  }
   return {
     pairs: pairs.length,
     positives: positives.size,
@@ -127,6 +236,7 @@ export async function scorePairwisePairs(
       (c: { field: string; scorerName: string }) => `${c.field}:${c.scorerName}`,
     ),
     wallMs: Math.round(performance.now() - started),
+    ...(gate === undefined ? {} : { gate }),
   };
 }
 
@@ -166,6 +276,22 @@ export function renderPairwiseMarkdown(
         (row) =>
           `| ${row.name} | ${row.f1.toFixed(4)} | ${row.usesLLM ? 'yes' : 'no'} | ${row.stack} |`,
       ),
+    );
+  }
+  if (reading.gate !== undefined) {
+    const gate = reading.gate;
+    lines.push(
+      '',
+      '### Bounded LLM gate (opt-in, label-free boundary)',
+      '',
+      `Boundary drawn at the fixed ${gate.threshold} probability cut; ${gate.evaluated} of ${gate.pairsPerRun} requested pairs read: ${gate.accepted} accepted, ${gate.rejected} rejected, ${gate.neutral} neutral (${gate.unparseable} unparseable, ${gate.circuitOpen} circuit open, ${gate.requestFailed} failed, ${gate.declined} declined)${gate.stoppedForBudget ? '; stopped at the token budget' : ''}.`,
+      '',
+      '| Gated reading | F1 | Precision | Recall |',
+      '| --- | ---: | ---: | ---: |',
+      `| Best operating point (weight bits) | ${gate.gatedBestF1.toFixed(4)} | ${gate.gatedBestPrecision.toFixed(4)} | ${gate.gatedBestRecall.toFixed(4)} |`,
+      `| Fixed 0.5 probability cut | ${gate.gatedF1AtHalf.toFixed(4)} | ${gate.gatedPrecisionAtHalf.toFixed(4)} | ${gate.gatedRecallAtHalf.toFixed(4)} |`,
+      '',
+      `Gate cost: ${gate.promptTokens} prompt + ${gate.completionTokens} completion tokens = $${gate.costUSD.toFixed(6)} for ${reading.pairs} pairs (${gate.gatedPairs} pairs after the gate).`,
     );
   }
   lines.push('');

@@ -13,7 +13,10 @@
  * labelled pair sample: no labels drive parameter estimation (EM sees the
  * pairs as an unlabelled candidate set), no tokens, no blocking — the pair is
  * the unit. Two readings are reported: the best operating point on the
- * sample's weights and the score at a fixed 0.5 probability cut.
+ * sample's weights and the score at a fixed 0.5 probability cut. An optional
+ * bounded LLM gate (`--gate=1`, `DEEPSEEK_API_KEY` in the environment) reads
+ * the weakest pairs at or above the fixed cut and reports the gated ranking
+ * with its measured token cost; the default reading stays token-free.
  *
  * Entities are projected onto the comparison schema by
  * {@link projectOpenSanctionsEntity}: every property array is joined into one
@@ -26,6 +29,7 @@ import {
   renderPairwiseMarkdown,
   scorePairwisePairs,
   type PairwiseBoardReading,
+  type PairwiseGateOptions,
   type PairwiseInput,
 } from './pairwise-board.js';
 
@@ -152,9 +156,40 @@ export type OsBoardReading = PairwiseBoardReading;
  */
 export async function scoreOpenSanctionsPairs(
   pairs: readonly OsPairInput[],
-  options: { readonly randomPairs?: number; readonly seed?: number } = {},
+  options: {
+    readonly randomPairs?: number;
+    readonly seed?: number;
+    readonly gate?: PairwiseGateOptions;
+  } = {},
 ): Promise<OsBoardReading> {
   return scorePairwisePairs(pairs, options);
+}
+
+/** Build the optional gate configuration from CLI flags and the environment. */
+function gateOptionsFromFlags(): PairwiseGateOptions | undefined {
+  if (flag('gate') === undefined) return undefined;
+  const apiKey = process.env['DEEPSEEK_API_KEY'];
+  if (apiKey === undefined || apiKey.length === 0) {
+    throw new Error(
+      'DEEPSEEK_API_KEY is required with --gate=1: a gated run without a model measures nothing',
+    );
+  }
+  const numberFlag = (name: string): number | undefined =>
+    flag(name) === undefined ? undefined : Number(flag(name));
+  return {
+    apiKey,
+    ...(flag('gate-provider') === undefined ? {} : { provider: flag('gate-provider') }),
+    ...(flag('gate-model') === undefined ? {} : { model: flag('gate-model') }),
+    ...(flag('gate-base-url') === undefined ? {} : { apiBaseUrl: flag('gate-base-url') }),
+    ...(numberFlag('gate-pairs') === undefined ? {} : { pairsPerRun: numberFlag('gate-pairs') }),
+    ...(numberFlag('gate-budget') === undefined ? {} : { tokenBudget: numberFlag('gate-budget') }),
+    ...(numberFlag('gate-max-tokens') === undefined
+      ? {}
+      : { maxTokensPerPair: numberFlag('gate-max-tokens') }),
+    ...(numberFlag('gate-threshold') === undefined
+      ? {}
+      : { threshold: numberFlag('gate-threshold') }),
+  };
 }
 
 /** Render the board report as Markdown. */
@@ -179,8 +214,10 @@ async function main(): Promise<void> {
     right: projectOpenSanctionsEntity(pair.right),
     positive: pair.judgement === 'positive',
   }));
+  const gate = gateOptionsFromFlags();
   const reading = await scoreOpenSanctionsPairs(inputs, {
     randomPairs: flag('random-pairs') === undefined ? undefined : Number(flag('random-pairs')),
+    ...(gate === undefined ? {} : { gate }),
   });
   const sample = flag('sample') ?? `${pairs.length} pairs`;
   const report = { ...reading, sample };

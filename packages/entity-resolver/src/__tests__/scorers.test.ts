@@ -604,11 +604,29 @@ describe('alias_set scorer', () => {
     expect(ALL_SCORERS.token_set!.score(left, right, TEST_FIELD)).toBeLessThan(0.6);
   });
 
-  it('agrees with the ensemble score for singleton values', () => {
+  it('scores a singleton list with the token Jaccard a single-valued column uses', () => {
     expect(scorer.score('Amir Abdullah', 'Amir Abdullah', TEST_FIELD)).toBe(1);
-    const a = scorer.score('Amir Abdullah', 'Abdullah, Amir', TEST_FIELD);
-    const b = ensembleScorer.score('Amir Abdullah', 'Abdullah, Amir', TEST_FIELD);
+    expect(scorer.score('Amir Abdullah', 'Abdullah, Amir', TEST_FIELD)).toBe(1);
+    const a = scorer.score('Amir Abdullah', 'Amir Khan', TEST_FIELD);
+    const b = ALL_SCORERS.token_set!.score('Amir Abdullah', 'Amir Khan', TEST_FIELD);
     expect(a).toBe(b);
+    expect(a).toBeCloseTo(1 / 3, 10);
+  });
+
+  it('does not credit a shared prefix or phonetic code as a near-exact alias', () => {
+    // Character-level prefix credit read `prince ... co. ltd.` against
+    // `prince media gallery co. ltd.` as a strong match and cost 1.92 F1 on
+    // the official analyst-judged split; the token measure reads only the
+    // shared word.
+    const score = scorer.score(
+      "['Prince Holding Plc']",
+      "['Prince Media Gallery Co Ltd']",
+      TEST_FIELD,
+    );
+    expect(score).toBeCloseTo(1 / 7, 10);
+    expect(
+      ensembleScorer.score('Prince Holding Plc', 'Prince Media Gallery Co Ltd', TEST_FIELD),
+    ).toBeGreaterThan(score);
   });
 
   it('accepts pipe-separated text and array values', () => {
@@ -630,8 +648,16 @@ describe('alias_set scorer', () => {
   });
 
   it('falls back to a graded score for the closest alias pair', () => {
-    const score = scorer.score("['Ahmad Taheri']", "['Ahmed Taheri', 'Ahmad Kadem']", TEST_FIELD);
-    expect(score).toBeGreaterThan(0.8);
-    expect(score).toBeLessThan(1);
+    // No member is equal, so the best token Jaccard over member pairs wins:
+    // `Ahmad Taheri` shares two of three tokens with `Ahmad Taheri Khan`.
+    const score = scorer.score(
+      "['Ahmad Taheri']",
+      "['Ahmad Taheri Khan', 'Ahmad Kadem']",
+      TEST_FIELD,
+    );
+    expect(score).toBeCloseTo(2 / 3, 10);
+    expect(ALL_SCORERS.token_set!.score('Ahmad Taheri', 'Ahmad Taheri Khan', TEST_FIELD)).toBe(
+      score,
+    );
   });
 });

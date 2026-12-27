@@ -2,6 +2,8 @@
  * OpenSanctions Pairs board: entity projection, pair parsing, report rendering
  * and the zero-config pairwise scoring path on a synthetic sample.
  */
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import {
   OPEN_SANCTIONS_DATASET,
@@ -136,5 +138,107 @@ describe('scoreOpenSanctionsPairs', () => {
     expect(markdown).toContain('| Best operating point (weight bits) |');
     expect(markdown).toContain('gpt-5.2-pro');
     expect(markdown).toContain('nomenklatura RegressionV1');
+    expect(markdown).not.toContain('Bounded LLM gate');
+  });
+});
+
+describe('bounded LLM gate on the pairwise board', () => {
+  const pairs = [
+    {
+      left: { name: "['John Smith']", birthDate: '1970-01-02', city: 'Boston' },
+      right: { name: "['John Smith']", birthDate: '1970-01-02', city: 'Boston' },
+      positive: true,
+    },
+    {
+      left: { name: "['Mary Jones']", birthDate: '1981-03-04', city: 'Austin' },
+      right: { name: "['Mary Jones']", birthDate: '1981-03-04', city: 'Austin' },
+      positive: true,
+    },
+    {
+      left: { name: "['Acme Corp']", registrationNumber: '111', city: 'Boston' },
+      right: { name: "['Globex Ltd']", registrationNumber: '222', city: 'Boston' },
+      positive: false,
+    },
+    {
+      left: { name: "['Ivan Petrov']", birthDate: '1980-05-05', city: 'Moscow' },
+      right: { name: "['Ivan Petrov']", birthDate: '1979-05-05', city: 'Moscow' },
+      positive: false,
+    },
+  ];
+
+  async function withFakeProvider(
+    score: number,
+    run: (baseUrl: string) => Promise<void>,
+  ): Promise<void> {
+    const server = createServer((request, response) => {
+      request.resume();
+      request.on('end', () => {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            choices: [
+              { message: { content: JSON.stringify({ score, reasoning: 'synthetic verdict' }) } },
+            ],
+            usage: { prompt_tokens: 17, completion_tokens: 5 },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      await run(`http://127.0.0.1:${port}`);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+
+  it('removes rejected boundary pairs and reports the measured token cost', async () => {
+    await withFakeProvider(0.1, async (baseUrl) => {
+      const reading = await scoreOpenSanctionsPairs(pairs, {
+        randomPairs: 200,
+        gate: { apiKey: 'test-key', apiBaseUrl: baseUrl, pairsPerRun: 2, threshold: 0.5 },
+      });
+      expect(reading.gate).toBeDefined();
+      const gate = reading.gate!;
+      expect(gate.threshold).toBe(0.5);
+      expect(gate.pairsPerRun).toBe(2);
+      expect(gate.evaluated).toBeGreaterThan(0);
+      expect(gate.evaluated).toBeLessThanOrEqual(2);
+      expect(gate.rejected).toBe(gate.evaluated);
+      expect(gate.accepted).toBe(0);
+      expect(gate.promptTokens).toBe(gate.evaluated * 17);
+      expect(gate.completionTokens).toBe(gate.evaluated * 5);
+      expect(gate.costUSD).toBeGreaterThan(0);
+      expect(gate.gatedPairs).toBe(reading.pairs - gate.rejected);
+      expect(gate.gatedBestF1).toBeLessThanOrEqual(reading.bestF1);
+      const markdown = renderOpenSanctionsMarkdown({ ...reading, sample: 'synthetic-gate' });
+      expect(markdown).toContain('Bounded LLM gate');
+      expect(markdown).toContain('Gate cost:');
+    });
+  });
+
+  it('keeps accepted boundary pairs unchanged', async () => {
+    await withFakeProvider(0.95, async (baseUrl) => {
+      const reading = await scoreOpenSanctionsPairs(pairs, {
+        randomPairs: 200,
+        gate: { apiKey: 'test-key', apiBaseUrl: baseUrl, pairsPerRun: 2, threshold: 0.5 },
+      });
+      const gate = reading.gate!;
+      expect(gate.evaluated).toBeGreaterThan(0);
+      expect(gate.accepted).toBe(gate.evaluated);
+      expect(gate.rejected).toBe(0);
+      expect(gate.gatedPairs).toBe(reading.pairs);
+      expect(gate.gatedBestF1).toBeCloseTo(reading.bestF1, 10);
+    });
+  });
+
+  it('refuses a gated run without an API key', async () => {
+    await expect(
+      scoreOpenSanctionsPairs(pairs, {
+        randomPairs: 200,
+        gate: { apiKey: '', pairsPerRun: 2 },
+      }),
+    ).rejects.toThrow(/apiKey/);
   });
 });

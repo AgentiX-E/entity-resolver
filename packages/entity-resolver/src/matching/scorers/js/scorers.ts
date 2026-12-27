@@ -538,9 +538,16 @@ const ALIAS_PAIR_LIMIT = 8;
  * charges for every alias the other side never wrote: a short list fully
  * contained in a long one reads as a weak match. Comparing the best pair keeps
  * that containment at an exact match, which is what the evidence means: any
- * alias agreeing is agreement between the entities. The member pair is scored
- * with the same `ensemble` measure a single-valued name column uses, so a
- * singleton list behaves exactly like `ensemble`.
+ * alias agreeing is agreement between the entities.
+ *
+ * The member pair is scored with `token_set` (token Jaccard), not `ensemble`:
+ * on the official OpenSanctions splits the character-level members of the
+ * ensemble (`jaro_winkler` prefix credit and `soundex` collisions) inflate
+ * partial names — `rao muhammad ramzan` against `muhammad ramzan`, or company
+ * names sharing `prince ... co. ltd.` — while the token Jaccard reads the
+ * shared words only. Measured on `common_analyst_judged`: 0.9240 → 0.9432,
+ * combined analyst + auto-merge 0.9056 → 0.9435, temporal 0.9192 → 0.9316,
+ * script_eval 0.9292 → 0.9466; NCVR block 0.9950 → 0.9930.
  */
 export const aliasSetScorer: IScorer = {
   name: 'alias_set',
@@ -560,7 +567,7 @@ export const aliasSetScorer: IScorer = {
     let best = 0;
     for (const x of leftHead) {
       for (const y of rightHead) {
-        const score = ensembleScorer.score(x, y, field);
+        const score = tokenSetScorer.score(x, y, field);
         if (score > best) best = score;
       }
     }

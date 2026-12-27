@@ -15,6 +15,11 @@ on:
       ncvr_url:
         description: 'Optional mirror URL for 5Party-ocp20.tar.gz (tried before the built-in mirror)'
         default: ''
+      gate:
+        description: 'Bounded LLM gate on the analyst-judged split (uses DEEPSEEK_API_KEY, costs tokens)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
 
 permissions:
   contents: read
@@ -94,6 +99,19 @@ jobs:
             --sample="OpenSanctions Pairs official common_analyst_judged split (n=3000, seed 42, rebuilt from corpus 4044cf5f; $(grep '^prepared ' /tmp/prep-analyst.log | tail -1))" \
             --out=benchmarks/output/opensanctions-analyst-judged-report
 
+      - name: Bounded LLM gate on the analyst-judged split
+        if: github.event.inputs.gate == 'true'
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "${DEEPSEEK_API_KEY}"
+          node --import tsx benchmarks/suites/opensanctions.ts \
+            --data=/tmp/os-analyst.jsonl \
+            --sample="OpenSanctions Pairs official common_analyst_judged split (n=3000, seed 42; bounded LLM gate at the fixed 0.5 cut)" \
+            --gate=1 --gate-pairs=400 --gate-budget=200000 --gate-max-tokens=600 --gate-model=deepseek-chat \
+            --out=benchmarks/output/opensanctions-analyst-judged-gated-report
+
       - name: Score the combined analyst-judged and auto-merge splits
         run: |
           set -euo pipefail
@@ -126,6 +144,8 @@ jobs:
           path: |
             benchmarks/output/opensanctions-analyst-judged-report.json
             benchmarks/output/opensanctions-analyst-judged-report.md
+            benchmarks/output/opensanctions-analyst-judged-gated-report.json
+            benchmarks/output/opensanctions-analyst-judged-gated-report.md
             benchmarks/output/opensanctions-analyst-plus-automerge-report.json
             benchmarks/output/opensanctions-analyst-plus-automerge-report.md
             benchmarks/output/opensanctions-entity_disjoint-report.json
@@ -221,10 +241,24 @@ jobs:
             --sample="${SAMPLE}" \
             --out=benchmarks/output/ncvr-pairwise-report
 
-      - name: Upload report
+      - name: Run the random-negative variant
+        run: |
+          set -euo pipefail
+          python3 benchmarks/datasets/ncvr/prepare.py \
+            --dir=/tmp/ncvr/extracted --negative-mode=random \
+            --out=/tmp/ncvr-pairs-random.jsonl > /tmp/ncvr-prepare-random.log
+          SAMPLE="$(grep '^prepared ' /tmp/ncvr-prepare-random.log | tail -1) (random negatives) from $(cat /tmp/ncvr/source-url.txt)"
+          node --import tsx benchmarks/suites/ncvr.ts \
+            --data=/tmp/ncvr-pairs-random.jsonl \
+            --sample="${SAMPLE}" \
+            --out=benchmarks/output/ncvr-random-negative-report
+
+      - name: Upload reports
         uses: actions/upload-artifact@v5
         with:
           name: ncvr-pairwise-report
           path: |
             benchmarks/output/ncvr-pairwise-report.json
             benchmarks/output/ncvr-pairwise-report.md
+            benchmarks/output/ncvr-random-negative-report.json
+            benchmarks/output/ncvr-random-negative-report.md
