@@ -36,6 +36,9 @@
  *   count; it is reported as such rather than presented as a deduplicated
  *   count. The largest block's key and its share of the raw sum show whether
  *   one coarse key dominates the candidate set.
+ * - Uncovered named positives: for every strategy the board counts the named
+ *   positives that share no key and keeps a bounded sample of them (entity
+ *   ids and primary names) so the residual gap can be inspected by hand.
  *
  * Zero labels: blocking keys never read a judgement. Zero tokens.
  */
@@ -118,6 +121,17 @@ export interface OsBlockingMeta {
   readonly sources: number;
 }
 
+/** A named positive pair the strategy's keys do not connect. */
+export interface OsBlockingUncoveredExample {
+  readonly left: string;
+  readonly right: string;
+  readonly leftName: string;
+  readonly rightName: string;
+}
+
+/** How many examples each strategy keeps in its report. */
+export const OS_UNCOVERED_EXAMPLE_LIMIT = 8;
+
 /** One strategy's reading on the whole corpus. */
 export interface OsBlockingStrategyReading {
   readonly name: string;
@@ -146,6 +160,9 @@ export interface OsBlockingStrategyReading {
   readonly namedNegatives: number;
   readonly namedPositiveRecall: number;
   readonly namedNegativePruneRate: number;
+  /** Named positives the keys do not connect (count and a bounded sample). */
+  readonly namedPositiveMisses: number;
+  readonly uncoveredExamples: readonly OsBlockingUncoveredExample[];
   readonly clusterPairs: number;
   readonly clusterRecall: number;
   readonly missingEntities: number;
@@ -256,6 +273,8 @@ async function forEachJsonLine(
 
 interface EntityKeyIndex {
   readonly idToIndex: Map<string, number>;
+  readonly ids: string[];
+  readonly primaries: string[];
   readonly offsets: number[];
   readonly flatKeys: number[];
   readonly keyNames: string[];
@@ -283,6 +302,8 @@ async function buildEntityKeyIndex(
   vocabulary?: ReadonlySet<string>,
 ): Promise<EntityKeyIndex> {
   const idToIndex = new Map<string, number>();
+  const ids: string[] = [];
+  const primaries: string[] = [];
   const offsets: number[] = [0];
   const flatKeys: number[] = [];
   const keyIds = new Map<string, number>();
@@ -292,6 +313,8 @@ async function buildEntityKeyIndex(
   await forEachJsonLine(entitiesPath, (row) => {
     const id = String(row['id'] ?? '');
     idToIndex.set(id, idToIndex.size);
+    ids.push(id);
+    primaries.push(String(row['primary'] ?? ''));
     generic.push(row['generic'] === true);
     const record = { name: row['name'], primary: row['primary'] };
     const keys = core.buildBlockingKeys(record, strategy.pass, vocabulary);
@@ -308,7 +331,17 @@ async function buildEntityKeyIndex(
     }
     offsets.push(flatKeys.length);
   });
-  return { idToIndex, offsets, flatKeys, keyNames, generic, keyCount: keyIds.size, keyedEntities };
+  return {
+    idToIndex,
+    ids,
+    primaries,
+    offsets,
+    flatKeys,
+    keyNames,
+    generic,
+    keyCount: keyIds.size,
+    keyedEntities,
+  };
 }
 
 /** Read every entity record once so the shipped vocabulary builder can count. */
@@ -353,6 +386,8 @@ async function scoreStrategy(
   let namedPositiveHits = 0;
   let namedNegatives = 0;
   let namedNegativesPruned = 0;
+  let namedPositiveMisses = 0;
+  const uncoveredExamples: OsBlockingUncoveredExample[] = [];
   let missingEntities = 0;
   await forEachJsonLine(path.join(dir, 'pairs.jsonl.gz'), (row) => {
     const left = index.idToIndex.get(String(row['left'] ?? ''));
@@ -371,6 +406,17 @@ async function scoreStrategy(
       if (named) {
         namedPositives++;
         if (share) namedPositiveHits++;
+        else {
+          namedPositiveMisses++;
+          if (uncoveredExamples.length < OS_UNCOVERED_EXAMPLE_LIMIT) {
+            uncoveredExamples.push({
+              left: index.ids[left] ?? '',
+              right: index.ids[right] ?? '',
+              leftName: index.primaries[left] ?? '',
+              rightName: index.primaries[right] ?? '',
+            });
+          }
+        }
       }
     } else {
       labelledNegatives++;
@@ -429,6 +475,8 @@ async function scoreStrategy(
     namedNegatives,
     namedPositiveRecall: namedPositives === 0 ? 0 : namedPositiveHits / namedPositives,
     namedNegativePruneRate: namedNegatives === 0 ? 0 : namedNegativesPruned / namedNegatives,
+    namedPositiveMisses,
+    uncoveredExamples,
     clusterPairs,
     clusterRecall: clusterPairs === 0 ? 0 : clusterHits / clusterPairs,
     missingEntities,
@@ -510,6 +558,16 @@ export function renderOpenSanctionsBlockingMarkdown(report: OsBlockingBoardRepor
     }),
     '',
     ...report.strategies.map((s) => `- **${s.name}**: ${s.description}.`),
+    '',
+    '## Uncovered named positives (bounded sample, in pair-file order)',
+    '',
+    ...report.strategies.flatMap((s) => [
+      `- **${s.name}**: ${thousands(s.namedPositiveMisses)} of ${thousands(s.namedPositives)} named positives share no key.`,
+      ...s.uncoveredExamples.map(
+        (e) =>
+          `  - \`${e.left}\` (${e.leftName.slice(0, 80).replace(/`/g, "'")}) vs \`${e.right}\` (${e.rightName.slice(0, 80).replace(/`/g, "'")})`,
+      ),
+    ]),
     '',
     `Total wall time ${thousands(report.wallMs)} ms.`,
     '',

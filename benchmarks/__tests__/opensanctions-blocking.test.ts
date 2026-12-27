@@ -10,6 +10,7 @@ import zlib from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   OS_BLOCKING_STRATEGIES,
+  OS_UNCOVERED_EXAMPLE_LIMIT,
   largestBlock,
   renderOpenSanctionsBlockingMarkdown,
   runOpenSanctionsBlockingBoard,
@@ -248,6 +249,54 @@ describe('corpus blocking board on a prepared directory', () => {
     expect(pruned.keyedEntities).toBe(7);
     expect(pruned.positiveRecall).toBe(0);
     expect(pruned.labelledPairs).toBe(2);
+  });
+
+  it('reports uncovered named positives with bounded examples', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'os-blocking-uncovered-'));
+    tempDirs.push(dir);
+    writeGzipJsonl(path.join(dir, 'entities.jsonl.gz'), [
+      { id: 'p1', name: 'Ivan Petrov', primary: 'Ivan Petrov', generic: false },
+      { id: 'p2', name: 'Иван Петров', primary: 'Иван Петров', generic: false },
+      { id: 'p3', name: 'Ivan Petrov', primary: 'Ivan Petrov', generic: false },
+    ]);
+    writeGzipJsonl(path.join(dir, 'pairs.jsonl.gz'), [
+      // A cross-script positive: no word token is shared, so every token key family misses it.
+      { left: 'p1', right: 'p2', judgement: 'positive' },
+      { left: 'p1', right: 'p3', judgement: 'positive' },
+    ]);
+    writeGzipJsonl(path.join(dir, 'clusters.jsonl.gz'), [
+      { id: 'p1', cluster: 'c1' },
+      { id: 'p2', cluster: 'c2' },
+      { id: 'p3', cluster: 'c1' },
+    ]);
+    fs.writeFileSync(
+      path.join(dir, 'meta.json'),
+      JSON.stringify({
+        repo: 'sanctions-er-anon/opensanctions_pairs',
+        revision: 'v1',
+        pairsSha256: 'a'.repeat(64),
+        clustersSha256: 'b'.repeat(64),
+        pairs: 2,
+        positives: 2,
+        skippedPairs: 0,
+        entities: 3,
+        genericEntities: 0,
+        clusters: 2,
+        clusterRows: 3,
+        sources: 1,
+      }),
+    );
+    const report = await runOpenSanctionsBlockingBoard(dir);
+    const tokens = report.strategies.find((s) => s.name === 'name_tokens')!;
+    expect(tokens.namedPositives).toBe(2);
+    expect(tokens.namedPositiveMisses).toBe(1);
+    expect(tokens.uncoveredExamples).toStrictEqual([
+      { left: 'p1', right: 'p2', leftName: 'Ivan Petrov', rightName: 'Иван Петров' },
+    ]);
+    expect(tokens.uncoveredExamples.length).toBeLessThanOrEqual(OS_UNCOVERED_EXAMPLE_LIMIT);
+    const markdown = renderOpenSanctionsBlockingMarkdown(report);
+    expect(markdown).toContain('## Uncovered named positives');
+    expect(markdown).toContain('`p1` (Ivan Petrov) vs `p2` (Иван Петров)');
   });
 
   it('separates placeholder-caption pairs from named-entity pairs', async () => {
