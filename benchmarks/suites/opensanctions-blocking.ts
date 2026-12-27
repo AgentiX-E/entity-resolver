@@ -11,11 +11,13 @@
  * Protocol:
  * - Corpus: every entity of the release with its names (primary name, aliases
  *   and caption joined) — the attributes the shipped blocking passes read.
- * - Key families: the shipped `buildBlockingKeys` for five passes — word
- *   tokens over all names (the key set of the auto-configured ranked pass),
- *   the same with a four-character minimum token, three- and four-character
- *   prefixes of the primary name, and the exact primary name. No key is built
- *   by this board: every strategy calls the product's own key builder.
+ * - Key families: the shipped `buildBlockingKeys` for six passes — word
+ *   tokens over all names (raw key set), the same with the shipped corpus-wide
+ *   frequency ceiling (`buildTokenVocabulary`, default ceiling
+ *   max(32, 1% of records)), the same with a four-character minimum token,
+ *   three- and four-character prefixes of the primary name, and the exact
+ *   primary name. No key is built by this board: every strategy calls the
+ *   product's own key builders.
  * - Truth: the release's labelled pairs (positives and negatives) and the
  *   entity clusters (every pair of entities sharing a cluster is the same
  *   real-world entity, independent of the sampled pair labels).
@@ -52,15 +54,23 @@ export interface OsBlockingStrategy {
     readonly strategy: 'token' | 'composite';
     readonly minTokenLength?: number;
   };
+  /** Build the shipped token vocabulary over the corpus and keep its tokens. */
+  readonly vocabulary?: boolean;
 }
 
-/** The five key families evaluated on the corpus. */
+/** The six key families evaluated on the corpus. */
 export const OS_BLOCKING_STRATEGIES: readonly OsBlockingStrategy[] = [
   {
     name: 'name_tokens',
-    description:
-      'word tokens of every name, alias and caption (the key set of the ranked topk pass)',
+    description: 'word tokens of every name, alias and caption (the raw key set of the token pass)',
     pass: { fields: ['name'], transforms: ['lowercase'], strategy: 'token' },
+  },
+  {
+    name: 'name_tokens_vocab',
+    description:
+      'the same tokens after the shipped corpus-wide frequency ceiling (max(32, 1% of records))',
+    pass: { fields: ['name'], transforms: ['lowercase'], strategy: 'token' },
+    vocabulary: true,
   },
   {
     name: 'name_tokens_min4',
@@ -254,10 +264,23 @@ interface EntityKeyIndex {
   readonly keyedEntities: number;
 }
 
+interface BlockingCore {
+  buildBlockingKeys: (
+    record: Record<string, unknown>,
+    pass: unknown,
+    vocabulary?: ReadonlySet<string>,
+  ) => string[];
+  buildTokenVocabulary: (
+    records: readonly Record<string, unknown>[],
+    pass: unknown,
+  ) => ReadonlySet<string>;
+}
+
 async function buildEntityKeyIndex(
   entitiesPath: string,
   strategy: OsBlockingStrategy,
-  core: { buildBlockingKeys: (record: Record<string, unknown>, pass: unknown) => string[] },
+  core: BlockingCore,
+  vocabulary?: ReadonlySet<string>,
 ): Promise<EntityKeyIndex> {
   const idToIndex = new Map<string, number>();
   const offsets: number[] = [0];
@@ -271,7 +294,7 @@ async function buildEntityKeyIndex(
     idToIndex.set(id, idToIndex.size);
     generic.push(row['generic'] === true);
     const record = { name: row['name'], primary: row['primary'] };
-    const keys = core.buildBlockingKeys(record, strategy.pass);
+    const keys = core.buildBlockingKeys(record, strategy.pass, vocabulary);
     const unique = new Set(keys);
     if (unique.size > 0) keyedEntities++;
     for (const key of unique) {
@@ -288,13 +311,28 @@ async function buildEntityKeyIndex(
   return { idToIndex, offsets, flatKeys, keyNames, generic, keyCount: keyIds.size, keyedEntities };
 }
 
+/** Read every entity record once so the shipped vocabulary builder can count. */
+async function readAllEntityRecords(entitiesPath: string): Promise<Record<string, unknown>[]> {
+  const records: Record<string, unknown>[] = [];
+  await forEachJsonLine(entitiesPath, (row) => {
+    records.push({ name: row['name'], primary: row['primary'] });
+  });
+  return records;
+}
+
 async function scoreStrategy(
   dir: string,
   strategy: OsBlockingStrategy,
-  core: { buildBlockingKeys: (record: Record<string, unknown>, pass: unknown) => string[] },
+  core: BlockingCore,
 ): Promise<OsBlockingStrategyReading> {
   const started = performance.now();
-  const index = await buildEntityKeyIndex(path.join(dir, 'entities.jsonl.gz'), strategy, core);
+  const entitiesPath = path.join(dir, 'entities.jsonl.gz');
+  let vocabulary: ReadonlySet<string> | undefined;
+  if (strategy.vocabulary === true) {
+    const records = await readAllEntityRecords(entitiesPath);
+    vocabulary = core.buildTokenVocabulary(records, strategy.pass);
+  }
+  const index = await buildEntityKeyIndex(entitiesPath, strategy, core, vocabulary);
 
   const df = new Int32Array(index.keyCount);
   for (const keyId of index.flatKeys) df[keyId] = (df[keyId] ?? 0) + 1;
@@ -404,7 +442,7 @@ export async function runOpenSanctionsBlockingBoard(dir: string): Promise<OsBloc
   const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf-8')) as OsBlockingMeta;
   const core = (await import(
     new URL('../../packages/entity-resolver/dist/index.js', import.meta.url).href
-  )) as { buildBlockingKeys: (record: Record<string, unknown>, pass: unknown) => string[] };
+  )) as BlockingCore;
   const strategies: OsBlockingStrategyReading[] = [];
   for (const strategy of OS_BLOCKING_STRATEGIES) {
     strategies.push(await scoreStrategy(dir, strategy, core));

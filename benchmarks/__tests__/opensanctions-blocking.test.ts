@@ -68,9 +68,10 @@ afterEach(() => {
 });
 
 describe('corpus blocking strategies', () => {
-  it('evaluates five key families through the shipped key builder', () => {
+  it('evaluates six key families through the shipped key builders', () => {
     expect(OS_BLOCKING_STRATEGIES.map((s) => s.name)).toStrictEqual([
       'name_tokens',
+      'name_tokens_vocab',
       'name_tokens_min4',
       'primary_prefix3',
       'primary_prefix4',
@@ -82,9 +83,12 @@ describe('corpus blocking strategies', () => {
       transforms: ['lowercase'],
       strategy: 'token',
     });
-    const min4 = OS_BLOCKING_STRATEGIES[1]!;
+    const vocab = OS_BLOCKING_STRATEGIES[1]!;
+    expect(vocab.vocabulary).toBe(true);
+    expect(vocab.pass.strategy).toBe('token');
+    const min4 = OS_BLOCKING_STRATEGIES[2]!;
     expect(min4.pass.minTokenLength).toBe(4);
-    const prefix3 = OS_BLOCKING_STRATEGIES[2]!;
+    const prefix3 = OS_BLOCKING_STRATEGIES[3]!;
     expect(prefix3.pass.transforms).toStrictEqual(['strip', 'lowercase', 'substring:0:3']);
     expect(prefix3.pass.strategy).toBe('composite');
   });
@@ -139,7 +143,7 @@ describe('corpus blocking board on a prepared directory', () => {
     const dir = makePreparedDir();
     const report = await runOpenSanctionsBlockingBoard(dir);
     expect(report.meta.entities).toBe(4);
-    expect(report.strategies).toHaveLength(5);
+    expect(report.strategies).toHaveLength(6);
     const byName = Object.fromEntries(report.strategies.map((s) => [s.name, s]));
     for (const reading of report.strategies) {
       expect(reading.entities).toBe(4);
@@ -197,6 +201,53 @@ describe('corpus blocking board on a prepared directory', () => {
       negativePruneRate: 1,
     });
     expect(report.strategies.every((s) => s.wallMs >= 0)).toBe(true);
+  });
+
+  it('drops tokens above the shipped corpus-wide frequency ceiling', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'os-blocking-vocab-'));
+    tempDirs.push(dir);
+    const entities: unknown[] = [];
+    for (let i = 0; i < 33; i++) {
+      entities.push({ id: `a${i}`, name: 'Acme', primary: 'Acme', generic: false });
+    }
+    for (let i = 0; i < 7; i++) {
+      entities.push({ id: `u${i}`, name: `Unique${i}`, primary: `Unique${i}`, generic: false });
+    }
+    writeGzipJsonl(path.join(dir, 'entities.jsonl.gz'), entities);
+    writeGzipJsonl(path.join(dir, 'pairs.jsonl.gz'), [
+      { left: 'a0', right: 'a1', judgement: 'positive' },
+      { left: 'u0', right: 'u1', judgement: 'negative' },
+    ]);
+    writeGzipJsonl(path.join(dir, 'clusters.jsonl.gz'), [{ id: 'a0', cluster: 'c0' }]);
+    fs.writeFileSync(
+      path.join(dir, 'meta.json'),
+      JSON.stringify({
+        repo: 'sanctions-er-anon/opensanctions_pairs',
+        revision: 'v1',
+        pairsSha256: 'a'.repeat(64),
+        clustersSha256: 'b'.repeat(64),
+        pairs: 2,
+        positives: 1,
+        skippedPairs: 0,
+        entities: 40,
+        genericEntities: 0,
+        clusters: 1,
+        clusterRows: 1,
+        sources: 1,
+      }),
+    );
+    const report = await runOpenSanctionsBlockingBoard(dir);
+    const raw = report.strategies.find((s) => s.name === 'name_tokens')!;
+    const pruned = report.strategies.find((s) => s.name === 'name_tokens_vocab')!;
+    // "acme" sits in 33 of 40 records, above the max(32, ceil(40 * 0.01)) = 32
+    // ceiling, so the shipped vocabulary drops it: the 33 placeholders emit no
+    // key and the shared-key positive pair is no longer covered.
+    expect(raw.keyedEntities).toBe(40);
+    expect(raw.positiveRecall).toBe(1);
+    expect(raw.keys).toBeGreaterThan(pruned.keys);
+    expect(pruned.keyedEntities).toBe(7);
+    expect(pruned.positiveRecall).toBe(0);
+    expect(pruned.labelledPairs).toBe(2);
   });
 
   it('separates placeholder-caption pairs from named-entity pairs', async () => {
