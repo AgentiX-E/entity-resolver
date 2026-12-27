@@ -14,10 +14,10 @@ git-ignored files into a scratch directory:
 
 | File | Content |
 | --- | --- |
-| `entities.jsonl.gz` | `{"id","name","primary"}` — all names/aliases joined, and the primary name |
+| `entities.jsonl.gz` | `{"id","name","primary","generic"}` — all names/aliases joined, the primary name, and whether the caption is a schema label (e.g. `Occupancy`) rather than a name |
 | `pairs.jsonl.gz` | `{"left","right","judgement"}` — the 755,540 labelled pairs |
 | `clusters.jsonl.gz` | `{"id","cluster"}` — the entity → cluster mapping |
-| `meta.json` | counts, source count and the verified SHA-256 digests |
+| `meta.json` | counts (including the placeholder-caption entity count), source count and the verified SHA-256 digests |
 
 ```bash
 HF_TOKEN=... python3 benchmarks/datasets/opensanctions-blocking/prepare.py \
@@ -25,6 +25,10 @@ HF_TOKEN=... python3 benchmarks/datasets/opensanctions-blocking/prepare.py \
 node --import tsx benchmarks/opensanctions-blocking.ts --dir=/tmp/os-blocking
 ```
 
-The corpus contains real personal data and is never committed. The workflow
+The corpus contains real personal data and is never committed. Relationship
+entities in the release (Occupancy, Succession, Ownership, Family, ...) carry
+their schema label as the caption; the `generic` flag marks them so the board
+can report the labelled pairs again over named entities only. The flag is
+evaluation metadata and never enters a blocking key. The workflow
 `.github/workflows/opensanctions-blocking.yml` runs both steps on a runner and
 uploads the report artifact.

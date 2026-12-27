@@ -54,6 +54,7 @@ function makePreparedDir(): string {
       positives: 1,
       skippedPairs: 0,
       entities: 4,
+      genericEntities: 0,
       clusters: 2,
       clusterRows: 3,
       sources: 1,
@@ -198,6 +199,66 @@ describe('corpus blocking board on a prepared directory', () => {
     expect(report.strategies.every((s) => s.wallMs >= 0)).toBe(true);
   });
 
+  it('separates placeholder-caption pairs from named-entity pairs', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'os-blocking-generic-'));
+    tempDirs.push(dir);
+    writeGzipJsonl(path.join(dir, 'entities.jsonl.gz'), [
+      { id: 'g1', name: 'Occupancy', primary: 'Occupancy', generic: true },
+      { id: 'g2', name: 'Occupancy', primary: 'Occupancy', generic: true },
+      { id: 'a1', name: 'Al Smith', primary: 'Al Smith', generic: false },
+      { id: 'a2', name: 'Al Smith', primary: 'Al Smith', generic: false },
+      { id: 'a3', name: 'Bob Jones', primary: 'Bob Jones', generic: false },
+    ]);
+    writeGzipJsonl(path.join(dir, 'pairs.jsonl.gz'), [
+      { left: 'g1', right: 'g2', judgement: 'positive' },
+      { left: 'a1', right: 'a2', judgement: 'positive' },
+      { left: 'a1', right: 'a3', judgement: 'negative' },
+      { left: 'g1', right: 'a3', judgement: 'negative' },
+    ]);
+    writeGzipJsonl(path.join(dir, 'clusters.jsonl.gz'), [
+      { id: 'g1', cluster: 'c0' },
+      { id: 'g2', cluster: 'c0' },
+      { id: 'a1', cluster: 'c1' },
+      { id: 'a2', cluster: 'c1' },
+      { id: 'a3', cluster: 'c2' },
+    ]);
+    fs.writeFileSync(
+      path.join(dir, 'meta.json'),
+      JSON.stringify({
+        repo: 'sanctions-er-anon/opensanctions_pairs',
+        revision: 'v1',
+        pairsSha256: 'a'.repeat(64),
+        clustersSha256: 'b'.repeat(64),
+        pairs: 4,
+        positives: 2,
+        skippedPairs: 0,
+        entities: 5,
+        genericEntities: 2,
+        clusters: 3,
+        clusterRows: 5,
+        sources: 1,
+      }),
+    );
+    const report = await runOpenSanctionsBlockingBoard(dir);
+    const exact = report.strategies.find((s) => s.name === 'primary_exact')!;
+    expect(exact.labelledPositives).toBe(2);
+    expect(exact.positiveRecall).toBe(1);
+    // Pairs touching a generic entity (two placeholders or a cross pair) are
+    // excluded from the named subset; the name-vs-name negative pair is the
+    // subset's only negative and is pruned.
+    expect(exact.genericEntities).toBe(2);
+    expect(exact.namedPairs).toBe(2);
+    expect(exact.namedPositives).toBe(1);
+    expect(exact.namedPositives).toBeLessThan(exact.labelledPositives);
+    expect(exact.namedPositiveRecall).toBe(1);
+    expect(exact.namedNegatives).toBe(1);
+    expect(exact.namedNegativePruneRate).toBe(1);
+    const markdown = renderOpenSanctionsBlockingMarkdown(report);
+    expect(markdown).toContain(
+      'Placeholder-caption entities (caption equals the schema label, e.g. Occupancy): 2 of 5.',
+    );
+  });
+
   it('renders every strategy and the checksum line as Markdown', async () => {
     const report = await runOpenSanctionsBlockingBoard(makePreparedDir());
     const markdown = renderOpenSanctionsBlockingMarkdown(report);
@@ -206,6 +267,8 @@ describe('corpus blocking board on a prepared directory', () => {
     for (const strategy of OS_BLOCKING_STRATEGIES) {
       expect(markdown).toContain(`| ${strategy.name} |`);
     }
+    expect(markdown).toContain('## Named-entity subset');
+    expect(markdown).toContain('Placeholder-caption entities');
     expect(markdown).toContain('## Largest block');
     expect(markdown).toContain('**name_tokens**: key `name:al` holds 3 entities');
     expect(markdown).toContain('Total wall time');

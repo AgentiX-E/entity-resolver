@@ -7,7 +7,7 @@ files of the Hugging Face release (`pairs.json.gz` and
 `clusters/clusters.jsonl.gz`, commit `602a2203`) and writes three compact,
 git-ignored JSONL files:
 
-    entities.jsonl.gz  {"id": ..., "name": "<all names joined>", "primary": ...}
+    entities.jsonl.gz  {"id": ..., "name": "<all names joined>", "primary": ..., "generic": bool}
     pairs.jsonl.gz     {"left": <id>, "right": <id>, "judgement": "positive"|"negative"}
     clusters.jsonl.gz  {"id": <entity id>, "cluster": <cluster id>}
     meta.json          counts and the verified digests
@@ -109,6 +109,13 @@ def as_strings(value):
 
 
 def entity_names(entity):
+    """Return (primary, all names joined, generic placeholder flag).
+
+    Relationship entities in the release (Occupancy, Succession, Ownership,
+    Family, ...) carry their schema label as the caption, so their caption is
+    the schema name. The flag records that placeholder rather than a name; it
+    is evaluation metadata only and never enters a blocking key.
+    """
     properties = entity.get("properties")
     if not isinstance(properties, dict):
         properties = {}
@@ -117,7 +124,9 @@ def entity_names(entity):
     primary = names[0] if names else (caption[0] if caption else "")
     if not names and caption:
         names = caption
-    return primary, " ".join(names)
+    schema = str(entity.get("schema") or "").strip().lower()
+    generic = bool(caption) and schema != "" and caption[0].strip().lower() == schema
+    return primary, " ".join(names), generic
 
 
 def open_text(path):
@@ -144,6 +153,7 @@ def main():
         raise SystemExit(f"pairs checksum mismatch: expected {PAIRS_SHA256}, got {pairs_digest}")
 
     entities = {}
+    generic_entities = set()
     sources = set()
     pairs_written = 0
     positives = 0
@@ -187,16 +197,20 @@ def main():
                             sources.add(str(name))
                 if side_id in entities:
                     continue
-                primary, joined = entity_names(side)
-                entities[side_id] = (primary, joined)
+                primary, joined, generic = entity_names(side)
+                entities[side_id] = (primary, joined, generic)
+                if generic:
+                    generic_entities.add(side_id)
 
     with gzip.open(
         os.path.join(args.out_dir, "entities.jsonl.gz"), "wt", encoding="utf-8"
     ) as sink:
         for entity_id in sorted(entities):
-            primary, joined = entities[entity_id]
+            primary, joined, generic = entities[entity_id]
             sink.write(
-                json.dumps({"id": entity_id, "name": joined, "primary": primary})
+                json.dumps(
+                    {"id": entity_id, "name": joined, "primary": primary, "generic": generic}
+                )
                 + "\n"
             )
 
@@ -227,6 +241,7 @@ def main():
         "positives": positives,
         "skippedPairs": skipped_pairs,
         "entities": len(entities),
+        "genericEntities": len(generic_entities),
         "clusters": len(clusters),
         "clusterRows": cluster_rows,
         "sources": len(sources),
@@ -236,6 +251,7 @@ def main():
 
     print(
         f"prepared pairs={pairs_written} positives={positives} entities={len(entities)} "
+        f"genericEntities={len(generic_entities)} "
         f"clusters={len(clusters)} clusterRows={cluster_rows} sources={len(sources)} "
         f"pairsSha256={pairs_digest[:12]} clustersSha256={clusters_digest[:12]}"
     )

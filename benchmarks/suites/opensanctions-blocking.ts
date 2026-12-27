@@ -19,6 +19,13 @@
  * - Truth: the release's labelled pairs (positives and negatives) and the
  *   entity clusters (every pair of entities sharing a cluster is the same
  *   real-world entity, independent of the sampled pair labels).
+ * - Generic-caption subset: the release also contains relationship entities
+ *   (Occupancy, Succession, Ownership, Family, ...) whose caption is their
+ *   schema label. Those entities share a placeholder caption, so pairs of
+ *   them match on any name key by construction. The flag is evaluation
+ *   metadata only (it never enters a blocking key) and the board reports the
+ *   labelled-pair readings again with both endpoints restricted to entities
+ *   whose caption is a name rather than a schema label.
  * - Readings per strategy: positive recall (share at least one key), negative
  *   prune rate (share none), cluster-pair recall, distinct keys, largest
  *   block and its key, raw block-pair sum and the reduction against the
@@ -95,6 +102,7 @@ export interface OsBlockingMeta {
   readonly positives: number;
   readonly skippedPairs: number;
   readonly entities: number;
+  readonly genericEntities?: number;
   readonly clusters: number;
   readonly clusterRows: number;
   readonly sources: number;
@@ -122,6 +130,12 @@ export interface OsBlockingStrategyReading {
   readonly positiveRecall: number;
   readonly labelledNegatives: number;
   readonly negativePruneRate: number;
+  readonly genericEntities: number;
+  readonly namedPairs: number;
+  readonly namedPositives: number;
+  readonly namedNegatives: number;
+  readonly namedPositiveRecall: number;
+  readonly namedNegativePruneRate: number;
   readonly clusterPairs: number;
   readonly clusterRecall: number;
   readonly missingEntities: number;
@@ -235,6 +249,7 @@ interface EntityKeyIndex {
   readonly offsets: number[];
   readonly flatKeys: number[];
   readonly keyNames: string[];
+  readonly generic: boolean[];
   readonly keyCount: number;
   readonly keyedEntities: number;
 }
@@ -249,10 +264,12 @@ async function buildEntityKeyIndex(
   const flatKeys: number[] = [];
   const keyIds = new Map<string, number>();
   const keyNames: string[] = [];
+  const generic: boolean[] = [];
   let keyedEntities = 0;
   await forEachJsonLine(entitiesPath, (row) => {
     const id = String(row['id'] ?? '');
     idToIndex.set(id, idToIndex.size);
+    generic.push(row['generic'] === true);
     const record = { name: row['name'], primary: row['primary'] };
     const keys = core.buildBlockingKeys(record, strategy.pass);
     const unique = new Set(keys);
@@ -268,7 +285,7 @@ async function buildEntityKeyIndex(
     }
     offsets.push(flatKeys.length);
   });
-  return { idToIndex, offsets, flatKeys, keyNames, keyCount: keyIds.size, keyedEntities };
+  return { idToIndex, offsets, flatKeys, keyNames, generic, keyCount: keyIds.size, keyedEntities };
 }
 
 async function scoreStrategy(
@@ -293,6 +310,11 @@ async function scoreStrategy(
   let positiveHits = 0;
   let labelledNegatives = 0;
   let negativesPruned = 0;
+  let namedPairs = 0;
+  let namedPositives = 0;
+  let namedPositiveHits = 0;
+  let namedNegatives = 0;
+  let namedNegativesPruned = 0;
   let missingEntities = 0;
   await forEachJsonLine(path.join(dir, 'pairs.jsonl.gz'), (row) => {
     const left = index.idToIndex.get(String(row['left'] ?? ''));
@@ -302,13 +324,23 @@ async function scoreStrategy(
       return;
     }
     const share = shareAnyKey(index.flatKeys, index.offsets, left, right);
+    const named = index.generic[left] !== true && index.generic[right] !== true;
     labelledPairs++;
+    if (named) namedPairs++;
     if (row['judgement'] === 'positive') {
       labelledPositives++;
       if (share) positiveHits++;
+      if (named) {
+        namedPositives++;
+        if (share) namedPositiveHits++;
+      }
     } else {
       labelledNegatives++;
       if (!share) negativesPruned++;
+      if (named) {
+        namedNegatives++;
+        if (!share) namedNegativesPruned++;
+      }
     }
   });
 
@@ -353,6 +385,12 @@ async function scoreStrategy(
     positiveRecall: labelledPositives === 0 ? 0 : positiveHits / labelledPositives,
     labelledNegatives,
     negativePruneRate: labelledNegatives === 0 ? 0 : negativesPruned / labelledNegatives,
+    genericEntities: index.generic.filter(Boolean).length,
+    namedPairs,
+    namedPositives,
+    namedNegatives,
+    namedPositiveRecall: namedPositives === 0 ? 0 : namedPositiveHits / namedPositives,
+    namedNegativePruneRate: namedNegatives === 0 ? 0 : namedNegativesPruned / namedNegatives,
     clusterPairs,
     clusterRecall: clusterPairs === 0 ? 0 : clusterHits / clusterPairs,
     missingEntities,
@@ -391,6 +429,9 @@ export function renderOpenSanctionsBlockingMarkdown(report: OsBlockingBoardRepor
     '',
     `Digests: pairs sha256 \`${meta.pairsSha256}\`, clusters sha256 \`${meta.clustersSha256}\`.`,
     '',
+    `Placeholder-caption entities (caption equals the schema label, e.g. Occupancy): ` +
+      `${thousands(meta.genericEntities ?? 0)} of ${thousands(meta.entities)}.`,
+    '',
     '| Strategy | Keys | Keyed entities | Max block | Raw block-pair sum | Reduction vs Cartesian | Positive recall | Negative prune | Cluster-pair recall | Wall ms |',
     '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
     ...report.strategies.map((s) => {
@@ -406,6 +447,18 @@ export function renderOpenSanctionsBlockingMarkdown(report: OsBlockingBoardRepor
     'Raw block-pair sum is `sum over keys of n*(n-1)/2`; a pair sharing several keys is',
     'counted once per shared key, so the sum is an upper bound on the unique candidate',
     'count. `Reduction vs Cartesian` compares it with `N*(N-1)/2`.',
+    '',
+    '## Named-entity subset (both endpoints have a name caption, not a schema label)',
+    '',
+    '| Strategy | Pairs | Positives | Positive recall | Negatives | Negative prune |',
+    '| --- | ---: | ---: | ---: | ---: | ---: |',
+    ...report.strategies.map((s) => {
+      return (
+        `| ${s.name} | ${thousands(s.namedPairs)} | ${thousands(s.namedPositives)} | ` +
+        `${s.namedPositiveRecall.toFixed(4)} | ${thousands(s.namedNegatives)} | ` +
+        `${s.namedNegativePruneRate.toFixed(4)} |`
+      );
+    }),
     '',
     '## Largest block',
     '',
