@@ -623,6 +623,102 @@ const REGION_PREFIXES: ReadonlySet<string> = new Set([
   '澳门',
 ]);
 
+/** Prefecture-level city -> province, for city-prefixed hospital aliases (`武汉协和医院`). */
+const CITY_PREFIXES: ReadonlyMap<string, string> = new Map([
+  ['石家庄', '河北'],
+  ['唐山', '河北'],
+  ['保定', '河北'],
+  ['邯郸', '河北'],
+  ['沧州', '河北'],
+  ['廊坊', '河北'],
+  ['太原', '山西'],
+  ['大同', '山西'],
+  ['呼和浩特', '内蒙古'],
+  ['包头', '内蒙古'],
+  ['沈阳', '辽宁'],
+  ['大连', '辽宁'],
+  ['鞍山', '辽宁'],
+  ['锦州', '辽宁'],
+  ['长春', '吉林'],
+  ['哈尔滨', '黑龙江'],
+  ['齐齐哈尔', '黑龙江'],
+  ['大庆', '黑龙江'],
+  ['南京', '江苏'],
+  ['苏州', '江苏'],
+  ['无锡', '江苏'],
+  ['常州', '江苏'],
+  ['徐州', '江苏'],
+  ['南通', '江苏'],
+  ['扬州', '江苏'],
+  ['镇江', '江苏'],
+  ['杭州', '浙江'],
+  ['宁波', '浙江'],
+  ['温州', '浙江'],
+  ['嘉兴', '浙江'],
+  ['绍兴', '浙江'],
+  ['金华', '浙江'],
+  ['台州', '浙江'],
+  ['合肥', '安徽'],
+  ['芜湖', '安徽'],
+  ['蚌埠', '安徽'],
+  ['福州', '福建'],
+  ['厦门', '福建'],
+  ['泉州', '福建'],
+  ['漳州', '福建'],
+  ['南昌', '江西'],
+  ['赣州', '江西'],
+  ['济南', '山东'],
+  ['青岛', '山东'],
+  ['烟台', '山东'],
+  ['潍坊', '山东'],
+  ['临沂', '山东'],
+  ['济宁', '山东'],
+  ['郑州', '河南'],
+  ['洛阳', '河南'],
+  ['开封', '河南'],
+  ['新乡', '河南'],
+  ['南阳', '河南'],
+  ['武汉', '湖北'],
+  ['宜昌', '湖北'],
+  ['襄阳', '湖北'],
+  ['荆州', '湖北'],
+  ['长沙', '湖南'],
+  ['株洲', '湖南'],
+  ['湘潭', '湖南'],
+  ['衡阳', '湖南'],
+  ['广州', '广东'],
+  ['深圳', '广东'],
+  ['珠海', '广东'],
+  ['汕头', '广东'],
+  ['佛山', '广东'],
+  ['东莞', '广东'],
+  ['中山', '广东'],
+  ['惠州', '广东'],
+  ['湛江', '广东'],
+  ['江门', '广东'],
+  ['南宁', '广西'],
+  ['柳州', '广西'],
+  ['桂林', '广西'],
+  ['海口', '海南'],
+  ['三亚', '海南'],
+  ['成都', '四川'],
+  ['绵阳', '四川'],
+  ['泸州', '四川'],
+  ['南充', '四川'],
+  ['宜宾', '四川'],
+  ['贵阳', '贵州'],
+  ['遵义', '贵州'],
+  ['昆明', '云南'],
+  ['拉萨', '西藏'],
+  ['西安', '陕西'],
+  ['咸阳', '陕西'],
+  ['宝鸡', '陕西'],
+  ['兰州', '甘肃'],
+  ['西宁', '青海'],
+  ['银川', '宁夏'],
+  ['乌鲁木齐', '新疆'],
+]);
+
 /**
  * Broad region words embedded in university names and the provincial regions
  * each covers (`华中` → 河南/湖北/湖南, `华东` → 上海/江苏/…). A university
@@ -662,6 +758,21 @@ function maskResearchInstitutes(text: string): string {
 /** Province/city core without the administrative suffix (`上海市` → `上海`). */
 function regionCore(text: string): string {
   return text.replace(/(?:壮族自治区|回族自治区|维吾尔自治区|特别行政区|自治区|省|市)$/u, '');
+}
+
+/**
+ * Province a Chinese region name belongs to, for region-prefixed aliases.
+ *
+ * A province-level name maps to itself; a listed prefecture-level city maps to
+ * its province, so `武汉协和医院` is treated like `湖北协和医院` against
+ * `华中科技大学同济医学院附属协和医院` — the same optional-prefix pattern the
+ * province names already followed. Unknown names return `undefined` and fall
+ * back to ordinary comparison.
+ */
+function regionProvince(name: string): string | undefined {
+  const core = regionCore(name);
+  if (REGION_PREFIXES.has(core)) return core;
+  return CITY_PREFIXES.get(core);
 }
 
 function isAffiliationPrefix(remainder: string): boolean {
@@ -709,18 +820,19 @@ function isSuffixDominant(short: string, long: string): boolean {
   // 4/7). Normalise only when the remainder is a recognised region core.
   const regionCoreRemainder = shortRemainder === '' ? '' : regionCore(shortRemainder);
   const coverageBase =
-    REGION_PREFIXES.has(regionCoreRemainder) && regionCoreRemainder.length < shortRemainder.length
+    regionProvince(shortRemainder) !== undefined &&
+    regionCoreRemainder.length < shortRemainder.length
       ? short.length - (shortRemainder.length - regionCoreRemainder.length)
       : short.length;
   if (shared / coverageBase < SUFFIX_COVERAGE_MIN) return false;
   if (shortRemainder === '' || longRemainder === '') return true;
-  // Adding or omitting a provincial-level region before an affiliation is a
-  // real alias pattern (`北京宣武医院` / `首都医科大学宣武医院`,
-  // `上海瑞金医院` / `上海交通大学医学院附属瑞金医院`); two different
-  // regions are not.
-  const shortRegionCore = regionCore(shortRemainder);
-  const shortRegion = REGION_PREFIXES.has(shortRegionCore);
-  if (shortRegion && isAffiliationPrefix(longRemainder)) {
+  // Adding or omitting a region before an affiliation is a real alias pattern
+  // (`北京宣武医院` / `首都医科大学宣武医院`, `上海瑞金医院` /
+  // `上海交通大学医学院附属瑞金医院`, and at city level `武汉协和医院` /
+  // `华中科技大学同济医学院附属协和医院`); two different regions are not.
+  // The empty-remainder case returned above, so the remainder is non-empty.
+  const shortProvince = regionProvince(shortRemainder);
+  if (shortProvince !== undefined && isAffiliationPrefix(longRemainder)) {
     // A university prefix can also name its own province/city explicitly
     // (`福建医科大学附属`, `广东药科大学`). When that named region differs
     // from the short name's region, the shared body belongs to two hospitals
@@ -729,14 +841,14 @@ function isSuffixDominant(short: string, long: string): boolean {
     // Only explicit region names are checked — a province-free affiliation
     // (`首都医科大学`, `中山大学`) stays location-neutral.
     const longNamesDifferentRegion = [...REGION_PREFIXES].some(
-      (region) => region !== shortRegionCore && longRemainder.includes(region),
+      (region) => region !== shortProvince && longRemainder.includes(region),
     );
     // A broad region word in the university prefix carries location whenever
     // the short province falls outside its coverage. `华中科技大学` means
     // Wuhan, so a Beijing hospital is not 华中科技大学同济医学院附属协和医院.
     // A covered province (`湖北`/`河南` for 华中, `北京` for 华北) stays an alias.
     const longNamesDifferentMacroRegion = [...MACRO_REGION_PROVINCES].some(
-      ([macro, provinces]) => longRemainder.includes(macro) && !provinces.has(shortRegionCore),
+      ([macro, provinces]) => longRemainder.includes(macro) && !provinces.has(shortProvince),
     );
     if (!longNamesDifferentRegion && !longNamesDifferentMacroRegion) return true;
   }
@@ -772,7 +884,7 @@ function isSuffixDominant(short: string, long: string): boolean {
 function isAdministrativeSuffixVariant(base: string, extended: string): boolean {
   // The caller passes the shorter remainder as `base` and has established
   // that `extended` starts with it.
-  if (!REGION_PREFIXES.has(regionCore(base))) return false;
+  if (regionProvince(base) === undefined) return false;
   return regionCore(extended) === regionCore(base);
 }
 
@@ -976,7 +1088,7 @@ function institutionBody(long: string): string | undefined {
 
 /** Whether a short form names only a region plus an institution head. */
 function isRegionOnly(short: string): boolean {
-  return REGION_PREFIXES.has(regionCore(short.replace(INSTITUTION_HEAD_SUFFIX, '')));
+  return regionProvince(short.replace(INSTITUTION_HEAD_SUFFIX, '')) !== undefined;
 }
 
 /**
@@ -1077,8 +1189,10 @@ function isAbbreviationOf(a: string, b: string): boolean {
  * - returns 1 when the brand-core keys are equal across scripts or spellings;
  * - returns 1 for a trailing abbreviation at unit boundaries (`联信信息` inside
  *   `广州联信信息`), for a region or education-affiliation prefix around a
- *   shared hospital brand (`北京宣武医院` / `首都医科大学宣武医院`), and for a
- *   conventional abbreviation of a university or ordinal hospital name
+ *   shared hospital brand (`北京宣武医院` / `首都医科大学宣武医院`), for a
+ *   prefecture-city prefix around the same brand (`武汉协和医院` /
+ *   `华中科技大学同济医学院附属协和医院`, city mapped to its province), and
+ *   for a conventional abbreviation of a university or ordinal hospital name
  *   (`浙大一院`, `南京鼓楼医院`, `上海六院`);
  * - caps similarity when numbers/ordinals conflict, when two same-head
  *   organisations differ in their distinctive body, or when one name inserts a

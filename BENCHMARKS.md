@@ -130,7 +130,7 @@ are re-measured by the same harness on every run.
 | Abt-Buy | 2,173 | 1,097 | **0.6497** ±0.0000 | 0.7527 | 0.5716 | 0.3259 ±0.0000 | 0.5664 | entity-resolver |
 | Amazon-Google | 4,589 | 1,300 | **0.5661** ±0.0000 | 0.4982 | 0.6554 | 0.2390 ±0.0167 | 0.4202 | entity-resolver |
 | Chinese-Variants | 240 | 90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.4918 ±0.0000 | 0.2000 | entity-resolver |
-| Chinese-Hospital-Aliases | 1,095 | 749 | **0.9300** ±0.0000 | 1.0000 | 0.8692 | 0.6736 ±0.0000 | 0.0000 (0 pairs predicted) | entity-resolver |
+| Chinese-Hospital-Aliases | 1,095 | 749 | **0.9330** ±0.0000 | 1.0000 | 0.8745 | 0.6736 ±0.0000 | 0.0000 (0 pairs predicted) | entity-resolver |
 | Chinese-Field-Ambiguity | 200 | 100 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 1.0000 ±0.0000 | 0.5556 | tie (Splink) |
 | Japanese-Korean-Variants | 240 | 90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.1550 ±0.0000 | 0.1053 | entity-resolver |
 | FEBRL-3 | 5,000 | 6,538 | **0.9982** ±0.0000 | 0.9982 | 0.9983 | 0.8690 ±0.0001 | 0.9731 | entity-resolver |
@@ -1923,15 +1923,16 @@ The shipped configuration compares `organization` with `cjk_org`
 
 | Metric | entity-resolver | Splink 5.0.0 | GoldenMatch 3.28.0 |
 | --- | ---: | ---: | ---: |
-| F1 | **0.9300** | 0.6736 | 0.0000 |
+| F1 | **0.9330** | 0.6736 | 0.0000 |
 | Precision | **1.0000** | 0.6578 | 0.0000 |
-| Recall | **0.8692** | 0.6903 | 0.0000 |
-| Predicted pairs | 651 | 786 | 0 |
+| Recall | **0.8745** | 0.6903 | 0.0000 |
+| Predicted pairs | 655 | 786 | 0 |
 
 GoldenMatch's zero-config controller predicts no pairs at all on this board
 (its blocking leaves the Hanzi alias pairs out of the candidate set), reported
-as measured. TP 651, FP 0, FN 98 at the F1-optimal weight cut over 11,330
-scored candidate pairs. The board exposed failure classes that a set Jaccard
+as measured. TP 655, FP 0, FN 94 at the F1-optimal weight cut over 11,330
+scored candidate pairs (up from 651/98 before the iteration-136 city-prefix
+rule below). The board exposed failure classes that a set Jaccard
 over phonetic units or a whole-string comparison could not separate, and
 `cjk_org` now handles them explicitly:
 
@@ -1965,10 +1966,11 @@ over phonetic units or a whole-string comparison could not separate, and
   `上海市`) does not.
 - **Region or education-affiliation prefixes** around a shared hospital brand
   (`北京宣武医院` / `首都医科大学宣武医院`, `上海瑞金医院` /
-  `上海交通大学医学院附属瑞金医院`) return 1; a research-institute prefix
-  (`医科院肿瘤医院`, `中国医学科学院…`) does not.
+  `上海交通大学医学院附属瑞金医院`, and at city level `武汉协和医院` /
+  `华中科技大学同济医学院附属协和医院`, iteration 136) return 1; a
+  research-institute prefix (`医科院肿瘤医院`, `中国医学科学院…`) does not.
 
-The remaining 98 false negatives are mostly historical names, old university
+The remaining 94 false negatives are mostly historical names, old university
 renames (`华西医科大学`, `第四军医大学`), numeric PLA hospital codes
 (`301医院`, `302医院`) and two-character colloquial initialisms (`北肿`,
 `中肿`) with no surface overlap with the registered name; those need lexical
@@ -1982,21 +1984,21 @@ Ablation of the shipped configuration (same protocol as the tables above):
 
 | Variant | F1 | Δ F1 | Precision | Recall | Candidate pairs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Full configuration | **0.9300** | — | 1.0000 | 0.8692 | 11,330 |
-| Drop `organization` comparison | 0.2140 | −0.7160 | 0.1198 | 1.0000 | 11,330 |
-| Drop `city` comparison | 0.9351 | +0.0051 | 0.9910 | 0.8852 | 11,330 |
-| Drop `province` comparison | 0.9300 | 0.0000 | 1.0000 | 0.8692 | 11,330 |
-| Single comparison level per field | 0.9359 | +0.0059 | 0.9910 | 0.8865 | 11,330 |
-| Blocking first pass only | 0.9039 | −0.0261 | 0.9680 | 0.8478 | 7,183 |
-| Term-frequency correction on | 0.8210 | −0.1090 | 0.8894 | 0.7623 | 11,330 |
+| Full configuration | **0.9330** | — | 1.0000 | 0.8745 | 11,330 |
+| Drop `organization` comparison | 0.2140 | −0.7190 | 0.1198 | 1.0000 | 11,330 |
+| Drop `city` comparison | 0.9368 | +0.0037 | 0.9881 | 0.8905 | 11,330 |
+| Drop `province` comparison | 0.9330 | 0.0000 | 1.0000 | 0.8745 | 11,330 |
+| Single comparison level per field | 0.9375 | +0.0045 | 0.9882 | 0.8919 | 11,330 |
+| Blocking first pass only | 0.9066 | −0.0265 | 1.0000 | 0.8291 | 7,183 |
+| Term-frequency correction on | 0.8218 | −0.1112 | 0.8896 | 0.7637 | 11,330 |
 
-Dropping the city comparison raises raw F1 by 51 points of a thousand because
-city is already enforced by blocking, but it adds six cross-city/campus false
-positives (`中山三院` against `中山市第三人民医院`, branch hospitals); the
-shipped configuration keeps city as an independent contradiction guard and
-reports precision 1.0000. Single-level scoring gains six points of a thousand
-on this corpus only; the graded ladder stays because it is what separates
-near-matches on the other boards.
+Dropping the city comparison raises raw F1 by 0.0037 because city is already
+enforced by blocking, but it adds eight cross-city/campus false positives
+(`中山三院` against `中山市第三人民医院`, branch hospitals); the shipped
+configuration keeps city as an independent contradiction guard and reports
+precision 1.0000. Single-level scoring gains 0.0045 on this corpus only; the
+graded ladder stays because it is what separates near-matches on the other
+boards.
 
 #### Iteration 50 — administrative suffix in the region prefix
 
@@ -2462,6 +2464,31 @@ inferred class is withheld. Six TDD cases cover the unallocated prefixes
 landline controls, the bare path, and non-CN caller regions. No corpus document
 uses an unallocated mobile prefix with `defaultCountry`, so all boards stay
 bit-identical at zero tokens.
+
+#### Iteration 136 — a prefecture-city prefix names the same place as its province
+
+A readback of the engine's 94 remaining false negatives found four true pairs
+that the province-level prefix rule should have matched: `武汉协和医院` for
+`华中科技大学同济医学院附属协和医院` scored 0.211, `武汉同济医院` 0.211 and
+`南京中大医院` 0.455, although their provincial equivalents (`湖北协和医院`,
+`上海瑞金医院`) already scored 1.0000. `REGION_PREFIXES` held only province-level
+names, so a prefecture city was compared as an ordinary string. A
+`CITY_PREFIXES` table (92 prefecture-level cities mapped to their province) and
+a single `regionProvince()` lookup now treat `武汉` exactly like `湖北`
+in every place the region gate is read: the suffix coverage denominator
+(`武汉市胸科医院` / `武汉胸科医院` is a spelling variant), the region +
+affiliation alias accept, `isRegionOnly` and the administrative-suffix variant.
+The two existing conflict guards stay: another province named by the university
+(`武汉协和医院` / `福建医科大学附属协和医院`, 0.286) and a macro region that does
+not cover the city (`武汉协和医院` / `华南理工大学附属协和医院`, 0.286) are
+refused, and a city plus head only (`武汉医院`) stays a region, not an
+abbreviation (0.400). Four true pairs rise to 1.0000 in both argument orders
+(exact match 651 → 655, FN 98 → 94, precision 1.0000), so the board reads
+**0.9330** F1 (P 1.0000, R 0.8745) from 0.9300 (+0.30 points, zero tokens).
+The other eight linkage boards stay bit-identical; the ablation table above was
+re-measured at the same commit. Unlike the province rule, a city that is not
+in the table gets no alias credit (`武汉市中心医院` / `汉口中心医院` stays 0.625),
+so the map is the entire contract and is audited by a unit test.
 
 ### One field at a time
 

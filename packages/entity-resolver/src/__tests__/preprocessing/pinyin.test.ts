@@ -382,6 +382,36 @@ describe('cjkOrganizationSimilarity', () => {
     expect(cjkOrganizationSimilarity('北京肿瘤医院', '医科院肿瘤医院')).toBeLessThan(0.5);
   });
 
+  it('accepts a prefecture-city prefix around a shared hospital name', () => {
+    // A city names the same location as its province for the region-prefix
+    // alias rule: `武汉协和医院` is `华中科技大学同济医学院附属协和医院` through
+    // the city-to-province map, exactly as `上海瑞金医院` already worked
+    // through the province name. The administrative suffix is a spelling
+    // variant, not a branch.
+    const pairs: [string, string][] = [
+      ['武汉协和医院', '华中科技大学同济医学院附属协和医院'],
+      ['武汉同济医院', '华中科技大学同济医学院附属同济医院'],
+      ['南京中大医院', '东南大学附属中大医院'],
+      ['成都华西医院', '四川大学华西医院'],
+      ['武汉市胸科医院', '武汉胸科医院'],
+    ];
+    for (const [short, long] of pairs) {
+      expect(cjkOrganizationSimilarity(short, long)).toBe(1);
+      expect(cjkOrganizationSimilarity(long, short)).toBe(1);
+    }
+    // The city maps to its own province: a university that names another
+    // province, or a macro-region that does not cover it, is a different
+    // hospital (武汉 is 湖北; 华中 covers 湖北, 华南 does not).
+    expect(cjkOrganizationSimilarity('武汉协和医院', '福建医科大学附属协和医院')).toBeLessThan(0.5);
+    expect(cjkOrganizationSimilarity('武汉协和医院', '华南理工大学附属协和医院')).toBeLessThan(0.5);
+    // A city plus head only is still a region, not an abbreviation of every
+    // hospital that shares the city.
+    expect(cjkOrganizationSimilarity('武汉医院', '武汉协和医院')).toBeLessThan(0.6);
+    expect(cjkOrganizationSimilarity('南京医院', '南京鼓楼医院')).toBeLessThan(0.6);
+    // A locality outside the table gets no alias credit.
+    expect(cjkOrganizationSimilarity('武汉市中心医院', '汉口中心医院')).toBeLessThan(1);
+  });
+
   it('refuses a university affiliation that names a different region', () => {
     // A province explicitly named inside the university prefix is the
     // affiliation's location. When it disagrees with the short name's region,

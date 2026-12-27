@@ -203,8 +203,9 @@ through scalar UDFs registered by the backend (`NodeDuckDBBackend` implements
 configuration against 0.4918 for Splink and 0.3333 for GoldenMatch. The
 real-world `benchmarks/datasets/chinese-hospital-aliases` board (346 registered
 institutions and 749 Hanzi aliases, CC BY 4.0 from `pppfff/cn-hospital-aliases`
-v1.0.0) scores **0.9231** F1 with `cjk_org` on `organization` and `token_set`
-on `city`/`province`, against 0.6736 for Splink and 0.4517 for GoldenMatch.
+v1.0.0) scores **0.9330** F1 with `cjk_org` on `organization` and `token_set`
+on `city`/`province`, against 0.6736 for Splink and 0.0000 for GoldenMatch
+(its blocking leaves the Hanzi alias pairs out of the candidate set).
 
 The generated `benchmarks/datasets/chinese-field-ambiguity` board isolates
 each field: every hard negative shares four fields with a true pair and differs
