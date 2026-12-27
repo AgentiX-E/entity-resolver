@@ -274,10 +274,18 @@ describe('renderTgtmMarkdown', () => {
         secondOpinionRecovered: 0,
         secondOpinionThreshold: 0.5,
         secondOpinionBaseFloor: 0,
+        secondOpinionUnparseable: 0,
+        secondOpinionCircuitOpen: 0,
+        secondOpinionRequestFailed: 0,
+        secondOpinionDeclined: 0,
         reviewerEvaluated: 0,
         reviewerRecovered: 0,
         reviewerThreshold: 0.5,
         reviewerBaseFloor: 0.9,
+        reviewerUnparseable: 0,
+        reviewerCircuitOpen: 0,
+        reviewerRequestFailed: 0,
+        reviewerDeclined: 0,
         policyOverruledRejections: 0,
         policyOverruledAcceptances: 0,
         unparseable: 0,
@@ -354,5 +362,16 @@ describe('renderTgtmMarkdown', () => {
     expect(withReviewer).toContain(
       '12 rejected above-cut pairs reviewed by an independent model, 5 recovered at verdict >= 0.7',
     );
+    const withNeutralReviewer = renderTgtmMarkdown({
+      ...report,
+      gate: {
+        ...report.gate!,
+        reviewerEvaluated: 6,
+        reviewerRecovered: 0,
+        reviewerRequestFailed: 4,
+        reviewerDeclined: 2,
+      },
+    });
+    expect(withNeutralReviewer).toContain('6 neutral: 4 failed, 2 declined');
   });
 });

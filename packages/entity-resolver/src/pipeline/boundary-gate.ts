@@ -393,6 +393,19 @@ export interface BoundaryGateReport {
   readonly secondOpinionThreshold: number;
   /** Base posterior an above-margin rejection needed to be re-asked. */
   readonly secondOpinionBaseFloor: number;
+  /**
+   * Neutral second opinions, split by why the model did not answer.
+   *
+   * A neutral re-ask abstains and leaves the rejection standing; without the
+   * split a failed request and an admitted ambiguity read the same in the
+   * report. `secondOpinionEvaluated - secondOpinionRecovered` includes both
+   * neutral answers and confident rejections; these four count only the
+   * abstentions, and their sum is the neutral re-asks.
+   */
+  readonly secondOpinionUnparseable: number;
+  readonly secondOpinionCircuitOpen: number;
+  readonly secondOpinionRequestFailed: number;
+  readonly secondOpinionDeclined: number;
   /** Above-margin rejections sent to the independent reviewer (0 when off). */
   readonly reviewerEvaluated: number;
   /** Rejections the independent reviewer overruled and kept (0 when off). */
@@ -401,6 +414,11 @@ export interface BoundaryGateReport {
   readonly reviewerThreshold: number;
   /** Base posterior a rejection needed before the independent reviewer read it. */
   readonly reviewerBaseFloor: number;
+  /** Neutral reviewer answers, split by cause (same accounting as the second opinion). */
+  readonly reviewerUnparseable: number;
+  readonly reviewerCircuitOpen: number;
+  readonly reviewerRequestFailed: number;
+  readonly reviewerDeclined: number;
   /** Above-margin rejections overruled by the calibrated policy (0 when none). */
   readonly policyOverruledRejections: number;
   /** Above-margin acceptances overruled by the calibrated policy (0 when none). */
@@ -429,6 +447,8 @@ export interface GateSecondOpinion {
   readonly score: number;
   /** True when the score overruled the rejection. */
   readonly recovered: boolean;
+  /** Present only on a neutral answer — why the model did not answer. */
+  readonly cause?: NeutralCause;
 }
 
 /**
@@ -445,6 +465,8 @@ export interface GateReviewerOpinion {
   readonly score: number;
   /** True when the score overruled the rejection. */
   readonly recovered: boolean;
+  /** Present only on a neutral answer — why the model did not answer. */
+  readonly cause?: NeutralCause;
 }
 
 /** The pairs after the gate, and the run that decided them. */
@@ -757,10 +779,18 @@ function emptyReport(config: BoundaryGateConfig, threshold: number): BoundaryGat
     secondOpinionRecovered: 0,
     secondOpinionThreshold: config.secondOpinionThreshold ?? config.gateThreshold ?? GATE_THRESHOLD,
     secondOpinionBaseFloor: config.secondOpinionBaseFloor ?? DEFAULT_SECOND_OPINION_BASE_FLOOR,
+    secondOpinionUnparseable: 0,
+    secondOpinionCircuitOpen: 0,
+    secondOpinionRequestFailed: 0,
+    secondOpinionDeclined: 0,
     reviewerEvaluated: 0,
     reviewerRecovered: 0,
     reviewerThreshold: config.reviewerThreshold ?? config.gateThreshold ?? GATE_THRESHOLD,
     reviewerBaseFloor: config.reviewerBaseFloor ?? DEFAULT_REVIEWER_BASE_FLOOR,
+    reviewerUnparseable: 0,
+    reviewerCircuitOpen: 0,
+    reviewerRequestFailed: 0,
+    reviewerDeclined: 0,
     policyOverruledRejections: 0,
     policyOverruledAcceptances: 0,
     unparseable: 0,
@@ -1072,11 +1102,13 @@ export async function runBoundaryGate(
       const results = await scoreWithLLM(batch, promptRecords, reviewerScorerConfig, logger);
       for (const result of results) {
         const score = result.llmScore;
+        const neutral = score === GATE_THRESHOLD;
         reviewerOpinions.push({
           key: `${result.leftId}:${result.rightId - offset}`,
           score,
           // A neutral review abstains: the first rejection stands.
           recovered: score !== GATE_THRESHOLD && score >= reviewerThreshold,
+          ...(neutral ? { cause: result.neutralCause ?? 'declined' } : {}),
         });
         if (result.cost !== undefined) {
           promptTokens += result.cost.promptTokens;
@@ -1119,11 +1151,13 @@ export async function runBoundaryGate(
       );
       for (const result of results) {
         const score = result.llmScore;
+        const neutral = score === GATE_THRESHOLD;
         secondOpinions.push({
           key: `${result.leftId}:${result.rightId - offset}`,
           score,
           // A neutral re-ask abstains: the first rejection stands.
           recovered: score !== GATE_THRESHOLD && score >= secondOpinionThreshold,
+          ...(neutral ? { cause: result.neutralCause ?? 'declined' } : {}),
         });
         if (result.cost !== undefined) {
           promptTokens += result.cost.promptTokens;
@@ -1147,13 +1181,23 @@ export async function runBoundaryGate(
     reviewerOpinions,
   );
   const counts = countVerdicts(verdicts, gateThreshold, beyondRejectBelow, promotionThreshold);
+  const secondOpinionCauses = countOpinionCauses(secondOpinions);
+  const reviewerCauses = countOpinionCauses(reviewerOpinions);
   const complete: BoundaryGateReport = {
     ...report,
     ...counts,
     secondOpinionEvaluated: secondOpinions.length,
     secondOpinionRecovered: secondOpinions.filter((o) => o.recovered).length,
+    secondOpinionUnparseable: secondOpinionCauses.unparseable,
+    secondOpinionCircuitOpen: secondOpinionCauses.circuitOpen,
+    secondOpinionRequestFailed: secondOpinionCauses.requestFailed,
+    secondOpinionDeclined: secondOpinionCauses.declined,
     reviewerEvaluated: reviewerOpinions.length,
     reviewerRecovered: reviewerRecovered.size,
+    reviewerUnparseable: reviewerCauses.unparseable,
+    reviewerCircuitOpen: reviewerCauses.circuitOpen,
+    reviewerRequestFailed: reviewerCauses.requestFailed,
+    reviewerDeclined: reviewerCauses.declined,
     policyOverruledRejections,
     policyOverruledAcceptances,
   };
@@ -1168,9 +1212,21 @@ export async function runBoundaryGate(
     secondOpinionEvaluated: complete.secondOpinionEvaluated,
     secondOpinionRecovered: complete.secondOpinionRecovered,
     secondOpinionBaseFloor: complete.secondOpinionBaseFloor,
+    secondOpinionNeutral: {
+      unparseable: complete.secondOpinionUnparseable,
+      circuitOpen: complete.secondOpinionCircuitOpen,
+      requestFailed: complete.secondOpinionRequestFailed,
+      declined: complete.secondOpinionDeclined,
+    },
     reviewerEvaluated: complete.reviewerEvaluated,
     reviewerRecovered: complete.reviewerRecovered,
     reviewerBaseFloor: complete.reviewerBaseFloor,
+    reviewerNeutral: {
+      unparseable: complete.reviewerUnparseable,
+      circuitOpen: complete.reviewerCircuitOpen,
+      requestFailed: complete.reviewerRequestFailed,
+      declined: complete.reviewerDeclined,
+    },
     policyOverruledRejections: complete.policyOverruledRejections,
     policyOverruledAcceptances: complete.policyOverruledAcceptances,
     promptTokens: complete.promptTokens,
@@ -1249,4 +1305,29 @@ function countVerdicts(
     requestFailed,
     declined,
   };
+}
+
+/**
+ * Tally the neutral answers of one re-ask stage by cause.
+ *
+ * A re-ask that did not decide abstained: the scorer returns the neutral
+ * 0.5 with a cause, and without this split a provider failure and a declined
+ * read collapse into the same `evaluated - recovered` arithmetic.
+ */
+function countOpinionCauses(
+  opinions: readonly { readonly score: number; readonly cause?: NeutralCause }[],
+): { unparseable: number; circuitOpen: number; requestFailed: number; declined: number } {
+  let unparseable = 0;
+  let circuitOpen = 0;
+  let requestFailed = 0;
+  let declined = 0;
+  for (const opinion of opinions) {
+    if (opinion.score !== GATE_THRESHOLD) continue;
+    const cause = opinion.cause;
+    if (cause === 'unparseable') unparseable++;
+    else if (cause === 'circuitOpen') circuitOpen++;
+    else if (cause === 'requestFailed') requestFailed++;
+    else declined++;
+  }
+  return { unparseable, circuitOpen, requestFailed, declined };
 }

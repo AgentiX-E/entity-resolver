@@ -313,12 +313,36 @@ async function cmdExtract(args: string[]): Promise<void> {
 /** Report what the boundary gate read and spent, when one ran. */
 function logGateSummary(gate: BoundaryGateReport | undefined): void {
   if (gate === undefined) return;
+  // A neutral re-ask abstains; saying so next to `recovered` keeps a provider
+  // failure from reading like a model that looked and declined.
+  const neutral = (counts: readonly [string, number][]): string => {
+    const parts = counts
+      .filter(([, count]) => count > 0)
+      .map(([label, count]) => `${count} ${label}`);
+    return parts.length === 0 ? '' : ` (${parts.join(', ')} neutral)`;
+  };
+  const second =
+    gate.secondOpinionEvaluated > 0
+      ? `, ${gate.secondOpinionEvaluated} re-asked, ${gate.secondOpinionRecovered} recovered` +
+        neutral([
+          ['unparseable', gate.secondOpinionUnparseable],
+          ['circuit-open', gate.secondOpinionCircuitOpen],
+          ['failed', gate.secondOpinionRequestFailed],
+          ['declined', gate.secondOpinionDeclined],
+        ])
+      : '';
   const review =
     gate.reviewerEvaluated > 0
-      ? `, ${gate.reviewerEvaluated} reviewed, ${gate.reviewerRecovered} recovered`
+      ? `, ${gate.reviewerEvaluated} reviewed, ${gate.reviewerRecovered} recovered` +
+        neutral([
+          ['unparseable', gate.reviewerUnparseable],
+          ['circuit-open', gate.reviewerCircuitOpen],
+          ['failed', gate.reviewerRequestFailed],
+          ['declined', gate.reviewerDeclined],
+        ])
       : '';
   console.log(
-    `Boundary gate: ${gate.evaluated} pairs read, ${gate.rejected} rejected, ${gate.promoted} promoted${review}, $${gate.costUSD.toFixed(6)}`,
+    `Boundary gate: ${gate.evaluated} pairs read, ${gate.rejected} rejected, ${gate.promoted} promoted${second}${review}, $${gate.costUSD.toFixed(6)}`,
   );
 }
 

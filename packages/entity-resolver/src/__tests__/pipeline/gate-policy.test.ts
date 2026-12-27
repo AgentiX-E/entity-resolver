@@ -15,7 +15,9 @@ import {
   rejectionPolicyOverrules,
   DEFAULT_ACCEPTANCE_EDGES,
   DEFAULT_POLICY_CONFIDENCE,
+  DEFAULT_POLICY_JOINT,
   DEFAULT_POLICY_MIN_SUPPORT,
+  DEFAULT_POLICY_RISK_TOLERANCE,
   DEFAULT_REJECTION_EDGES,
   type GatePolicyRow,
 } from '../../pipeline/gate-policy.js';
@@ -113,6 +115,10 @@ describe('calibrateGatePolicy', () => {
   it('defaults to the documented bins and confidence', () => {
     const policy = calibrateGatePolicy([]);
     expect(policy.confidence).toBe(DEFAULT_POLICY_CONFIDENCE);
+    expect(policy.joint).toBe(DEFAULT_POLICY_JOINT);
+    expect(policy.joint).toBe(true);
+    expect(policy.strata).toBe(8);
+    expect(policy.riskTolerance).toBe(DEFAULT_POLICY_RISK_TOLERANCE);
     expect(policy.minSupport).toBe(DEFAULT_POLICY_MIN_SUPPORT);
     expect(policy.gateThreshold).toBe(0.5);
     expect(policy.rejection.map((b) => [b.lo, b.hi])).toStrictEqual([
@@ -135,11 +141,15 @@ describe('calibrateGatePolicy', () => {
 
   it('overrules saturated rejections when the audit says they are true matches', () => {
     // The TGTM stratum: 34 of 40 rejections at base 0.9995 are true matches.
+    // With the default joint correction the bound is Beta.ppf at
+    // 1 - 0.05/8 = 0.99375, not the marginal 0.95 quantile.
     const policy = calibrateGatePolicy(rows(40, 34, 0.9995, 0.05));
     const saturated = policy.rejection.at(-1)!;
     expect(saturated.pairs).toBe(40);
     expect(saturated.positives).toBe(34);
-    expect(saturated.lower).toBeCloseTo(0.725255, 5);
+    expect(saturated.lower).toBeCloseTo(0.659913, 5);
+    expect(saturated.upper).toBeCloseTo(0.957878, 5);
+    expect(saturated.risk).toBeCloseTo(1 - 0.6599125531327614, 5);
     expect(saturated.overrule).toBe(true);
     expect(rejectionPolicyOverrules(policy, 0.9995)).toBe(true);
     expect(rejectionPolicyOverrules(policy, 0.999)).toBe(true);
@@ -149,30 +159,78 @@ describe('calibrateGatePolicy', () => {
     // The OpenSanctions analyst stratum: 2 of 40 rejections are true matches.
     const policy = calibrateGatePolicy(rows(40, 2, 0.9995, 0.05));
     const saturated = policy.rejection.at(-1)!;
-    expect(saturated.lower).toBeCloseTo(0.008957, 5);
+    expect(saturated.lower).toBeCloseTo(0.002938, 5);
     expect(saturated.overrule).toBe(false);
     expect(rejectionPolicyOverrules(policy, 0.9995)).toBe(false);
   });
 
   it('needs the minimum support before acting on a bin', () => {
-    // Five identical successes clear the 0.5 bound; four do not, and six are
-    // still refused when the caller demands more support.
-    const four = calibrateGatePolicy(rows(4, 4, 0.9995, 0.05));
-    expect(four.rejection.at(-1)!.lower).toBeLessThan(0.5);
-    expect(four.rejection.at(-1)!.overrule).toBe(false);
-    const five = calibrateGatePolicy(rows(5, 5, 0.9995, 0.05));
-    expect(five.rejection.at(-1)!.overrule).toBe(true);
-    const strict = calibrateGatePolicy(rows(6, 6, 0.9995, 0.05), { minSupport: 7 });
+    // Seven identical successes miss the joint bound (0.484 at 0.99375);
+    // eight clear it (0.530), and a higher support floor still refuses eight.
+    const seven = calibrateGatePolicy(rows(7, 7, 0.9995, 0.05));
+    expect(seven.rejection.at(-1)!.lower).toBeCloseTo(0.484313, 5);
+    expect(seven.rejection.at(-1)!.overrule).toBe(false);
+    const eight = calibrateGatePolicy(rows(8, 8, 0.9995, 0.05));
+    expect(eight.rejection.at(-1)!.lower).toBeCloseTo(0.530255, 5);
+    expect(eight.rejection.at(-1)!.overrule).toBe(true);
+    const strict = calibrateGatePolicy(rows(8, 8, 0.9995, 0.05), { minSupport: 9 });
     expect(strict.rejection.at(-1)!.overrule).toBe(false);
   });
 
+  it('corrects the bounds jointly when the default table tests eight bins', () => {
+    // The multiplicity correction is what separates the joint table from the
+    // marginal one: a 5/5 perfect bin clears the marginal 0.95 lower bound
+    // (0.549) but not the Bonferroni one (0.362), so the joint policy refuses
+    // to overrule on five observations.
+    const marginal = calibrateGatePolicy(rows(5, 5, 0.9995, 0.05), { joint: false });
+    expect(marginal.joint).toBe(false);
+    expect(marginal.rejection.at(-1)!.lower).toBeCloseTo(0.54928, 5);
+    expect(marginal.rejection.at(-1)!.overrule).toBe(true);
+    expect(rejectionPolicyOverrules(marginal, 0.9995)).toBe(true);
+
+    const joint = calibrateGatePolicy(rows(5, 5, 0.9995, 0.05));
+    expect(joint.rejection.at(-1)!.lower).toBeCloseTo(0.36239, 5);
+    expect(joint.rejection.at(-1)!.overrule).toBe(false);
+    expect(rejectionPolicyOverrules(joint, 0.9995)).toBe(false);
+    // The same counts at the same nominal level, only the family differs.
+    expect(joint.confidence).toBe(marginal.confidence);
+    expect(joint.strata).toBe(8);
+  });
+
+  it('counts custom edges in the Binomial family', () => {
+    // Two rejection bins and four acceptance bins: six strata, so the
+    // Bonferroni level is 1 - 0.05/6 = 0.991667 and the bound is looser than
+    // the eight-bin table's.
+    const policy = calibrateGatePolicy(rows(12, 12, 0.9995, 0.05), { rejectionEdges: [0.99] });
+    expect(policy.strata).toBe(6);
+    expect(policy.rejection).toHaveLength(2);
+    expect(policy.rejection.at(-1)!.lower).toBeCloseTo(0.671019, 5);
+  });
+
+  it('overrules a bin only when its selective-risk bound beats the tolerance', () => {
+    // 34/40 gives a joint lower bound of 0.659913, so the rejection's error
+    // bound is 0.340087: it clears a 0.5 tolerance but not a 0.3 one.
+    const loose = calibrateGatePolicy(rows(40, 34, 0.9995, 0.05));
+    expect(loose.rejection.at(-1)!.risk).toBeCloseTo(0.340087, 5);
+    expect(rejectionPolicyOverrules(loose, 0.9995)).toBe(true);
+    const tight = calibrateGatePolicy(rows(40, 34, 0.9995, 0.05), { riskTolerance: 0.3 });
+    expect(tight.riskTolerance).toBe(0.3);
+    expect(tight.rejection.at(-1)!.risk).toBeCloseTo(0.340087, 5);
+    expect(rejectionPolicyOverrules(tight, 0.9995)).toBe(false);
+    // A loose tolerance can also arm an acceptance whose upper bound is high.
+    const accept = calibrateGatePolicy(rows(10, 5, 0.8, 0.8), { riskTolerance: 0.9 });
+    expect(accept.acceptance.find((b) => b.lo === 0.7)!.risk).toBeCloseTo(0.865005, 5);
+    expect(acceptancePolicyOverrules(accept, 0.8)).toBe(true);
+  });
+
   it('overrules acceptances the audit says are mostly wrong', () => {
-    // Ten acceptances with verdict 0.6, one true match: the upper bound is
-    // below one half, so the acceptance is not trustworthy.
-    const policy = calibrateGatePolicy([...rows(10, 1, 0.8, 0.75), ...rows(10, 10, 0.8, 0.95)]);
+    // Twenty acceptances with verdict 0.75, two true matches: the joint upper
+    // bound is 0.378, below one half, so the acceptance is not trustworthy.
+    const policy = calibrateGatePolicy([...rows(20, 2, 0.8, 0.75), ...rows(10, 10, 0.8, 0.95)]);
     const low = policy.acceptance.find((b) => b.lo === 0.7)!;
-    expect(low.pairs).toBe(10);
-    expect(low.upper).toBeCloseTo(0.394163, 5);
+    expect(low.pairs).toBe(20);
+    expect(low.upper).toBeCloseTo(0.378066, 5);
+    expect(low.risk).toBeCloseTo(0.378066, 5);
     expect(low.overrule).toBe(true);
     expect(acceptancePolicyOverrules(policy, 0.75)).toBe(true);
     const high = policy.acceptance.find((b) => b.lo === 0.9)!;
@@ -181,12 +239,15 @@ describe('calibrateGatePolicy', () => {
   });
 
   it('keeps acceptances whose upper bound still clears one half', () => {
-    // Five of ten at verdict 0.6: the upper bound is 0.78, not evidence enough.
+    // Five of ten at verdict 0.8: the joint upper bound is 0.865, not
+    // evidence enough; the marginal bound (0.778) is not either.
     const policy = calibrateGatePolicy(rows(10, 5, 0.8, 0.8));
     const low = policy.acceptance.find((b) => b.lo === 0.7)!;
-    expect(low.upper).toBeCloseTo(0.777559, 5);
+    expect(low.upper).toBeCloseTo(0.865005, 5);
     expect(low.overrule).toBe(false);
     expect(acceptancePolicyOverrules(policy, 0.8)).toBe(false);
+    const marginal = calibrateGatePolicy(rows(10, 5, 0.8, 0.8), { joint: false });
+    expect(marginal.acceptance.find((b) => b.lo === 0.7)!.upper).toBeCloseTo(0.777559, 5);
   });
 
   it('ignores rows that answer other questions', () => {
@@ -204,20 +265,32 @@ describe('calibrateGatePolicy', () => {
 
   it('bins on the base score for rejections and on the verdict for acceptances', () => {
     const policy = calibrateGatePolicy([
-      ...rows(6, 6, 0.95, 0.1), // rejection, bin [0.9, 0.99)
-      ...rows(6, 0, 0.5, 0.1), // rejection, bin [0, 0.9)
-      ...rows(6, 6, 0.9, 0.75), // acceptance, bin [0.7, 0.9)
-      ...rows(6, 0, 0.9, 0.95), // acceptance, bin [0.9, 0.99)
+      ...rows(12, 12, 0.95, 0.1), // rejection, bin [0.9, 0.99)
+      ...rows(12, 0, 0.5, 0.1), // rejection, bin [0, 0.9)
+      ...rows(12, 12, 0.9, 0.75), // acceptance, bin [0.7, 0.9)
+      ...rows(12, 0, 0.9, 0.95), // acceptance, bin [0.9, 0.99)
     ]);
     const midReject = policy.rejection.find((b) => b.lo === 0.9)!;
     const lowReject = policy.rejection.find((b) => b.lo === 0)!;
-    expect([midReject.pairs, midReject.positives, midReject.overrule]).toStrictEqual([6, 6, true]);
-    expect([lowReject.pairs, lowReject.positives, lowReject.overrule]).toStrictEqual([6, 0, false]);
+    expect([midReject.pairs, midReject.positives, midReject.overrule]).toStrictEqual([
+      12,
+      12,
+      true,
+    ]);
+    expect([lowReject.pairs, lowReject.positives, lowReject.overrule]).toStrictEqual([
+      12,
+      0,
+      false,
+    ]);
     const midAccept = policy.acceptance.find((b) => b.lo === 0.7)!;
     const highAccept = policy.acceptance.find((b) => b.lo === 0.9)!;
-    expect([midAccept.pairs, midAccept.positives, midAccept.overrule]).toStrictEqual([6, 6, false]);
+    expect([midAccept.pairs, midAccept.positives, midAccept.overrule]).toStrictEqual([
+      12,
+      12,
+      false,
+    ]);
     expect([highAccept.pairs, highAccept.positives, highAccept.overrule]).toStrictEqual([
-      6,
+      12,
       0,
       true,
     ]);
@@ -232,9 +305,9 @@ describe('calibrateGatePolicy', () => {
   });
 
   it('maps a value of exactly 1 into the last bin', () => {
-    const policy = calibrateGatePolicy([...rows(6, 6, 1, 0.05), ...rows(6, 0, 0.9995, 1)]);
+    const policy = calibrateGatePolicy([...rows(12, 12, 1, 0.05), ...rows(12, 0, 0.9995, 1)]);
     expect(rejectionPolicyOverrules(policy, 1)).toBe(true);
-    expect(policy.acceptance.at(-1)!.pairs).toBe(6);
+    expect(policy.acceptance.at(-1)!.pairs).toBe(12);
     expect(acceptancePolicyOverrules(policy, 1)).toBe(true);
   });
 
@@ -263,6 +336,9 @@ describe('calibrateGatePolicy', () => {
     ).toThrow(ValidationError);
     expect(() => calibrateGatePolicy([], { confidence: 0 })).toThrow(ValidationError);
     expect(() => calibrateGatePolicy([], { confidence: 1 })).toThrow(ValidationError);
+    expect(() => calibrateGatePolicy([], { riskTolerance: 0 })).toThrow(ValidationError);
+    expect(() => calibrateGatePolicy([], { riskTolerance: 1 })).toThrow(ValidationError);
+    expect(() => calibrateGatePolicy([], { riskTolerance: Number.NaN })).toThrow(ValidationError);
     expect(() => calibrateGatePolicy([], { minSupport: 0 })).toThrow(ValidationError);
     expect(() => calibrateGatePolicy([], { minSupport: 2.5 })).toThrow(ValidationError);
     // Edges must be strictly increasing inside (0, 1).

@@ -122,6 +122,16 @@ export interface PairwiseGateReading {
   readonly reviewerThreshold: number;
   /** Base score an above-margin rejection needed before the independent reviewer read it. */
   readonly reviewerBaseFloor: number;
+  /** Neutral re-asks by cause (the stage abstained). */
+  readonly secondOpinionUnparseable: number;
+  readonly secondOpinionCircuitOpen: number;
+  readonly secondOpinionRequestFailed: number;
+  readonly secondOpinionDeclined: number;
+  /** Neutral reviewer answers by cause (the stage abstained). */
+  readonly reviewerUnparseable: number;
+  readonly reviewerCircuitOpen: number;
+  readonly reviewerRequestFailed: number;
+  readonly reviewerDeclined: number;
   /** Above-margin rejections the calibrated policy kept instead. */
   readonly policyOverruledRejections: number;
   /** Acceptances the calibrated policy dropped instead. */
@@ -557,10 +567,18 @@ export async function scorePairwisePairs(
       secondOpinionRecovered: report.secondOpinionRecovered,
       secondOpinionThreshold: report.secondOpinionThreshold,
       secondOpinionBaseFloor: report.secondOpinionBaseFloor,
+      secondOpinionUnparseable: report.secondOpinionUnparseable,
+      secondOpinionCircuitOpen: report.secondOpinionCircuitOpen,
+      secondOpinionRequestFailed: report.secondOpinionRequestFailed,
+      secondOpinionDeclined: report.secondOpinionDeclined,
       reviewerEvaluated: report.reviewerEvaluated,
       reviewerRecovered: report.reviewerRecovered,
       reviewerThreshold: report.reviewerThreshold,
       reviewerBaseFloor: report.reviewerBaseFloor,
+      reviewerUnparseable: report.reviewerUnparseable,
+      reviewerCircuitOpen: report.reviewerCircuitOpen,
+      reviewerRequestFailed: report.reviewerRequestFailed,
+      reviewerDeclined: report.reviewerDeclined,
       policyOverruledRejections: report.policyOverruledRejections,
       policyOverruledAcceptances: report.policyOverruledAcceptances,
       unparseable: report.unparseable,
@@ -592,12 +610,14 @@ export async function scorePairwisePairs(
                 key: string;
                 score: number;
                 recovered: boolean;
+                cause?: string;
               }[],
               reviewerThreshold: report.reviewerThreshold,
               reviewerOpinions: outcome.reviewerOpinions as readonly {
                 key: string;
                 score: number;
                 recovered: boolean;
+                cause?: string;
               }[],
               verdicts: outcome.verdicts as readonly {
                 key: string;
@@ -635,6 +655,15 @@ export interface BoardBaseline {
   readonly f1: number;
   readonly usesLLM: boolean;
   readonly stack: string;
+}
+
+/** Format the neutral causes of one re-ask stage for the report sentence. */
+function neutralCauseSuffix(total: number, counts: readonly [string, number][]): string {
+  if (total === 0) return '';
+  const parts = counts
+    .filter(([, count]) => count > 0)
+    .map(([label, count]) => `${count} ${label}`);
+  return ` (${total} neutral: ${parts.join(', ')})`;
 }
 
 /** Render a pairwise board report as Markdown. */
@@ -678,13 +707,35 @@ export function renderPairwiseMarkdown(
       gate.beyondPairs > 0
         ? `; ${gate.beyondEvaluated} beyond-margin pairs read (${gate.uncertain} kept on an unsure rejection)`
         : '';
+    const secondOpinionNeutral =
+      gate.secondOpinionUnparseable +
+      gate.secondOpinionCircuitOpen +
+      gate.secondOpinionRequestFailed +
+      gate.secondOpinionDeclined;
+    const reviewerNeutral =
+      gate.reviewerUnparseable +
+      gate.reviewerCircuitOpen +
+      gate.reviewerRequestFailed +
+      gate.reviewerDeclined;
     const secondOpinionNote =
       gate.secondOpinionEvaluated > 0
-        ? `; ${gate.secondOpinionEvaluated} rejected above-cut pairs re-asked with the conflict prompt and ${gate.secondOpinionRecovered} recovered at verdict >= ${gate.secondOpinionThreshold}`
+        ? `; ${gate.secondOpinionEvaluated} rejected above-cut pairs re-asked with the conflict prompt and ${gate.secondOpinionRecovered} recovered at verdict >= ${gate.secondOpinionThreshold}` +
+          neutralCauseSuffix(secondOpinionNeutral, [
+            ['unparseable', gate.secondOpinionUnparseable],
+            ['circuit open', gate.secondOpinionCircuitOpen],
+            ['failed', gate.secondOpinionRequestFailed],
+            ['declined', gate.secondOpinionDeclined],
+          ])
         : '';
     const reviewerNote =
       gate.reviewerEvaluated > 0
-        ? `; ${gate.reviewerEvaluated} rejected above-cut pairs reviewed by an independent model and ${gate.reviewerRecovered} recovered at verdict >= ${gate.reviewerThreshold}`
+        ? `; ${gate.reviewerEvaluated} rejected above-cut pairs reviewed by an independent model and ${gate.reviewerRecovered} recovered at verdict >= ${gate.reviewerThreshold}` +
+          neutralCauseSuffix(reviewerNeutral, [
+            ['unparseable', gate.reviewerUnparseable],
+            ['circuit open', gate.reviewerCircuitOpen],
+            ['failed', gate.reviewerRequestFailed],
+            ['declined', gate.reviewerDeclined],
+          ])
         : '';
     const policyNote =
       gate.policyOverruledRejections > 0 || gate.policyOverruledAcceptances > 0

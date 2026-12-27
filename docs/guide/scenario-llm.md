@@ -123,9 +123,16 @@ they were measured, not assumed:
   the one-sided Clopper-Pearson lower bound on `P(true match | rejected)` at
   `confidence` (default 0.95) exceeds 0.5, and an acceptance bin (over the
   verdict, default edges `[0.7, 0.9, 0.99]`) is overruled when the upper bound
-  falls below 0.5. A bin needs `minSupport` pairs (default 5) before it may
-  act. An overruled rejection is kept at its base score and is **not**
-  re-asked: there is nothing left to ask. In production the table is applied
+  falls below 0.5. By default the table is a **joint certificate**: every
+  bound is Bonferroni-corrected over the `strata` candidate bins of both
+  tables (8 with the default edges), so all bounds hold simultaneously with
+  probability at least `confidence` rather than one at a time. Each bin
+  carries the resulting selective-risk bound `risk` (error probability of
+  acting on it: `1 - lower` for a rejection, `upper` for an acceptance), and
+  it overrules only when `pairs >= minSupport` (default 5) and
+  `risk < riskTolerance` (default 0.5). Pass `joint: false` for the marginal
+  per-stratum table. An overruled rejection is kept at its base score and is
+  **not** re-asked: there is nothing left to ask. In production the table is applied
   by comparison — no label and no token — and is built by the caller from its
   own audit, e.g. `calibrateGatePolicy(auditRows)`; the benchmark side fits
   it from a report's `gate.audit.rows` via `--gate-policy=<report>`. The
@@ -180,10 +187,18 @@ interface BoundaryGateReport {
   secondOpinionRecovered: number; //   …and the overruled rejections kept
   secondOpinionThreshold: number; // verdict a second opinion needed to overrule
   secondOpinionBaseFloor: number; // base a rejection needed to be re-asked (default 0.999)
+  secondOpinionUnparseable: number; // neutral re-asks by cause (abstained, not rejected)
+  secondOpinionCircuitOpen: number;
+  secondOpinionRequestFailed: number;
+  secondOpinionDeclined: number;
   reviewerEvaluated: number; // above-cut rejections sent to the independent reviewer (0 when off)
   reviewerRecovered: number; //   …and the rejections it overruled
   reviewerThreshold: number; // verdict the reviewer needed to overrule
   reviewerBaseFloor: number; // base a rejection needed for review (default 0.9)
+  reviewerUnparseable: number; // neutral reviews by cause (abstained, not rejected)
+  reviewerCircuitOpen: number;
+  reviewerRequestFailed: number;
+  reviewerDeclined: number;
   policyOverruledRejections: number; // above-margin rejections a calibrated policy kept
   policyOverruledAcceptances: number; // acceptances a calibrated policy dropped
   promptTokens: number;
@@ -193,18 +208,23 @@ interface BoundaryGateReport {
 }
 ```
 
-The four neutral columns exist so a broken run cannot read as a confident one.
+The neutral columns exist so a broken run cannot read as a confident one.
 A gate that reports `rejected: 0, neutral: 140, unparseable: 140` did not improve
 precision — it failed, loudly, and left every pair where the lexical matcher put
-it.
+it. The same split exists for the second opinion and the reviewer: a neutral
+re-ask or review abstains and the first rejection stands, and the eight
+stage-specific columns say whether the stage failed (`requestFailed`,
+`circuitOpen`, `unparseable`) or the model truly declined. The markdown
+reports and the CLI summary print the split next to `recovered`, so a failed
+reviewer arm cannot read as a measured zero-recovery cell.
 
 The outcome also exposes the raw `verdicts` array — `{ key, score, side, cause? }`
 in read order. The report tallies a run; the trail lets a caller join each
 decision back to its pair, which is what an audit of false positives and false
 negatives needs, and what lets a paid run be replayed offline against a
 different rule. When `secondOpinion` is on, `outcome.secondOpinions` carries the
-conflict-framed re-ask of each above-cut rejection — `{ key, score, recovered }`
-— so the audit can attribute a pair to `above-recovered` instead of
+conflict-framed re-ask of each above-cut rejection — `{ key, score, recovered,
+cause? }` — so the audit can attribute a pair to `above-recovered` instead of
 `above-rejected`, and the replay can price the rule without paying again. The
 independent reviewer's answers travel the same way in
 `outcome.reviewerOpinions`.

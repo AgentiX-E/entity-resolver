@@ -513,6 +513,16 @@ export interface TgtmGateReading {
   readonly reviewerThreshold: number;
   /** Base score a rejection needed before the independent reviewer read it. */
   readonly reviewerBaseFloor: number;
+  /** Neutral re-asks by cause (the stage abstained). */
+  readonly secondOpinionUnparseable: number;
+  readonly secondOpinionCircuitOpen: number;
+  readonly secondOpinionRequestFailed: number;
+  readonly secondOpinionDeclined: number;
+  /** Neutral reviewer answers by cause (the stage abstained). */
+  readonly reviewerUnparseable: number;
+  readonly reviewerCircuitOpen: number;
+  readonly reviewerRequestFailed: number;
+  readonly reviewerDeclined: number;
   /** Above-margin rejections the calibrated policy kept instead. */
   readonly policyOverruledRejections: number;
   /** Acceptances the calibrated policy dropped instead. */
@@ -551,6 +561,15 @@ export interface TgtmBoardReport {
   readonly methods: readonly TgtmPublishedMethod[];
   /** Present only when the bounded LLM gate was requested (`--gate=1`). */
   readonly gate?: TgtmGateReading;
+}
+
+/** Format the neutral causes of one re-ask stage for the report sentence. */
+function neutralCauseSuffix(total: number, counts: readonly [string, number][]): string {
+  if (total === 0) return '';
+  const parts = counts
+    .filter(([, count]) => count > 0)
+    .map(([label, count]) => `${count} ${label}`);
+  return ` (${total} neutral: ${parts.join(', ')})`;
 }
 
 /** Render the board as Markdown. */
@@ -602,10 +621,34 @@ export function renderTgtmMarkdown(report: TgtmBoardReport): string {
               ? `; ${report.gate.beyondEvaluated} beyond-margin read, ${report.gate.uncertain} kept on an unsure rejection`
               : '') +
             (report.gate.secondOpinionEvaluated > 0
-              ? `; ${report.gate.secondOpinionEvaluated} rejected above-cut pairs re-asked with the conflict prompt, ${report.gate.secondOpinionRecovered} recovered at verdict >= ${report.gate.secondOpinionThreshold}`
+              ? `; ${report.gate.secondOpinionEvaluated} rejected above-cut pairs re-asked with the conflict prompt, ${report.gate.secondOpinionRecovered} recovered at verdict >= ${report.gate.secondOpinionThreshold}` +
+                neutralCauseSuffix(
+                  report.gate.secondOpinionUnparseable +
+                    report.gate.secondOpinionCircuitOpen +
+                    report.gate.secondOpinionRequestFailed +
+                    report.gate.secondOpinionDeclined,
+                  [
+                    ['unparseable', report.gate.secondOpinionUnparseable],
+                    ['circuit open', report.gate.secondOpinionCircuitOpen],
+                    ['failed', report.gate.secondOpinionRequestFailed],
+                    ['declined', report.gate.secondOpinionDeclined],
+                  ],
+                )
               : '') +
             (report.gate.reviewerEvaluated > 0
-              ? `; ${report.gate.reviewerEvaluated} rejected above-cut pairs reviewed by an independent model, ${report.gate.reviewerRecovered} recovered at verdict >= ${report.gate.reviewerThreshold}`
+              ? `; ${report.gate.reviewerEvaluated} rejected above-cut pairs reviewed by an independent model, ${report.gate.reviewerRecovered} recovered at verdict >= ${report.gate.reviewerThreshold}` +
+                neutralCauseSuffix(
+                  report.gate.reviewerUnparseable +
+                    report.gate.reviewerCircuitOpen +
+                    report.gate.reviewerRequestFailed +
+                    report.gate.reviewerDeclined,
+                  [
+                    ['unparseable', report.gate.reviewerUnparseable],
+                    ['circuit open', report.gate.reviewerCircuitOpen],
+                    ['failed', report.gate.reviewerRequestFailed],
+                    ['declined', report.gate.reviewerDeclined],
+                  ],
+                )
               : '') +
             (report.gate.policyOverruledRejections > 0 || report.gate.policyOverruledAcceptances > 0
               ? `; the calibrated policy overruled ${report.gate.policyOverruledRejections} rejection(s) and ${report.gate.policyOverruledAcceptances} acceptance(s)`
@@ -798,10 +841,18 @@ export async function runTgtmCompanyBoard(
       secondOpinionRecovered: report.secondOpinionRecovered,
       secondOpinionThreshold: report.secondOpinionThreshold,
       secondOpinionBaseFloor: report.secondOpinionBaseFloor,
+      secondOpinionUnparseable: report.secondOpinionUnparseable,
+      secondOpinionCircuitOpen: report.secondOpinionCircuitOpen,
+      secondOpinionRequestFailed: report.secondOpinionRequestFailed,
+      secondOpinionDeclined: report.secondOpinionDeclined,
       reviewerEvaluated: report.reviewerEvaluated,
       reviewerRecovered: report.reviewerRecovered,
       reviewerThreshold: report.reviewerThreshold,
       reviewerBaseFloor: report.reviewerBaseFloor,
+      reviewerUnparseable: report.reviewerUnparseable,
+      reviewerCircuitOpen: report.reviewerCircuitOpen,
+      reviewerRequestFailed: report.reviewerRequestFailed,
+      reviewerDeclined: report.reviewerDeclined,
       policyOverruledRejections: report.policyOverruledRejections,
       policyOverruledAcceptances: report.policyOverruledAcceptances,
       unparseable: report.unparseable,
@@ -834,12 +885,14 @@ export async function runTgtmCompanyBoard(
                 key: string;
                 score: number;
                 recovered: boolean;
+                cause?: string;
               }[],
               reviewerThreshold: report.reviewerThreshold,
               reviewerOpinions: outcome.reviewerOpinions as readonly {
                 key: string;
                 score: number;
                 recovered: boolean;
+                cause?: string;
               }[],
               verdicts: outcome.verdicts as readonly {
                 key: string;

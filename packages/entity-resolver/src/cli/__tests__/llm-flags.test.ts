@@ -214,6 +214,7 @@ describe('CLI LLM gate flags', () => {
     expect(process.exitCode).toBe(0);
     expect(prompts.some((p) => p.includes('CONFLICTS, not similarities'))).toBe(true);
     expect(logs.join('\n')).toContain('Boundary gate:');
+    expect(logs.join('\n')).toMatch(/re-asked, \d+ recovered/);
   });
 
   it('requires ZHIPU_API_KEY when --gate-reviewer is on', async () => {
@@ -284,6 +285,19 @@ describe('CLI LLM gate flags', () => {
     expect(process.exitCode).toBe(0);
     expect(models.length).toBeGreaterThan(0);
     expect(new Set(models)).toStrictEqual(new Set(['glm-4.7-flash']));
+  });
+
+  it('reports why a neutral reviewer abstained in the gate summary', async () => {
+    process.env.DEEPSEEK_API_KEY = 'test-key';
+    process.env.ZHIPU_API_KEY = 'zhipu-key';
+    const csv = writeTempCsv('dup.csv', DUPLICATES_CSV);
+    vi.stubGlobal('fetch', (url: string) => {
+      if (url.includes('bigmodel.cn')) return Promise.resolve(verdictResponse(0.5));
+      return Promise.resolve(verdictResponse(0.1));
+    });
+    await main(['dedupe', csv, '--use-llm', '--gate-reviewer', '--gate-reviewer-floor', '0']);
+    expect(process.exitCode).toBe(0);
+    expect(logs.join('\n')).toMatch(/reviewed, 0 recovered \(\d+ declined neutral\)/);
   });
 
   it('runs the gate on match (link) and reports its spend', async () => {

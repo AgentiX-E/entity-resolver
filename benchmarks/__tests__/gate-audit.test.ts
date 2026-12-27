@@ -252,6 +252,32 @@ describe('buildGateAudit', () => {
     expect(build().reviewerThreshold).toBe(0.5);
   });
 
+  it('keeps the cause of a neutral re-ask on the audit row', () => {
+    const audit = buildGateAudit({
+      base,
+      positives,
+      threshold: 0.5,
+      gateThreshold: 0.5,
+      beyondRejectBelow: 0.2,
+      verdicts,
+      secondOpinions: [{ key: '1:1', score: 0.5, recovered: false, cause: 'unparseable' }],
+      reviewerOpinions: [{ key: '1:1', score: 0.5, recovered: false, cause: 'requestFailed' }],
+    });
+    expect(audit.rows[1]).toMatchObject({
+      index: 1,
+      verdict: 0.1,
+      secondOpinion: 0.5,
+      secondOpinionCause: 'unparseable',
+      reviewer: 0.5,
+      reviewerCause: 'requestFailed',
+    });
+    // A neutral re-ask abstains: the rejection stands.
+    expect(audit.populations.find((p) => p.population === 'above-rejected')!.pairs).toBe(1);
+    // Non-neutral or absent opinions carry no cause field.
+    expect(audit.rows[0]).not.toHaveProperty('secondOpinionCause');
+    expect(audit.rows[0]).not.toHaveProperty('reviewerCause');
+  });
+
   it('fails loudly on a reviewer opinion that cannot be joined to a pair', () => {
     const input = {
       base: [0.7, 0.3],

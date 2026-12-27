@@ -367,6 +367,60 @@ describe('bounded LLM gate on the pairwise board', () => {
     }
   });
 
+  it('reports a neutral reviewer read with its cause in the markdown', async () => {
+    const server = createServer((request, response) => {
+      let body = '';
+      request.on('data', (chunk: Buffer) => {
+        body += chunk.toString();
+      });
+      request.on('end', () => {
+        const score = body.includes('CONFLICTS, not similarities') ? 0.5 : 0.1;
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            choices: [
+              { message: { content: JSON.stringify({ score, reasoning: 'synthetic verdict' }) } },
+            ],
+            usage: { prompt_tokens: 17, completion_tokens: 5 },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const reading = await scoreOpenSanctionsPairs(pairs, {
+        randomPairs: 200,
+        gate: {
+          apiKey: 'test-key',
+          apiBaseUrl: `http://127.0.0.1:${port}/v1`,
+          pairsPerRun: 2,
+          threshold: 0.5,
+          reviewer: true,
+          reviewerApiKey: 'reviewer-key',
+          reviewerBaseUrl: `http://127.0.0.1:${port}/v1`,
+          reviewerBaseFloor: 0,
+        },
+      });
+      const gate = reading.gate!;
+      expect(gate.reviewerEvaluated).toBe(gate.rejected);
+      expect(gate.reviewerRecovered).toBe(0);
+      expect(gate.reviewerDeclined).toBe(gate.reviewerEvaluated);
+      expect(gate.reviewerUnparseable).toBe(0);
+      expect(gate.reviewerCircuitOpen).toBe(0);
+      expect(gate.reviewerRequestFailed).toBe(0);
+      const markdown = renderOpenSanctionsMarkdown({
+        ...reading,
+        sample: 'synthetic-reviewer-neutral',
+      });
+      expect(markdown).toContain(
+        `${gate.reviewerEvaluated} neutral: ${gate.reviewerEvaluated} declined`,
+      );
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it('keeps accepted boundary pairs unchanged', async () => {
     await withFakeProvider(0.95, async (baseUrl) => {
       const reading = await scoreOpenSanctionsPairs(pairs, {

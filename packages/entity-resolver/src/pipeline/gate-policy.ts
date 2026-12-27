@@ -34,6 +34,17 @@
  * The bounds are exact (Clopper-Pearson) rather than normal approximations so
  * the guarantee is a finite-sample one: with confidence `1 - alpha` the bound
  * holds for a binomial proportion at any sample size.
+ *
+ * By default the table is a **joint** certificate: every stratum bound is
+ * corrected by Bonferroni over the whole family of `strata` candidate bins, so
+ * all of them hold simultaneously with probability at least `confidence` — the
+ * probability that any single overrule is wrong is not bounded by a per-bin
+ * confidence that silently breaks when several bins act. Each bin also carries
+ * the resulting selective-risk bound `risk` (the upper bound on the probability
+ * that acting on the bin is an error), and a bin only overrules when that bound
+ * is strictly below `riskTolerance` (default 0.5: act only when the bound says
+ * acting is more likely right than wrong). Pass `joint: false` for the marginal
+ * per-stratum table at `confidence` without the multiplicity correction.
  */
 
 import { ValidationError } from '../errors/hierarchy.js';
@@ -51,8 +62,22 @@ export const DEFAULT_REJECTION_EDGES = [0.9, 0.99, 0.999] as const;
 /** Default verdict bin edges for the acceptance table. */
 export const DEFAULT_ACCEPTANCE_EDGES = [0.7, 0.9, 0.99] as const;
 
-/** Default confidence level of the Clopper-Pearson bounds (0.95). */
+/**
+ * Default confidence level of the Clopper-Pearson bounds (0.95).
+ *
+ * With the default joint correction this is the simultaneous confidence over
+ * the whole family of bins, not a per-bin confidence.
+ */
 export const DEFAULT_POLICY_CONFIDENCE = 0.95;
+
+/** Default for the joint (Bonferroni) correction over all candidate bins. */
+export const DEFAULT_POLICY_JOINT = true;
+
+/**
+ * Default selective-risk tolerance (0.5): overrule only when the upper bound
+ * on the probability that the overrule is wrong lies below one half.
+ */
+export const DEFAULT_POLICY_RISK_TOLERANCE = 0.5;
 
 /**
  * Default minimum number of pairs a bin needs before the policy acts on it.
@@ -89,14 +114,27 @@ export interface GatePolicyBin {
   readonly lower: number;
   /** One-sided exact upper bound on P(positive | bin) at `confidence`; 1 with no negatives. */
   readonly upper: number;
+  /**
+   * Upper bound on the error probability of acting on this bin (selective
+   * risk): `1 - lower` for a rejection (acting keeps the pair; it errs when the
+   * pair is negative) and `upper` for an acceptance (acting drops the pair; it
+   * errs when the pair is positive).
+   */
+  readonly risk: number;
   /** True when the gate overrules the model's decision in this bin. */
   readonly overrule: boolean;
 }
 
 /** The calibrated table: which rejections and acceptances the audit supports. */
 export interface GatePolicy {
-  /** Confidence level of the Clopper-Pearson bounds. */
+  /** Confidence level of the Clopper-Pearson bounds (simultaneous when `joint`). */
   readonly confidence: number;
+  /** True when the bounds are corrected over the whole bin family (Bonferroni). */
+  readonly joint: boolean;
+  /** Number of candidate bins the simultaneous bound is corrected over. */
+  readonly strata: number;
+  /** Selective-risk tolerance an overruled bin's bound must strictly beat. */
+  readonly riskTolerance: number;
   /** Pairs a bin needs before the policy may act on it. */
   readonly minSupport: number;
   /** Verdict at or above which an above-side pair counted as accepted. */
@@ -111,6 +149,10 @@ export interface GatePolicy {
 export interface GatePolicyOptions {
   /** Confidence level of the bounds, in (0, 1) (default 0.95). */
   readonly confidence?: number;
+  /** Apply the Bonferroni correction over all candidate bins (default true). */
+  readonly joint?: boolean;
+  /** Selective-risk tolerance, in (0, 1) (default 0.5). */
+  readonly riskTolerance?: number;
   /** Minimum support per bin (default 5). */
   readonly minSupport?: number;
   /** Base-score bin edges, strictly increasing inside (0, 1) (default [0.9, 0.99, 0.999]). */
@@ -309,14 +351,16 @@ function finalizeBins(
   confidence: number,
   minSupport: number,
   direction: 'reject' | 'accept',
+  riskTolerance: number,
 ): GatePolicyBin[] {
   return layout.map((edges, i) => {
     const { pairs, positives } = tallies[i]!;
     // An empty bin has no evidence either way: no bound to act on.
     const lower = pairs === 0 ? 0 : clopperPearsonLowerBound(positives, pairs, confidence);
     const upper = pairs === 0 ? 1 : clopperPearsonUpperBound(positives, pairs, confidence);
-    const overrule = pairs >= minSupport && (direction === 'reject' ? lower > 0.5 : upper < 0.5);
-    return { lo: edges.lo, hi: edges.hi, pairs, positives, lower, upper, overrule };
+    const risk = direction === 'reject' ? 1 - lower : upper;
+    const overrule = pairs >= minSupport && risk < riskTolerance;
+    return { lo: edges.lo, hi: edges.hi, pairs, positives, lower, upper, risk, overrule };
   });
 }
 
@@ -333,10 +377,17 @@ export function calibrateGatePolicy(
   options: GatePolicyOptions = {},
 ): GatePolicy {
   const confidence = options.confidence ?? DEFAULT_POLICY_CONFIDENCE;
+  const joint = options.joint ?? DEFAULT_POLICY_JOINT;
+  const riskTolerance = options.riskTolerance ?? DEFAULT_POLICY_RISK_TOLERANCE;
   const minSupport = options.minSupport ?? DEFAULT_POLICY_MIN_SUPPORT;
   const gateThreshold = options.gateThreshold ?? 0.5;
   if (!Number.isFinite(confidence) || confidence <= 0 || confidence >= 1) {
     throw new ValidationError(`GatePolicyOptions.confidence must lie in (0, 1), got ${confidence}`);
+  }
+  if (!Number.isFinite(riskTolerance) || riskTolerance <= 0 || riskTolerance >= 1) {
+    throw new ValidationError(
+      `GatePolicyOptions.riskTolerance must lie in (0, 1), got ${riskTolerance}`,
+    );
   }
   if (!Number.isInteger(minSupport) || minSupport < 1) {
     throw new ValidationError(
@@ -349,6 +400,11 @@ export function calibrateGatePolicy(
   const acceptanceLayout = binLayout(
     validatedEdges(options.acceptanceEdges ?? DEFAULT_ACCEPTANCE_EDGES, 'acceptanceEdges'),
   );
+  // The family is every bin of both tables, fixed before the rows are seen: a
+  // Bonferroni correction over a family chosen after looking at the counts
+  // would not bound the family-wise error.
+  const strata = rejectionLayout.length + acceptanceLayout.length;
+  const localConfidence = joint ? 1 - (1 - confidence) / strata : confidence;
   const rejectionTallies: BinTally[] = rejectionLayout.map(() => ({ pairs: 0, positives: 0 }));
   const acceptanceTallies: BinTally[] = acceptanceLayout.map(() => ({ pairs: 0, positives: 0 }));
 
@@ -376,10 +432,27 @@ export function calibrateGatePolicy(
 
   return {
     confidence,
+    joint,
+    strata,
+    riskTolerance,
     minSupport,
     gateThreshold,
-    rejection: finalizeBins(rejectionLayout, rejectionTallies, confidence, minSupport, 'reject'),
-    acceptance: finalizeBins(acceptanceLayout, acceptanceTallies, confidence, minSupport, 'accept'),
+    rejection: finalizeBins(
+      rejectionLayout,
+      rejectionTallies,
+      localConfidence,
+      minSupport,
+      'reject',
+      riskTolerance,
+    ),
+    acceptance: finalizeBins(
+      acceptanceLayout,
+      acceptanceTallies,
+      localConfidence,
+      minSupport,
+      'accept',
+      riskTolerance,
+    ),
   };
 }
 

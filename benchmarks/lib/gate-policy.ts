@@ -5,7 +5,9 @@
  * spending a token; only this benchmark helper fits it, from the audit rows of
  * an earlier gated run (`gate.audit.rows` of a report, an `audit.rows` object
  * or a bare rows array). Fitting is therefore a labelled calibration step, and
- * the report states which file supplied the rows.
+ * the report states which file supplied the rows. The product defaults apply:
+ * the bounds are a joint (Bonferroni-corrected) selective-risk certificate at
+ * the requested confidence with a 0.5 risk tolerance.
  */
 import fs from 'node:fs';
 import {

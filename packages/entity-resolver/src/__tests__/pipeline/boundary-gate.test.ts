@@ -1034,7 +1034,7 @@ describe('runBoundaryGate — the calibrated policy', () => {
   /** A policy whose acceptance table refuses a low-verdict acceptance. */
   const acceptancePolicy = () =>
     calibrateGatePolicy([
-      ...Array.from({ length: 10 }, (_, i) => ({ base: 0.8, verdict: 0.75, positive: i < 1 })),
+      ...Array.from({ length: 20 }, (_, i) => ({ base: 0.8, verdict: 0.75, positive: i < 2 })),
     ]);
 
   it('keeps a rejection the policy overrules, at its base score, and counts it', async () => {
@@ -1239,7 +1239,7 @@ describe('applyGate — the calibrated policy', () => {
 
   it('drops an acceptance the policy overrules and keeps a neutral verdict', () => {
     const refuse = calibrateGatePolicy([
-      ...Array.from({ length: 10 }, (_, i) => ({ base: 0.8, verdict: 0.75, positive: i < 1 })),
+      ...Array.from({ length: 20 }, (_, i) => ({ base: 0.8, verdict: 0.75, positive: i < 2 })),
     ]);
     const pairs = [pair(0, 0, 0.8), pair(1, 1, 0.8)];
     const kept = applyGate(
@@ -1291,7 +1291,13 @@ describe('runBoundaryGate — the second opinion', () => {
     );
     expect(outcome.report.secondOpinionEvaluated).toBe(1);
     expect(outcome.report.secondOpinionRecovered).toBe(0);
-    expect(outcome.secondOpinions).toStrictEqual([{ key: '0:0', score: 0.5, recovered: false }]);
+    expect(outcome.report.secondOpinionDeclined).toBe(1);
+    expect(outcome.report.secondOpinionUnparseable).toBe(0);
+    expect(outcome.report.secondOpinionCircuitOpen).toBe(0);
+    expect(outcome.report.secondOpinionRequestFailed).toBe(0);
+    expect(outcome.secondOpinions).toStrictEqual([
+      { key: '0:0', score: 0.5, recovered: false, cause: 'declined' },
+    ]);
     expect(outcome.pairs).toStrictEqual([]);
     expect(prompts).toHaveLength(2);
   });
@@ -1450,6 +1456,10 @@ describe('runBoundaryGate — the second opinion', () => {
     expect(outcome.report.secondOpinionRecovered).toBe(0);
     expect(outcome.report.secondOpinionThreshold).toBe(0.5);
     expect(outcome.report.secondOpinionBaseFloor).toBe(0.999);
+    expect(outcome.report.secondOpinionUnparseable).toBe(0);
+    expect(outcome.report.secondOpinionCircuitOpen).toBe(0);
+    expect(outcome.report.secondOpinionRequestFailed).toBe(0);
+    expect(outcome.report.secondOpinionDeclined).toBe(0);
   });
 
   it('defaults the base floor to 0.999: a weaker rejection is not re-asked', async () => {
@@ -1572,7 +1582,13 @@ describe('runBoundaryGate — the independent reviewer', () => {
     expect(reviewer).toHaveLength(1);
     expect(outcome.report.reviewerEvaluated).toBe(1);
     expect(outcome.report.reviewerRecovered).toBe(0);
-    expect(outcome.reviewerOpinions).toStrictEqual([{ key: '0:0', score: 0.5, recovered: false }]);
+    expect(outcome.report.reviewerDeclined).toBe(1);
+    expect(outcome.report.reviewerUnparseable).toBe(0);
+    expect(outcome.report.reviewerCircuitOpen).toBe(0);
+    expect(outcome.report.reviewerRequestFailed).toBe(0);
+    expect(outcome.reviewerOpinions).toStrictEqual([
+      { key: '0:0', score: 0.5, recovered: false, cause: 'declined' },
+    ]);
     expect(outcome.pairs).toStrictEqual([]);
   });
 
@@ -1839,5 +1855,82 @@ describe('runBoundaryGate — the independent reviewer', () => {
     expect(outcome.report.reviewerRecovered).toBe(0);
     expect(outcome.report.reviewerThreshold).toBe(0.5);
     expect(outcome.report.reviewerBaseFloor).toBe(0.9);
+    expect(outcome.report.reviewerUnparseable).toBe(0);
+    expect(outcome.report.reviewerCircuitOpen).toBe(0);
+    expect(outcome.report.reviewerRequestFailed).toBe(0);
+    expect(outcome.report.reviewerDeclined).toBe(0);
+  });
+
+  it('records why a neutral re-ask or review did not answer', async () => {
+    // A malformed 200 reply from the second opinion is unparseable, and a 500
+    // from the reviewer is a failed request: both abstain and keep the first
+    // rejection, but the report now tells them apart from a declined read.
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      if (url.includes('bigmodel.cn')) {
+        return Promise.resolve(new Response('boom', { status: 500 }));
+      }
+      const body = JSON.parse(String(init.body)) as { messages: { content: string }[] };
+      const prompt = body.messages.map((m) => m.content).join('\n');
+      if (prompt.includes('CONFLICTS, not similarities')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              choices: [{ message: { content: 'not json' } }],
+              usage: { prompt_tokens: 11, completion_tokens: 3 },
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(answer(0.1));
+    });
+    const outcome = await runBoundaryGate(
+      [pair(0, 0, 0.95)],
+      { left: RECORDS },
+      reviewerConfig({ pairsPerRun: 1, secondOpinion: true, secondOpinionBaseFloor: 0 }),
+      0.5,
+    );
+    expect(outcome.pairs).toStrictEqual([]);
+    expect(outcome.secondOpinions).toStrictEqual([
+      { key: '0:0', score: 0.5, recovered: false, cause: 'unparseable' },
+    ]);
+    expect(outcome.reviewerOpinions).toStrictEqual([
+      { key: '0:0', score: 0.5, recovered: false, cause: 'requestFailed' },
+    ]);
+    expect(outcome.report.secondOpinionUnparseable).toBe(1);
+    expect(outcome.report.reviewerRequestFailed).toBe(1);
+    expect(outcome.report.reviewerDeclined).toBe(0);
+  });
+
+  it('records the circuit breaker as the cause of a neutral review', async () => {
+    vi.stubGlobal('fetch', (url: string) => {
+      if (url.includes('bigmodel.cn')) {
+        return Promise.resolve(new Response('boom', { status: 500 }));
+      }
+      return Promise.resolve(answer(0.1));
+    });
+    const pairs = Array.from({ length: 6 }, (_, i) => pair(i, i, 0.95));
+    const outcome = await runBoundaryGate(
+      pairs,
+      { left: NAMED },
+      reviewerConfig({
+        pairsPerRun: 6,
+        circuitBreakerThreshold: 1,
+        reviewerBaseFloor: 0,
+      }),
+      0.5,
+    );
+    expect(outcome.reviewerOpinions).toHaveLength(6);
+    expect(outcome.reviewerOpinions.map((opinion) => opinion.cause)).toStrictEqual([
+      'requestFailed',
+      'requestFailed',
+      'requestFailed',
+      'requestFailed',
+      'requestFailed',
+      'circuitOpen',
+    ]);
+    expect(outcome.report.reviewerRequestFailed).toBe(5);
+    expect(outcome.report.reviewerCircuitOpen).toBe(1);
+    expect(outcome.report.reviewerRecovered).toBe(0);
   });
 });

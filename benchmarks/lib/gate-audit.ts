@@ -68,6 +68,8 @@ export interface GateAuditSecondOpinion {
   readonly key: string;
   readonly score: number;
   readonly recovered: boolean;
+  /** Present only on a neutral answer — why the model did not answer. */
+  readonly cause?: string;
 }
 
 export interface GateAuditPopulation {
@@ -92,8 +94,12 @@ export interface GateAuditRow {
   readonly cause?: string;
   /** Conflict-framed re-ask score, present only when the run asked for one. */
   readonly secondOpinion?: number;
+  /** Why a neutral re-ask did not answer, present only on a neutral score. */
+  readonly secondOpinionCause?: string;
   /** Independent reviewer score, present only when the run enabled the reviewer. */
   readonly reviewer?: number;
+  /** Why a neutral review did not answer, present only on a neutral score. */
+  readonly reviewerCause?: string;
   readonly positive: boolean;
 }
 
@@ -262,7 +268,9 @@ export function buildGateAudit(input: GateAuditInput): GateAudit {
       side: found.side,
       ...(found.cause === undefined ? {} : { cause: found.cause }),
       ...(opinion === undefined ? {} : { secondOpinion: opinion.score }),
+      ...(opinion?.cause === undefined ? {} : { secondOpinionCause: opinion.cause }),
       ...(review === undefined ? {} : { reviewer: review.score }),
+      ...(review?.cause === undefined ? {} : { reviewerCause: review.cause }),
       positive,
     });
   }
