@@ -1054,6 +1054,30 @@ rather than sandbox probes, and both datasets are the official releases:
   inside the model's run-to-run spread; `policy.joint`, `risk`,
   `riskTolerance` are recorded on the policy object. Runner spend this
   iteration: $0.038269 + $0.245861 = $0.284130.
+  An acceptance rule option (`acceptanceRule`, default `'risk'`) closes the
+  other half of the certificate: `'risk'` drops an accepted bin only when the
+  upper bound on `P(true match | accepted)` is below `riskTolerance` (certified
+  more likely wrong than right), while `'floor'` keeps an accepted bin only
+  when the lower bound reaches `1 - riskTolerance`, so every surviving
+  accepted pair is certified more likely true than false at the joint
+  confidence. With the default tolerance 0.5 the floor drops the analyst
+  0.7-0.9 verdict bin (20 pairs, 9 true, lower 0.187) and its 0-0.7 bin
+  (5 pairs, 1 true) and the `script_eval` 0.7-0.9 bin (9 pairs, 5 true, lower
+  0.154), while leaving TGTM untouched (its weakest acceptance bin is 13/13,
+  lower 0.677). On the runner (`e4feaa8`, `--gate-policy-rule=floor`, same
+  budgets as the cells above): analyst **0.9744 F1** (P 0.9729 / R 0.9759,
+  TP 1903 / FP 53 / FN 47, 26 acceptances overruled, 1,771,394 + 112,902
+  tokens = **$0.279621** — +0.16 points over 0.9728, now 0.07 below gpt-4o
+  0.9751; runner `52164009202`), `script_eval` **0.9840 F1** (P 0.9852 /
+  R 0.9829, TP 1261 / FP 19 / FN 22, 9 acceptances overruled, 1,573,788 +
+  102,240 tokens = $0.248961 — -0.04 points against 0.9844; runner
+  `52164012552`) and TGTM **0.9375 accuracy** (rank 4, P 0.9268 / R 0.950,
+  F1 0.9383, 60 rejections overruled, 0 acceptances overruled, 156,907 +
+  58,386 tokens = $0.038348 — unchanged within drift; runner
+  `52164015935`). The default stays `'risk'` because the floor trades 0.04
+  points of `script_eval` for the 0.16-point analyst reading; a deployment
+  whose own audit certifies every acceptance bin (TGTM) is unaffected either
+  way.
   An independent cross-vendor reviewer arm (`--gate-reviewer=true`,
   `--gate-reviewer-model`, `--gate-reviewer-threshold`,
   `--gate-reviewer-floor`) asks another vendor's model the same

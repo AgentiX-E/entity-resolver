@@ -137,7 +137,10 @@ they were measured, not assumed:
   wrong than right); `'floor'` keeps a bin only when its lower bound reaches
   `1 - riskTolerance`, so the surviving accepted pairs are certified more
   likely true than false and every other bin with enough support is dropped
-  (`--gate-policy-rule=floor` on the benchmark side). An overruled rejection is
+  (`--gate-policy-rule=floor` on the benchmark side). On the runner the floor
+  rule reads analyst 0.9744 F1 (against 0.9728), `script_eval` 0.9840
+  (against 0.9844) and leaves TGTM unchanged at 0.9375 accuracy because every
+  TGTM acceptance bin is certified; the default stays `'risk'`. An overruled rejection is
   kept at its base score and is **not** re-asked: there is nothing left to
   ask. In production the table is applied by comparison — no label and no
   token — and is built by the caller from its own audit, e.g.
