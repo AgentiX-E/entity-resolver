@@ -29,6 +29,8 @@ The corpus contains real personal data and is never committed. Relationship
 entities in the release (Occupancy, Succession, Ownership, Family, ...) carry
 their schema label as the caption; the `generic` flag marks them so the board
 can report the labelled pairs again over named entities only. The flag is
-evaluation metadata and never enters a blocking key. The workflow
-`.github/workflows/opensanctions-blocking.yml` runs both steps on a runner and
-uploads the report artifact.
+evaluation metadata and never enters a blocking key. Per strategy the report
+also counts the named positives that share no key and keeps a bounded sample
+of them (entity ids and primary names) so the residual blocking gap can be
+inspected. The workflow `.github/workflows/opensanctions-blocking.yml` runs
+both steps on a runner and uploads the report artifact.

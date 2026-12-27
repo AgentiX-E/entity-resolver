@@ -1,16 +1,16 @@
 {
   "pairs": 5000,
   "positives": 4453,
-  "bestF1": 0.9445865302642796,
-  "bestPrecision": 0.8988034881362806,
-  "bestRecall": 0.9952840781495621,
-  "bestThresholdBits": -5.113453107276919,
-  "f1AtHalf": 0.9080004526422994,
-  "precisionAtHalf": 0.9151459854014599,
-  "recallAtHalf": 0.9009656411408039,
-  "lambda": 0.8944429454847966,
+  "bestF1": 0.9483620210993892,
+  "bestPrecision": 0.93804920913884,
+  "bestRecall": 0.958904109589041,
+  "bestThresholdBits": 3.1097654139096806,
+  "f1AtHalf": 0.9465648854961832,
+  "precisionAtHalf": 0.9328390754470126,
+  "recallAtHalf": 0.9607006512463507,
+  "lambda": 0.9240292232224508,
   "comparisons": [
-    "name:token_sort",
+    "name:alias_set",
     "birthDate:date_diff",
     "modifiedAt:date_diff",
     "firstName:ensemble",
@@ -21,6 +21,33 @@
     "incorporationDate:date_diff",
     "phone:exact"
   ],
-  "wallMs": 4460,
-  "sample": "direct snapshot pairs-20251209 (sha256 4044cf5f...), stride 50, limit 5000"
+  "wallMs": 3108,
+  "sample": "prepared 5000 pairs (4453 positive, 0 skipped) from direct snapshot https://data.opensanctions.org/contrib/training/pairs-20251209.json.gz (sha256 4044cf5f6edb...); stride 50, limit 5000, config default",
+  "namedSubset": {
+    "pairs": 4900,
+    "positives": 4353,
+    "bestF1": 0.9580945961127965,
+    "bestPrecision": 0.9375549692172384,
+    "bestRecall": 0.9795543303468872,
+    "bestThresholdBits": 3.4147960705365574,
+    "f1AtHalf": 0.9556275846652509,
+    "precisionAtHalf": 0.9305616020896822,
+    "recallAtHalf": 0.9820813232253618,
+    "lambda": 0.9435986156959186,
+    "comparisons": [
+      "name:alias_set",
+      "birthDate:date_diff",
+      "modifiedAt:date_diff",
+      "firstName:ensemble",
+      "address:token_sort",
+      "lastName:ensemble",
+      "title:idf_cosine",
+      "createdAt:date_diff",
+      "incorporationDate:date_diff",
+      "phone:exact"
+    ],
+    "wallMs": 3033,
+    "excludedPairs": 100,
+    "excludedPositives": 100
+  }
 }
