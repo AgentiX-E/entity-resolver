@@ -62,12 +62,19 @@ full-width cell (1,300 pairs, 288 re-asked, 82 recovered of which 69 true)
 reads 0.8906 (rank 5), so width 800 remains the optimum.
 A calibrated gate policy fitted from a prior audit's labelled rows
 (`--gate-policy=<report>`, `calibrateGatePolicy`) overrules the saturated
-above-margin rejection stratum (60 pairs / 54 true, exact 95 % lower bound
-0.812) and keeps those pairs at their base score without re-asking: on the
-runner it reads **0.93625 accuracy** (P 0.9267 / R 0.9475 / F1 0.93696,
-0.928125 at the fixed 0.5 cut, recent-rename recall 0.99, rank 4 of 21) with
-59 rejections overruled, 0 re-asks and 156,907 + 58,267 tokens = $0.038321 —
-+1.25 points over the 0.9238 floor cell and 7.3 % cheaper.
+above-margin rejection stratum (60 pairs / 54 true) and keeps those pairs at
+their base score without re-asking. The shipped table is a joint
+selective-risk certificate (Bonferroni over the eight strata, local
+confidence 0.99375, selective risk 1 - lower / upper against
+`riskTolerance` 0.5; the bin's risk is 0.340). On the runner it reads
+**0.93625 accuracy** (P 0.9267 / R 0.9475 / F1 0.93696, 0.928125 at the
+fixed 0.5 cut, recent-rename recall 0.99, rank 4 of 21) with 59 rejections
+overruled, 0 re-asks and 156,907 + 58,267 tokens = $0.038321 — +1.25 points
+over the 0.9238 floor cell and 7.3 % cheaper. Re-measured under the shipped
+joint certificate (`4fb836b`, runner `52150635427`) the arm overrules the
+same 59 rejections and reads **0.935 accuracy** (P 0.9265 / R 0.945, F1
+0.9356, 0.926875 at the cut, rank 4 of 21, 156,907 + 58,151 tokens =
+$0.038269) — inside the model's run-to-run spread.
 An independent cross-vendor reviewer on the above-margin rejections
 (`--gate-reviewer=true`, Zhipu) is refuted at both tiers. GLM-4.7-Flash
 free reviews 257 rejections and recovers 73, only 4 true (every score 0,
@@ -75,7 +82,9 @@ free reviews 257 rejections and recovers 73, only 4 true (every score 0,
 21, 178,845 + 65,638 tokens = $0.038322). Paid GLM-4.7 reviews 258 and
 recovers 22 (10 true) for **0.935625** (P 0.9144 / R 0.96125, rank 4,
 220,715 + 77,088 tokens = $0.117720, 3.1x the policy cell). The arm stays
-off by default.
+off by default. Neutral re-asks and reviews are now counted by cause
+(`secondOpinionUnparseable` / `CircuitOpen` / `RequestFailed` / `Declined`
+and the `reviewer*` four) and printed in the markdown notes.
 `--gate-policy`, `--gate-pairs`, `--gate-below`, `--gate-beyond`, `--gate-beyond-reject-below`,
 `--gate-promotion-threshold`, `--gate-second-opinion`,
 `--gate-second-opinion-threshold`, `--gate-second-opinion-floor`,

@@ -157,9 +157,11 @@ they were measured, not assumed:
   TGTM reads (4 true) and 25 of 157 analyst reads (none true), dropping TGTM
   from 0.9363 to 0.8969 accuracy and analyst from 0.9728 to 0.9674 F1;
   GLM-4.7 recovered 22 of 258 (10 true) on TGTM at 3.1x cost and 2 of 157
-  (none true) on analyst at 1.6x cost, no better than the same-run baseline.
-  `reviewer` therefore stays off by default; the measured reading is
-  recorded in `BENCHMARKS.md`.
+  (none true) on analyst at 1.6x cost, no better than the same-run baseline;
+  on `script_eval` GLM-4.7-Flash reviewed 170 and recovered 35 (2 true),
+  dropping F1 from 0.9844 to 0.9731, while 59 of the 170 requests failed
+  (`reviewerRequestFailed`). `reviewer` therefore stays off by default; the
+  measured reading is recorded in `BENCHMARKS.md`.
 
 ### The report
 

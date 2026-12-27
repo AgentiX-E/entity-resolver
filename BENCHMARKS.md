@@ -1029,19 +1029,30 @@ rather than sandbox probes, and both datasets are the official releases:
   its base score and skipped by the paid second opinion) is fitted on the
   benchmark side from a report's `gate.audit.rows` with
   `--gate-policy=<report>`; inference reads no label and spends no token.
-  Calibrated from the iteration-132 audits, only the TGTM saturated rejection
-  bin overrules (60 pairs / 54 true, lower bound 0.812; analyst 2/41 lower
-  0.009 and `script_eval` 8/88 lower 0.046 overrule nothing, and every
-  acceptance bin stays trusted); five-fold refits make the same decision in
-  every fold (TGTM lower bounds 0.771-0.843, zero overrules elsewhere). On
-  the runner the policy arm reads **TGTM 0.9363 accuracy** (P 0.9267 / R
-  0.9475 / F1 0.9370, 0.9281 at the fixed 0.5 cut, TP 743 / FP 58 / FN 57 /
-  TN 742, recent-rename recall 0.99, rank 4 of 21; 59 rejections overruled, 0
-  re-asks, 156,907 + 58,267 tokens = **$0.038321**) — +1.25 points over the
-  0.9238 floor cell at the same budget and 7.3 % cheaper — while analyst and
-  `script_eval` (zero overrules) read 0.9728 and 0.9844, the iteration-132
-  cells within the model's run-to-run spread. Runner spend this iteration:
-  $0.566970.
+  The shipped table is a **joint selective-risk certificate** (Bonferroni
+  over the eight strata: local confidence `1 - (1 - 0.95) / 8 = 0.99375`,
+  each bin's selective risk `1 - lower` for rejection bins and `upper` for
+  acceptance bins, a bin overrules only when support >= 5 and `risk <
+  riskTolerance` = 0.5; `joint: false` returns the marginal table). Calibrated
+  from the iteration-132 audits under the joint table, only the TGTM
+  saturated rejection bin overrules (60 pairs / 54 true, risk 0.340; analyst
+  2/41 risk 0.997 and `script_eval` 8/88 risk 0.954 overrule nothing, and
+  every acceptance bin stays trusted; five-fold refits make the same decision
+  in every fold). On the runner the policy arm reads **TGTM 0.9363 accuracy**
+  (P 0.9267 / R 0.9475 / F1 0.9370, 0.9281 at the fixed 0.5 cut, TP 743 / FP
+  58 / FN 57 / TN 742, recent-rename recall 0.99, rank 4 of 21; 59 rejections
+  overruled, 0 re-asks, 156,907 + 58,267 tokens = **$0.038321**) — +1.25
+  points over the 0.9238 floor cell at the same budget and 7.3 % cheaper —
+  while analyst and `script_eval` (zero overrules) read 0.9728 and 0.9844,
+  the iteration-132 cells within the model's run-to-run spread. Re-measured
+  under the shipped joint certificate (commit `4fb836b`, runner
+  `52150635427`) the arm overrules the same 59 rejections (0 acceptances) and
+  reads **TGTM 0.935 accuracy** (P 0.9265 / R 0.945, F1 0.9356, 0.9269 at
+  the cut, TP 741 / FP 58 / FN 59 / TN 742, rank 4 of 21, 156,907 + 58,151
+  tokens = $0.038269) — 0.125 points below the marginal-certificate cell,
+  inside the model's run-to-run spread; `policy.joint`, `risk`,
+  `riskTolerance` are recorded on the policy object. Runner spend this
+  iteration: $0.038269 + $0.245861 = $0.284130.
   An independent cross-vendor reviewer arm (`--gate-reviewer=true`,
   `--gate-reviewer-model`, `--gate-reviewer-threshold`,
   `--gate-reviewer-floor`) asks another vendor's model the same
@@ -1062,10 +1073,20 @@ rather than sandbox probes, and both datasets are the official releases:
   130,224 tokens = **$0.440643**, 1.6x). The `script_eval` Flash arm reviewed
   169 and returned 0.5 on every one with no added tokens, so its requests
   failed into the fail-open neutral path and the cell is unmeasured rather
-  than a zero-recovery reading. The reviewer arm stays off by default; no
-  threshold helps because the recoveries that exist sit below the cut where
-  the first pass was right (TGTM GLM-4.7-Flash: all 73 were base 0.939, the
-  0.996+ rejections all read 0.5).
+  than a zero-recovery reading; a re-run with the neutral-cause counters
+  (iteration 135, runner `52150640438`) measured it: 170 reviews, **59
+  request failures** (`reviewerRequestFailed`, the new cause counter; 0
+  declined, 0 unparseable, 0 circuit open), 76 zero verdicts and 35
+  recoveries of which only **2 are true** — `script_eval` F1 0.9844 ->
+  **0.9731** (P 0.9598 / R 0.9867, 1,711,244 + 112,089 tokens = $0.245861),
+  so the refutation now holds on a measured cell as well. The reviewer arm
+  stays off by default; no threshold helps because the recoveries that exist
+  sit below the cut where the first pass was right (TGTM GLM-4.7-Flash: all
+  73 were base 0.939, the 0.996+ rejections all read 0.5). Neutral re-asks and
+  reviews are counted by cause (`secondOpinionUnparseable`, `...CircuitOpen`,
+  `...RequestFailed`, `...Declined`, and the `reviewer*` four), audit rows
+  carry `secondOpinionCause` / `reviewerCause`, and the CLI and both markdown
+  reports print the split (`59 neutral: 59 failed`).
   Artifact: `benchmarks/output/opensanctions-gate-budget-sweep.{json,md}`. The same
   200k budget on the 2,000-pair
   script_eval split stopped at 145 of 400 requested pairs: 28 accepted, 117
