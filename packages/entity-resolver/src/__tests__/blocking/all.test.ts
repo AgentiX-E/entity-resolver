@@ -98,6 +98,18 @@ describe('applyBlockingTransforms', () => {
     expect(applyBlockingTransforms('김민수', ['cjk_romanize'])).toBe('gimminsu');
     expect(applyBlockingTransforms('Kim Min-su', ['cjk_romanize'])).toBe('gimminsu');
   });
+
+  it('bridges Cyrillic, Greek, Arabic and Hebrew spellings with transliterate', () => {
+    expect(applyBlockingTransforms('Шперов Павел', ['lowercase', 'transliterate'])).toBe(
+      'shperov pavel',
+    );
+    expect(applyBlockingTransforms('Shperov Pavel', ['lowercase', 'transliterate'])).toBe(
+      'shperov pavel',
+    );
+    expect(applyBlockingTransforms('Παπαδόπουλος', ['transliterate'])).toBe('papadopoulos');
+    expect(applyBlockingTransforms('أبو بكر', ['transliterate'])).toBe('abw bkr');
+    expect(applyBlockingTransforms('שלום', ['transliterate'])).toBe('shlvm');
+  });
 });
 
 // ─── Standard Blocking ─────────────────────────────────────────

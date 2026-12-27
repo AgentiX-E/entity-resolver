@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 describe('corpus blocking strategies', () => {
-  it('evaluates seven key families through the shipped key builders', () => {
+  it('evaluates eight key families through the shipped key builders', () => {
     expect(OS_BLOCKING_STRATEGIES.map((s) => s.name)).toStrictEqual([
       'name_tokens',
       'name_tokens_vocab',
@@ -78,6 +78,7 @@ describe('corpus blocking strategies', () => {
       'primary_prefix3',
       'primary_prefix4',
       'primary_exact',
+      'name_tokens_translit',
     ]);
     const tokens = OS_BLOCKING_STRATEGIES[0]!;
     expect(tokens.pass).toStrictEqual({
@@ -95,6 +96,12 @@ describe('corpus blocking strategies', () => {
     const prefix3 = OS_BLOCKING_STRATEGIES[4]!;
     expect(prefix3.pass.transforms).toStrictEqual(['strip', 'lowercase', 'substring:0:3']);
     expect(prefix3.pass.strategy).toBe('composite');
+    const translit = OS_BLOCKING_STRATEGIES[7]!;
+    expect(translit.pass).toStrictEqual({
+      fields: ['name'],
+      transforms: ['lowercase', 'transliterate'],
+      strategy: 'token',
+    });
   });
 
   it('reports key intersections and empty-slice cases', () => {
@@ -147,7 +154,7 @@ describe('corpus blocking board on a prepared directory', () => {
     const dir = makePreparedDir();
     const report = await runOpenSanctionsBlockingBoard(dir);
     expect(report.meta.entities).toBe(4);
-    expect(report.strategies).toHaveLength(7);
+    expect(report.strategies).toHaveLength(8);
     const byName = Object.fromEntries(report.strategies.map((s) => [s.name, s]));
     for (const reading of report.strategies) {
       expect(reading.entities).toBe(4);
@@ -297,9 +304,15 @@ describe('corpus blocking board on a prepared directory', () => {
       { left: 'p1', right: 'p2', leftName: 'Ivan Petrov', rightName: 'Иван Петров' },
     ]);
     expect(tokens.uncoveredExamples.length).toBeLessThanOrEqual(OS_UNCOVERED_EXAMPLE_LIMIT);
+    // The transliterated family bridges the Cyrillic and Latin spellings of
+    // the same name: the cross-script positive shares `ivan` and `petrov`.
+    const translit = report.strategies.find((s) => s.name === 'name_tokens_translit')!;
+    expect(translit.namedPositiveMisses).toBe(0);
+    expect(translit.uncoveredExamples).toStrictEqual([]);
     const markdown = renderOpenSanctionsBlockingMarkdown(report);
     expect(markdown).toContain('## Uncovered named positives');
     expect(markdown).toContain('`p1` (Ivan Petrov) vs `p2` (Иван Петров)');
+    expect(markdown).toContain('name_tokens_translit');
   });
 
   it('separates placeholder-caption pairs from named-entity pairs', async () => {

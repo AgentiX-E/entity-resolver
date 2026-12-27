@@ -238,6 +238,9 @@ export {
 } from './preprocessing/romanization.js';
 export type { TransliterationFolds } from './preprocessing/romanization.js';
 
+// Deterministic Cyrillic, Greek, Arabic and Hebrew transliteration
+export { transliterateToLatin } from './preprocessing/transliteration.js';
+
 // Fellegi-Sunter Probability Model
 export type { FSParameters } from './fellegi-sunter/parameters.js';
 export {

@@ -69,6 +69,19 @@ describe('splitBlockingTokens', () => {
     expect([...left].filter((token) => right.has(token))).not.toEqual([]);
   });
 
+  it('shares tokens between a Cyrillic and a Latin name under transliterate', () => {
+    expect(splitBlockingTokens('Шперов Павел Валентинович', ['transliterate'])).toEqual([
+      'shperov',
+      'pavel',
+      'valentinovich',
+    ]);
+    expect(splitBlockingTokens('Pavel Valentinovich Shperov', ['transliterate'])).toEqual([
+      'pavel',
+      'valentinovich',
+      'shperov',
+    ]);
+  });
+
   it('shares tokens between Traditional and Simplified Chinese spellings', () => {
     expect(splitBlockingTokens('北京華泰建材有限公司', ['cjk_fold'])).toEqual(
       splitBlockingTokens('北京华泰建材有限公司', ['cjk_fold']),

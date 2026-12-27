@@ -5,6 +5,7 @@ import type { RecordId } from '../types/core.js';
 import { BlockingError } from '../errors/hierarchy.js';
 import { traditionalToSimplified } from '../preprocessing/cjk.js';
 import { cjkRomanizeKey } from '../preprocessing/romanization.js';
+import { transliterateToLatin } from '../preprocessing/transliteration.js';
 import { comparisonTokens } from '../matching/tokenize.js';
 
 /** A candidate pair of record IDs to be compared in the matching phase. */
@@ -258,7 +259,14 @@ export type BlockingTransform =
    * `Minato Denki` and `MinatoDenki` — and `김민수`, `Kim Min-su` — block
    * together. Separators are removed; see `cjkRomanizeKey`.
    */
-  | 'cjk_romanize';
+  | 'cjk_romanize'
+  /**
+   * Transliterate Cyrillic, Greek, Arabic and Hebrew to lower-case Latin so a
+   * name written in two scripts (`Шперов` / `Shperov`, `Παπαδόπουλος` /
+   * `Papadopoulos`) shares a token key. Deterministic per-character tables;
+   * see `transliterateToLatin`. Other scripts pass through unchanged.
+   */
+  | 'transliterate';
 
 /** Result of a blocking operation. */
 export interface BlockingResult {
@@ -342,6 +350,9 @@ export function applyBlockingTransforms(
       case 'cjk_romanize':
         result = cjkRomanizeKey(result);
         break;
+      case 'transliterate':
+        result = transliterateToLatin(result);
+        break;
       default: {
         const match = /^substring:(\d+):(\d+)$/.exec(transform);
         if (match === null) {
@@ -350,7 +361,7 @@ export function applyBlockingTransforms(
           throw new BlockingError(
             `Unsupported blocking transform "${transform}". ` +
               `Supported: lowercase, uppercase, strip, digits_only, digit_runs, alpha_only, ` +
-              `soundex, metaphone, cjk_fold, cjk_romanize, substring:<start>:<length>.`,
+              `soundex, metaphone, cjk_fold, cjk_romanize, transliterate, substring:<start>:<length>.`,
           );
         }
         const start = Number(match[1]);
