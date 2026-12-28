@@ -717,9 +717,9 @@ export function buildRuleDistillationPrompt(sample: PseudonymizedSample): RuleDi
       '"defaultVerdict":"pass","defaultConfidence":0.5,' +
       '"blockingKeys":[{"field":"title","mode":"prefix","width":4}],' +
       '"entityTypes":[{"name":"product","patterns":["^\\p{L}+\\s\\p{N}+$"]}]}',
-    'blockingKeys are deterministic blocking-key functions over one field; mode is one of value, digits, token, prefix, suffix; prefix and suffix take an integer width in [1, ' +
+    'blockingKeys are deterministic blocking-key functions over one field; mode is one of value, digits, token, prefix, suffix; prefix and suffix require an integer width in [1, ' +
       String(RULE_DISTILL_MAX_KEY_WIDTH) +
-      ']. At most ' +
+      '] and the other modes take no width. At most ' +
       String(RULE_DISTILL_MAX_BLOCKING_KEYS) +
       ' keys and at most ' +
       String(RULE_DISTILL_MAX_ENTITY_TYPES) +
@@ -804,9 +804,8 @@ function parseBlockingKeys(raw: unknown): BlockingKeySpec[] | undefined {
       }
       return { field, mode: mode as BlockingKeyMode, width };
     }
-    if (entry.width !== undefined) {
-      fail(`${path}.width`, 'is only valid for prefix and suffix keys');
-    }
+    // A redundant width on another mode is dropped rather than rejected: a
+    // whole design call would otherwise be lost over one unused field.
     return { field, mode: mode as BlockingKeyMode };
   });
 }

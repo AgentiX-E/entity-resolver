@@ -1045,12 +1045,19 @@ describe('design-side blocking keys and entity-type classifiers (K and kappa)', 
         blockingKeys: [{ field: 'title', mode: 'prefix', width: 33 }],
       }),
     ).toThrow(/blockingKeys\[0\]\.width: must be an integer in \[1, 32\]/);
-    expect(() =>
-      parseRulePolicy({
-        ...structuredClone(VALID_POLICY),
-        blockingKeys: [{ field: 'title', mode: 'value', width: 4 }],
-      }),
-    ).toThrow(/blockingKeys\[0\]\.width: is only valid for prefix and suffix keys/);
+    const tolerated = parseRulePolicy({
+      ...structuredClone(VALID_POLICY),
+      blockingKeys: [
+        { field: 'title', mode: 'value', width: 4 },
+        { field: 'title', mode: 'digits', width: 3 },
+        { field: 'title', mode: 'token', width: 2 },
+      ],
+    });
+    expect(tolerated.blockingKeys).toEqual([
+      { field: 'title', mode: 'value' },
+      { field: 'title', mode: 'digits' },
+      { field: 'title', mode: 'token' },
+    ]);
   });
 
   it('rejects malformed entity types and regular expressions', () => {
