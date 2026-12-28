@@ -28,7 +28,7 @@ import {
 } from '../index.js';
 import type { IScorer } from '../interfaces/IScorer.js';
 import type { FieldMetadata } from '../types/core.js';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 const TEST_FIELD: FieldMetadata = {
   name: 'test',
@@ -411,8 +411,8 @@ describe('boolean_match scorer', () => {
 
 describe('Property: all scorers return [0, 1]', () => {
   for (const [name, scorer] of Object.entries(ALL_SCORERS)) {
-    it(`scorer "${name}" returns [0, 1] for random string pairs`, () => {
-      fc.assert(
+    it(`scorer "${name}" returns [0, 1] for random string pairs`, async () => {
+      await fc.assert(
         fc.property(fc.string(), fc.string(), (a, b) => {
           const score = scorer.score(a, b, TEST_FIELD);
           return score >= 0 && score <= 1;
@@ -448,8 +448,8 @@ describe('Property: identical strings return 1 for most scorers', () => {
   for (const [name, scorer] of Object.entries(ALL_SCORERS)) {
     if (nonIdentityScorers.has(name)) continue;
 
-    it(`scorer "${name}" returns 1 for identical non-empty strings`, () => {
-      fc.assert(
+    it(`scorer "${name}" returns 1 for identical non-empty strings`, async () => {
+      await fc.assert(
         fc.property(fc.string({ minLength: 1 }), (s) => {
           const score = scorer.score(s, s, TEST_FIELD);
           return score === 1;
@@ -462,8 +462,8 @@ describe('Property: identical strings return 1 for most scorers', () => {
 
 describe('Property: scorers are symmetric', () => {
   for (const [name, scorer] of Object.entries(ALL_SCORERS)) {
-    it(`scorer "${name}" is symmetric`, () => {
-      fc.assert(
+    it(`scorer "${name}" is symmetric`, async () => {
+      await fc.assert(
         fc.property(fc.string(), fc.string(), (a, b) => {
           const ab = scorer.score(a, b, TEST_FIELD);
           const ba = scorer.score(b, a, TEST_FIELD);

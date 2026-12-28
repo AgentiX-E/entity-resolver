@@ -86,7 +86,7 @@ jobs:
             --out=benchmarks/output/opensanctions-pairs-report
 
       - name: Upload report
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: opensanctions-pairs-report
           path: |
@@ -158,7 +158,7 @@ jobs:
           } | tee /tmp/ncvr/probe.txt
 
       - name: Upload probe summary
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ncvr-probe
           path: /tmp/ncvr/probe.txt
