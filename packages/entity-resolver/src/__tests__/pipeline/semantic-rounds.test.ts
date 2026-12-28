@@ -150,6 +150,7 @@ describe('mergeRepresentative', () => {
 
   it('keeps the earliest string on equal length and rejects an empty cluster', () => {
     expect(mergeRepresentative([{ a: 'abc' }, { a: 'xyz' }])).toEqual({ a: 'abc' });
+    expect(mergeRepresentative([{ a: undefined }, { a: null }])).toEqual({});
     expect(() => mergeRepresentative([])).toThrow(/at least one record/);
   });
 });
@@ -247,6 +248,7 @@ describe('parseBlockingKeyResponse', () => {
     ).toEqual([{ field: 'title', mode: 'prefix', width: 4 }]);
     expect(parseBlockingKeyResponse('{"blockingKeys":[],"note":"\\p{L}"}')).toEqual([]);
     expect(parseBlockingKeyResponse('{"note":"nothing"}')).toEqual([]);
+    expect(parseBlockingKeyResponse('{"blockingKeys":[]}')).toEqual([]);
   });
 
   it('rejects malformed completions', () => {
@@ -297,6 +299,16 @@ describe('prepareBlockingKeyDesign', () => {
     expect(prepared.prompt.user).not.toContain('Samsung');
     expect(prepared.prompt.user).not.toContain('Galaxy');
     expect(prepared.prompt.user).toContain('"records"');
+  });
+
+  it('annotates merged pairs that omit differingFields with an empty list', () => {
+    const prepared = prepareBlockingKeyDesign({
+      records,
+      mergedPairs: [{ left: records[0]!, right: records[1]! }],
+      keptApartPairs,
+    });
+    expect(prepared.mergedPairs).toBe(1);
+    expect(prepared.prompt.user).toContain('"differingFields":[]');
   });
 
   it('accepts an explicit field allowlist and defaults the optional evidence', () => {

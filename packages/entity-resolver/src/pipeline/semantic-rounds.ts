@@ -88,11 +88,14 @@ interface Bm25Document {
   readonly length: number;
 }
 
-function buildBm25Document(record: RawRecord, options: NeighbourListOptions): Bm25Document {
-  const maxValueChars = options.maxValueChars ?? 200;
+function buildBm25Document(
+  record: RawRecord,
+  fields: readonly string[],
+  maxValueChars: number,
+): Bm25Document {
   const frequencies = new Map<string, number>();
   let length = 0;
-  for (const field of options.fields) {
+  for (const field of fields) {
     const text = textOf(record[field], maxValueChars);
     if (text === undefined) continue;
     for (const token of tokenizeForBlocking(text)) {
@@ -151,7 +154,7 @@ export function buildNeighbourLists(
     });
   }
   const documents = records.map((record) =>
-    buildBm25Document(record, { fields: options.fields, maxValueChars }),
+    buildBm25Document(record, options.fields, maxValueChars),
   );
   const total = documents.length;
   const documentFrequency = new Map<string, number>();
@@ -174,7 +177,7 @@ export function buildNeighbourLists(
   }
   const averageLength = nonEmpty > 0 ? totalLength / nonEmpty : 1;
   const idf = (token: string): number => {
-    const df = documentFrequency.get(token) ?? 0;
+    const df = documentFrequency.get(token)!;
     return Math.log(1 + (total - df + 0.5) / (df + 0.5));
   };
   const neighbours: number[][] = [];
@@ -184,8 +187,7 @@ export function buildNeighbourLists(
     const query = documents[index]!;
     accumulator.clear();
     for (const token of query.frequencies.keys()) {
-      const posting = postings.get(token);
-      if (posting === undefined) continue;
+      const posting = postings.get(token)!;
       const weight = idf(token);
       for (let position = 0; position < posting.docs.length; position++) {
         const candidate = posting.docs[position]!;
@@ -637,7 +639,7 @@ export function parseBlockingKeyResponse(content: string): BlockingKeySpec[] {
   }
   const raw = (parsed as { blockingKeys?: unknown }).blockingKeys;
   if (raw === undefined) return [];
-  return parseBlockingKeys(raw) ?? [];
+  return parseBlockingKeys(raw)!;
 }
 
 /**
