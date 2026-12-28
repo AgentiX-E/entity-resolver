@@ -358,8 +358,14 @@ alone, so the measured recommendation is to stop after the record round
 (disable the entity round) until its decisions are fixed. Two seeds read
 0.8008 and 0.8043 F1 for $2.94 against $3.24 with the entity round on; the
 same sweep over record merges finds no gate that beats the unfiltered LLM
-selection (all accepted edges 0.8043, best alternative 0.7572). Selected
-edges merge transitively. A second design call, `prepareBlockingKeyDesign` plus
+selection (all accepted edges 0.8043, best alternative 0.7572; a later run
+adds the mutual-direction gate, 82,168 of 89,479 entries selected from both
+records' lists, P 0.8892 / R 0.6580 / F1 0.7563). Three seeds now read
+0.7969–0.8043 F1 (mean 0.8014, sd 0.0034; same-seed reruns differ 0.0039), and
+neither wider candidate lists (k=30, cap 80: reach 0.9040, F1 0.7981) nor
+`pairDedupe` (each unordered pair decided once: $1.96, F1 0.7597) improves
+the score, so k=20 / cap 59 with unfiltered selections stays the default.
+Selected edges merge transitively. A second design call, `prepareBlockingKeyDesign` plus
 `designBlockingKeys`, reads pseudonymized evidence from the record round (the
 most divergent pair of each merged cluster, kept-apart pairs and random
 records) and returns 3–4 `blockingKeys`. The entity round groups records into

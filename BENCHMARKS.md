@@ -6239,6 +6239,53 @@ the three splits and the two extra WDC seeds:
 `benchmarks/output/wdc-block-blueprint-rounds-seed-{20261228,20261229,20261230}-report.{json,md}`,
 `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`.
 
+### Three-seed record-only confirmation, candidate-shape and dedupe arms, and the mutual-direction gate (i148)
+
+i148 stress-tests the record-only optimum on three axes at zero extra code
+cost where possible: a third seed, wider candidate lists (`k=30`, cap 80), and
+deciding each unordered pair once (`pairDedupe`). Same-seed repeats also
+measure run-to-run variance directly.
+
+| Configuration | Seed | F1 | Precision | Recall | Prompt tok | Cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Record-only (i148 rerun) | 20261228 | 0.7969 | 0.7786 | 0.8160 | 14,855,243 | $0.989268 |
+| Record-only (i147, same run as two-round) | 20261228 | 0.8008 | 0.7976 | 0.8040 | — | same run |
+| Record-only (i147 `record-only` variant) | 20261229 | **0.8043** | 0.7801 | 0.8300 | 14,846,511 | $2.942185 |
+| Record-only | 20261230 | 0.8036 | 0.8012 | 0.8060 | 14,886,209 | $2.947261 |
+| Wider candidates (`k=30`, cap 80) | 20261228 | 0.7981 | 0.7720 | 0.8260 | 21,039,588 | $2.673714 |
+| Pair dedupe (`pairDedupe=1`) | 20261228 | 0.7597 | 0.6551 | 0.9040 | 8,610,833 | $1.961129 |
+
+- **Record-only reads 0.8014 ± 0.0034 F1 across four runs / three seeds**
+  (0.7969, 0.8008, 0.8036, 0.8043), matching the Blueprint paper's 0.800
+  (`gpt-5.6-sol` design + `gpt-4.1-mini` execution; our hosted DeepSeek design
+  + DeepSeek execution). The two same-seed runs differ by 0.0039, so
+  run-to-run LLM sampling noise is about 0.4 F1 points.
+- **Wider candidate lists raise reach and fail on precision.** `k=30`, cap 80
+  lifts record-round reach from 0.8380 to 0.9040 (452/500) and recall by 2.2
+  points (0.8260), but precision falls 2.9 points (0.7720) for 0.7981 F1, below
+  the k=20 baseline on the same seed (0.8008). The run cost $2.67 only because
+  the provider's prompt cache absorbed 13.1M of 21.0M prompt tokens; the token
+  count itself rose 42%. Rejected: the paper's k=20 / cap 60 stays optimal.
+- **Pair dedupe trades recall for precision at a net loss.** Deciding each
+  unordered pair only once (from the lowest-index list that names it) cuts
+  prompt tokens 42% and cost 33% ($1.96) but reads 0.7597 F1 (P 0.6551 /
+  R 0.9040): the second, independent direction is what keeps precision near
+  0.80. The `pairDedupe` option ships default-off and the `dedupe` variant is
+  rejected.
+- **The mutual-direction gate is precise but drops too much recall.** Of
+  89,479 accepted record-merge entries, 82,168 (91.8%) were selected from both
+  records' lists; keeping only those reads P 0.8892 / R 0.6580 / F1 0.7563.
+  The 7,311 half-selected entries still contribute 15.8 recall points, so the
+  single-direction union stays unfiltered. All eleven label-free record gates
+  stay below the unfiltered 0.7969.
+- **Prompt cache observed.** The identical rerun of the seed-20261228
+  configuration paid $0.99 against $2.94 with 87% cached prompt tokens; cost
+  quotes depend on cache state, so token counts are the stable cost metric.
+
+The mutual-direction gate ships as `RecordMergeEdge.mutual` and two new rules
+in `recordMergeGateRules`; the pair-dedupe arm ships as `dedupeCandidateLists`,
+`pairDedupe` and `--blueprint-rounds-pair-dedupe`.
+
 ### Entity-merge gate sweep and the record-only optimum (i147)
 
 The entity round was the standing suspect after i146 (record round alone 0.7972
