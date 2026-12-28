@@ -281,13 +281,17 @@ const provider = createLLMProvider({
   apiKey: process.env['DEEPSEEK_API_KEY']!,
 });
 
-const { policy, usage } = await distillRulePolicy(provider, {
+const { policy, usage, projection } = await distillRulePolicy(provider, {
   records, // raw records; pseudonymized before anything leaves the process
   pairs, // optional unlabeled near-duplicate evidence pairs
   maxRecords: 400,
   maxPairs: 100,
   seed: 20261228,
   maxTokens: 2000,
+  fields: ['name', 'domain', 'city'], // optional allowlist
+  maxValueChars: 80, // code-point cap per string (default 80)
+  maxArrayItems: 4, // item cap per array (default 4)
+  maxPayloadChars: 160_000, // serialized payload budget (default 160,000)
 });
 
 const verdict = evaluateRulePolicy(policy, left, right, baseProbability);
@@ -302,17 +306,34 @@ at token level per record (or both sides of a pair) — a substring inside a
 longer synthetic token is not a leak — and the sample retries a derived seed
 if a synthetic token collides with an original token.
 
-The arm is measured, not assumed, and it is a **negative result** on the
-current boards: on OpenSanctions it only ties the zero-token base (0.9437 best
-F1 on analyst, 0.9179 vs 0.9163 at the fixed 0.5 cut; 0.9470 / 0.9112 on
-script_eval) for $0.17–$0.21 per design call, and on TGTM it drops best
-accuracy from 0.8475 to 0.6913 (rank 20 of 21). Replaying the saved policy
-under 14 band, gate and logit overlays never beats the base: rules over the
-same comparisons the calibrated pipeline already uses add no evidence. The
-documented reason is structural — Blueprint's execution is a local *model*
-applying the identity card in record and entity rounds, not a threshold list.
-The API is exported and the benchmark arm stays opt-in and off by default;
-the product default is unchanged. See `BENCHMARKS.md` for the full tables.
+The design payload is projected before pseudonymization: an optional `fields`
+allowlist, a code-point `maxValueChars`, `maxArrayItems`, and a serialized
+`maxPayloadChars` budget that drops trailing pairs then trailing records.
+On OpenSanctions analyst this cut the design call from 602,906 + 1,440 tokens
+($0.169) to 80,512 + 1,512 tokens ($0.023, -86.6%) with the same 0.9437 best
+F1; `projection` reports what was dropped.
+
+The anchor can also drive execution. `scoreWithLLM` and `runBoundaryGate`
+accept `promptStyle: 'anchored'` together with `identityCard`; the prompt
+applies the card as the definition of a match and keeps the same `score`
+contract. On TGTM a label-free boundary band of 160 candidates read best
+accuracy 0.8481 (vs 0.8475 base; 0.5-cut accuracy 0.7719 vs 0.7575) for
+29,465 + 7,751 tokens ($0.0063); 400 candidates read 0.8475 best and 0.8050
+at the 0.5 cut for $0.0177.
+
+The deterministic rule arm remains a **negative result** on the current
+boards: on OpenSanctions it only ties the zero-token base (0.9437 best F1 on
+analyst; 0.9470 on script_eval) for a design call, and on TGTM it drops best
+accuracy from 0.8475 to 0.6913–0.7356 (rank 18–20 of 21). Replaying the saved
+policy under 14 band, gate and logit overlays never beats the base: rules over
+the same comparisons the calibrated pipeline already uses add no evidence.
+The anchored semantic arm moves calibration at the fixed cut but does not beat
+the base best operating point either. The documented reason is structural —
+Blueprint's execution is a local *model* applying the identity card in record
+and entity rounds, not a threshold list, and replacing a calibrated posterior
+re-ranks rather than adds evidence. The APIs are exported and the benchmark
+arms stay opt-in and off by default; the product default is unchanged. See
+`BENCHMARKS.md` for the full tables.
 
 ## Why not a score band
 

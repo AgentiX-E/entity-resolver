@@ -22,41 +22,41 @@ EM prior lambda 0.7309; comparisons: name:alias_set, lastName:ensemble, address:
 
 ### Rule distillation (one design call, zero-token execution)
 
-Identity card: Two records refer to the same entity when they share a strong unique identifier (tax/registration/LEI/IMO/passport/wikidata) or when their normalized names, dates, and corroborating attributes (address, birth date, country, program) align closely enough to indicate the same person or organization.
+Identity card: Two records refer to the same entity when their strong identifiers (registration, tax, INN, OGRN, passport, ID, IMO, LEI, email, website, addressEntity) agree, or when their normalized names and corroborating attributes (birth date, country, address, program) align closely.
 
-Design: 400 pseudonymized records + 100 near-duplicate pairs, 8265 values replaced (leak-free); policy: 24 rule(s) over 49 condition(s); 988 pairs decided by a rule (988 match / 0 no_match), 2012 passed to the base score.
+Design: 315 pseudonymized records + 0 near-duplicate pairs, 8265 values replaced (leak-free); policy: 24 rule(s) over 52 condition(s); 827 pairs decided by a rule (827 match / 0 no_match), 2173 passed to the base score.
 
 | Rule-distilled reading | F1 | Precision | Recall |
 | --- | ---: | ---: | ---: |
 | Best operating point (weight bits) | 0.9437 | 0.9459 | 0.9415 |
-| Fixed 0.5 probability cut | 0.9179 | 0.8676 | 0.9744 |
+| Fixed 0.5 probability cut | 0.9177 | 0.8672 | 0.9744 |
 
-- wikidataId exact >= 1 -> match (0.99) — 330 pair(s)
-- leiCode exact >= 1 -> match (0.98) — 14 pair(s)
-- imoNumber exact >= 1 -> match (0.98) — 29 pair(s)
-- innCode exact >= 1 -> match (0.97) — 105 pair(s)
-- ogrnCode exact >= 1 -> match (0.97) — 4 pair(s)
-- taxNumber exact >= 1 -> match (0.96) — 14 pair(s)
-- registrationNumber exact >= 1 -> match (0.95) — 31 pair(s)
-- passportNumber exact >= 1 -> match (0.95) — 12 pair(s)
-- idNumber exact >= 1 -> match (0.94) — 9 pair(s)
-- addressEntity exact >= 1 AND name token_set >= 0.7 -> match (0.93) — 19 pair(s)
-- name token_set >= 0.9 AND birthDate exact >= 1 -> match (0.92) — 237 pair(s)
-- name token_set >= 0.9 AND address token_set >= 0.8 -> match (0.9) — 56 pair(s)
-- firstName token_set >= 0.9 AND lastName token_set >= 0.9 AND birthDate exact >= 1 -> match (0.9) — 54 pair(s)
-- firstName token_set >= 0.9 AND lastName token_set >= 0.9 AND country exact >= 1 -> match (0.85) — 50 pair(s)
-- name token_set >= 0.85 AND country exact >= 1 AND programId token_set >= 0.8 -> match (0.85) — 13 pair(s)
-- email exact >= 1 -> match (0.9) — 8 pair(s)
-- phone exact >= 1 AND name token_set >= 0.7 -> match (0.88) — 0 pair(s)
-- website exact >= 1 AND name token_set >= 0.7 -> match (0.88) — 0 pair(s)
-- name token_set >= 0.9 AND birthDate date_diff >= 0.95 -> match (0.85) — 1 pair(s)
-- name token_set >= 0.8 AND birthDate exact >= 1 AND country exact >= 1 -> match (0.88) — 2 pair(s)
-- name token_set >= 0.95 AND birthDate exact >= 1 AND gender exact >= 1 -> match (0.9) — 0 pair(s)
-- name token_set >= 0.9 AND birthDate exact >= 1 AND country exact >= 1 AND gender exact >= 1 -> match (0.92) — 0 pair(s)
-- name token_set >= 0.85 AND birthDate exact >= 1 AND country exact >= 1 AND gender exact >= 1 -> match (0.9) — 0 pair(s)
-- name token_set >= 0.8 AND birthDate exact >= 1 AND country exact >= 1 AND gender exact >= 1 -> match (0.88) — 0 pair(s)
+- registrationNumber exact >= 1 -> match (0.97) — 85 pair(s)
+- taxNumber exact >= 1 -> match (0.96) — 22 pair(s)
+- innCode exact >= 1 -> match (0.96) — 73 pair(s)
+- ogrnCode exact >= 1 -> match (0.96) — 4 pair(s)
+- passportNumber exact >= 1 -> match (0.95) — 28 pair(s)
+- idNumber exact >= 1 -> match (0.95) — 15 pair(s)
+- imoNumber exact >= 1 -> match (0.95) — 29 pair(s)
+- leiCode exact >= 1 -> match (0.95) — 4 pair(s)
+- email exact >= 1 -> match (0.94) — 25 pair(s)
+- website exact >= 1 -> match (0.93) — 17 pair(s)
+- addressEntity exact >= 1 -> match (0.93) — 30 pair(s)
+- name token_set >= 0.9 AND birthDate exact >= 1 -> match (0.93) — 312 pair(s)
+- name token_set >= 0.9 AND country exact >= 1 AND address token_set >= 0.8 -> match (0.92) — 30 pair(s)
+- firstName token_set >= 0.9 AND lastName token_set >= 0.9 AND birthDate exact >= 1 -> match (0.92) — 107 pair(s)
+- firstName token_set >= 0.9 AND lastName token_set >= 0.9 AND country exact >= 1 AND birthPlace token_set >= 0.8 -> match (0.9) — 0 pair(s)
+- name token_set >= 0.85 AND programId token_set >= 0.8 AND country exact >= 1 -> match (0.88) — 14 pair(s)
+- address token_set >= 0.9 AND country exact >= 1 AND name token_set >= 0.7 -> match (0.87) — 4 pair(s)
+- name token_set >= 0.9 AND birthDate date_diff <= 0.01 -> match (0.86) — 14 pair(s)
+- firstName token_set >= 0.85 AND lastName token_set >= 0.85 AND birthDate date_diff <= 0.01 -> match (0.85) — 10 pair(s)
+- name token_set >= 0.8 AND birthDate exact >= 1 AND country exact >= 1 -> match (0.84) — 4 pair(s)
+- name token_set >= 0.8 AND birthDate exact >= 1 AND country exact >= 1 AND gender exact >= 1 -> no_match (0.6) — 0 pair(s)
+- name token_set >= 0.8 AND birthDate exact >= 1 AND country exact >= 1 AND birthPlace token_set >= 0.8 -> match (0.82) — 0 pair(s)
+- name token_set >= 0.75 AND address token_set >= 0.8 AND country exact >= 1 -> match (0.8) — 0 pair(s)
+- name token_set >= 0.75 AND birthDate exact >= 1 AND country exact >= 1 AND address token_set >= 0.7 -> match (0.78) — 0 pair(s)
 
-Design cost: 602906 prompt + 1440 completion tokens = $0.169354 for 3000 pairs (inference tokens: 0).
+Design cost: 80512 prompt + 1512 completion tokens = $0.023114 for 3000 pairs (inference tokens: 0).
 
 ### Named-entity subset (both endpoints have a name caption, not a schema label)
 

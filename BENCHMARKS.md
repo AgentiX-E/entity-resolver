@@ -5823,7 +5823,7 @@ zero-token executor:
 
 **Measured readings.** All boards ran on the dispatch-only
 `Rule-Distillation Arm` workflow (`.github/workflows/rule-distill-arm.yml`,
-7 inputs; `deepseek-chat`, 400 records / 100 pairs / seed 20261228), one
+13 inputs; `deepseek-chat`, 400 records / 100 pairs / seed 20261228), one
 design call per split:
 
 | Board | Base zero-token | Rule-distilled best | Rule-distilled 0.5 cut | Design cost | Fired / passed |
@@ -5873,12 +5873,78 @@ design call per split:
   call cost $0.0012 against $0.0061 cold, about 5x lower). The arm is opt-in,
   off by default, and the product default does not change.
 
+### Design payload projection (i142)
+
+The 602,906-token analyst prompt was mostly long alias and address lists.
+`distillRulePolicy` now projects records *before* pseudonymization:
+`fields` keeps an allowlist, `maxValueChars` (default 80) caps strings by
+code point (surrogate pairs never split), `maxArrayItems` (default 4) caps
+arrays, and `maxPayloadChars` (default 160,000) trims the serialized payload
+by dropping trailing pairs, then trailing records; nested objects recurse.
+The result carries a `projection` report (`droppedRecords`, `droppedPairs`,
+`payloadCharacters`, `withinBudget`), and the benchmark flags are
+`--rule-distill-fields`, `--rule-distill-max-value-chars` and
+`--rule-distill-max-payload-chars`.
+
+Re-running the analyst split at the same seed changed the cost by **-86.6%**
+and the reading not at all (run `52245565060`):
+
+| Board | Prompt + completion before | Prompt + completion after | Cost before → after | Sent sample | Best F1 | 0.5-cut F1 |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| OpenSanctions analyst | 602,906 + 1,440 tok | **80,512 + 1,512 tok** | $0.169354 → **$0.023114** | 315 of 400 records, 0 of 100 pairs (payload 159,738 chars) | **0.943716** | 0.917653 (was 0.917903) |
+| OpenSanctions script_eval | 753,336 + 1,654 tok | **82,078 + 1,307 tok** | $0.211564 → **$0.023466** | 264 of 400 records, 0 of 100 pairs (payload 159,832 chars) | **0.947007** | 0.911247 (= base) |
+
+The truncation cost 85 of 400 records and every evidence pair on the analyst
+split (136 records on script_eval) and still returned the same best F1 on both
+splits (-86.6% / -89.1% tokens), confirming that the long tail of
+OpenSanctions attributes is not what the design call used.
+
+### Identity-card anchored semantic execution (i142)
+
+The previous iteration located the Blueprint gap in *semantic* execution: the
+paper runs a local model against the identity card, not a threshold list.
+The product now supports that execution path without a second abstraction:
+`scoreWithLLM` and `runBoundaryGate` accept `promptStyle: 'anchored'` plus
+the `identityCard` produced by `distillRulePolicy` (a non-empty card is
+required before any request is made). `benchmarks/lib/blueprint-semantic-arm.ts`
+executes the card on TGTM: the `candidates` pairs closest to the fixed 0.5
+base cut on both sides are read label-freely, their anchored verdicts replace
+the base probability (`mode: 'replace'`) and every other pair is untouched;
+the run is bounded by `tokenBudget` (default 200,000).
+
+| TGTM arm (`deepseek-chat`) | Candidates | Evaluated | Best accuracy (rank) | 0.5-cut accuracy | Tokens (prompt + completion) | Cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Base zero-token | — | — | 0.8475 (rank 11) | 0.7575 | 0 | $0 |
+| Anchored semantic | 160 | 160 | **0.8481** (rank 10) | 0.7719 (+0.0144) | 29,465 + 7,751 | $0.006300 |
+| Anchored semantic | 400 | 400 | **0.8475** (rank 10 tie) | **0.8050** (+0.0475) | 83,839 + 21,348 | $0.017723 |
+
+- **The anchor helps calibration, not the best point.** At 400 candidates the
+  fixed 0.5 cut gains +4.75 accuracy points (recall 0.95, precision 0.70) for
+  $0.018, but the best operating point equals the base 0.8475: rewriting the
+  calibrated posterior with model verdicts re-ranks pairs rather than adding
+  evidence the Fellegi-Sunter score lacked. This is the same lesson as
+  `mode: 'replace'` in the gate section.
+- **The run is cheap and bounded.** 37,216 tokens for 160 candidates and
+  105,187 for 400, both inside the 200,000 / 250,000 token budgets; the
+  design call that produced the card was the same one-rule call ($0.0061) and
+  no extra design tokens were spent (`--blueprint-semantic=1` reuses the
+  identity card of `--rule-distill=1` on the same run).
+- **What remains for SOTA.** Blueprint's record and entity rounds use the
+  card to decide *which* pairs to compare (BM25 top-20 record round, blocking
+  keys entity round, merge never revoked). A pairwise board gives every pair
+  in advance, so our arm measures the decision accuracy of the anchor, not
+  the candidate-generation/merge machinery; that machinery is the next arm.
+
 Artifacts: `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`,
+`benchmarks/output/tgtm-company-semantic-160-report.{json,md}`,
 `benchmarks/output/opensanctions-analyst-rule-distill-report.{json,md}`,
 `benchmarks/output/opensanctions-script_eval-rule-distill-report.{json,md}`.
 Tests: `packages/entity-resolver/src/__tests__/pipeline/rule-distill.test.ts`
-(30 tests; `rule-distill.ts` 100/100/100/100 coverage) and
-`benchmarks/__tests__/rule-distill.test.ts` (10 tests).
+(34 tests; `rule-distill.ts` 100/100/100/100 coverage),
+`packages/entity-resolver/src/__tests__/llm/prompt-style.test.ts` (8 tests),
+`packages/entity-resolver/src/__tests__/pipeline/boundary-gate.test.ts`
+(106 tests), `benchmarks/__tests__/rule-distill.test.ts` (12 tests) and
+`benchmarks/__tests__/blueprint-semantic.test.ts` (8 tests).
 
 ---
 
