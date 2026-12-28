@@ -61,7 +61,9 @@ export interface BlueprintRoundsArmOptions {
   /** Per-value code-point cap of anchored decision prompts (default 80). */
   readonly decisionMaxValueChars?: number;
   /** Anchored decision prompt style (default `plain`). */
-  readonly promptStyle?: 'plain' | 'codes';
+  readonly promptStyle?: 'plain' | 'codes' | 'full';
+  /** Ask the design call for the structured four-part identity card (default false). */
+  readonly structuredCard?: boolean;
   /** Append code signatures in the `codes` style (default true). */
   readonly codeHints?: boolean;
   /** Decide every unordered record pair once from the first list that names it (default false). */
@@ -215,9 +217,10 @@ export interface BlueprintRoundsReading {
   readonly candidateCap: number;
   readonly selectivity: number;
   readonly anchoredPrompt: {
-    readonly style: 'plain' | 'codes';
+    readonly style: 'plain' | 'codes' | 'full';
     readonly codeHints: boolean;
     readonly maxValueChars: number;
+    readonly cardStyle: 'sentence' | 'structured';
   };
   readonly pairDedupe: boolean;
   readonly recordRound: RoundClusterReading;
@@ -560,7 +563,7 @@ async function resolveTasks(
     readonly concurrency: number;
     readonly maxTokens: number;
     readonly maxValueChars: number;
-    readonly promptStyle: 'plain' | 'codes';
+    readonly promptStyle: 'plain' | 'codes' | 'full';
     readonly codeHints: boolean;
   },
 ): Promise<{ usage: CallUsageTotals; fatalError?: unknown }> {
@@ -876,12 +879,13 @@ export async function runBlueprintRoundsArm(
   const decisionMaxTokens = options.decisionMaxTokens ?? 200;
   const decisionMaxValueChars = options.decisionMaxValueChars ?? 80;
   const promptStyle = options.promptStyle ?? 'plain';
-  if (promptStyle !== 'plain' && promptStyle !== 'codes') {
+  if (promptStyle !== 'plain' && promptStyle !== 'codes' && promptStyle !== 'full') {
     throw new Error(
-      `blueprint rounds arm: promptStyle must be plain or codes, got "${promptStyle}"`,
+      `blueprint rounds arm: promptStyle must be plain, codes or full, got "${promptStyle}"`,
     );
   }
   const codeHints = options.codeHints ?? true;
+  const cardStyle = options.structuredCard === true ? 'structured' : 'sentence';
   const pairDedupe = options.pairDedupe ?? false;
   const designRecords = options.designRecords ?? 200;
   const designMergedPairCap = options.designMergedPairCap ?? 1000;
@@ -947,6 +951,7 @@ export async function runBlueprintRoundsArm(
       seed,
       maxTokens: designMaxTokens,
       maxValueChars: designMaxValueChars,
+      cardStyle,
     }),
   )) as any;
   const identityCard = rulePolicy.policy.identityCard as string;
@@ -1348,7 +1353,12 @@ export async function runBlueprintRoundsArm(
     neighbourK,
     candidateCap,
     selectivity,
-    anchoredPrompt: { style: promptStyle, codeHints, maxValueChars: decisionMaxValueChars },
+    anchoredPrompt: {
+      style: promptStyle,
+      codeHints,
+      maxValueChars: decisionMaxValueChars,
+      cardStyle,
+    },
     pairDedupe,
     recordRound: {
       ...recordRound.reading,
@@ -1494,6 +1504,7 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
   lines.push(
     `Protocol notes: anchored decisions return a candidate subset applied locally; representatives are the deterministic longest-value merge of each cluster; ` +
       `anchored prompt ${reading.anchoredPrompt.style} style with ${reading.anchoredPrompt.codeHints ? 'code signatures' : 'no code signatures'} and a ${reading.anchoredPrompt.maxValueChars}-character value cap; ` +
+      `identity card ${reading.anchoredPrompt.cardStyle} style; ` +
       `record-round pair dedupe ${reading.pairDedupe ? 'on (each unordered pair decided once)' : 'off (each list decided independently)'}; ` +
       `entity-round candidate lists rank by shared selective keys then by the maximum record-round BM25 score over member pairs (the paper's blocker-score tie-break); the token budget stopped early: ${reading.stoppedForBudget ? 'yes' : 'no'}; ` +
       `wall time ${(reading.wallMs / 1000).toFixed(1)} s.`,

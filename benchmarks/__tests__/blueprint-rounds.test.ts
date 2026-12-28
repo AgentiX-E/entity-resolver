@@ -434,7 +434,12 @@ describe('runBlueprintRoundsArm', () => {
     expect(reading.evaluation.reachHits).toBe(3);
     expect(reading.evaluation.reachRecordRoundHits).toBe(3);
     expect(reading.evaluation.reachEntityRoundHits).toBe(2);
-    expect(reading.anchoredPrompt).toEqual({ style: 'plain', codeHints: true, maxValueChars: 80 });
+    expect(reading.anchoredPrompt).toEqual({
+      style: 'plain',
+      codeHints: true,
+      maxValueChars: 80,
+      cardStyle: 'sentence',
+    });
     expect(reading.evaluationAfterRecordRound).toMatchObject({
       tp: 2,
       fp: 1,
@@ -507,7 +512,38 @@ describe('runBlueprintRoundsArm', () => {
       style: 'codes',
       codeHints: true,
       maxValueChars: 80,
+      cardStyle: 'sentence',
     });
+  });
+
+  it('sends the full prompt style and requests the structured identity card', async () => {
+    const stub = stubRounds();
+    const left = [{ id: '0', title: 'Alpha W100', brand: 'Acme', description: 'A widget' }];
+    const right = [{ id: '0', title: 'Alpha W100', brand: 'Acme', description: 'A widget' }];
+    const outcome = await runBlueprintRoundsArm(
+      left,
+      right,
+      [{ leftId: '0', rightId: '0', positive: true }],
+      { ...OPTIONS, promptStyle: 'full', structuredCard: true, designRecords: 1 },
+    );
+    const rules = stub.requests.find((request) => request.kind === 'rules')!;
+    const decision = stub.requests.find((request) => request.kind === 'decision')!;
+    expect(rules.system).toContain('IDENTIFIES:');
+    expect(rules.system).toContain('HARMLESS:');
+    expect(rules.system).toContain('VARIANT:');
+    expect(rules.system).toContain('SAME MEANS:');
+    expect(decision.system).toContain('takes precedence');
+    expect(decision.system).toContain('Identity card (apply it;');
+    expect(decision.user).not.toContain('codes=');
+    expect(outcome.reading.anchoredPrompt).toEqual({
+      style: 'full',
+      codeHints: true,
+      maxValueChars: 80,
+      cardStyle: 'structured',
+    });
+    expect(renderBlueprintRoundsMarkdown(outcome.reading)).toContain(
+      'identity card structured style',
+    );
   });
 
   it('stops before the first call when the token budget cannot fit a prompt', async () => {
@@ -562,6 +598,7 @@ describe('runBlueprintRoundsArm', () => {
       style: 'plain',
       codeHints: true,
       maxValueChars: 80,
+      cardStyle: 'sentence',
     });
     stubRoundsVariant();
     const zhipu = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
@@ -735,7 +772,7 @@ describe('runBlueprintRoundsArm', () => {
     ).rejects.toThrow(/concurrency/);
     await expect(
       runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, { ...OPTIONS, promptStyle: 'fancy' as never }),
-    ).rejects.toThrow(/promptStyle must be plain or codes/);
+    ).rejects.toThrow(/promptStyle must be plain, codes or full/);
   });
 });
 
@@ -992,6 +1029,19 @@ describe('blueprintRoundsOptionsFromFlags', () => {
     });
   });
 
+  it('parses the full prompt style and the structured card flag', () => {
+    const options = blueprintRoundsOptionsFromFlags(
+      (name) =>
+        ({
+          'blueprint-rounds': '1',
+          'blueprint-rounds-prompt-style': 'full',
+          'blueprint-rounds-structured-card': '1',
+        })[name],
+      { DEEPSEEK_API_KEY: 'k' },
+    );
+    expect(options).toMatchObject({ promptStyle: 'full', structuredCard: true });
+  });
+
   it('defaults the model per provider and validates required flags', () => {
     expect(
       blueprintRoundsOptionsFromFlags((name) => (name === 'blueprint-rounds' ? '1' : undefined), {
@@ -1047,7 +1097,7 @@ describe('blueprintRoundsOptionsFromFlags', () => {
           })[name],
         { DEEPSEEK_API_KEY: 'k' },
       ),
-    ).toThrow(/prompt-style must be plain or codes/);
+    ).toThrow(/prompt-style must be plain, codes or full/);
   });
 });
 

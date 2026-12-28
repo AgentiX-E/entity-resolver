@@ -93,9 +93,14 @@ export function blueprintRoundsOptionsFromFlags(
     undefined,
   );
   const promptStyleRaw = readFlag('blueprint-rounds-prompt-style');
-  if (promptStyleRaw !== undefined && promptStyleRaw !== 'plain' && promptStyleRaw !== 'codes') {
+  if (
+    promptStyleRaw !== undefined &&
+    promptStyleRaw !== 'plain' &&
+    promptStyleRaw !== 'codes' &&
+    promptStyleRaw !== 'full'
+  ) {
     throw new Error(
-      `--blueprint-rounds-prompt-style must be plain or codes, got "${promptStyleRaw}"`,
+      `--blueprint-rounds-prompt-style must be plain, codes or full, got "${promptStyleRaw}"`,
     );
   }
   const designRecords = positiveInt(readFlag, 'blueprint-rounds-design-records', undefined);
@@ -119,6 +124,7 @@ export function blueprintRoundsOptionsFromFlags(
     ...(decisionMaxValueChars === undefined ? {} : { decisionMaxValueChars }),
     ...(promptStyleRaw === undefined ? {} : { promptStyle: promptStyleRaw }),
     codeHints: toggle(readFlag, 'blueprint-rounds-code-hints', true),
+    structuredCard: toggle(readFlag, 'blueprint-rounds-structured-card', false),
     pairDedupe: toggle(readFlag, 'blueprint-rounds-pair-dedupe', false),
     ...(designRecords === undefined ? {} : { designRecords }),
     ...(designMaxTokens === undefined ? {} : { designMaxTokens }),
