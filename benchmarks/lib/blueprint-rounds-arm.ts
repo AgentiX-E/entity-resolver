@@ -1,4 +1,4 @@
-import { withDesignRetry } from './design-retry.js';
+import { designRetryTemperature, withDesignRetry } from './design-retry.js';
 /**
  * Blueprint-style two-round execution arm on WDC Block small.
  *
@@ -649,8 +649,9 @@ export async function runBlueprintRoundsArm(
 
   // 2. DesignRules: one hosted call over pseudonymized records -> identity card.
   const designSample = strideSample(contentRecords, Math.min(contentRecords.length, 400));
-  const rulePolicy = (await withDesignRetry(() =>
+  const rulePolicy = (await withDesignRetry((attempt) =>
     core.distillRulePolicy(provider, {
+      temperature: designRetryTemperature(attempt),
       records: designSample,
       fields: designFields,
       seed,
@@ -722,8 +723,9 @@ export async function runBlueprintRoundsArm(
     mergedPairCap: designMergedPairCap,
     seed,
   });
-  const designResult = (await withDesignRetry(() =>
+  const designResult = (await withDesignRetry((attempt) =>
     core.designBlockingKeys(provider, {
+      temperature: designRetryTemperature(attempt),
       records: evidence.randomRecords,
       mergedPairs: evidence.mergedPairs,
       keptApartPairs: evidence.keptApartPairs,

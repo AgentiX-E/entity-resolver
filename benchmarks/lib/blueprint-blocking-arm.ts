@@ -1,4 +1,4 @@
-import { withDesignRetry } from './design-retry.js';
+import { designRetryTemperature, withDesignRetry } from './design-retry.js';
 /**
  * Blueprint-style blocking design arm.
  *
@@ -225,8 +225,9 @@ export async function runBlueprintBlockingArm(
     apiKey: options.apiKey,
     ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
   });
-  const result = (await withDesignRetry(() =>
+  const result = (await withDesignRetry((attempt) =>
     core.distillRulePolicy(provider, {
+      temperature: designRetryTemperature(attempt),
       records: sample,
       ...(options.maxRecords === undefined ? {} : { maxRecords: options.maxRecords }),
       ...(options.seed === undefined ? {} : { seed: options.seed }),

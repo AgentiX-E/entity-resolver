@@ -1,4 +1,4 @@
-import { withDesignRetry } from './design-retry.js';
+import { designRetryTemperature, withDesignRetry } from './design-retry.js';
 /**
  * Blueprint-style rule-distillation arm for the pair-wise boards.
  *
@@ -301,8 +301,9 @@ export async function applyRuleDistillation(
   }
   const records = shuffled([...unique.values()], seed);
   const pairs = selectNearDuplicatePairs(left, right, maxPairs, seed);
-  const result = (await withDesignRetry(() =>
+  const result = (await withDesignRetry((attempt) =>
     core.distillRulePolicy(provider, {
+      temperature: designRetryTemperature(attempt),
       records,
       pairs,
       maxRecords,

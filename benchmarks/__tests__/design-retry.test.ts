@@ -1,7 +1,12 @@
 // Tests for the design-call retry helper: only invalid completions retry.
 
 import { describe, it, expect } from 'vitest';
-import { DESIGN_RETRY_ATTEMPTS, withDesignRetry } from '../lib/design-retry.js';
+import {
+  DESIGN_RETRY_ATTEMPTS,
+  DESIGN_RETRY_TEMPERATURE,
+  designRetryTemperature,
+  withDesignRetry,
+} from '../lib/design-retry.js';
 
 function invalidCompletion(): Error & { code: string } {
   return Object.assign(new Error('rules: must hold at most 24 rules'), {
@@ -60,5 +65,23 @@ describe('withDesignRetry', () => {
     await expect(withDesignRetry(async () => 'x', { attempts: 0 })).rejects.toThrow(
       /positive integer/,
     );
+  });
+});
+
+describe('designRetryTemperature', () => {
+  it('starts deterministic and warms only retries', () => {
+    expect(designRetryTemperature(1)).toBe(0);
+    expect(designRetryTemperature(2)).toBe(DESIGN_RETRY_TEMPERATURE);
+    expect(designRetryTemperature(3)).toBe(DESIGN_RETRY_TEMPERATURE);
+  });
+
+  it('passes the attempt number to the wrapped call', async () => {
+    const seen: number[] = [];
+    await withDesignRetry(async (attempt) => {
+      seen.push(attempt);
+      if (attempt < 2) throw invalidCompletion();
+      return attempt;
+    });
+    expect(seen).toEqual([1, 2]);
   });
 });
