@@ -584,7 +584,7 @@ export async function runBlueprintRoundsArm(
   const decisionMaxValueChars = options.decisionMaxValueChars ?? 80;
   const designRecords = options.designRecords ?? 200;
   const designMergedPairCap = options.designMergedPairCap ?? 1000;
-  const designMaxTokens = options.designMaxTokens ?? 1200;
+  const designMaxTokens = options.designMaxTokens ?? 2000;
   const designMaxValueChars = options.designMaxValueChars ?? 80;
   const seed = options.seed ?? 20261228;
   const recordRoundEnabled = options.recordRound !== false;
