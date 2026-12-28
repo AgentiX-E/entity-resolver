@@ -1,3 +1,4 @@
+import { withDesignRetry } from './design-retry.js';
 /**
  * Blueprint-style two-round execution arm on WDC Block small.
  *
@@ -638,13 +639,15 @@ export async function runBlueprintRoundsArm(
 
   // 2. DesignRules: one hosted call over pseudonymized records -> identity card.
   const designSample = strideSample(contentRecords, Math.min(contentRecords.length, 400));
-  const rulePolicy = await core.distillRulePolicy(provider, {
-    records: designSample,
-    fields: designFields,
-    seed,
-    maxTokens: designMaxTokens,
-    maxValueChars: designMaxValueChars,
-  });
+  const rulePolicy = (await withDesignRetry(() =>
+    core.distillRulePolicy(provider, {
+      records: designSample,
+      fields: designFields,
+      seed,
+      maxTokens: designMaxTokens,
+      maxValueChars: designMaxValueChars,
+    }),
+  )) as any;
   const identityCard = rulePolicy.policy.identityCard as string;
   const pricing = core.PROVIDER_PRESETS[providerKind].pricing;
   const design1CostUSD = core.estimateCostUsd(rulePolicy.usage, pricing) as number;
@@ -709,15 +712,17 @@ export async function runBlueprintRoundsArm(
     mergedPairCap: designMergedPairCap,
     seed,
   });
-  const designResult = await core.designBlockingKeys(provider, {
-    records: evidence.randomRecords,
-    mergedPairs: evidence.mergedPairs,
-    keptApartPairs: evidence.keptApartPairs,
-    seed: options.designSeed ?? seed,
-    fields: designFields,
-    maxTokens: designMaxTokens,
-    maxValueChars: designMaxValueChars,
-  });
+  const designResult = (await withDesignRetry(() =>
+    core.designBlockingKeys(provider, {
+      records: evidence.randomRecords,
+      mergedPairs: evidence.mergedPairs,
+      keptApartPairs: evidence.keptApartPairs,
+      seed: options.designSeed ?? seed,
+      fields: designFields,
+      maxTokens: designMaxTokens,
+      maxValueChars: designMaxValueChars,
+    }),
+  )) as any;
   const designUsage: CallUsageTotals = emptyUsage();
   designUsage.calls = 1;
   addUsage(designUsage, designResult.usage);

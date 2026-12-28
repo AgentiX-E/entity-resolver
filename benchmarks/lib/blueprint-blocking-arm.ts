@@ -1,3 +1,4 @@
+import { withDesignRetry } from './design-retry.js';
 /**
  * Blueprint-style blocking design arm.
  *
@@ -224,15 +225,19 @@ export async function runBlueprintBlockingArm(
     apiKey: options.apiKey,
     ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
   });
-  const result = await core.distillRulePolicy(provider, {
-    records: sample,
-    ...(options.maxRecords === undefined ? {} : { maxRecords: options.maxRecords }),
-    ...(options.seed === undefined ? {} : { seed: options.seed }),
-    ...(options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens }),
-    fields: designFields,
-    ...(options.maxValueChars === undefined ? {} : { maxValueChars: options.maxValueChars }),
-    ...(options.maxPayloadChars === undefined ? {} : { maxPayloadChars: options.maxPayloadChars }),
-  });
+  const result = (await withDesignRetry(() =>
+    core.distillRulePolicy(provider, {
+      records: sample,
+      ...(options.maxRecords === undefined ? {} : { maxRecords: options.maxRecords }),
+      ...(options.seed === undefined ? {} : { seed: options.seed }),
+      ...(options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens }),
+      fields: designFields,
+      ...(options.maxValueChars === undefined ? {} : { maxValueChars: options.maxValueChars }),
+      ...(options.maxPayloadChars === undefined
+        ? {}
+        : { maxPayloadChars: options.maxPayloadChars }),
+    }),
+  )) as any;
   const returnedKeys = (result.policy.blockingKeys ?? []) as readonly {
     readonly field: string;
     readonly mode: string;

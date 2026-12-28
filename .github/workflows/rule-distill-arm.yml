@@ -56,7 +56,7 @@ on:
         default: '160'
       blueprint_semantic_token_budget:
         description: 'Token budget of the semantic arm (prompt + completion)'
-        default: '200000'
+        default: '2000000'
       opensanctions_semantic_candidates:
         description: 'Comma-separated candidate sizes of the OpenSanctions anchored replay'
         default: '400,800'
@@ -118,7 +118,7 @@ jobs:
       RULE_DISTILL_MAX_PAYLOAD_CHARS: ${{ github.event.inputs.rule_distill_max_payload_chars || '160000' }}
       BLUEPRINT_SEMANTIC: ${{ github.event.inputs.blueprint_semantic || '0' }}
       BLUEPRINT_SEMANTIC_CANDIDATES: ${{ github.event.inputs.blueprint_semantic_candidates || '160' }}
-      BLUEPRINT_SEMANTIC_TOKEN_BUDGET: ${{ github.event.inputs.blueprint_semantic_token_budget || '200000' }}
+      BLUEPRINT_SEMANTIC_TOKEN_BUDGET: ${{ github.event.inputs.blueprint_semantic_token_budget || '2000000' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -192,7 +192,7 @@ jobs:
       RULE_DISTILL_MAX_VALUE_CHARS: ${{ github.event.inputs.rule_distill_max_value_chars || '80' }}
       RULE_DISTILL_MAX_PAYLOAD_CHARS: ${{ github.event.inputs.rule_distill_max_payload_chars || '160000' }}
       BLUEPRINT_SEMANTIC: ${{ github.event.inputs.blueprint_semantic || '0' }}
-      BLUEPRINT_SEMANTIC_TOKEN_BUDGET: ${{ github.event.inputs.blueprint_semantic_token_budget || '200000' }}
+      BLUEPRINT_SEMANTIC_TOKEN_BUDGET: ${{ github.event.inputs.blueprint_semantic_token_budget || '2000000' }}
       OPENSANCTIONS_SEMANTIC_CANDIDATES: ${{ github.event.inputs.opensanctions_semantic_candidates || '400,800' }}
     steps:
       - uses: actions/checkout@v7

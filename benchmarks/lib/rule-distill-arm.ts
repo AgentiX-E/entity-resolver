@@ -1,3 +1,4 @@
+import { withDesignRetry } from './design-retry.js';
 /**
  * Blueprint-style rule-distillation arm for the pair-wise boards.
  *
@@ -273,17 +274,21 @@ export async function applyRuleDistillation(
   }
   const records = shuffled([...unique.values()], seed);
   const pairs = selectNearDuplicatePairs(left, right, maxPairs, seed);
-  const result = await core.distillRulePolicy(provider, {
-    records,
-    pairs,
-    maxRecords,
-    maxPairs,
-    seed,
-    ...(options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens }),
-    ...(options.fields === undefined ? {} : { fields: options.fields }),
-    ...(options.maxValueChars === undefined ? {} : { maxValueChars: options.maxValueChars }),
-    ...(options.maxPayloadChars === undefined ? {} : { maxPayloadChars: options.maxPayloadChars }),
-  });
+  const result = (await withDesignRetry(() =>
+    core.distillRulePolicy(provider, {
+      records,
+      pairs,
+      maxRecords,
+      maxPairs,
+      seed,
+      ...(options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens }),
+      ...(options.fields === undefined ? {} : { fields: options.fields }),
+      ...(options.maxValueChars === undefined ? {} : { maxValueChars: options.maxValueChars }),
+      ...(options.maxPayloadChars === undefined
+        ? {}
+        : { maxPayloadChars: options.maxPayloadChars }),
+    }),
+  )) as any;
   const policy = result.policy as RuleDistillArmOutcome['policy'];
   const ruleHits = policy.rules.map(() => 0);
   const probabilities: number[] = [];
