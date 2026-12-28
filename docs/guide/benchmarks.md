@@ -220,6 +220,10 @@ The linkage corpora live under `benchmarks/datasets/`:
 - **Chinese-Variants**, **Japanese-Korean-Variants**, **Chinese-Field-Ambiguity**
   — repository-authored script-variant corpora with generators under
   `benchmarks/datasets/*/generate.py`.
+- **Chinese-Glyph-Variants** — deterministic glyph-confusion corpus (480 rows,
+  180 true pairs: name/org OCR-style glyph errors, 8 opaque pairs, glyph twins,
+  same-organisation and unrelated distractors) with provenance in
+  `benchmarks/datasets/chinese-glyph-variants/SOURCE.md`.
 - **Chinese-Hospital-Aliases** — real-world alias corpus with provenance in
   `benchmarks/datasets/chinese-hospital-aliases/SOURCE.md`.
 

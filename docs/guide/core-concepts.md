@@ -215,6 +215,18 @@ phonetic units, so two companies sharing a city and prefix (`西安盛世建材`
 `西安盛世电子`, 0.5) stay apart. It is registered on the SQL pipeline the same
 way as `cjk_pinyin`.
 
+OCR and scanner noise land on visually confusable characters (`侯`/`候`,
+`陈`/`阵`, `未`/`末`, `清`/`请`) whose pinyin differs and whose surface
+bigrams share nothing. `cjk_stroke` compares the characters' stroke sequences
+from an embedded 20,901-character decomposition table (Traditional → Simplified
+folded, punctuation ignored): equal strokes score 1, `1 - editDistance /
+longestSequence` otherwise, averaged over the best alignment offset. A
+two-character name differing only in `侯`/`候` scores 0.95; an unrelated
+substitution scores near 0.5. Pair it with the `stroke` blocking transform,
+which emits each Hanzi character's stroke sequence and every single-stroke
+deletion as `hz…` tokens so a one-stroke pair shares a blocking key without
+sharing any character or pinyin syllable.
+
 ### ③ Matching: Fellegi-Sunter Model
 
 The core matching engine implements the **Fellegi-Sunter probabilistic model** with EM (Expectation-Maximization) parameter estimation:
@@ -307,16 +319,17 @@ const probability = weightToProbability(weight.aggregateWeight);
 | 14  | `digit_token_set`     | Identifier| Jaccard over runs of 2+ digits (model codes)|
 | 15  | `cjk_pinyin`          | Text      | Hanzi/pinyin and kana/Hangul romanisation  |
 | 16  | `cjk_org`             | Text      | Cross-script organisation brand-core match |
-| 17  | `tfidf_cosine`        | Text      | TF-IDF cosine similarity                   |
-| 18  | `qgram_tfidf`         | Text      | Q-gram TF-IDF (legacy alias)               |
-| 19  | `qgram_jaccard`       | Text      | Q-gram Jaccard                             |
-| 20  | `ensemble`            | Composite | Weighted ensemble of multiple scorers      |
-| 21  | `numeric_diff`        | Numeric   | Normalized numeric difference              |
-| 22  | `date_diff`           | Date      | Date difference in days                    |
-| 23  | `boolean_match`       | Boolean   | Boolean equality                           |
-| 24  | `radial`              | Numeric   | Radial distance for geospatial coordinates |
+| 17  | `cjk_stroke`          | Text      | CJK glyph/stroke sequence similarity       |
+| 18  | `tfidf_cosine`        | Text      | TF-IDF cosine similarity                   |
+| 19  | `qgram_tfidf`         | Text      | Q-gram TF-IDF (legacy alias)               |
+| 20  | `qgram_jaccard`       | Text      | Q-gram Jaccard                             |
+| 21  | `ensemble`            | Composite | Weighted ensemble of multiple scorers      |
+| 22  | `numeric_diff`        | Numeric   | Normalized numeric difference              |
+| 23  | `date_diff`           | Date      | Date difference in days                    |
+| 24  | `boolean_match`       | Boolean   | Boolean equality                           |
+| 25  | `radial`              | Numeric   | Radial distance for geospatial coordinates |
 
-24 entries, 23 distinct measures (`qgram_tfidf` is a legacy alias for
+25 entries, 24 distinct measures (`qgram_tfidf` is a legacy alias for
 `qgram_jaccard`).
 
 Two further comparisons are pipeline-fitted and therefore not in the registry:

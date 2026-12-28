@@ -242,6 +242,9 @@ export type { TransliterationFolds } from './preprocessing/romanization.js';
 export { transliterateToLatin } from './preprocessing/transliteration.js';
 export { compactBoundaryText, pinyinBlockingText } from './preprocessing/blocking-expansions.js';
 
+// CJK glyph/stroke similarity and stroke blocking keys
+export { cjkStrokeSimilarity, strokeBlockingText, strokeSequence } from './preprocessing/stroke.js';
+
 // Fellegi-Sunter Probability Model
 export type { FSParameters } from './fellegi-sunter/parameters.js';
 export {

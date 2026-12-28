@@ -164,6 +164,7 @@ Choose the right scorer for each field type. The scorer determines how similarit
 | Chinese Names (script / romanisation variants) | `cjk_pinyin` | Bridges Hanzi, pinyin, homophones and Traditional/Simplified spellings |
 | Japanese / Korean Names (script / romanisation variants) | `cjk_pinyin` | Bridges kana, Hepburn romaji, Hangul and Revised/conventional Romanization in either name order |
 | CJK Organisations (script / legal-form / abbreviation variants) | `cjk_org` | Strips legal forms, splits alias components, romanises and compares brand cores; abbreviations match at unit boundaries, shared prefixes and conflicting ordinals/branches do not |
+| CJK Names / Brands (OCR glyph confusions, missed or added strokes) | `cjk_stroke` | Compares per-character stroke sequences from the embedded decomposition table; pair with `stroke` blocking on name/organisation so one-stroke pairs share a key without sharing a character |
 | CJK Text (addresses, titles, descriptions) | `token_set` or `idf_cosine` (Hanzi) or `cjk_pinyin` (Kana/Hangul) | CJK bigrams plus Traditional → Simplified folding; `jaro_winkler`/`levenshtein` remain character-level fallbacks |
 
 ### Configuration Examples
@@ -296,7 +297,10 @@ transform builds one compact key from kana, Hangul and romaji (`ミナトデン�
 `Minato Denki`, `MinatoDenki`); `cjk_pinyin` scores names across Hanzi/pinyin,
 kana/romaji and Hangul/Revised or conventional Romanization in either order,
 including homophones, long-vowel spellings and transliteration typos; and
-`cjk_org` compares organisation brand cores after stripping legal forms and
+`cjk_stroke` measures visual stroke-sequence similarity for OCR-style glyph
+confusions (`侯`/`候`, `未`/`末`, `陈`/`阵`) and the `stroke` blocking transform
+gives each Hanzi its stroke sequence and single-stroke deletions as `hz…`
+keys; `cjk_org` compares organisation brand cores after stripping legal forms and
 romanising (`上海凌云科技股份有限公司` vs `Shanghai Lingyun Keji`,
 `联信信息` vs `广州联信信息有限责任公司`), which also keeps two companies sharing
 a prefix apart (`西安盛世建材` vs `西安盛世电子`, 0.5). A production

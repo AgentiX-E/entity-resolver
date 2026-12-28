@@ -616,6 +616,10 @@ describe('resolveSqlScorerFn', () => {
     expect(resolveSqlScorerFn('cjk_org')).toBe('cjk_org');
   });
 
+  it('maps the stroke scorer to its registered scalar UDF', () => {
+    expect(resolveSqlScorerFn('cjk_stroke')).toBe('cjk_stroke');
+  });
+
   it('maps the organization-name ensemble to its registered scalar UDF', () => {
     expect(resolveSqlScorerFn('org_ensemble')).toBe('org_ensemble');
   });

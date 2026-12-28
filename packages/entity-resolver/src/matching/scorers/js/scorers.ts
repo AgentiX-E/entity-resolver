@@ -7,6 +7,7 @@ import type { FieldMetadata } from '../../../types/core.js';
 import { comparisonTokens, foldComparisonText } from '../../tokenize.js';
 import { organizationCore } from '../../org-name.js';
 import { cjkOrganizationSimilarity, cjkPinyinSimilarity } from '../../../preprocessing/pinyin.js';
+import { cjkStrokeSimilarity } from '../../../preprocessing/stroke.js';
 import {
   levenshteinSimilarity,
   damerauLevenshtein,
@@ -243,6 +244,21 @@ export const cjkOrganizationScorer: IScorer = {
   kernelized: false,
   score(a: unknown, b: unknown, _field: FieldMetadata): number {
     return cjkOrganizationSimilarity(a, b);
+  },
+};
+
+/**
+ * CJK glyph/stroke similarity — the visual signal for names and words written
+ * in Hanzi. Characters misread by OCR or changed by a missing/extra stroke
+ * (`候` for `侯`, `阵` for `陈`) sound unrelated, so `cjk_pinyin` scores them
+ * low; their stroke sequences stay close and this scorer separates them from
+ * unrelated characters. See `preprocessing/stroke.ts`.
+ */
+export const cjkStrokeScorer: IScorer = {
+  name: 'cjk_stroke',
+  kernelized: false,
+  score(a: unknown, b: unknown, _field: FieldMetadata): number {
+    return cjkStrokeSimilarity(a, b);
   },
 };
 
@@ -707,6 +723,7 @@ export const ALL_SCORERS: Readonly<Record<string, IScorer>> = Object.freeze({
   digit_token_set: digitTokenSetScorer,
   cjk_pinyin: cjkPinyinScorer,
   cjk_org: cjkOrganizationScorer,
+  cjk_stroke: cjkStrokeScorer,
   tfidf_cosine: tfidfCosineScorer,
   qgram_tfidf: qgramJaccardScorer, // legacy alias — use qgram_jaccard for clarity
   qgram_jaccard: qgramJaccardScorer,

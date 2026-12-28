@@ -186,15 +186,15 @@ Linkage rebases the right-hand pool's ids before prompting and maps the verdicts
 back, which is the same arithmetic the benchmark used to measure every linkage
 number.
 
-## Comparators (24 entries, 23 measures)
+## Comparators (25 entries, 24 measures)
 
-`exact`, `levenshtein`, `damerau_levenshtein`, `jaro`, `jaro_winkler`, `dice`, `jaccard`, `overlap`, `lcs`, `soundex`, `double_metaphone`, `token_sort`, `token_set`, `digit_token_set`, `cjk_pinyin`, `cjk_org`, `tfidf_cosine`, `qgram_tfidf`, `qgram_jaccard`, `ensemble`, `numeric_diff`, `date_diff`, `boolean_match`, `radial`.
+`exact`, `levenshtein`, `damerau_levenshtein`, `jaro`, `jaro_winkler`, `dice`, `jaccard`, `overlap`, `lcs`, `soundex`, `double_metaphone`, `token_sort`, `token_set`, `digit_token_set`, `cjk_pinyin`, `cjk_org`, `cjk_stroke`, `tfidf_cosine`, `qgram_tfidf`, `qgram_jaccard`, `ensemble`, `numeric_diff`, `date_diff`, `boolean_match`, `radial`.
 
 `digit_token_set` is the Jaccard index over the runs of two or more digits in
 two values (product model codes: `T111.417.37.441.05` vs `.06` scores 4/6, an
 exact code 1.0, a value without a two-digit run 0).
 
-Blocking transforms include `cjk_fold`, `cjk_romanize`, `transliterate` (Cyrillic, Greek, Arabic and Hebrew to lower-case Latin, punctuation and word boundaries preserved), `pinyin` (Hanzi runs to pinyin syllables plus a concatenated syllable token) and `compact_boundaries` (compact concatenations of digit-bearing two/three-word windows).
+Blocking transforms include `cjk_fold`, `cjk_romanize`, `transliterate` (Cyrillic, Greek, Arabic and Hebrew to lower-case Latin, punctuation and word boundaries preserved), `pinyin` (Hanzi runs to pinyin syllables plus a concatenated syllable token), `stroke` (per-Hanzi stroke sequences and single-stroke deletions prefixed `hz`) and `compact_boundaries` (compact concatenations of digit-bearing two/three-word windows).
 
 `idf_cosine` is a comparison available to configurations, resolved from corpus
 statistics rather than the registry (above). All token-level scorers share

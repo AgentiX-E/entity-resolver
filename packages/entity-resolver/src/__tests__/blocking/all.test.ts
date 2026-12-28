@@ -125,6 +125,13 @@ describe('applyBlockingTransforms', () => {
       'al smith',
     );
   });
+
+  it('appends stroke tokens with stroke', () => {
+    expect(applyBlockingTransforms('一', ['stroke'])).toBe('一 hzw');
+    const transformed = applyBlockingTransforms('张侯', ['stroke']);
+    expect(transformed.startsWith('张侯 hz')).toBe(true);
+    expect(transformed.split(' ')).toContain('hzoaqwowwon');
+  });
 });
 
 // ─── Standard Blocking ─────────────────────────────────────────

@@ -378,6 +378,30 @@ export const STANDARD_DATASETS: DatasetConfig[] = [
     },
   },
   {
+    // CJK glyph-variant linkage corpus: 240 left and 240 right records, 180
+    // true pairs whose name and/or organisation carries one OCR-style glyph
+    // error (a character replaced by a standard look-alike from 36 形近字
+    // groups), plus 60 distractors including glyph twins. Exercises the
+    // `cjk_stroke` scorer and the `stroke` blocking transform.
+    name: 'Chinese-Glyph-Variants',
+    mode: 'linkage',
+    recordCount: 480,
+    trueMatchCount: 180,
+    source: 'Generated fixture (deterministic, 36 glyph-confusion groups)',
+    leftPath: repoPath('benchmarks/datasets/chinese-glyph-variants/left.csv'),
+    rightPath: repoPath('benchmarks/datasets/chinese-glyph-variants/right.csv'),
+    mappingPath: repoPath('benchmarks/datasets/chinese-glyph-variants/perfect_mapping.csv'),
+    encoding: 'utf-8',
+    competitorFields: {
+      primary: 'name',
+      compare: [
+        { field: 'name', kind: 'jaroWinkler' },
+        { field: 'organization', kind: 'jaroWinkler' },
+        { field: 'city', kind: 'jaroWinkler' },
+      ],
+    },
+  },
+  {
     // Chinese per-field-ambiguity corpus: 20 groups of five entities. Within a
     // group all entities share four fields and differ only in the fifth
     // (name, organization, email, phone or city). Dropping a comparison leaves

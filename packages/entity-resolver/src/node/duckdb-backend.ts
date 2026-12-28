@@ -185,6 +185,7 @@ export class NodeDuckDBBackend implements ISqlBackend {
     if (
       name === 'cjk_pinyin' ||
       name === 'cjk_org' ||
+      name === 'cjk_stroke' ||
       name === 'org_ensemble' ||
       name === 'alias_set'
     ) {

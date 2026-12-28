@@ -131,6 +131,7 @@ are re-measured by the same harness on every run.
 | Amazon-Google | 4,589 | 1,300 | **0.5661** ±0.0000 | 0.4982 | 0.6554 | 0.2390 ±0.0167 | 0.4202 | entity-resolver |
 | Chinese-Variants | 240 | 90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.4918 ±0.0000 | 0.2000 | entity-resolver |
 | Chinese-Hospital-Aliases | 1,095 | 749 | **0.9330** ±0.0000 | 1.0000 | 0.8745 | 0.6736 ±0.0000 | 0.0000 (0 pairs predicted) | entity-resolver |
+| Chinese-Glyph-Variants | 480 | 180 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.6466 ±0.0000 | 0.8350 | entity-resolver |
 | Chinese-Field-Ambiguity | 200 | 100 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 1.0000 ±0.0000 | 0.5556 | tie (Splink) |
 | Japanese-Korean-Variants | 240 | 90 | **1.0000** ±0.0000 | 1.0000 | 1.0000 | 0.1550 ±0.0000 | 0.1053 | entity-resolver |
 | FEBRL-3 | 5,000 | 6,538 | **0.9982** ±0.0000 | 0.9982 | 0.9983 | 0.8690 ±0.0001 | 0.9731 | entity-resolver |
@@ -620,8 +621,8 @@ named one domain's fields was still rejected):
   of its values. Ablation: base 0.8384, gloss-only 0.8482, suffix-only 0.9133,
   full core 0.9106 — shipped the full core; `forbes_dbpedia` 0.8673 → 0.9516,
   `forbes_fullcontact` 0.8095 → 0.8750. `org_ensemble` is registered as a
-  scalar UDF on the DuckDB path beside `cjk_pinyin`/`cjk_org` and covered
-  end-to-end.
+  scalar UDF on the DuckDB path beside `cjk_pinyin`/`cjk_org`/`cjk_stroke` and
+  covered end-to-end.
 - **Credit and list fields (music 0.8909 → 0.9843).** The `artist`/
   `performer`/`composer` column names were typed `text` (confidence 0.5) and
   filtered out of comparisons; adding them to the `name` patterns lifts music
@@ -2535,6 +2536,69 @@ The other eight linkage boards stay bit-identical; the ablation table above was
 re-measured at the same commit. Unlike the province rule, a city that is not
 in the table gets no alias credit (`武汉市中心医院` / `汉口中心医院` stays 0.625),
 so the map is the entire contract and is audited by a unit test.
+
+### Chinese glyph variants (visual signal)
+
+The other CJK boards test script/romanisation variants and aliases; none tests
+OCR-style **glyph confusions** — a correct Hanzi replaced by a character that
+looks like it (`侯`/`候`, `未`/`末`, `陈`/`阵`, `清`/`请`). These have different
+pinyin and no shared surface token, so `cjk_pinyin`, Jaro-Winkler and token
+overlap miss them or score a glyph pair the same as any one-character
+substitution. Following Dataline's visual matching signal (a per-character
+stroke-sequence edit distance over the fuzzychinese decomposition dictionary,
+BSD-3-Clause), the engine now ships `cjk_stroke` (with a 20,901-character
+embedded table) and the `stroke` blocking transform (full stroke sequences and
+single-stroke deletions as `hz…` keys).
+
+The **Chinese-Glyph-Variants** board
+(`benchmarks/datasets/chinese-glyph-variants`, deterministic generator, 480
+records, 180 true pairs) has 43 pairs each of `both` (name and organisation
+carry the glyph error), `name`, `org` and `clean` (contact fields reformatted),
+plus 8 **opaque** pairs whose two-character name and two-character organisation
+have every character replaced by a look-alike from 16 disjoint groups, so
+ordinary token blocking shares no key. Its 60 distractors are 20 same-
+organisation/same-city people (half sharing the surname with a deliberately
+non-look-alike given character), 20 glyph twins (same surname and city,
+look-alike given name, different organisation) and 20 unrelated people in other
+cities. Right rows are deterministically permuted off the diagonal.
+
+The shipped configuration compares `name` and `organization` with `cjk_stroke`
+(0.95/0.8/0.7), `phone`/`email` with `token_set`, `city` with `token_set`, and
+blocks with `stroke` token passes on `name`/`organization` plus `digits_only`
+phone and `lowercase` email passes:
+
+| Metric | entity-resolver | Splink 5.0.0 | GoldenMatch 3.28.0 |
+| --- | ---: | ---: | ---: |
+| F1 | **1.0000** | 0.6466 | 0.8350 |
+| Precision | **1.0000** | 1.0000 | 1.0000 |
+| Recall | **1.0000** | 0.4778 | 0.7167 |
+| Predicted pairs | 180 | 86 | 129 |
+
+At the board's optimal weight cut (10.75) all 180 true pairs sit above every
+negative (min true 10.75, max false 6.28); at the default 0.5 probability cut
+the board reads 0.9254 because shared-organisation/same-city negatives carry a
+strong organisation weight. Zero tokens. Local score/blocking ablations (the
+same F1-optimal cut protocol; 6,484 candidates):
+
+| Variant | F1 | Recall | TP | FN |
+| --- | ---: | ---: | ---: | ---: |
+| Shipped (`cjk_stroke` + `stroke`) | **1.0000** | 1.0000 | 180 | 0 |
+| Name/organization scorer `cjk_pinyin` | 0.9381 | 0.8833 | 159 | 21 |
+| Name/organization scorer `jaro_winkler` | 0.9235 | 0.8722 | 157 | 23 |
+| Name/organization scorer `token_set` | 0.7917 | 0.7389 | 133 | 47 |
+| Blocking `cjk_fold` instead of `stroke` | 0.9773 | 0.9556 | 172 | 8 |
+| Blocking `pinyin` instead of `stroke` | 0.9802 | 0.9611 | 173 | 7 |
+| Blocking `none` instead of `stroke` | 0.9773 | 0.9556 | 172 | 8 |
+| Drop `organization` comparison | 0.9704 | 1.0000 | 180 | 0 |
+| Drop `name` comparison | 0.9474 | 1.0000 | 180 | 0 |
+| Drop `city` comparison | 1.0000 | 1.0000 | 180 | 0 |
+| Drop `phone`/`email` comparisons | 1.0000 | 1.0000 | 180 | 0 |
+
+The `stroke` blocking gain is exactly the 8 opaque pairs; `pinyin` recovers one
+of them (`侯`/`候` share a syllable) and misses the other seven. Cell-level
+similarity spot checks pinned by `benchmarks/__tests__/chinese-glyph-variants-corpus.test.ts`:
+`未`/`末` 1.0, `己`/`已` 1.0, `侯`/`候` 0.9, `王`/`玉` 0.8, `陈`/`阵`
+0.571429.
 
 ### One field at a time
 
@@ -5861,6 +5925,7 @@ point on every push.
 | Chinese-Variants  |           240 |          90 | Deterministic fixture, seed 20261215 |
 | Japanese-Korean-Variants |     240 |          90 | Deterministic fixture, seed 20261215 |
 | Chinese-Hospital-Aliases |   1,095 |         749 | pppfff/cn-hospital-aliases v1.0.0 (CC BY 4.0) |
+| Chinese-Glyph-Variants |     480 |         180 | Deterministic glyph-confusion fixture (36 groups, 8 opaque pairs) |
 | Chinese-Field-Ambiguity |     200 |         100 | Deterministic per-field ambiguity groups |
 | FEBRL-1000 / 5000 | 1,200 / 6,000 | 200 / 1,000 | Deterministic generator, seed 42    |
 | FEBRL-3 | 5,000 (2,000 entities) | 6,538 | FEBRL generator dataset 3 (Christen and Churches 2004; via splink_datasets, MIT) |

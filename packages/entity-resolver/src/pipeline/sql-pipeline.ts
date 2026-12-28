@@ -78,6 +78,7 @@ import {
   TRADITIONAL_TO_SIMPLIFIED_TO,
 } from '../preprocessing/cjk-dictionaries.js';
 import { cjkOrganizationSimilarity, cjkPinyinSimilarity } from '../preprocessing/pinyin.js';
+import { cjkStrokeSimilarity } from '../preprocessing/stroke.js';
 import {
   aliasSetSimilarity,
   organizationEnsembleSimilarity,
@@ -398,6 +399,7 @@ async function blockCompareScore(args: PipelineArgs): Promise<SqlPipelineResult>
   for (const [scorerName, score] of [
     ['cjk_pinyin', cjkPinyinSimilarity],
     ['cjk_org', cjkOrganizationSimilarity],
+    ['cjk_stroke', cjkStrokeSimilarity],
     ['org_ensemble', organizationEnsembleSimilarity],
     ['alias_set', aliasSetSimilarity],
   ] as const) {
@@ -1722,6 +1724,9 @@ function renderSimilarity(scorerName: string, left: string, right: string): stri
     case 'cjk_org':
       // Registered as a scalar UDF by the backend from the JavaScript scorer.
       return `cjk_org(${a},${b})`;
+    case 'cjk_stroke':
+      // Registered as a scalar UDF by the backend from the JavaScript scorer.
+      return `cjk_stroke(${a},${b})`;
     case 'org_ensemble':
       // Registered as a scalar UDF by the backend from the JavaScript scorer.
       return `org_ensemble(${a},${b})`;
@@ -2253,6 +2258,7 @@ const DUCKDB_SCORER_MAP: Readonly<Record<string, string>> = {
   qgram_tfidf: '__qgram_jaccard__',
   cjk_pinyin: 'cjk_pinyin',
   cjk_org: 'cjk_org',
+  cjk_stroke: 'cjk_stroke',
   org_ensemble: 'org_ensemble',
   alias_set: 'alias_set',
   numeric_diff: '__numeric_diff__',

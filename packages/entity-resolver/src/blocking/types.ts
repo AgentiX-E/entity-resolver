@@ -7,6 +7,7 @@ import { traditionalToSimplified } from '../preprocessing/cjk.js';
 import { cjkRomanizeKey } from '../preprocessing/romanization.js';
 import { transliterateToLatin } from '../preprocessing/transliteration.js';
 import { compactBoundaryText, pinyinBlockingText } from '../preprocessing/blocking-expansions.js';
+import { strokeBlockingText } from '../preprocessing/stroke.js';
 import { comparisonTokens } from '../matching/tokenize.js';
 
 /** A candidate pair of record IDs to be compared in the matching phase. */
@@ -279,7 +280,14 @@ export type BlockingTransform =
    * two/three-word windows that contain a digit, so `RA NAM 3` also emits
    * `nam3` and `ranam3` and meets `Ranam 3`. See `compactBoundaryText`.
    */
-  | 'compact_boundaries';
+  | 'compact_boundaries'
+  /**
+   * Append the stroke sequence of every Hanzi character and each of its
+   * single-stroke deletions as `hz…` tokens, so characters that differ only
+   * by a missing or extra stroke (`侯`/`候`), or share a stroke sequence
+   * (`未`/`末`), emit a shared blocking token. See `strokeBlockingText`.
+   */
+  | 'stroke';
 
 /** Result of a blocking operation. */
 export interface BlockingResult {
@@ -372,6 +380,9 @@ export function applyBlockingTransforms(
       case 'compact_boundaries':
         result = compactBoundaryText(result);
         break;
+      case 'stroke':
+        result = strokeBlockingText(result);
+        break;
       default: {
         const match = /^substring:(\d+):(\d+)$/.exec(transform);
         if (match === null) {
@@ -380,7 +391,7 @@ export function applyBlockingTransforms(
           throw new BlockingError(
             `Unsupported blocking transform "${transform}". ` +
               `Supported: lowercase, uppercase, strip, digits_only, digit_runs, alpha_only, ` +
-              `soundex, metaphone, cjk_fold, cjk_romanize, transliterate, pinyin, compact_boundaries, substring:<start>:<length>.`,
+              `soundex, metaphone, cjk_fold, cjk_romanize, transliterate, pinyin, compact_boundaries, stroke, substring:<start>:<length>.`,
           );
         }
         const start = Number(match[1]);

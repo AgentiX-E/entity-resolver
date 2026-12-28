@@ -110,6 +110,14 @@ describe('splitBlockingTokens', () => {
     expect(splitBlockingTokens('Beijing', ['pinyin'])).toEqual(['beijing']);
   });
 
+  it('gives a one-stroke pair a shared stroke token', () => {
+    const left = splitBlockingTokens('张侯', ['stroke']);
+    const right = splitBlockingTokens('张候', ['stroke']);
+    expect(left).toContain('hzoaqwowwon');
+    expect(right).toContain('hzoaqwowwon');
+    expect(left).toContain('hzqwjowsn');
+  });
+
   it('joins digit-bearing word boundaries with compact_boundaries', () => {
     expect(splitBlockingTokens('RA NAM 3', ['lowercase', 'compact_boundaries'])).toEqual([
       'ra',

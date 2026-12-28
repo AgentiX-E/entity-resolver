@@ -61,6 +61,7 @@ export const ABLATION_DATASETS = [
   'Chinese-Variants',
   'Chinese-Field-Ambiguity',
   'Chinese-Hospital-Aliases',
+  'Chinese-Glyph-Variants',
   'Japanese-Korean-Variants',
   'FEBRL-3',
   'FEBRL-4',

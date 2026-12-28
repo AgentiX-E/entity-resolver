@@ -817,6 +817,72 @@ export function getDatasetPipelineConfig(name: string): any {
         },
         matchThreshold: 0.5,
       };
+    case 'Chinese-Glyph-Variants':
+      return {
+        comparisons: [
+          {
+            // OCR-style glyph errors keep the stroke sequence of the misread
+            // character close (侯/候 0.9, 陈/阵 0.571, 未/末 1.0) while its
+            // pinyin and surface bigrams change. `cjk_stroke` is the only
+            // field-level scorer that reads that evidence.
+            field: 'name',
+            scorerName: 'cjk_stroke',
+            levels: [
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.8 },
+              { label: 'weak_match', threshold: 0.7 },
+            ],
+          },
+          {
+            field: 'organization',
+            scorerName: 'cjk_stroke',
+            levels: [
+              { label: 'strong_match', threshold: 0.95 },
+              { label: 'moderate_match', threshold: 0.8 },
+              { label: 'weak_match', threshold: 0.7 },
+            ],
+          },
+          {
+            field: 'phone',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.75 },
+            ],
+          },
+          {
+            field: 'email',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'moderate_match', threshold: 0.75 },
+            ],
+          },
+          {
+            field: 'city',
+            scorerName: 'token_set',
+            levels: [
+              { label: 'strong_match', threshold: 0.99 },
+              { label: 'weak_match', threshold: 0.5 },
+            ],
+          },
+        ],
+        blocking: {
+          // The `stroke` transform emits each Hanzi character's stroke
+          // sequence and its single-stroke deletions, so a one-stroke pair
+          // (侯/候) and a same-stroke pair (未/末) share a key even when they
+          // share no character and no pinyin syllable. Phone and email match
+          // the clean control pairs; the city pass is omitted because a city
+          // token is shared by too many records on this board.
+          passes: [
+            { fields: ['name'], transforms: ['stroke'], strategy: 'token' },
+            { fields: ['organization'], transforms: ['stroke'], strategy: 'token' },
+            { fields: ['phone'], transforms: ['digits_only'], strategy: 'token' },
+            { fields: ['email'], transforms: ['lowercase'], strategy: 'token' },
+          ],
+        },
+        matchThreshold: 0.5,
+      };
     case 'Chinese-Hospital-Aliases':
       return {
         comparisons: [

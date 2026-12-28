@@ -9,6 +9,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import {
   cjkOrganizationSimilarity,
   cjkPinyinSimilarity,
+  cjkStrokeSimilarity,
   organizationEnsembleSimilarity,
 } from '../../index.js';
 import { NodeDuckDBBackend } from '../duckdb-backend.js';
@@ -317,6 +318,30 @@ describe('NodeDuckDBBackend', () => {
     expect(Number(byId.get('different'))).toBeCloseTo(0.5, 6);
     expect(Number(byId.get('empty'))).toBe(0);
     const nullRow = await backend.query("SELECT cjk_org(NULL, 'Acme') AS score");
+    expect(nullRow[0]?.score).toBeNull();
+  });
+
+  it('registers cjk_stroke as a scalar SQL function over multiple rows', async () => {
+    const backend = create();
+    await backend.createFunction('cjk_stroke', cjkStrokeSimilarity);
+    await backend.createTempTable(
+      [
+        { id: 'skeleton-tie', l: '未', r: '末' },
+        { id: 'one-stroke', l: '侯', r: '候' },
+        { id: 'ocr', l: '陈', r: '阵' },
+        { id: 'unrelated', l: '张', r: '李' },
+        { id: 'empty', l: '', r: '张' },
+      ],
+      { name: 'stroke_pairs' },
+    );
+    const rows = await backend.query('SELECT id, cjk_stroke(l, r) AS score FROM stroke_pairs');
+    const byId = new Map(rows.map((row) => [String(row.id), row.score]));
+    expect(Number(byId.get('skeleton-tie'))).toBe(1);
+    expect(Number(byId.get('one-stroke'))).toBeCloseTo(0.9, 6);
+    expect(Number(byId.get('ocr'))).toBeCloseTo(1 - 3 / 7, 6);
+    expect(Number(byId.get('unrelated'))).toBeLessThan(0.5);
+    expect(Number(byId.get('empty'))).toBe(0);
+    const nullRow = await backend.query("SELECT cjk_stroke(NULL, '张') AS score");
     expect(nullRow[0]?.score).toBeNull();
   });
 
