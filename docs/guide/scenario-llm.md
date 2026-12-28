@@ -362,9 +362,12 @@ accuracy 0.8481 (vs 0.8475 base; 0.5-cut accuracy 0.7719 vs 0.7575) for
 at the 0.5 cut for $0.0177.
 
 The deterministic rule arm remains a **negative result** on the current
-boards: on OpenSanctions it only ties the zero-token base (0.9437 best F1 on
-analyst; 0.9470 on script_eval) for a design call, and on TGTM it drops best
-accuracy from 0.8475 to 0.6913–0.7356 (rank 18–20 of 21). Replaying the saved
+boards: on OpenSanctions it loses to the zero-token base at the best cut
+(0.9279 vs 0.9437 best F1 on analyst; 0.9181 vs 0.9470 on script_eval, with
+the fixed 0.5 cut within ±0.5 points) for a design call, and on TGTM it drops
+best accuracy from 0.8475 to 0.6913–0.7356 (rank 18–20 of 21). The anchored
+semantic arm does lift OpenSanctions: 800 boundary candidates read 0.9665 best
+F1 on analyst and 0.9671 on script_eval for about $0.16 each. Replaying the saved
 policy under 14 band, gate and logit overlays never beats the base: rules over
 the same comparisons the calibrated pipeline already uses add no evidence.
 The anchored semantic arm moves calibration at the fixed cut but does not beat

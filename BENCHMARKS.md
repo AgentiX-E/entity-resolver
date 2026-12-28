@@ -5823,24 +5823,33 @@ zero-token executor:
 
 **Measured readings.** All boards ran on the dispatch-only
 `Rule-Distillation Arm` workflow (`.github/workflows/rule-distill-arm.yml`,
-13 inputs; `deepseek-chat`, 400 records / 100 pairs / seed 20261228), one
+23 inputs; `deepseek-chat`, 400 records / 100 pairs / seed 20261228), one
 design call per split:
 
 | Board | Base zero-token | Rule-distilled best | Rule-distilled 0.5 cut | Design cost | Fired / passed |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| OpenSanctions analyst | 0.9437 best F1 | **0.9437** (P 0.9459 / R 0.9415) | **0.9179** vs 0.9163 (+0.0016) | 602,906 + 1,440 tok, $0.169 | 988 / 2,012 |
-| OpenSanctions script_eval | 0.9470 best F1 | **0.9470** (P 0.9269 / R 0.9680) | **0.9112** = base | 753,336 + 1,654 tok, $0.212 | 753 / 1,247 |
+| OpenSanctions analyst | 0.9437 best F1 | **0.9279** (0.5 cut 0.9179) | **0.9179** vs 0.9163 (+0.0016) | 80,691 + 1,855 tok, $0.003 (cached) | 982 / 2,018 |
+| OpenSanctions script_eval | 0.9470 best F1 | **0.9181** (0.5 cut 0.9069) | **0.9069** vs 0.9112 (−0.0043) | 82,257 + 1,744 tok, $0.003 (cached) | 813 / 2,187 |
 | TGTM company-matching | 0.8475 best accuracy | **0.6913** (P 0.7813 / R 0.5313, F1 0.6324) | accuracy 0.6319 | 19,742 + 1,421 tok, $0.0012 | 1,595 / 105 |
 
-- **OpenSanctions: equal at best, noise at the cut.** Both identity cards name
-  the strong identifiers, and all 24 rules on each split are `match` rules
-  (nine identifier equalities plus email on analyst, identifiers plus
-  name/date/address/contact conditions elsewhere). The fired pairs were already
-  above the base decision boundary, so the best-F1 point is identical to 15
-  decimals; the fixed 0.5 cut moves +0.0016 F1 on analyst and by 0 on
-  script_eval. The cost is real: $0.169 and $0.212 for 602,906 and 753,336
-  prompt tokens, because 400 OpenSanctions records and 100 pairs carry long
-  address and alias lists.
+- **Correction (i144).** The original best-F1 readings swept the base match
+  weight because the rescored pairs kept their original `weight`; the fixed
+  cut read the rewritten probability, which is how the fixed cut briefly
+  exceeded the reported best cut. With `rewriteScores` dropping the weight
+  (commit `6f43810`) the corrected reruns read **0.9279** best F1 on analyst
+  and **0.9181** on script_eval: rules do not beat the base best point on
+  either split, and the earlier "equal at best" claim was the bug. The table
+  and the fresh reports in `benchmarks/output/` carry the corrected numbers.
+- **OpenSanctions: below the base at best, noise at the cut.** Both identity
+  cards name the strong identifiers, and all 24 rules on each split are
+  `match` rules (nine identifier equalities plus email on analyst, identifiers
+  plus name/date/address/contact conditions elsewhere). The fired pairs were
+  mostly already above the base decision boundary; the fixed 0.5 cut moves
+  +0.0016 F1 on analyst and −0.0043 on script_eval, while the best point loses
+  1.6 and 2.9 points because the rule confidences re-rank pairs away from the
+  calibrated order. The cost is dominated by prompt size: the first runs spent
+  602,906 and 753,336 prompt tokens before projection, and the run above read
+  80,691 / 82,257 tokens at the cached rate.
 - **TGTM: a 15.6-point loss.** TGTM has no field the base ignores (domain is
   never populated on both sides of a pair; only name, city and region exist),
   and the model's name-threshold decision list replaces calibrated
@@ -6002,6 +6011,127 @@ Artifact: `benchmarks/output/wdc-block-blueprint-blocking-report.{json,md}`.
 Tests: `packages/entity-resolver/src/__tests__/pipeline/rule-distill.test.ts`
 (46 tests, 100/100/100/100) and `benchmarks/__tests__/blueprint-blocking.test.ts`
 (14 tests).
+
+### Two-round execution on WDC Block small and the anchored gate replay (i144)
+
+Blueprint's execution is two rounds of anchored decisions, not a threshold
+list. `packages/entity-resolver/src/pipeline/semantic-rounds.ts` now implements
+each step as an exported product primitive:
+
+- **Record round.** `buildNeighbourLists` computes BM25 top-k neighbours per
+  record (fields `title`/`brand`/`description`, description cut at 200 code
+  points, query terms weighted by smoothed idf, six-decimal rounded scores with
+  index tie-break); `mutualNeighbourLists` keeps records that appear in each
+  other's list, orders own neighbours first then records whose list names it,
+  deduplicates and caps at `cap` (59); a record without a mutual neighbour
+  gets an empty list and no call. `buildAnchoredDecisionPrompt` anchors the
+  model on the identity card and numbers the candidate list; the reply
+  `{"selected":[indexes]}` is validated against that list by
+  `resolveAnchoredCandidates` (an unparseable reply selects nothing). Selected
+  edges merge transitively in the benchmark harness.
+- **DesignKeys.** A second hosted call (`prepareBlockingKeyDesign`,
+  `designBlockingKeys`) reads pseudonymized record-round evidence — the most
+  divergent pair of every merged cluster (stratified by differing fields, up to
+  8 per stratum, total cap 1,000), 40 kept-apart pairs (20 most similar BM25 +
+  20 random) and 200 random records — and returns 3–4 `blockingKeys`; keys on
+  annotation columns are dropped and reported.
+- **Entity round.** `mergeRepresentative` replaces each cluster by the longest
+  non-empty value per field (earliest wins a tie; first non-string otherwise);
+  the harness drops key strings held by more than `selectivity` units (50),
+  ranks candidates sharing a selective key by shared-key count then token
+  Jaccard (the paper uses the record-round blocker score, noted in the report),
+  and runs the same anchored decision. Merges are never revoked; the final
+  partition is the transitive closure of both rounds.
+- **Budget and concurrency.** Each call reserves its estimated prompt plus
+  `maxTokens`; the arm stops cleanly when the next call would cross
+  `tokenBudget` and marks `stoppedForBudget`. Code 12 requests in flight.
+
+Runner reading (`Rule-Distillation Arm`, WDC Block small, `deepseek-chat`,
+k=20, cap=59, s=50, all 10,000 records, run `52281536603`, wall 552.8 s):
+
+| WDC Block small arm | Calls | Precision | Recall | F1 | Accuracy | Reach |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Zero-token Fellegi–Sunter base (best cut) | — | 0.4595 | 0.5680 | 0.5081 | — | — |
+| Zero-token base at fixed 0.5 cut | — | 0.3096 | 0.8540 | 0.4545 | — | — |
+| **Blueprint two-round execution** | 11,287 | **0.6478** | **0.8680** | **0.7419** | 0.9329 | **0.9660** |
+
+- **Rounds.** The record round ran 9,886 non-empty lists over 137,241 distinct
+  BM25 pairs and made 7,932 merges into 2,068 clusters (14,802,243 + 202,123
+  tokens, 5,141,941 cached, $2.933751). DesignRules was one call over 400
+  pseudonymized records ($0.001415, identity card in the report); DesignKeys
+  returned four keys — `title:prefix:8`, `title:token`, `brand:prefix:6`,
+  `description:prefix:8` — for 26,632 + 52 tokens ($0.007479). The entity
+  round ran 1,399 lists over 17,485 unit pairs (2,068 units, 4,291 selective
+  keys, none dropped above s=50), 257 merges to 1,811 final clusters
+  (1,222,739 + 7,231 tokens, $0.309148). Total cost **$3.251792**.
+- **Reach.** Record-round reach 0.8380 (419/500), entity-round 0.8940
+  (447/500), combined 0.9660 (483/500); against the 4,500 official labelled
+  pairs (500 positive) this is TP 434 / FP 236 / FN 66 / TN 3764. The combined
+  reach is higher than the paper's WDC record-round reach 0.762 and lower than
+  its entity-round 0.998, with our mutual lists letting each regular record
+  keep up to 59 candidates.
+- **Where it sits.** Blueprint's own WDC Table 5 reports gpt-4o/oss tiers
+  gpt-oss-120b 0.800 (P 0.726 / R 0.890, $7.58), GPT-5-nano 0.796, record
+  round only 0.769 / 0.675, select-prompt 0.779 / 0.710 and batched 0.667;
+  supervised SC-Block+Ditto reads 0.768. Our 0.7419 is 5.8 points below
+  gpt-oss-120b and 2.6 below SC-Block+Ditto, at a lower dollar cost on a
+  different provider — the gap is in anchor quality on model-code titles, not
+  in candidate generation (combined reach 0.966). The paper reports one run
+  per cell with no variance.
+
+**Anchored gate replay on OpenSanctions.** The pairwise board now accepts the
+same anchored arm (`--blueprint-semantic=1`,
+`--blueprint-semantic-candidates=N`, card from a rule-distill report) on both
+official splits (runs `52283971368`, `52283976065`):
+
+| Split (`deepseek-chat`) | Arm | Evaluated | Best F1 | 0.5-cut F1 | P / R at 0.5 | Tokens | Cost |
+| --- | --- | ---: | ---: | ---: | --- | ---: | ---: |
+| analyst | base | — | 0.9437 | 0.9163 | 0.8676 / 0.9708 | 0 | $0 |
+| analyst | anchored 400 | 400/400 | 0.9558 | 0.9511 | 0.9299 / 0.9733 | 563,909 + 30,635 | $0.087533 |
+| analyst | anchored 800 | 800/800 | **0.9665** | **0.9658** | 0.9540 / 0.9779 | 1,045,070 + 57,568 | $0.162449 |
+| script_eval | base | — | 0.9470 | 0.9112 | 0.9269 / 0.9680 | 0 | $0 |
+| script_eval | anchored 400 | 400/400 | 0.9588 | 0.9578 | 0.9277 / 0.9899 | 547,318 + 31,045 | $0.085326 |
+| script_eval | anchored 800 | 800/800 | **0.9671** | **0.9669** | 0.9449 / 0.9899 | 1,002,697 + 60,142 | $0.157226 |
+
+Unlike the rule list, the anchored gate lifts the best operating point on both
+splits (+0.0228 / +0.0201) and the fixed 0.5 cut by 3.5–5.7 points, because it
+adds a decision on the boundary pairs rather than re-scoring with fixed
+confidences. Against the published OpenSanctions v3 table the pipeline is
+above the best open-weight row `deepseek-r1-qwen-14b` 0.9427 and
+`gpt-5-nano` 0.8957, below the API frontier (`gpt-5.2-pro` 0.9805,
+`claude-sonnet-4.5` 0.9783, `gpt-4o` 0.9751).
+
+**Bugs the runs found and fixed.**
+
+- **Stale base weight in arm readings (commit `6f43810`).** `scorePairwisePairs`
+  rewrote `score`/`probability` for the rule and semantic arms but kept the
+  base `weight`; `bestOperatingPoint` ranks on `weight` when present while
+  `computeMetrics` reads the probability, so the first semantic run reported a
+  0.5-cut F1 (0.9671) above its own best F1 (0.9437). `rewriteScores` now drops
+  the weight; the regression test pins that a swept cut can never trail the
+  fixed cut, and the rule reports were rerun (corrected values above).
+- **Truncated design completion.** The two-round job requested 1,200
+  completion tokens; `deepseek-chat` spent 1,082 tokens on the WDC identity
+  call in the blocking arm and 1,743/1,855 tokens on OpenSanctions, so the
+  first run failed with "rule policy completion is not valid JSON". The cap
+  now follows the blocking arm's 2,000.
+- **Over-long or malformed design replies.** One OpenSanctions arm returned 25
+  rules against the documented 24-rule ceiling and failed the job. Hosted
+  design calls now go through `withDesignRetry` (up to 3 attempts, only on
+  `ER_CONFIG_INVALID_INPUT`; network and config errors propagate at once).
+- **Token budget sized from a measured probe.** An offline probe over the
+  10,000 WDC records estimated 14,259,459 prompt+completion tokens for the
+  record round; the actual runner spend was 15,004,366 (prompt + completion
+  before cache), and the earlier 20M shared budget would have cut the entity
+  round. The WDC default is 40M; the OpenSanctions semantic default is 2M
+  after a 200k run stopped at 135 of 400 candidates (that partial reading was
+  discarded).
+
+Tests: `semantic-rounds.test.ts` (22 tests, `semantic-rounds.ts`
+100/100/100/100), `blueprint-rounds.test.ts` (12), `design-retry.test.ts` (4),
+`pairwise-semantic.test.ts` (3); product suite 5,349 passed / 3 skipped, 252
+files passed / 1 skipped, coverage 98.73 / 96.51 / 98.80 / 99.31; bench 43
+files / 492 tests.
 
 Artifacts: `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`,
 `benchmarks/output/tgtm-company-semantic-160-report.{json,md}`,
