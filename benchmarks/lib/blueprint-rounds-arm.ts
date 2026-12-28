@@ -139,14 +139,29 @@ export interface EntityMergeEdge {
   readonly titleJaccard: number;
 }
 
-/** One entity-merge gate: keeps the accepted edges that satisfy its rule. */
-export interface EntityMergeGateRule {
-  readonly name: string;
-  readonly keep: (edge: EntityMergeEdge) => boolean;
+/** One accepted record-round merge edge with the zero-token evidence around it. */
+export interface RecordMergeEdge {
+  readonly left: number;
+  readonly right: number;
+  /** Position of the candidate in the selecting record's neighbour list (0 = best). */
+  readonly rank: number;
+  /** BM25 score of the record pair. */
+  readonly score: number;
+  /** Token Jaccard of the two titles. */
+  readonly titleJaccard: number;
 }
 
-/** Confusion of one gated entity partition on the labelled pairs. */
-export interface EntityGateReading extends RoundsPartitionReading {
+/** One merge gate: keeps the accepted edges that satisfy its rule. */
+export interface MergeGateRule<Edge> {
+  readonly name: string;
+  readonly keep: (edge: Edge) => boolean;
+}
+
+export type EntityMergeGateRule = MergeGateRule<EntityMergeEdge>;
+export type RecordMergeGateRule = MergeGateRule<RecordMergeEdge>;
+
+/** Confusion of one gated partition on the labelled pairs. */
+export interface MergeGateReading extends RoundsPartitionReading {
   readonly name: string;
   readonly acceptedEdges: number;
   readonly clusters: number;
@@ -208,8 +223,10 @@ export interface BlueprintRoundsReading {
   readonly evaluation: RoundsEvaluationReading;
   /** Same labelled pairs scored on the record-round partition alone (entity round off). */
   readonly evaluationAfterRecordRound: RoundsPartitionReading;
+  /** Record-round merge gates scored on the same decisions and pairs (zero extra tokens). */
+  readonly recordMergeGates: readonly MergeGateReading[];
   /** Entity-round merge gates scored on the same decisions and pairs (zero extra tokens). */
-  readonly entityMergeGates: readonly EntityGateReading[];
+  readonly entityMergeGates: readonly MergeGateReading[];
   readonly base: {
     readonly bestF1: number;
     readonly bestPrecision: number;
@@ -675,6 +692,13 @@ export function tokenJaccard(left: string | undefined, right: string | undefined
   return shared / (leftTokens.size + rightTokens.size - shared);
 }
 
+/** Order statistic of a value list, or +Infinity for an empty list. */
+function orderStatistic(values: readonly number[], fraction: number): number {
+  if (values.length === 0) return Number.POSITIVE_INFINITY;
+  const sorted = [...values].sort((left, right) => left - right);
+  return sorted[Math.min(sorted.length - 1, Math.floor(fraction * sorted.length))]!;
+}
+
 /**
  * Label-free entity-merge gates derived from the accepted edges alone. The
  * blocker-score thresholds are order statistics of those edges, so no label
@@ -682,13 +706,9 @@ export function tokenJaccard(left: string | undefined, right: string | undefined
  * decisions, which costs zero extra tokens.
  */
 export function entityMergeGateRules(edges: readonly EntityMergeEdge[]): EntityMergeGateRule[] {
-  const scores = edges.map((edge) => edge.blockerScore).sort((left, right) => left - right);
-  const orderStatistic = (fraction: number): number => {
-    if (scores.length === 0) return Number.POSITIVE_INFINITY;
-    return scores[Math.min(scores.length - 1, Math.floor(fraction * scores.length))]!;
-  };
-  const median = orderStatistic(0.5);
-  const upperQuartile = orderStatistic(0.75);
+  const scores = edges.map((edge) => edge.blockerScore);
+  const median = orderStatistic(scores, 0.5);
+  const upperQuartile = orderStatistic(scores, 0.75);
   return [
     { name: 'all accepted edges', keep: () => true },
     { name: 'shared keys >= 2', keep: (edge) => edge.sharedKeys >= 2 },
@@ -713,31 +733,85 @@ export function entityMergeGateRules(edges: readonly EntityMergeEdge[]): EntityM
   ];
 }
 
-/** Score every gate on the same entity decisions and the same labelled pairs. */
-export function evaluateEntityMergeGates(
-  unitCount: number,
-  unitOf: Int32Array,
-  edges: readonly EntityMergeEdge[],
+/**
+ * Label-free record-merge gates derived from the accepted edges alone, the
+ * same way as the entity gates: BM25 thresholds are order statistics of the
+ * accepted edges and no label enters their choice.
+ */
+export function recordMergeGateRules(edges: readonly RecordMergeEdge[]): RecordMergeGateRule[] {
+  const scores = edges.map((edge) => edge.score);
+  const median = orderStatistic(scores, 0.5);
+  const upperQuartile = orderStatistic(scores, 0.75);
+  return [
+    { name: 'all accepted edges', keep: () => true },
+    { name: 'title Jaccard >= 0.3', keep: (edge) => edge.titleJaccard >= 0.3 },
+    { name: 'title Jaccard >= 0.5', keep: (edge) => edge.titleJaccard >= 0.5 },
+    { name: 'title Jaccard >= 0.7', keep: (edge) => edge.titleJaccard >= 0.7 },
+    {
+      name: `BM25 score >= ${median.toFixed(2)} (accepted median)`,
+      keep: (edge) => edge.score >= median,
+    },
+    {
+      name: `BM25 score >= ${upperQuartile.toFixed(2)} (accepted upper quartile)`,
+      keep: (edge) => edge.score >= upperQuartile,
+    },
+    { name: 'rank <= 5', keep: (edge) => edge.rank <= 5 },
+    {
+      name: 'title Jaccard >= 0.5 or BM25 score >= upper quartile',
+      keep: (edge) => edge.titleJaccard >= 0.5 || edge.score >= upperQuartile,
+    },
+    {
+      name: 'title Jaccard >= 0.5 and BM25 score >= median',
+      keep: (edge) => edge.titleJaccard >= 0.5 && edge.score >= median,
+    },
+  ];
+}
+
+/** Score merge gates on one node partition; `nodeOf` maps records to nodes when nested. */
+function scoreMergeGates<Edge extends { readonly left: number; readonly right: number }>(
+  nodeCount: number,
+  nodeOf: Int32Array | undefined,
+  edges: readonly Edge[],
   pairs: readonly { readonly left: number; readonly right: number; readonly positive: boolean }[],
-  rules: readonly EntityMergeGateRule[],
-): EntityGateReading[] {
+  rules: readonly MergeGateRule<Edge>[],
+): MergeGateReading[] {
   return rules.map((rule) => {
-    const set = new DisjointSet(unitCount);
+    const set = new DisjointSet(nodeCount);
     let acceptedEdges = 0;
     for (const edge of edges) {
       if (!rule.keep(edge)) continue;
       acceptedEdges++;
       set.union(edge.left, edge.right);
     }
-    const rootByUnit = new Int32Array(unitCount);
-    for (let unit = 0; unit < unitCount; unit++) rootByUnit[unit] = set.find(unit);
-    const clusters = new Set(rootByUnit).size;
-    const confusion = partitionConfusion(
-      pairs,
-      (left, right) => rootByUnit[unitOf[left]!] === rootByUnit[unitOf[right]!],
-    );
+    const rootByNode = new Int32Array(nodeCount);
+    for (let node = 0; node < nodeCount; node++) rootByNode[node] = set.find(node);
+    const clusters = new Set(rootByNode).size;
+    const rootOf = (record: number): number =>
+      rootByNode[nodeOf === undefined ? record : nodeOf[record]!]!;
+    const confusion = partitionConfusion(pairs, (left, right) => rootOf(left) === rootOf(right));
     return { name: rule.name, acceptedEdges, clusters, ...confusion };
   });
+}
+
+/** Score every entity-merge gate on the same entity decisions and labelled pairs. */
+export function evaluateEntityMergeGates(
+  unitCount: number,
+  unitOf: Int32Array,
+  edges: readonly EntityMergeEdge[],
+  pairs: readonly { readonly left: number; readonly right: number; readonly positive: boolean }[],
+  rules: readonly EntityMergeGateRule[],
+): MergeGateReading[] {
+  return scoreMergeGates(unitCount, unitOf, edges, pairs, rules);
+}
+
+/** Score every record-merge gate on the same record decisions and labelled pairs. */
+export function evaluateRecordMergeGates(
+  recordCount: number,
+  edges: readonly RecordMergeEdge[],
+  pairs: readonly { readonly left: number; readonly right: number; readonly positive: boolean }[],
+  rules: readonly RecordMergeGateRule[],
+): MergeGateReading[] {
+  return scoreMergeGates(recordCount, undefined, edges, pairs, rules);
 }
 
 /**
@@ -865,7 +939,7 @@ export async function runBlueprintRoundsArm(
   const recordCandidates = recordRoundEnabled
     ? (core.mutualNeighbourLists(neighbourLists, { cap: candidateCap }) as number[][])
     : Array.from({ length: total }, () => [] as number[]);
-  const recordEdges: [number, number][] = [];
+  const recordEdges: RecordMergeEdge[] = [];
   const recordTasks: DecisionTask[] = [];
   for (let index = 0; index < total; index++) {
     const candidates = recordCandidates[index]!;
@@ -874,7 +948,17 @@ export async function runBlueprintRoundsArm(
       target: contentRecords[index]!,
       candidates: candidates.map((candidate) => contentRecords[candidate]!),
       onSelected: (selected) => {
-        for (const position of selected) recordEdges.push([index, candidates[position]!]);
+        for (const position of selected) {
+          const other = candidates[position]!;
+          const edgeKey = index < other ? `${index}:${other}` : `${other}:${index}`;
+          recordEdges.push({
+            left: index,
+            right: other,
+            rank: position,
+            score: edgeScore.get(edgeKey)!,
+            titleJaccard: tokenJaccard(contentRecords[index]!.title, contentRecords[other]!.title),
+          });
+        }
       },
     });
   }
@@ -888,7 +972,10 @@ export async function runBlueprintRoundsArm(
   });
   failOnFatal(recordUsageRun);
   const recordRound = addUsageCost(core, providerKind, recordUsageRun.usage);
-  const recordClusterList = partitionClusters(total, recordEdges);
+  const recordClusterList = partitionClusters(
+    total,
+    recordEdges.map((edge) => [edge.left, edge.right] as const),
+  );
   const clusterOfRecord = new Int32Array(total);
   recordClusterList.forEach((cluster, clusterIndex) => {
     for (const member of cluster) clusterOfRecord[member] = clusterIndex;
@@ -1111,6 +1198,14 @@ export async function runBlueprintRoundsArm(
     evaluatedPairs,
     (left, right) => clusterOfRecord[left] === clusterOfRecord[right],
   );
+  const recordMergeGates = recordRoundEnabled
+    ? evaluateRecordMergeGates(
+        total,
+        recordEdges,
+        evaluatedPairs,
+        recordMergeGateRules(recordEdges),
+      )
+    : [];
   const entityMergeGates = entityRoundEnabled
     ? evaluateEntityMergeGates(
         units.length,
@@ -1215,6 +1310,7 @@ export async function runBlueprintRoundsArm(
     clustersAfterEntityRound,
     evaluation,
     evaluationAfterRecordRound,
+    recordMergeGates,
     entityMergeGates,
     base: {
       bestF1: base?.bestF1 ?? 0,
@@ -1340,6 +1436,20 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
       `wall time ${(reading.wallMs / 1000).toFixed(1)} s.`,
   );
   lines.push('');
+  if (reading.recordMergeGates.length > 0) {
+    lines.push(
+      '**Record-merge gate sweep (same record decisions, same labelled pairs, zero extra tokens)**',
+    );
+    lines.push('');
+    lines.push('| Gate | Accepted edges | Clusters | Precision | Recall | F1 |');
+    lines.push('| --- | ---: | ---: | ---: | ---: | ---: |');
+    for (const gate of reading.recordMergeGates) {
+      lines.push(
+        `| ${gate.name} | ${gate.acceptedEdges} | ${gate.clusters} | ${gate.precision.toFixed(4)} | ${gate.recall.toFixed(4)} | ${gate.f1.toFixed(4)} |`,
+      );
+    }
+    lines.push('');
+  }
   if (reading.entityMergeGates.length > 0) {
     lines.push(
       '**Entity-merge gate sweep (same entity decisions, same labelled pairs, zero extra tokens)**',

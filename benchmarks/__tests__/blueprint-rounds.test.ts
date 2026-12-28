@@ -9,14 +9,17 @@ import {
   DisjointSet,
   entityMergeGateRules,
   evaluateEntityMergeGates,
+  evaluateRecordMergeGates,
   partitionClusters,
   rankUnitCandidates,
+  recordMergeGateRules,
   renderBlueprintRoundsMarkdown,
   runBlueprintRoundsArm,
   strideIndices,
   tokenJaccard,
   type BlueprintRoundsArmOptions,
   type EntityMergeEdge,
+  type RecordMergeEdge,
 } from '../lib/blueprint-rounds-arm.js';
 import { blueprintRoundsOptionsFromFlags } from '../blueprint-rounds.js';
 
@@ -425,6 +428,8 @@ describe('runBlueprintRoundsArm', () => {
     expect(reading.entityMergeGates[0]!.name).toBe('all accepted edges');
     expect(reading.entityMergeGates[0]!.f1).toBeCloseTo(reading.evaluation.f1, 12);
     expect(reading.entityMergeGates[0]!.precision).toBeCloseTo(reading.evaluation.precision, 12);
+    expect(reading.recordMergeGates[0]!.name).toBe('all accepted edges');
+    expect(reading.recordMergeGates[0]!.f1).toBeCloseTo(reading.evaluationAfterRecordRound.f1, 12);
     expect(reading.base.bestF1).toBeGreaterThan(0);
     expect(reading.base.comparisons.length).toBeGreaterThan(0);
     expect(reading.costUSD).toBeGreaterThan(0);
@@ -487,7 +492,10 @@ describe('runBlueprintRoundsArm', () => {
     expect(outcome.reading.base.bestF1).toBe(0);
     expect(outcome.reading.entityRound.calls).toBe(0);
     expect(outcome.reading.entityMergeGates).toEqual([]);
-    expect(renderBlueprintRoundsMarkdown(outcome.reading)).not.toContain('Entity-merge gate sweep');
+    expect(outcome.reading.recordMergeGates).toEqual([]);
+    const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
+    expect(markdown).not.toContain('Record-merge gate sweep');
+    expect(markdown).not.toContain('Entity-merge gate sweep');
   });
 
   it('defaults every option and forwards a base URL', async () => {
@@ -778,6 +786,77 @@ describe('entity merge gates', () => {
   });
 });
 
+describe('record merge gates', () => {
+  const EDGES: RecordMergeEdge[] = [
+    { left: 0, right: 1, rank: 0, score: 30, titleJaccard: 1 },
+    { left: 1, right: 2, rank: 7, score: 12, titleJaccard: 0.4 },
+    { left: 2, right: 3, rank: 2, score: 20, titleJaccard: 0.6 },
+  ];
+  const PAIRS = [
+    { left: 0, right: 1, positive: true },
+    { left: 2, right: 3, positive: false },
+  ];
+
+  it('builds label-free record gates with order-statistic thresholds', () => {
+    const rules = recordMergeGateRules(EDGES);
+    expect(rules.map((rule) => rule.name)).toEqual([
+      'all accepted edges',
+      'title Jaccard >= 0.3',
+      'title Jaccard >= 0.5',
+      'title Jaccard >= 0.7',
+      'BM25 score >= 20.00 (accepted median)',
+      'BM25 score >= 30.00 (accepted upper quartile)',
+      'rank <= 5',
+      'title Jaccard >= 0.5 or BM25 score >= upper quartile',
+      'title Jaccard >= 0.5 and BM25 score >= median',
+    ]);
+    expect(rules[0]!.keep(EDGES[0]!)).toBe(true);
+    expect(rules[1]!.keep(EDGES[0]!)).toBe(true);
+    expect(rules[2]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[3]!.keep(EDGES[2]!)).toBe(false);
+    expect(rules[4]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[5]!.keep(EDGES[2]!)).toBe(false);
+    expect(rules[6]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[7]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[8]!.keep(EDGES[2]!)).toBe(true);
+  });
+
+  it('handles an empty edge list and scores each gate on the record partition', () => {
+    const emptyRules = recordMergeGateRules([]);
+    expect(emptyRules[4]!.name).toBe('BM25 score >= Infinity (accepted median)');
+    const emptyReadings = evaluateRecordMergeGates(4, [], PAIRS, emptyRules);
+    expect(emptyReadings).toHaveLength(9);
+    for (const reading of emptyReadings) {
+      expect(reading.acceptedEdges).toBe(0);
+      expect(reading.clusters).toBe(4);
+      expect(reading.tp).toBe(0);
+      expect(reading.fn).toBe(1);
+      expect(reading.tn).toBe(1);
+      expect(reading.f1).toBe(0);
+    }
+    const readings = evaluateRecordMergeGates(4, EDGES, PAIRS, recordMergeGateRules(EDGES));
+    expect(readings[0]).toMatchObject({
+      name: 'all accepted edges',
+      acceptedEdges: 3,
+      clusters: 1,
+      tp: 1,
+      fp: 1,
+      tn: 0,
+      fn: 0,
+    });
+    expect(readings[5]).toMatchObject({
+      name: 'BM25 score >= 30.00 (accepted upper quartile)',
+      acceptedEdges: 1,
+      clusters: 3,
+      tp: 1,
+      tn: 1,
+      fp: 0,
+      fn: 0,
+    });
+    expect(readings[5]!.f1).toBe(1);
+  });
+});
+
 describe('renderBlueprintRoundsMarkdown', () => {
   it('renders the protocol, cost table, keys and evaluation', async () => {
     stubRounds();
@@ -790,6 +869,9 @@ describe('renderBlueprintRoundsMarkdown', () => {
     expect(markdown).toContain('Ignored keys on excluded annotation fields');
     expect(markdown).toContain('cluster_id:value');
     expect(markdown).toContain('Reach: record round');
+    expect(markdown).toContain(
+      '**Record-merge gate sweep (same record decisions, same labelled pairs, zero extra tokens)**',
+    );
     expect(markdown).toContain(
       '**Entity-merge gate sweep (same entity decisions, same labelled pairs, zero extra tokens)**',
     );
