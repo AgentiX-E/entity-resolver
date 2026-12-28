@@ -186,9 +186,9 @@ Linkage rebases the right-hand pool's ids before prompting and maps the verdicts
 back, which is the same arithmetic the benchmark used to measure every linkage
 number.
 
-## Comparators (25 entries, 24 measures)
+## Comparators (27 entries, 26 measures)
 
-`exact`, `levenshtein`, `damerau_levenshtein`, `jaro`, `jaro_winkler`, `dice`, `jaccard`, `overlap`, `lcs`, `soundex`, `double_metaphone`, `token_sort`, `token_set`, `digit_token_set`, `cjk_pinyin`, `cjk_org`, `cjk_stroke`, `tfidf_cosine`, `qgram_tfidf`, `qgram_jaccard`, `ensemble`, `numeric_diff`, `date_diff`, `boolean_match`, `radial`.
+`exact`, `levenshtein`, `damerau_levenshtein`, `jaro`, `jaro_winkler`, `dice`, `jaccard`, `overlap`, `lcs`, `soundex`, `double_metaphone`, `token_sort`, `token_set`, `digit_token_set`, `cjk_pinyin`, `cjk_org`, `cjk_stroke`, `tfidf_cosine`, `qgram_tfidf`, `qgram_jaccard`, `ensemble`, `org_ensemble`, `alias_set`, `numeric_diff`, `date_diff`, `boolean_match`, `radial`.
 
 `digit_token_set` is the Jaccard index over the runs of two or more digits in
 two values (product model codes: `T111.417.37.441.05` vs `.06` scores 4/6, an

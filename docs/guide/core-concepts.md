@@ -299,7 +299,7 @@ const probability = weightToProbability(weight.aggregateWeight);
 | 0 – 5        | Weak evidence                  |
 | < 0          | Evidence against match         |
 
-### ④ Scoring: 23 Built-in Scorers
+### ④ Scoring: 27 Registry Entries (26 Measures)
 
 | #   | Scorer                | Type      | Algorithm                                  |
 | --- | --------------------- | --------- | ------------------------------------------ |
@@ -324,12 +324,14 @@ const probability = weightToProbability(weight.aggregateWeight);
 | 19  | `qgram_tfidf`         | Text      | Q-gram TF-IDF (legacy alias)               |
 | 20  | `qgram_jaccard`       | Text      | Q-gram Jaccard                             |
 | 21  | `ensemble`            | Composite | Weighted ensemble of multiple scorers      |
-| 22  | `numeric_diff`        | Numeric   | Normalized numeric difference              |
-| 23  | `date_diff`           | Date      | Date difference in days                    |
-| 24  | `boolean_match`       | Boolean   | Boolean equality                           |
-| 25  | `radial`              | Numeric   | Radial distance for geospatial coordinates |
+| 22  | `org_ensemble`        | Composite | Ensemble plus legal-form-stripped brand cores |
+| 23  | `alias_set`           | Text      | Exact agreement over recorded alias lists   |
+| 24  | `numeric_diff`        | Numeric   | Normalized numeric difference              |
+| 25  | `date_diff`           | Date      | Date difference in days                    |
+| 26  | `boolean_match`       | Boolean   | Boolean equality                           |
+| 27  | `radial`              | Numeric   | Radial distance for geospatial coordinates |
 
-25 entries, 24 distinct measures (`qgram_tfidf` is a legacy alias for
+27 entries, 26 distinct measures (`qgram_tfidf` is a legacy alias for
 `qgram_jaccard`).
 
 Two further comparisons are pipeline-fitted and therefore not in the registry:

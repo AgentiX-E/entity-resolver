@@ -86,7 +86,7 @@ console.log(result.diagnostics);   // learned m/u parameters, weight histogram
 | Metric | Value |
 |--------|-------|
 | Entry points | 8 (root + `extract`, `node`, `browser`, `visual`, `studio`, `server`, `cli`) |
-| Scorers | 25 entries, 24 measures (exact, levenshtein, damerau_levenshtein, jaro, jaro_winkler, dice, jaccard, overlap, lcs, soundex, double_metaphone, token_sort, token_set, digit_token_set, cjk_pinyin, cjk_org, cjk_stroke, tfidf_cosine, qgram_tfidf, qgram_jaccard, ensemble, numeric_diff, date_diff, boolean_match, radial) |
+| Scorers | 27 entries, 26 measures (exact, levenshtein, damerau_levenshtein, jaro, jaro_winkler, dice, jaccard, overlap, lcs, soundex, double_metaphone, token_sort, token_set, digit_token_set, cjk_pinyin, cjk_org, cjk_stroke, tfidf_cosine, qgram_tfidf, qgram_jaccard, ensemble, org_ensemble, alias_set, numeric_diff, date_diff, boolean_match, radial) |
 | Blocking Strategies | 8 (Standard, Token, Sorted Neighborhood, Multi-pass, Meta-blocking, Suffix Arrays, Extended Q-Grams, TF-IDF) |
 | Clustering Algorithms | 12 (Connected Components, DBSCAN, Unique Mapping + 9 pyJedAI algorithms) |
 | Evaluation Metrics | 12 (Pairwise, Cluster, B³, ARI, FMI, V-measure) |

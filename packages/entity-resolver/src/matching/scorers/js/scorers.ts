@@ -1,4 +1,4 @@
-// Pure JS scorer implementations — 19 scorers for entity-resolver.
+// Pure JS scorer implementations — the built-in scorer registry for entity-resolver.
 // These implement the IScorer interface and are always available.
 // The WASM module (scorers/wasm/) provides accelerated alternatives.
 
@@ -702,7 +702,7 @@ export const radialScorer: IScorer = {
 /**
  * All built-in scorers in a name-indexed map.
  *
- * 25 entries, 24 distinct measures: `qgram_tfidf` is the legacy name for
+ * 27 entries, 26 distinct measures: `qgram_tfidf` is the legacy name for
  * `qgram_jaccard`. Use {@link IMPLEMENTED_SCORER_COUNT} rather than restating
  * the number.
  */

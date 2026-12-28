@@ -1,5 +1,6 @@
 // Tests for ScorerRegistry.
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   IMPLEMENTED_SCORER_COUNT,
@@ -51,6 +52,42 @@ describe('ScorerRegistry', () => {
     const result = validateScorerRegistry();
     expect(result.valid).toBe(true);
     expect(result.errors).toHaveLength(0);
+  });
+});
+
+describe('ScorerRegistry documentation consistency', () => {
+  it('every documented count and name matches the runtime registry', () => {
+    const registry = getScorers();
+    const names = Object.keys(registry);
+    const entries = names.length;
+    const measures = new Set(Object.values(registry)).size;
+    expect(entries).toBe(IMPLEMENTED_SCORER_COUNT);
+    // qgram_tfidf is an alias, so measures is entries minus the alias count.
+    expect(measures).toBeLessThan(entries);
+
+    const read = (relative: string) => readFileSync(new URL(relative, import.meta.url), 'utf8');
+    const readme = read('../../../../README.md');
+    expect(readme).toContain(`Comparators (${entries} entries, ${measures} measures)`);
+    for (const name of names) {
+      expect(readme).toContain(`\`${name}\``);
+    }
+
+    const architecture = read('../../../../ARCHITECTURE.md');
+    expect(architecture).toContain(`Comparators (${entries} entries, ${measures} measures)`);
+    for (const name of names) {
+      expect(architecture).toContain(`\`${name}\``);
+    }
+
+    const coreConcepts = read('../../../../docs/guide/core-concepts.md');
+    expect(coreConcepts).toContain(`${entries} entries, ${measures} distinct measures`);
+
+    const docsIndex = read('../../../../docs/index.md');
+    expect(docsIndex).toContain(`${entries} entries, ${measures} measures`);
+
+    const apiIndex = read('../../../../docs/api/core/index.md');
+    expect(apiIndex).toContain(
+      `${measures} built-in comparator measures under ${entries} registry names`,
+    );
   });
 });
 

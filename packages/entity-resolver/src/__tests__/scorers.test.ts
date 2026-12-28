@@ -1,4 +1,4 @@
-// Comprehensive test suite for all 19 scorers.
+// Comprehensive test suite for the built-in scorers.
 // Verifies: correctness, edge cases, property invariants, ensemble performance.
 
 import { describe, it, expect } from 'vitest';

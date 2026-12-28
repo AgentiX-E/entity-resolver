@@ -15,7 +15,7 @@ npm install @agentix-e/entity-resolver
 | Module | Description |
 |--------|-------------|
 | Pipeline | `runPipeline()` — main entry point for the ER pipeline |
-| Scorers | 24 built-in comparators (exact, levenshtein, jaro_winkler, cjk_pinyin, cjk_stroke, ensemble, etc.) |
+| Scorers | 26 built-in comparator measures under 27 registry names (exact, levenshtein, jaro_winkler, cjk_pinyin, cjk_stroke, ensemble, org_ensemble, alias_set, etc.) |
 | Blocking | 8 blocking strategies (standard, token, sorted neighborhood, multi-pass, meta-blocking, suffix arrays, extended q-grams, TF-IDF) |
 | Fellegi-Sunter | EM parameter estimation, match weight computation, TF adjustment |
 | Clustering | 12 algorithms (connected components, DBSCAN, unique mapping, 9 pyJedAI-ported) |
