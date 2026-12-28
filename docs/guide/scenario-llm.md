@@ -340,10 +340,23 @@ round builds BM25 top-k lists over `title`/`brand`/`description` with
 neighbour costs no call), and asks the model to pick only from each candidate
 list with `buildAnchoredDecisionPrompt` / `resolveAnchoredCandidates`
 (`{"selected":[...]}`; an unparseable reply selects nothing). The anchored
-prompt takes `promptStyle: 'plain' | 'codes'` (default `plain`) and
+prompt takes `promptStyle: 'plain' | 'codes' | 'full'` (default `plain`) and
 `codeHints`; the `codes` style adds a model-code rule and, with `codeHints`
 on, appends each record's letter-digit signature from `modelCodeTokens`
-(` | codes=5d,eos5d`). On WDC Block small the `codes` style reads 0.7367 F1
+(` | codes=5d,eos5d`). The `full` style states the paper's complete anchored
+rules (a qualifier on one side only rejects, numeric attributes weigh
+asymmetrically, a contradicted model code is not selected unless the rest of
+the record makes identity certain, a wrong match cannot be undone) and gives
+the identity card precedence over them. `distillRulePolicy` takes
+`cardStyle: 'sentence' | 'structured'` (default `sentence`): the structured
+card has four labelled parts (IDENTIFIES, HARMLESS, VARIANT, SAME MEANS, at
+most 120 words). On WDC Block small the structured card shifts the operating
+point to precision (P 0.8044–0.8438 / R 0.7780–0.7980 across three seeds,
+F1 0.8059 ± 0.0044) against the sentence card (P 0.7786–0.8012 / R
+0.8040–0.8300, F1 0.8014 ± 0.0034); the F1 difference is inside run noise, so
+the default stays `sentence` and the switch stays available. The `full`
+rules move the other way (P 0.7726 / R 0.8360, F1 0.8031) and override the
+structured card when combined (0.7981), so it is not the default. On WDC Block small the `codes` style reads 0.7367 F1
 with signatures and 0.7249 rule only against a plain seed spread of
 0.7277–0.7409, at 22% more prompt tokens, so `plain` is the measured default
 and the switch stays available for boards whose identifiers are not mixed

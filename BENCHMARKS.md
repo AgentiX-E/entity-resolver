@@ -6239,6 +6239,82 @@ the three splits and the two extra WDC seeds:
 `benchmarks/output/wdc-block-blueprint-rounds-seed-{20261228,20261229,20261230}-report.{json,md}`,
 `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`.
 
+### Paper-protocol prompt parity: full anchored rules and the structured identity card (i149)
+
+The Blueprint paper's anchored-decision prompt (Appendix A.2) and identity card
+(Appendix A.1) carry structure ours lacked: generic rules that reject a
+qualifier appearing on one side only, weigh numeric attributes asymmetrically,
+forbid trusting a model whose part or product code is contradicted, call a wrong
+match irreversible, and give the card precedence — plus a four-part card
+(IDENTIFIES / HARMLESS / VARIANT / SAME MEANS, at most 120 words) instead of one
+sentence. i149 implements both behind options (`promptStyle: 'full'` on
+`buildAnchoredDecisionPrompt`, `cardStyle: 'structured'` on
+`distillRulePolicy`) and measures the 2x2 on seed 20261228 with the record-only
+arm, plus seed replication, a wider-candidate cell and two entity-round cells
+(all deepseek-chat, all on GitHub-hosted runners):
+
+| Cell (record-only) | Seed | Precision | Recall | F1 | TP / FP / FN | Prompt + completion tok | Cost |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| plain / sentence (i147–i148, 4 runs, 3 seeds) | 20261228–30 | 0.7786–0.8012 | 0.8040–0.8300 | 0.7969–0.8043 (0.8014 ± 0.0034) | — | 14,846,511–14,886,209 | $0.99–$2.95 |
+| full rules / sentence | 20261228 | 0.7726 | 0.8360 | 0.8031 | 418 / 123 / 82 | 16,482,863 + 218,112 | $3.042597 |
+| plain / structured card | 20261228 | 0.8337 | 0.7820 | 0.8070 | 391 / 78 / 109 | 16,018,221 + 201,712 | $2.972949 |
+| plain / structured card | 20261229 | 0.8044 | 0.7980 | 0.8012 | 399 / 97 / 101 | 16,008,335 + 206,849 | $2.973416 |
+| plain / structured card | 20261230 | 0.8438 | 0.7780 | **0.8096** | 389 / 72 / 111 | 16,047,879 + 200,053 | $2.977653 |
+| full rules / structured card | 20261228 | 0.7586 | 0.8420 | 0.7981 | 421 / 134 / 79 | 17,688,955 + 219,003 | $3.072514 |
+| plain / structured card, k=30 cap 80 | 20261228 | 0.7825 | 0.8060 | 0.7941 | 403 / 112 / 97 | 22,139,318 + 231,538 | $4.061193 |
+
+- **The full rule set moves the operating point toward recall, not accuracy.**
+  On seed 20261228 it reads 0.8031 against 0.8008 (same seed, same code) and
+  0.7969 (same seed, earlier run): recall rises to 0.8360 (vs 0.8040–0.8160)
+  and precision falls to 0.7726 (vs 0.7786–0.7976), recovering 418 of the 419
+  reachable positives. Combined with the structured card it reads 0.7981, below
+  the card alone: the broader acceptance of the full rules overrides the card's
+  variant strictness.
+- **The structured card moves the operating point toward precision at the same
+  F1.** Across three seeds precision reads 0.8044–0.8438 (mean 0.8273) against
+  0.7786–0.8012 (mean 0.7894) for the sentence card, and recall 0.7780–0.7980
+  (mean 0.7860) against 0.8040–0.8300 (mean 0.8140). F1 reads 0.8070 / 0.8012 /
+  0.8096 (mean **0.8059**, sd 0.0044) against 0.7969–0.8043 (mean 0.8014,
+  sd 0.0034). The +0.45-point mean gain is not significant (Welch t = 1.51,
+  df ≈ 4, p ≈ 0.20); the precision/recall shift is consistent across every
+  seed. Two of three seeds improve, seed 20261229 falls 0.31 points. The
+  card is a working trade-off switch (`structuredCard`), not a frontier move:
+  the default stays `sentence` until replication resolves the sign.
+- **Wider candidates still lose under the stricter card.** k=30 / cap 80 reads
+  0.7941 (P 0.7825 / R 0.8060) at 22.1M prompt tokens (+38%) and $4.06: the
+  recall the wider lists add is bought with precision the card had just gained.
+  k=20 / cap 59 stays optimal under both cards.
+- **The entity round stays net-negative under every prompt and both cards.**
+  Record-only 0.8020 → 0.7571 with full rules + structured card (166 entity
+  merges, $0.29: +31 TP / +111 FP) and 0.7996 → 0.7177 with plain + structured
+  card (278 merges, $0.30: +48 TP / +199 FP). The third and fourth independent
+  confirmations (i147: −6.5, i148: 0.8008 → 0.7353) leave the entity round off
+  by default; its remaining protocol difference from the paper — the model
+  writes the merged representative `rep` in the same decision response whereas
+  this harness builds representatives deterministically (longest value per
+  field) — is the next hypothesis, not a prompt change.
+- **A cross-provider cell was blocked, not refuted.** Dispatching the `card`
+  arm to Zhipu `glm-4.7-flash` (list price $0.10/M prompt and completion, a
+  ~4x cheaper local model) failed at the design call with HTTP 429, code 1302
+  ("account has reached its rate limit"), run `52411439038`: the account's
+  quota is the blocker, and the provider frontier stays unmeasured until it is
+  refilled.
+- **Cost.** Record-only prompt tokens are 16.0M (card) to 16.5M (full rules)
+  and 17.7M (both) against 14.8M for the baseline; the structured card adds
+  about 0.2M tokens, the full rules about 1.7M. Total spend across the eight
+  runs was $25.69 (≈ CNY 185); the failed Zhipu call spent nothing.
+
+Shipped options: `buildAnchoredDecisionPrompt(..., { promptStyle: 'full' })`,
+`distillRulePolicy(..., { cardStyle: 'structured' })`, arm options
+`promptStyle: 'full'` and `structuredCard`, CLI flags
+`--blueprint-rounds-prompt-style=full` and `--blueprint-rounds-structured-card`,
+and workflow variants `full`, `card`, `full-card`, `full-card-two-round` and
+`card-two-round`. New reports:
+`benchmarks/output/wdc-block-blueprint-rounds-{full,card,card-k30-cap80,full-card,full-card-two-round,card-two-round}-seed-20261228-report.{json,md}`
+and `...-card-seed-{20261229,20261230}-report.{json,md}`.
+Tests: `semantic-rounds.test.ts` (29 tests), `rule-distill.test.ts` (51),
+`blueprint-rounds.test.ts` (42); bench 43 files / 527 tests.
+
 ### Three-seed record-only confirmation, candidate-shape and dedupe arms, and the mutual-direction gate (i148)
 
 i148 stress-tests the record-only optimum on three axes at zero extra code
