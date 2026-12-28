@@ -15,13 +15,13 @@ afterEach(() => {
 });
 
 const LEFT = [
-  { id: '1', title: 'Samsung Galaxy S21 5G', brand: 'Samsung' },
+  { id: '1', title: 'Samsung Galaxy S21 5G', brand: 'Samsung', cluster_id: '900' },
   { id: '2', title: 'Jabra Evolve 75 Headset', brand: 'Jabra' },
   { id: '3', title: 'Sony WH1000XM3 Black', brand: 'Sony' },
 ];
 
 const RIGHT = [
-  { id: '10', title: 'Samsung Galaxy S21 5G', brand: 'Samsung' },
+  { id: '10', title: 'Samsung Galaxy S21 5G', brand: 'Samsung', cluster_id: '900' },
   { id: '11', title: 'Samsung Galaxy S20', brand: 'Samsung' },
   { id: '12', title: 'Jabra Evolve 65', brand: 'Jabra' },
   { id: '13', title: 'Sony WH-1000XM3', brand: 'Sony' },
@@ -142,7 +142,11 @@ describe('runBlueprintBlockingArm', () => {
     expect(stub.requests[0]!.model).toBe('deepseek-chat');
     expect(stub.requests[0]!.user).not.toContain('Samsung');
     expect(stub.requests[0]!.user).not.toContain('Sony');
+    expect(stub.requests[0]!.user).not.toContain('cluster_id');
+    expect(stub.requests[0]!.user).not.toContain('"id"');
     const reading = outcome.reading;
+    expect(reading.designFields).toEqual(['brand', 'title']);
+    expect(reading.ignoredBlockingKeys).toEqual([]);
     expect(reading.provider).toBe('deepseek');
     expect(reading.blockingKeys).toEqual([{ field: 'title', mode: 'prefix', width: 6 }]);
     expect(reading.entityTypes).toBe(1);
@@ -161,6 +165,36 @@ describe('runBlueprintBlockingArm', () => {
     expect(reading.pairCompleteness).toBe(1);
     expect(reading.reductionRatio).toBeCloseTo(1 - 4 / 12, 10);
     expect(reading.blockingMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('drops blocking keys on excluded annotation fields and records them', async () => {
+    stubModel({
+      ...DESIGN,
+      blockingKeys: [
+        { field: 'cluster_id', mode: 'value' },
+        { field: 'title', mode: 'prefix', width: 6 },
+      ],
+    });
+    const outcome = await runBlueprintBlockingArm(LEFT, RIGHT, POSITIVES, {
+      apiKey: 'test-key',
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+    });
+    expect(outcome.reading.ignoredBlockingKeys).toEqual([{ field: 'cluster_id', mode: 'value' }]);
+    expect(outcome.reading.blockingKeys).toEqual([{ field: 'title', mode: 'prefix', width: 6 }]);
+    // Only the title key runs: cluster_id would have matched all three pairs.
+    expect(outcome.reading.candidates).toBe(4);
+    expect(outcome.reading.positiveHits).toBe(2);
+  });
+
+  it('rejects a record set with no content fields after exclusion', async () => {
+    await expect(
+      runBlueprintBlockingArm([{ id: '1' }], [{ id: '2' }], [], {
+        apiKey: 'test-key',
+        provider: 'deepseek',
+        model: 'deepseek-chat',
+      }),
+    ).rejects.toThrow(/no content fields/);
   });
 
   it('caps the design sample per side', async () => {
@@ -194,6 +228,8 @@ describe('renderBlueprintBlockingMarkdown', () => {
     entityTypes: 1,
     designRecords: 2,
     designPairs: 0,
+    designFields: ['brand', 'title'],
+    ignoredBlockingKeys: [],
     replacedValues: 3,
     leakFree: true as const,
     promptTokens: 10,
@@ -231,5 +267,17 @@ describe('renderBlueprintBlockingMarkdown', () => {
     const markdown = renderBlueprintBlockingMarkdown({ ...base, blockingKeys: [] });
     expect(markdown).toContain('no blocking keys');
     expect(markdown).toContain('0 blocking key(s)');
+  });
+
+  it('names the excluded annotation keys it ignored', () => {
+    const markdown = renderBlueprintBlockingMarkdown({
+      ...base,
+      blockingKeys: [{ field: 'title', mode: 'prefix', width: 6 }],
+      ignoredBlockingKeys: [{ field: 'cluster_id', mode: 'value' }],
+    });
+    expect(markdown).toContain('Design fields: brand, title (annotation columns excluded).');
+    expect(markdown).toContain(
+      'Ignored keys on excluded annotation fields (never executed): cluster_id:value.',
+    );
   });
 });

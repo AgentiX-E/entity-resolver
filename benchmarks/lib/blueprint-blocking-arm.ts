@@ -29,9 +29,32 @@ export interface BlueprintBlockingArmOptions {
   readonly designRecordsPerSide?: number;
 }
 
+/**
+ * Annotation columns of the blocking tables that must never reach the design
+ * call or execute as blocking keys. `cluster_id` is the dataset's cluster
+ * assignment: every labelled positive of WDC Block small shares it, so a key
+ * on it would read the ground truth. `id` is a row identifier.
+ */
+export const BLOCKING_EXCLUDED_FIELDS: readonly string[] = [
+  'id',
+  'cluster_id',
+  'label',
+  'ltable_id',
+  'rtable_id',
+  'pair_id',
+];
+
 export interface BlueprintBlockingArmReading {
   readonly provider: string;
   readonly model: string;
+  /** Content fields sent to the design call (annotation columns excluded). */
+  readonly designFields: readonly string[];
+  /** Blocking keys the design returned on excluded fields; never executed. */
+  readonly ignoredBlockingKeys: readonly {
+    readonly field: string;
+    readonly mode: string;
+    readonly width?: number;
+  }[];
   readonly identityCard: string;
   readonly rules: number;
   readonly entityTypes: number;
@@ -95,6 +118,13 @@ export function strideSample<T>(items: readonly T[], limit: number): T[] {
     out.push(items[Math.floor(index * stride)]!);
   }
   return out;
+}
+
+/** Sorted union of field names across the sample (the design allowlist). */
+function sampleContentFields(sample: readonly Record<string, unknown>[]): string[] {
+  const names = new Set<string>();
+  for (const record of sample) for (const field of Object.keys(record)) names.add(field);
+  return [...names].sort();
 }
 
 function recordId(record: Record<string, unknown>, index: number): string {
@@ -180,6 +210,14 @@ export async function runBlueprintBlockingArm(
     throw new Error('blueprint blocking arm: designRecordsPerSide must be a positive integer');
   }
   const sample = [...strideSample(left, perSide), ...strideSample(right, perSide)];
+  const designFields = (options.fields ?? sampleContentFields(sample)).filter(
+    (field) => !BLOCKING_EXCLUDED_FIELDS.includes(field),
+  );
+  if (designFields.length === 0) {
+    throw new Error(
+      'blueprint blocking arm: no content fields left after excluding annotation columns',
+    );
+  }
   const provider = core.createLLMProvider({
     kind: providerKind,
     model,
@@ -191,15 +229,19 @@ export async function runBlueprintBlockingArm(
     ...(options.maxRecords === undefined ? {} : { maxRecords: options.maxRecords }),
     ...(options.seed === undefined ? {} : { seed: options.seed }),
     ...(options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens }),
-    ...(options.fields === undefined ? {} : { fields: options.fields }),
+    fields: designFields,
     ...(options.maxValueChars === undefined ? {} : { maxValueChars: options.maxValueChars }),
     ...(options.maxPayloadChars === undefined ? {} : { maxPayloadChars: options.maxPayloadChars }),
   });
-  const blockingKeys = (result.policy.blockingKeys ?? []) as readonly {
+  const returnedKeys = (result.policy.blockingKeys ?? []) as readonly {
     readonly field: string;
     readonly mode: string;
     readonly width?: number;
   }[];
+  const blockingKeys = returnedKeys.filter((key) => !BLOCKING_EXCLUDED_FIELDS.includes(key.field));
+  const ignoredBlockingKeys = returnedKeys.filter((key) =>
+    BLOCKING_EXCLUDED_FIELDS.includes(key.field),
+  );
   const started = performance.now();
   const evaluation = await evaluateBlockingKeys(left, right, positives, blockingKeys);
   const blockingMs = performance.now() - started;
@@ -207,6 +249,12 @@ export async function runBlueprintBlockingArm(
   const reading: BlueprintBlockingArmReading = {
     provider: providerKind,
     model,
+    designFields,
+    ignoredBlockingKeys: ignoredBlockingKeys.map((key) => ({
+      field: key.field,
+      mode: key.mode,
+      ...(key.width === undefined ? {} : { width: key.width }),
+    })),
     identityCard: result.policy.identityCard,
     rules: result.policy.rules.length,
     entityTypes: result.policy.entityTypes?.length ?? 0,
@@ -251,8 +299,17 @@ export function renderBlueprintBlockingMarkdown(reading: BlueprintBlockingArmRea
   lines.push(`Identity card: ${reading.identityCard}`);
   lines.push('');
   lines.push(
-    `Policy tuple: ${reading.rules} identity rule(s), ${reading.entityTypes} entity type(s), ${reading.blockingKeys.length} blocking key(s).`,
+    `Policy tuple: ${reading.rules} identity rule(s), ${reading.entityTypes} entity type(s), ${reading.blockingKeys.length} blocking key(s). ` +
+      `Design fields: ${reading.designFields.join(', ')} (annotation columns excluded).`,
   );
+  if (reading.ignoredBlockingKeys.length > 0) {
+    lines.push('');
+    lines.push(
+      `Ignored keys on excluded annotation fields (never executed): ${reading.ignoredBlockingKeys
+        .map((key) => `${key.field}:${key.mode}`)
+        .join(', ')}.`,
+    );
+  }
   lines.push('');
   if (reading.blockingKeys.length === 0) {
     lines.push(
