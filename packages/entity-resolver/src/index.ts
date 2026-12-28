@@ -662,6 +662,8 @@ export {
   prepareBlockingKeyDesign,
   parseBlockingKeyResponse,
   designBlockingKeys,
+  modelCodeTokens,
+  ANCHORED_CODE_FIELDS,
 } from './pipeline/semantic-rounds.js';
 export type {
   NeighbourListOptions,
@@ -669,6 +671,7 @@ export type {
   AnchoredDecisionPrompt,
   AnchoredDecisionOptions,
   AnchoredDecisionResult,
+  AnchoredPromptStyle,
   BlockingKeyDesignOptions,
   BlockingKeyDesignResult,
   BlockingKeyDesignPrompt,

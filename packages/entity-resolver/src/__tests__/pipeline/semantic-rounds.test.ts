@@ -8,6 +8,7 @@ import {
   buildNeighbourLists,
   designBlockingKeys,
   mergeRepresentative,
+  modelCodeTokens,
   mutualNeighbourLists,
   parseBlockingKeyResponse,
   prepareBlockingKeyDesign,
@@ -155,6 +156,29 @@ describe('mergeRepresentative', () => {
   });
 });
 
+describe('modelCodeTokens', () => {
+  it('extracts mixed letter-digit tokens from title and brand only', () => {
+    const tokens = modelCodeTokens({
+      title: 'Canon EOS 5D Mark II DSLR Body EOS5D',
+      brand: 'Canon 3M',
+      description: 'Compatible with BG-E6 grip and LP-E6 battery',
+      price: 1200,
+    });
+    expect(tokens).toEqual(['3m', '5d', 'eos5d']);
+  });
+
+  it('drops single characters, pure words, pure digits and non-string values', () => {
+    expect(
+      modelCodeTokens({
+        title: 'A 5 X 5D MARK 2009 55mm 5D',
+        brand: ['x1'],
+      }),
+    ).toEqual(['55mm', '5d']);
+    expect(modelCodeTokens({ title: 'No codes here', brand: null })).toEqual([]);
+    expect(modelCodeTokens({ title: 'D700 body' }, ['description'])).toEqual([]);
+  });
+});
+
 describe('buildAnchoredDecisionPrompt', () => {
   it('anchors the identity card and numbers the candidate list', () => {
     const prompt = buildAnchoredDecisionPrompt({
@@ -168,6 +192,53 @@ describe('buildAnchoredDecisionPrompt', () => {
     expect(prompt.user).toContain('[0] {"brand":"Samsung","title":"Phone S20"}');
     expect(prompt.user).toContain('[1] {"title":"Headset"}');
     expect(prompt.user).not.toContain('nested');
+    expect(prompt.system).not.toContain('Model-code rule');
+    expect(prompt.user).not.toContain('codes=');
+  });
+
+  it('states the model-code rule and appends code signatures in the codes style', () => {
+    const prompt = buildAnchoredDecisionPrompt({
+      identityCard: 'Same product when the title and brand agree.',
+      promptStyle: 'codes',
+      target: { title: 'Nikon D700 Body', brand: 'Nikon' },
+      candidates: [
+        { title: 'Nikon D80 Body', brand: 'Nikon' },
+        { title: 'Nikon Camera Strap', brand: 'Nikon' },
+      ],
+    });
+    expect(prompt.system).toContain('Model-code rule:');
+    expect(prompt.system).toContain('both non-empty and differ');
+    expect(prompt.system).toContain('ends with ` | codes=`');
+    expect(prompt.user).toContain(
+      'Target: {"brand":"Nikon","title":"Nikon D700 Body"} | codes=d700',
+    );
+    expect(prompt.user).toContain('[0] {"brand":"Nikon","title":"Nikon D80 Body"} | codes=d80');
+    expect(prompt.user).toContain('[1] {"brand":"Nikon","title":"Nikon Camera Strap"}');
+    expect(prompt.user).not.toContain('Nikon Camera Strap"} | codes=');
+  });
+
+  it('keeps the rule without the hints when codeHints is off', () => {
+    const prompt = buildAnchoredDecisionPrompt({
+      identityCard: 'Same product when the title and brand agree.',
+      promptStyle: 'codes',
+      codeHints: false,
+      target: { title: 'Nikon D700 Body' },
+      candidates: [{ title: 'Nikon D80 Body' }],
+    });
+    expect(prompt.system).toContain('Model-code rule:');
+    expect(prompt.system).not.toContain('ends with ` | codes=`');
+    expect(prompt.user).not.toContain('codes=');
+  });
+
+  it('rejects an unknown prompt style', () => {
+    expect(() =>
+      buildAnchoredDecisionPrompt({
+        identityCard: 'x',
+        target: { title: 'a' },
+        candidates: [{ title: 'b' }],
+        promptStyle: 'fancy' as never,
+      }),
+    ).toThrow(/promptStyle must be plain or codes/);
   });
 });
 
@@ -196,6 +267,19 @@ describe('resolveAnchoredCandidates', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]!.maxTokens).toBe(50);
     expect(requests[0]!.temperature).toBe(0.1);
+    expect(requests[0]!.system).not.toContain('Model-code rule');
+  });
+
+  it('forwards the codes prompt style to the request', async () => {
+    const requests: LLMRequest[] = [];
+    const provider = providerReturning('{"selected":[1]}', requests);
+    await resolveAnchoredCandidates(provider, {
+      ...options,
+      target: { title: 'Nikon D700' },
+      promptStyle: 'codes',
+    });
+    expect(requests[0]!.system).toContain('Model-code rule:');
+    expect(requests[0]!.user).toContain('| codes=d700');
   });
 
   it('treats an unparseable completion or a missing array as an empty selection', async () => {

@@ -309,6 +309,39 @@ function renderDecisionRecord(record: RawRecord, maxValueChars: number): string 
   return JSON.stringify(projected);
 }
 
+/** Prompt style of one anchored candidate-list decision. */
+export type AnchoredPromptStyle = 'plain' | 'codes';
+
+/** Fields whose alphanumeric tokens form the model-code signature. */
+export const ANCHORED_CODE_FIELDS: readonly string[] = ['title', 'brand'];
+
+/**
+ * Alphanumeric tokens that mix letters and digits (`5d`, `d700`, `55mm`), read
+ * from the listed fields, lowercased, deduplicated and sorted.
+ *
+ * These tokens are the product/part/edition codes a record carries in its
+ * title or brand; the codes prompt style compares them explicitly. Pure letter
+ * words and pure digit runs (capacities, prices, years) are excluded, as are
+ * one-character tokens.
+ */
+export function modelCodeTokens(
+  record: RawRecord,
+  fields: readonly string[] = ANCHORED_CODE_FIELDS,
+): string[] {
+  const codes = new Set<string>();
+  for (const field of fields) {
+    const value = record[field];
+    if (typeof value !== 'string') continue;
+    for (const match of value.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) {
+      const token = match[0];
+      if (Array.from(token).length < 2) continue;
+      if (!/\p{L}/u.test(token) || !/\p{N}/u.test(token)) continue;
+      codes.add(token);
+    }
+  }
+  return [...codes].sort();
+}
+
 /** Built system and user messages of one anchored candidate-list decision. */
 export interface AnchoredDecisionPrompt {
   readonly system: string;
@@ -328,6 +361,13 @@ export interface AnchoredDecisionOptions {
   /** Completion token cap (default 200). */
   readonly maxTokens?: number;
   readonly temperature?: number;
+  /**
+   * Prompt style (default `plain`). `codes` adds the model-code rule and, when
+   * `codeHints` is on, the code signature of every rendered record.
+   */
+  readonly promptStyle?: AnchoredPromptStyle;
+  /** Append the code signature of each record in the `codes` style (default true). */
+  readonly codeHints?: boolean;
 }
 
 /** Result of one anchored candidate-list decision. */
@@ -345,6 +385,13 @@ export function buildAnchoredDecisionPrompt(
   options: AnchoredDecisionOptions,
 ): AnchoredDecisionPrompt {
   const maxValueChars = options.maxValueChars ?? 80;
+  const promptStyle = options.promptStyle ?? 'plain';
+  if (promptStyle !== 'plain' && promptStyle !== 'codes') {
+    throw new ValidationError('anchored decision promptStyle must be plain or codes', {
+      operation: 'buildAnchoredDecisionPrompt',
+    });
+  }
+  const codeHints = options.codeHints ?? true;
   const system = [
     'You resolve entity records by applying an identity card.',
     'Decide which candidates refer to the same real-world entity as the target. Only candidates in the list can be selected.',
@@ -354,14 +401,35 @@ export function buildAnchoredDecisionPrompt(
     '- A difference in a qualifier (edition, size, version, capacity) changes identity.',
     '- Agreement on a rare value is stronger evidence than agreement on a common value.',
     '- An uncertain candidate is not selected.',
+  ];
+  if (promptStyle === 'codes') {
+    system.push(
+      'Model-code rule:',
+      '- Alphanumeric model codes (tokens of the title or brand that mix letters and digits, such as 5d, d700 or 55mm) are the strongest identity evidence.',
+      '- When the code signatures of the target and a candidate are both non-empty and differ, the candidate is not the same entity, even if brand, series and title words agree.',
+      '- A shared brand or series never outweighs a differing model code.',
+    );
+    if (codeHints) {
+      system.push(
+        '- Each record line ends with ` | codes=` and its code signature when it has one.',
+      );
+    }
+  }
+  system.push(
     'Return one JSON object only (no markdown, no prose): {"selected":[candidate indexes]}',
-  ].join('\n');
-  const lines: string[] = [`Target: ${renderDecisionRecord(options.target, maxValueChars)}`];
+  );
+  const renderLine = (record: RawRecord): string => {
+    const json = renderDecisionRecord(record, maxValueChars);
+    if (promptStyle !== 'codes' || !codeHints) return json;
+    const codes = modelCodeTokens(record);
+    return codes.length === 0 ? json : `${json} | codes=${codes.join(',')}`;
+  };
+  const lines: string[] = [`Target: ${renderLine(options.target)}`];
   lines.push('Candidates:');
   options.candidates.forEach((candidate, index) => {
-    lines.push(`[${index}] ${renderDecisionRecord(candidate, maxValueChars)}`);
+    lines.push(`[${index}] ${renderLine(candidate)}`);
   });
-  return { system, user: lines.join('\n') };
+  return { system: system.join('\n'), user: lines.join('\n') };
 }
 
 /**
