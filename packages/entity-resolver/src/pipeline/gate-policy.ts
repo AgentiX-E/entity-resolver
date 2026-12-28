@@ -75,6 +75,22 @@
  * family-wise confidence stays `confidence`. Holm is uniformly at least as
  * powerful as Bonferroni under arbitrary dependence, requires no labels and
  * no tokens beyond the same bin counts.
+ *
+ * `'ebh'` replaces the p-values with their e-value readout and runs the
+ * e-BH procedure (Wang & Ramdas): each bin's mixture likelihood-ratio
+ * e-value multiplies the binomial null at one half against a fixed equal-weight
+ * grid of alternatives on the acting side (`{0.6, 0.7, 0.8, 0.9}` for a
+ * lower-bound test, `{0.4, 0.3, 0.2, 0.1}` for an upper-bound one). Every grid
+ * point is a valid test e-value for the composite null (its expectation is at
+ * most one under every rate the null allows) and a mixture of e-values is an
+ * e-value, so the bin's e-value is valid under arbitrary dependence between
+ * strata. The largest `k` whose k-th e-value reaches `strata / (k * (1 -
+ * confidence))` fixes the rejected family: every bin with an e-value at least
+ * that threshold acts. e-BH controls the false discovery rate (hence the
+ * family-wise error) at `1 - confidence`, and neither dominates the p-value
+ * family: a 10-of-10 bin is certified by Holm but misses the e-BH threshold
+ * 160, while eight 9-of-10 bins clear the e-BH threshold 20 together and
+ * certify all eight where Holm's first threshold stops it.
  */
 
 import { ValidationError } from '../errors/hierarchy.js';
@@ -138,9 +154,12 @@ export const DEFAULT_POLICY_ACCEPTANCE_RULE: GatePolicyAcceptanceRule = 'risk';
  * binomial p-values of the same family: it certifies every stratum Bonferroni
  * certifies and can certify more because a stratum tested after stronger ones
  * faces `(1 - confidence) / (strata - rank + 1)` instead of
- * `(1 - confidence) / strata`.
+ * `(1 - confidence) / strata`. `'ebh'` is the e-BH procedure over the per-bin
+ * mixture likelihood-ratio e-values: it controls the same family-wise error at
+ * `1 - confidence` under arbitrary dependence and is incomparable to Holm (each
+ * procedure certifies strata the other misses on constructed audits).
  */
-export type GatePolicyCorrection = 'bonferroni' | 'holm';
+export type GatePolicyCorrection = 'bonferroni' | 'holm' | 'ebh';
 
 /** Default correction: the Bonferroni level every measured policy used. */
 export const DEFAULT_POLICY_CORRECTION: GatePolicyCorrection = 'bonferroni';
@@ -187,6 +206,14 @@ export interface GatePolicyBin {
    * rule. 1 for an empty bin.
    */
   readonly pValue: number;
+  /**
+   * Mixture likelihood-ratio e-value of the same decision test: the equal-weight
+   * mean over the fixed alternative grid `{0.6, 0.7, 0.8, 0.9}` (or its mirror
+   * `{0.4, 0.3, 0.2, 0.1}` for an upper-bound test) of `(p1 / 0.5)^k ((1 - p1) /
+   * 0.5)^(n - k)`. Valid under the null for any rate it allows and capped at
+   * `Number.MAX_VALUE` for JSON; 1 for an empty bin.
+   */
+  readonly eValue: number;
   /** True when the gate overrules the model's decision in this bin. */
   readonly overrule: boolean;
 }
@@ -223,7 +250,8 @@ export interface GatePolicyOptions {
   readonly joint?: boolean;
   /**
    * Simultaneous correction (default `'bonferroni'`): `'holm'` runs Holm's
-   * step-down over the same strata family and needs `joint: true`.
+   * step-down over the same strata family, `'ebh'` runs e-BH over its mixture
+   * e-values; both need `joint: true`.
    */
   readonly correction?: GatePolicyCorrection;
   /** Selective-risk tolerance, in (0, 1) (default 0.5). */
@@ -446,6 +474,41 @@ interface BinTally {
   positives: number;
 }
 
+/** Alternative grid of the lower-bound (rejection / floor acceptance) e-value. */
+const E_VALUE_ALTERNATIVES_ABOVE = [0.6, 0.7, 0.8, 0.9] as const;
+
+/** Mirror grid of the upper-bound (risk acceptance) e-value. */
+const E_VALUE_ALTERNATIVES_BELOW = [0.4, 0.3, 0.2, 0.1] as const;
+
+/**
+ * Mixture likelihood-ratio e-value of one binomial bin.
+ *
+ * Under the null rate 0.5 every simple likelihood ratio of an alternative rate
+ * has expectation at most one whenever the alternative is on the acting side of
+ * the null (for a lower-bound test every rate the null allows is at most 0.5,
+ * and the likelihood-ratio expectation is linear in the true rate with value
+ * one at 0.5), so each grid point is a valid e-value and so is their equal
+ * mixture. The product is accumulated in log space and capped at
+ * `Number.MAX_VALUE`, because a long perfect bin overflows `Math.exp` while the
+ * value stays JSON-serialisable.
+ */
+function mixtureEValue(positives: number, pairs: number, lowerBoundActs: boolean): number {
+  const alternatives = lowerBoundActs ? E_VALUE_ALTERNATIVES_ABOVE : E_VALUE_ALTERNATIVES_BELOW;
+  let maxLog = Number.NEGATIVE_INFINITY;
+  const logs: number[] = [];
+  for (const alternative of alternatives) {
+    const logLikelihood =
+      positives * Math.log(alternative / 0.5) +
+      (pairs - positives) * Math.log((1 - alternative) / 0.5);
+    logs.push(logLikelihood);
+    if (logLikelihood > maxLog) maxLog = logLikelihood;
+  }
+  let scaled = 0;
+  for (const logLikelihood of logs) scaled += Math.exp(logLikelihood - maxLog);
+  const logValue = maxLog + Math.log(scaled / logs.length);
+  return Math.min(Math.exp(logValue), Number.MAX_VALUE);
+}
+
 /** Turn tallies into bins with bounds and the decision each bound supports. */
 function finalizeBins(
   layout: readonly { lo: number; hi: number }[],
@@ -474,13 +537,25 @@ function finalizeBins(
         : lowerBoundActs
           ? binomialUpperTail(positives, pairs, testThreshold)
           : binomialLowerTail(positives, pairs, testThreshold);
+    const eValue = mixtureEValue(positives, pairs, lowerBoundActs);
     const overrule =
       pairs < minSupport
         ? false
         : direction === 'reject' || acceptanceRule === 'risk'
           ? risk < riskTolerance
           : lower < 1 - riskTolerance;
-    return { lo: edges.lo, hi: edges.hi, pairs, positives, lower, upper, risk, pValue, overrule };
+    return {
+      lo: edges.lo,
+      hi: edges.hi,
+      pairs,
+      positives,
+      lower,
+      upper,
+      risk,
+      pValue,
+      eValue,
+      overrule,
+    };
   });
 }
 
@@ -529,15 +604,19 @@ export function calibrateGatePolicy(
   }
   const acceptanceRule: GatePolicyAcceptanceRule = requestedRule;
   const requestedCorrection: unknown = options.correction ?? DEFAULT_POLICY_CORRECTION;
-  if (requestedCorrection !== 'bonferroni' && requestedCorrection !== 'holm') {
+  if (
+    requestedCorrection !== 'bonferroni' &&
+    requestedCorrection !== 'holm' &&
+    requestedCorrection !== 'ebh'
+  ) {
     throw new ValidationError(
-      `GatePolicyOptions.correction must be "bonferroni" or "holm", got ${String(requestedCorrection)}`,
+      `GatePolicyOptions.correction must be "bonferroni", "holm" or "ebh", got ${String(requestedCorrection)}`,
     );
   }
   const correction: GatePolicyCorrection = requestedCorrection;
-  if (!joint && correction === 'holm') {
+  if (!joint && correction !== 'bonferroni') {
     throw new ValidationError(
-      'GatePolicyOptions.correction "holm" needs joint: true: a step-down family has nothing to correct when the table is marginal',
+      `GatePolicyOptions.correction "${correction}" needs joint: true: a simultaneous family has nothing to correct when the table is marginal`,
     );
   }
   if (!Number.isFinite(confidence) || confidence <= 0 || confidence >= 1) {
@@ -608,9 +687,16 @@ export function calibrateGatePolicy(
     acceptanceRule,
   );
   const decided =
-    correction === 'holm'
-      ? applyHolmCorrection(rejection, acceptance, confidence, minSupport, acceptanceRule)
-      : { rejection, acceptance };
+    correction === 'bonferroni'
+      ? { rejection, acceptance }
+      : applyFamilyCorrection(
+          rejection,
+          acceptance,
+          confidence,
+          minSupport,
+          acceptanceRule,
+          correction,
+        );
 
   return {
     confidence,
@@ -627,24 +713,55 @@ export function calibrateGatePolicy(
 }
 
 /**
- * Replace the per-bin decisions with Holm step-down decisions.
+ * e-BH certification over the bin e-values.
+ *
+ * Sort the e-values descending; the largest rank `k` whose k-th e-value reaches
+ * `strata / (k * (1 - confidence))` fixes the certified family (the `k` largest
+ * e-values). Ties are broken by stratum order so the result is deterministic.
+ */
+function evalueCertified(eValues: readonly number[], confidence: number): boolean[] {
+  const alpha = 1 - confidence;
+  const strata = eValues.length;
+  const order = eValues
+    .map((eValue, index) => ({ eValue, index }))
+    .sort((a, b) => b.eValue - a.eValue || a.index - b.index);
+  let certifiedCount = 0;
+  for (let k = 1; k <= strata; k++) {
+    if (order[k - 1]!.eValue >= strata / (k * alpha)) certifiedCount = k;
+  }
+  const certified = eValues.map(() => false);
+  for (let i = 0; i < certifiedCount; i++) certified[order[i]!.index] = true;
+  return certified;
+}
+
+/**
+ * Replace the per-bin decisions with the family-wise certification of `holm` or
+ * `ebh`.
  *
  * The bounds on the bins stay the conservative Bonferroni ones; only
- * `overrule` follows the step-down certification. A rejection bin and a
- * `'risk'` acceptance act when certified, a `'floor'` acceptance is kept when
- * certified and dropped otherwise; a bin below `minSupport` never acts.
+ * `overrule` follows the certification. A rejection bin and a `'risk'`
+ * acceptance act when certified, a `'floor'` acceptance is kept when certified
+ * and dropped otherwise; a bin below `minSupport` never acts.
  */
-function applyHolmCorrection(
+function applyFamilyCorrection(
   rejection: readonly GatePolicyBin[],
   acceptance: readonly GatePolicyBin[],
   confidence: number,
   minSupport: number,
   acceptanceRule: GatePolicyAcceptanceRule,
+  correction: Exclude<GatePolicyCorrection, 'bonferroni'>,
 ): { rejection: GatePolicyBin[]; acceptance: GatePolicyBin[] } {
-  const certified = holmCertified(
-    [...rejection, ...acceptance].map((bin) => bin.pValue),
-    confidence,
-  );
+  const bins = [...rejection, ...acceptance];
+  const certified =
+    correction === 'holm'
+      ? holmCertified(
+          bins.map((bin) => bin.pValue),
+          confidence,
+        )
+      : evalueCertified(
+          bins.map((bin) => bin.eValue),
+          confidence,
+        );
   const decide = (bins: readonly GatePolicyBin[], offset: number, direction: 'reject' | 'accept') =>
     bins.map((bin, i) => {
       if (bin.pairs < minSupport) return bin;

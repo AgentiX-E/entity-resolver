@@ -151,6 +151,38 @@ describe('gateOptionsFromFlags — the calibrated policy flag', () => {
     expect(holm?.policy?.acceptance.find((bin) => bin.lo === 0.7)?.overrule).toBe(false);
   });
 
+  it('passes --gate-policy-correction=ebh to the calibration', () => {
+    // Every stratum holds ten pairs, nine true: Holm certifies nothing
+    // (p = 0.0107 > 0.00625) while the bin e-value 20.921 clears the e-BH
+    // threshold 8 / (8 * 0.05) = 20 and certifies the whole family, so the
+    // floor rule keeps every acceptance bin and overrules every rejection bin.
+    const stratum = (base: number, verdict: number) =>
+      Array.from({ length: 10 }, (_, i) => ({
+        index: i,
+        base,
+        verdict,
+        side: 'above',
+        positive: i < 9,
+      }));
+    const audit = [
+      ...[0.5, 0.95, 0.995, 0.9995].flatMap((base) => stratum(base, 0.1)),
+      ...[0.6, 0.8, 0.95, 0.995].flatMap((verdict) => stratum(0.8, verdict)),
+    ];
+    const file = tempReport({ gate: { audit: { rows: audit } } });
+    const ebh = gateOptionsFromFlags(
+      read({
+        gate: '1',
+        'gate-policy': file,
+        'gate-policy-rule': 'floor',
+        'gate-policy-correction': 'ebh',
+      }),
+      env,
+    );
+    expect(ebh?.policy?.correction).toBe('ebh');
+    expect(ebh?.policy?.rejection.every((bin) => bin.overrule)).toBe(true);
+    expect(ebh?.policy?.acceptance.every((bin) => !bin.overrule)).toBe(true);
+  });
+
   it('refuses an unknown correction or a correction without a policy', () => {
     const file = tempReport({ gate: { audit: { rows: [] } } });
     expect(() =>

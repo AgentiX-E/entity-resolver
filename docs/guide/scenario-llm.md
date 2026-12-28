@@ -147,9 +147,19 @@ they were measured, not assumed:
   step-down over the exact one-sided binomial p-values of the same family
   (the i-th smallest p-value faces `(1 - confidence) / (strata - i + 1)`),
   which certifies everything Bonferroni does and can certify more; each bin
-  carries its exact `pValue` either way. On the three committed audits Holm
-  decides every bin exactly as Bonferroni does (the p-values fall far from
-  the thresholds), so the default stays `'bonferroni'`. An overruled rejection is
+  carries its exact `pValue` either way. `'ebh'` (`--gate-policy-correction=ebh`)
+  runs the e-BH procedure over each bin's mixture likelihood-ratio `eValue` —
+  the equal-weight mean of `(p1 / 0.5)^k ((1 - p1) / 0.5)^(n - k)` over the
+  fixed grid `{0.6, 0.7, 0.8, 0.9}` (mirrored to `{0.4, 0.3, 0.2, 0.1}` for the
+  upper-bound acceptance test), a valid e-value under the composite null — and
+  certifies the largest `k` whose k-th e-value reaches
+  `strata / (k * (1 - confidence))`; it controls the family-wise error at
+  `1 - confidence` under arbitrary dependence, but neither procedure dominates
+  the other (a 10-of-10 bin is certified by Holm and misses e-BH's threshold
+  160, while eight 9-of-10 bins clear e-BH's threshold 20 together and Holm
+  certifies none of them). On the three committed audits all three corrections
+  decide every bin identically (the p-values and e-values fall far from the
+  thresholds), so the default stays `'bonferroni'`. An overruled rejection is
   kept at its base score and is **not** re-asked: there is nothing left to
   ask. In production the table is applied by comparison — no label and no
   token — and is built by the caller from its own audit, e.g.

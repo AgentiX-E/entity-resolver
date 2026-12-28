@@ -80,7 +80,7 @@ on:
         description: 'Acceptance rule of the calibrated policy: risk (default) or floor (precision floor)'
         default: ''
       gate_policy_correction:
-        description: 'Simultaneous correction of the calibrated policy: bonferroni (default) or holm (step-down)'
+        description: 'Simultaneous correction of the calibrated policy: bonferroni (default), holm (step-down) or ebh (e-values)'
         default: ''
       gate_max_tokens:
         description: 'Completion token cap per gated pair (positive integer)'

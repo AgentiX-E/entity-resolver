@@ -357,10 +357,11 @@ export function gateOptionsFromFlags(
   if (
     policyCorrection !== undefined &&
     policyCorrection !== 'bonferroni' &&
-    policyCorrection !== 'holm'
+    policyCorrection !== 'holm' &&
+    policyCorrection !== 'ebh'
   ) {
     throw new Error(
-      `--gate-policy-correction must be "bonferroni" or "holm", got "${policyCorrection}"`,
+      `--gate-policy-correction must be "bonferroni", "holm" or "ebh", got "${policyCorrection}"`,
     );
   }
   const policy =

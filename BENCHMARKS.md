@@ -1101,6 +1101,25 @@ rather than sandbox probes, and both datasets are the official releases:
   audit rows, and the replayed decisions on all six board × rule combinations
   are identical to the measured Bonferroni arms, so no reading changes and
   the default stays `'bonferroni'`.
+  A third simultaneous correction (`correction: 'ebh'`,
+  `--gate-policy-correction=ebh`) adds each bin's mixture likelihood-ratio
+  e-value: the equal-weight mean over the fixed grid `{0.6, 0.7, 0.8, 0.9}`
+  (mirrored to `{0.4, 0.3, 0.2, 0.1}` for the upper-bound acceptance test) of
+  `(p1 / 0.5)^k ((1 - p1) / 0.5)^(n - k)`. Each grid point is a test e-value
+  for the composite null (its expectation is at most one at every rate the
+  null allows) and an average of e-values is an e-value, so the bin value is
+  valid under arbitrary dependence; it is capped at `Number.MAX_VALUE` for a
+  long perfect bin. e-BH certifies the largest `k` whose k-th e-value reaches
+  `8 / (k * 0.05)`, which controls the family-wise error at `1 - confidence`
+  under arbitrary dependence. Neither correction dominates: a 10-of-10
+  rejection bin (p 9.8e-4, e 125.53) is certified by Holm and misses e-BH's
+  first threshold 160, while eight 9-of-10 strata (p 0.0107, e 20.921) all
+  clear e-BH's threshold 20 at rank eight and are certified together where
+  Holm's first threshold 0.00625 stops it. On the six committed board x rule
+  replays all three corrections decide every bin identically (analyst floor
+  e 1.7e100 / 1.3e30, script_eval floor e 3.4e120 / 1.9e17, TGTM rejection
+  e 6.1e8 and floor acceptance e 655.7 / 3.0e15 / 1.5e73 / 1.1e4), so no
+  runner arm is spent and the default stays `'bonferroni'`.
   An independent cross-vendor reviewer arm (`--gate-reviewer=true`,
   `--gate-reviewer-model`, `--gate-reviewer-threshold`,
   `--gate-reviewer-floor`) asks another vendor's model the same

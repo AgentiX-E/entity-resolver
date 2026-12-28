@@ -437,6 +437,9 @@ describe('calibrateGatePolicy', () => {
     expect(() => calibrateGatePolicy([], { joint: false, correction: 'holm' })).toThrow(
       ValidationError,
     );
+    expect(() => calibrateGatePolicy([], { joint: false, correction: 'ebh' })).toThrow(
+      ValidationError,
+    );
   });
 
   it('certifies with Holm a small perfect bin Bonferroni cannot reach', () => {
@@ -495,6 +498,94 @@ describe('calibrateGatePolicy', () => {
     });
     // The rejection decision is unchanged in both corrections.
     expect(rejectionPolicyOverrules(floorHolm, 0.9995)).toBe(true);
+  });
+
+  it('reports the mixture likelihood-ratio e-value of each bin', () => {
+    // One-pair strata pin the closed forms: a 1/1 lower-test bin has
+    // mean((2 p1)) over p1 in {0.6, 0.7, 0.8, 0.9} = 1.5, its 0/1 mirror
+    // mean((2 (1 - p1))) = 0.5. The upper-test (risk) acceptance flips them;
+    // the floor rule turns acceptance bins back into lower tests. Empty bins
+    // carry e = 1 (the empty product).
+    const sample = [
+      ...rows(1, 1, 0.5, 0.1), // rejection [0, 0.9), 1/1
+      ...rows(1, 0, 0.95, 0.1), // rejection [0.9, 0.99), 0/1
+      ...rows(1, 1, 0.8, 0.6), // acceptance [0, 0.7), 1/1
+      ...rows(1, 0, 0.8, 0.95), // acceptance [0.9, 0.99), 0/1
+    ];
+    const risk = calibrateGatePolicy(sample);
+    expect(risk.rejection[0]!.eValue).toBeCloseTo(1.5, 12);
+    expect(risk.rejection[1]!.eValue).toBeCloseTo(0.5, 12);
+    expect(risk.rejection[2]!.eValue).toBe(1);
+    expect(risk.acceptance[0]!.eValue).toBeCloseTo(0.5, 12);
+    expect(risk.acceptance[2]!.eValue).toBeCloseTo(1.5, 12);
+    expect(risk.acceptance[1]!.eValue).toBe(1);
+
+    const floor = calibrateGatePolicy(sample, { acceptanceRule: 'floor' });
+    expect(floor.acceptance[0]!.eValue).toBeCloseTo(1.5, 12);
+    expect(floor.acceptance[2]!.eValue).toBeCloseTo(0.5, 12);
+
+    // Nine of ten lower-test observations carry a mixture e-value of
+    // 20.92102528 over the same grid; the evidence rises with the count.
+    const nine = calibrateGatePolicy(rows(10, 9, 0.9995, 0.05));
+    expect(nine.rejection[3]!.eValue).toBeCloseTo(20.92102528, 8);
+    expect(nine.rejection[3]!.eValue).toBeGreaterThan(1);
+    const one = calibrateGatePolicy(rows(10, 1, 0.9995, 0.05));
+    expect(one.rejection[3]!.eValue).toBeLessThan(1);
+
+    // A very long perfect bin overflows exp(): the reported e-value is capped
+    // at Number.MAX_VALUE so the policy stays JSON-serialisable.
+    const capped = calibrateGatePolicy(rows(1300, 1300, 0.9995, 0.05));
+    expect(capped.rejection[3]!.eValue).toBe(Number.MAX_VALUE);
+  });
+
+  it('certifies with e-BH the eight strata a nine-of-ten audit supports', () => {
+    // Every one of the eight pre-registered strata holds 10 pairs, 9 true.
+    // p = P(Bin(10, 0.5) >= 9) = 0.0107421875 sits above Holm's first
+    // threshold 0.05/8 = 0.00625, so Holm certifies nothing; each bin's
+    // e-value 20.921 clears the e-BH threshold 8 / (8 * 0.05) = 20, so e-BH
+    // certifies all eight at once and the floor rule keeps every acceptance
+    // bin while overruling every rejection bin.
+    const audit = [
+      ...[0.5, 0.95, 0.995, 0.9995].flatMap((base) => rows(10, 9, base, 0.1)),
+      ...[0.6, 0.8, 0.95, 0.995].flatMap((verdict) => rows(10, 9, 0.8, verdict)),
+    ];
+    const holm = calibrateGatePolicy(audit, { acceptanceRule: 'floor', correction: 'holm' });
+    const ebh = calibrateGatePolicy(audit, { acceptanceRule: 'floor', correction: 'ebh' });
+    expect(ebh.correction).toBe('ebh');
+    expect(ebh.rejection.every((b) => b.eValue >= 20.921 && b.overrule)).toBe(true);
+    expect(ebh.acceptance.every((b) => b.eValue >= 20.921 && !b.overrule)).toBe(true);
+    expect(
+      holm.rejection.every((b) => Math.abs(b.pValue - 0.0107421875) < 1e-12 && !b.overrule),
+    ).toBe(true);
+    expect(holm.acceptance.every((b) => b.overrule)).toBe(true);
+  });
+
+  it('shows neither correction dominates: Holm certifies a ten-of-ten bin e-BH misses', () => {
+    // 10/10 has p = 2^-10 = 0.0009765625 <= 0.00625, so Holm certifies the
+    // rejection stratum; its mixture e-value is 125.52877184, below the e-BH
+    // threshold 8 / 0.05 = 160 for the only non-unit e-value, so e-BH
+    // certifies nothing. Together with the previous test the two procedures
+    // are incomparable, not ordered.
+    const sample = rows(10, 10, 0.9995, 0.05);
+    const holm = calibrateGatePolicy(sample, { correction: 'holm' });
+    const ebh = calibrateGatePolicy(sample, { correction: 'ebh' });
+    expect(holm.rejection[3]!.pValue).toBeCloseTo(0.0009765625, 12);
+    expect(holm.rejection[3]!.overrule).toBe(true);
+    expect(ebh.rejection[3]!.eValue).toBeCloseTo(125.52877184, 6);
+    expect(ebh.rejection[3]!.overrule).toBe(false);
+    expect(ebh.rejection.every((b) => !b.overrule)).toBe(true);
+  });
+
+  it('keeps the minimum support floor under the e-BH correction', () => {
+    // 12/12 carries e = 375.97909274, above the e-BH threshold 160, but the
+    // raised support floor 13 keeps the bin below action.
+    const small = calibrateGatePolicy(rows(12, 12, 0.9995, 0.05), {
+      correction: 'ebh',
+      minSupport: 13,
+    });
+    const bin = small.rejection[3]!;
+    expect(bin.eValue).toBeCloseTo(375.97909274, 6);
+    expect(bin.overrule).toBe(false);
   });
 
   it('keeps the minimum support floor under the Holm correction', () => {
