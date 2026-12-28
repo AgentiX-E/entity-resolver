@@ -42,6 +42,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function logOddsBlend(base: number, ruleProbability: number): number {
+  const baseLogit = Math.log(base / (1 - base));
+  const ruleLogit = Math.log(ruleProbability / (1 - ruleProbability));
+  return 1 / (1 + Math.exp(-(baseLogit + ruleLogit)));
+}
+
+function blendMetrics(f1: number) {
+  return {
+    bestF1: f1,
+    bestPrecision: f1,
+    bestRecall: f1,
+    f1AtHalf: f1,
+    precisionAtHalf: f1,
+    recallAtHalf: f1,
+  };
+}
+
 function reader(flags: Record<string, string>): (name: string) => string | undefined {
   return (name) => flags[name];
 }
@@ -122,12 +139,18 @@ describe('ruleDistillOptionsFromFlags', () => {
         { DEEPSEEK_API_KEY: 'ds' },
       )?.blend,
     ).toBe('override');
+    expect(
+      ruleDistillOptionsFromFlags(
+        reader({ 'rule-distill': '1', 'rule-distill-blend': 'logodds' }),
+        { DEEPSEEK_API_KEY: 'ds' },
+      )?.blend,
+    ).toBe('logodds');
     expect(() =>
       ruleDistillOptionsFromFlags(
         reader({ 'rule-distill': '1', 'rule-distill-blend': 'softmax' }),
         { DEEPSEEK_API_KEY: 'ds' },
       ),
-    ).toThrow(/override or monotone/);
+    ).toThrow(/override, monotone or logodds/);
   });
 
   it('reads projection flags and rejects an empty field allowlist', () => {
@@ -270,14 +293,17 @@ describe('applyRuleDistillation', () => {
     expect(calls).toHaveLength(1);
     const request = calls[0]!.body as { messages: { content: string }[] };
     expect(request.messages[0]!.content).not.toContain('Alpha');
-    expect(outcome.reading.blend).toBe('monotone');
-    expect(outcome.probabilities).toEqual([0.97, 0.09999999999999998, 0.5]);
+    expect(outcome.reading.blend).toBe('logodds');
+    expect(outcome.probabilities[0]).toBeCloseTo(logOddsBlend(0.2, 0.97), 12);
+    expect(outcome.probabilities[1]).toBeCloseTo(logOddsBlend(0.85, 0.1), 12);
+    expect(outcome.probabilities[2]).toBe(0.5);
     expect(outcome.evaluations.map((entry) => entry.verdict)).toEqual([
       'match',
       'no_match',
       'pass',
     ]);
-    expect(outcome.override.probabilities).toEqual([0.97, 0.09999999999999998, 0.5]);
+    expect(outcome.blends.override.probabilities).toEqual([0.97, 0.09999999999999998, 0.5]);
+    expect(outcome.blends.monotone.probabilities).toEqual([0.97, 0.09999999999999998, 0.5]);
     expect(outcome.reading.provider).toBe('deepseek');
     expect(outcome.reading.model).toBe('deepseek-chat');
     expect(outcome.reading.rules).toBe(2);
@@ -334,8 +360,10 @@ describe('applyRuleDistillation', () => {
       [0.6, 0.6],
       { apiKey: 'zp', provider: 'zhipu', model: 'glm-4.7-flash' },
     );
-    expect(outcome.probabilities[0]).toBeCloseTo(0.2, 12);
-    expect(outcome.probabilities[1]).toBeCloseTo(0.2, 12);
+    expect(outcome.probabilities[0]).toBeCloseTo(logOddsBlend(0.6, 0.2), 12);
+    expect(outcome.probabilities[1]).toBeCloseTo(logOddsBlend(0.6, 0.2), 12);
+    expect(outcome.blends.override.probabilities[0]).toBeCloseTo(0.2, 12);
+    expect(outcome.blends.monotone.probabilities[0]).toBeCloseTo(0.2, 12);
     expect(outcome.reading.firedPairs).toBe(2);
     expect(outcome.reading.firedNoMatch).toBe(2);
     expect(outcome.reading.passedPairs).toBe(0);
@@ -372,9 +400,11 @@ describe('applyRuleDistillation', () => {
       maxPairs: 2,
       seed: 1,
     });
-    expect(outcome.probabilities).toEqual([0.999, 0.09999999999999998]);
-    expect(outcome.override.probabilities).toEqual([0.97, 0.09999999999999998]);
-    expect(outcome.override.evaluations[0]!.firedRule).toBe(0);
+    expect(outcome.probabilities[0]).toBeCloseTo(logOddsBlend(0.999, 0.97), 12);
+    expect(outcome.probabilities[1]).toBeCloseTo(logOddsBlend(0.85, 0.1), 12);
+    expect(outcome.blends.monotone.probabilities).toEqual([0.999, 0.09999999999999998]);
+    expect(outcome.blends.override.probabilities).toEqual([0.97, 0.09999999999999998]);
+    expect(outcome.blends.override.evaluations[0]!.firedRule).toBe(0);
   });
 
   it('honours an explicit override blend as the reported reading', async () => {
@@ -398,7 +428,7 @@ describe('applyRuleDistillation', () => {
     );
     expect(outcome.probabilities).toEqual([0.97]);
     expect(outcome.reading.blend).toBe('override');
-    expect(outcome.override.probabilities).toEqual([0.97]);
+    expect(outcome.blends.override.probabilities).toEqual([0.97]);
   });
 });
 
@@ -440,13 +470,10 @@ describe('rule-distillation rendering', () => {
           completionTokens: 20,
           costUSD: 0.0001,
           blend: 'monotone',
-          override: {
-            bestF1: 0.8,
-            bestPrecision: 1,
-            bestRecall: 0.8,
-            f1AtHalf: 0.7,
-            precisionAtHalf: 0.7,
-            recallAtHalf: 0.7,
+          blends: {
+            override: blendMetrics(0.8),
+            monotone: blendMetrics(0.9),
+            logodds: blendMetrics(0.85),
           },
           bestF1: 0.9,
           bestPrecision: 1,

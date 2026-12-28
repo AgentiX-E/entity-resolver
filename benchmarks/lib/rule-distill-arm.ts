@@ -11,7 +11,10 @@ import { designRetryTemperature, withDesignRetry } from './design-retry.js';
  */
 
 /** How a fired rule combines its verdict with the base probability. */
-export type RuleBlend = 'override' | 'monotone';
+export type RuleBlend = 'override' | 'monotone' | 'logodds';
+
+/** Every supported rule blend, in report order. */
+export const RULE_BLENDS: readonly RuleBlend[] = ['override', 'monotone', 'logodds'];
 
 export interface RuleDistillArmOptions {
   readonly apiKey: string;
@@ -31,8 +34,9 @@ export interface RuleDistillArmOptions {
   /**
    * Blend of the reported reading: `override` replaces the base probability
    * with the rule confidence, `monotone` only moves it in the verdict
-   * direction. The other blend is always evaluated too and returned as
-   * `outcome.override` so a report can compare both from one design call.
+   * direction, `logodds` adds the verdict's log-likelihood ratio to the base
+   * log-odds. Every blend is evaluated from the same design call and returned
+   * in `outcome.blends` so a report can compare all three at zero extra cost.
    */
   readonly blend?: RuleBlend;
 }
@@ -79,11 +83,16 @@ export interface RuleDistillArmOutcome {
   readonly reading: RuleDistillArmReading;
   readonly probabilities: readonly number[];
   readonly evaluations: readonly RuleDistillArmEvaluation[];
-  /** The always-override blend, for an in-run comparison with the primary. */
-  readonly override: {
-    readonly probabilities: readonly number[];
-    readonly evaluations: readonly RuleDistillArmEvaluation[];
-  };
+  /** All three blends evaluated from the same policy, keyed by blend name. */
+  readonly blends: Readonly<
+    Record<
+      RuleBlend,
+      {
+        readonly probabilities: readonly number[];
+        readonly evaluations: readonly RuleDistillArmEvaluation[];
+      }
+    >
+  >;
   readonly policy: {
     readonly identityCard: string;
     readonly rules: readonly {
@@ -164,10 +173,12 @@ export function ruleDistillOptionsFromFlags(
   let blend: RuleBlend | undefined;
   if (blendRaw !== undefined) {
     const normalizedBlend = blendRaw.trim().toLowerCase();
-    if (normalizedBlend !== 'override' && normalizedBlend !== 'monotone') {
-      throw new Error(`--rule-distill-blend must be override or monotone, got "${blendRaw}"`);
+    if (!RULE_BLENDS.includes(normalizedBlend as RuleBlend)) {
+      throw new Error(
+        `--rule-distill-blend must be override, monotone or logodds, got "${blendRaw}"`,
+      );
     }
-    blend = normalizedBlend;
+    blend = normalizedBlend as RuleBlend;
   }
   const seedRaw = readFlag('rule-distill-seed');
   const seed = (() => {
@@ -318,34 +329,36 @@ export async function applyRuleDistillation(
     }),
   )) as any;
   const policy = result.policy as RuleDistillArmOutcome['policy'];
-  const blend: RuleBlend = options.blend ?? 'monotone';
+  const blend: RuleBlend = options.blend ?? 'logodds';
+  const collected: Record<
+    RuleBlend,
+    { probabilities: number[]; evaluations: RuleDistillArmEvaluation[] }
+  > = {
+    override: { probabilities: [], evaluations: [] },
+    monotone: { probabilities: [], evaluations: [] },
+    logodds: { probabilities: [], evaluations: [] },
+  };
+  for (let index = 0; index < left.length; index++) {
+    for (const mode of RULE_BLENDS) {
+      const evaluated = core.evaluateRulePolicy(
+        policy,
+        left[index],
+        right[index],
+        baseProbabilities[index],
+        { blend: mode },
+      ) as RuleDistillArmEvaluation;
+      collected[mode].probabilities.push(evaluated.probability);
+      collected[mode].evaluations.push(evaluated);
+    }
+  }
+  const probabilities = collected[blend].probabilities;
+  const evaluations = collected[blend].evaluations;
   const ruleHits = policy.rules.map(() => 0);
-  const probabilities: number[] = [];
-  const evaluations: RuleDistillArmEvaluation[] = [];
-  const overrideProbabilities: number[] = [];
-  const overrideEvaluations: RuleDistillArmEvaluation[] = [];
   let firedPairs = 0;
   let firedMatch = 0;
   let firedNoMatch = 0;
   let passedPairs = 0;
-  for (let index = 0; index < left.length; index++) {
-    const evaluated = core.evaluateRulePolicy(
-      policy,
-      left[index],
-      right[index],
-      baseProbabilities[index],
-      { blend },
-    ) as RuleDistillArmEvaluation;
-    const overridden =
-      blend === 'override'
-        ? evaluated
-        : (core.evaluateRulePolicy(policy, left[index], right[index], baseProbabilities[index], {
-            blend: 'override',
-          }) as RuleDistillArmEvaluation);
-    probabilities.push(evaluated.probability);
-    evaluations.push(evaluated);
-    overrideProbabilities.push(overridden.probability);
-    overrideEvaluations.push(overridden);
+  for (const evaluated of evaluations) {
     if (evaluated.verdict === 'pass') {
       passedPairs++;
     } else if (evaluated.firedRule === null) {
@@ -389,7 +402,11 @@ export async function applyRuleDistillation(
     reading,
     probabilities,
     evaluations,
-    override: { probabilities: overrideProbabilities, evaluations: overrideEvaluations },
+    blends: {
+      override: collected.override,
+      monotone: collected.monotone,
+      logodds: collected.logodds,
+    },
     policy,
   };
 }

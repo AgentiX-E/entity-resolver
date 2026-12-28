@@ -14,6 +14,8 @@ import { buildGateAudit, renderGateAuditMarkdown, type GateAudit } from '../lib/
 import { loadGatePolicyFromAudit } from '../lib/gate-policy.js';
 import {
   applyRuleDistillation,
+  RULE_BLENDS,
+  type RuleBlend,
   type RuleDistillArmOptions,
   type RuleDistillArmReading,
 } from '../lib/rule-distill-arm.js';
@@ -56,6 +58,16 @@ export interface PairwiseBoardReading {
  * The rule-distilled policy reading: one design call over pseudonymized
  * samples, then zero-token deterministic evaluation of the returned rules.
  */
+/** Metrics of one rule blend from a single design call. */
+export interface PairwiseRuleBlendReading {
+  readonly bestF1: number;
+  readonly bestPrecision: number;
+  readonly bestRecall: number;
+  readonly f1AtHalf: number;
+  readonly precisionAtHalf: number;
+  readonly recallAtHalf: number;
+}
+
 export interface PairwiseRuleDistillReading extends RuleDistillArmReading {
   readonly bestF1: number;
   readonly bestPrecision: number;
@@ -64,17 +76,10 @@ export interface PairwiseRuleDistillReading extends RuleDistillArmReading {
   readonly precisionAtHalf: number;
   readonly recallAtHalf: number;
   /**
-   * The same design policy scored with the override blend (rule confidence
-   * replaces the base score), computed from the same call at zero extra cost.
+   * Every blend (override, monotone, logodds) scored from the same design
+   * call at zero extra cost, so the report shows the full fusion trade-off.
    */
-  readonly override: {
-    readonly bestF1: number;
-    readonly bestPrecision: number;
-    readonly bestRecall: number;
-    readonly f1AtHalf: number;
-    readonly precisionAtHalf: number;
-    readonly recallAtHalf: number;
-  };
+  readonly blends: Readonly<Record<RuleBlend, PairwiseRuleBlendReading>>;
 }
 
 /** The identity-card anchored semantic execution reading on the pair scores. */
@@ -572,28 +577,32 @@ export async function scorePairwisePairs(
       scored.map((pair) => pair.probability),
       options.ruleDistill,
     );
-    const ruleScored = rewriteScores(scored, outcome.probabilities);
-    const ruleBest = bestOperatingPoint(ruleScored, positives, ids, ids, 0.5);
-    const ruleHalf = computeMetrics(ruleScored, positives, ids, ids, 0.5);
-    const overrideScored = rewriteScores(scored, outcome.override.probabilities);
-    const overrideBest = bestOperatingPoint(overrideScored, positives, ids, ids, 0.5);
-    const overrideHalf = computeMetrics(overrideScored, positives, ids, ids, 0.5);
+    const blends = Object.fromEntries(
+      RULE_BLENDS.map((mode) => {
+        const blendScored = rewriteScores(scored, outcome.blends[mode].probabilities);
+        const blendBest = bestOperatingPoint(blendScored, positives, ids, ids, 0.5);
+        const blendHalf = computeMetrics(blendScored, positives, ids, ids, 0.5);
+        const reading: PairwiseRuleBlendReading = {
+          bestF1: blendBest.metrics.f1,
+          bestPrecision: blendBest.metrics.precision,
+          bestRecall: blendBest.metrics.recall,
+          f1AtHalf: blendHalf.f1,
+          precisionAtHalf: blendHalf.precision,
+          recallAtHalf: blendHalf.recall,
+        };
+        return [mode, reading] as const;
+      }),
+    ) as Record<RuleBlend, PairwiseRuleBlendReading>;
+    const primary = blends[outcome.reading.blend];
     ruleDistill = {
       ...outcome.reading,
-      bestF1: ruleBest.metrics.f1,
-      bestPrecision: ruleBest.metrics.precision,
-      bestRecall: ruleBest.metrics.recall,
-      f1AtHalf: ruleHalf.f1,
-      precisionAtHalf: ruleHalf.precision,
-      recallAtHalf: ruleHalf.recall,
-      override: {
-        bestF1: overrideBest.metrics.f1,
-        bestPrecision: overrideBest.metrics.precision,
-        bestRecall: overrideBest.metrics.recall,
-        f1AtHalf: overrideHalf.f1,
-        precisionAtHalf: overrideHalf.precision,
-        recallAtHalf: overrideHalf.recall,
-      },
+      bestF1: primary.bestF1,
+      bestPrecision: primary.bestPrecision,
+      bestRecall: primary.bestRecall,
+      f1AtHalf: primary.f1AtHalf,
+      precisionAtHalf: primary.precisionAtHalf,
+      recallAtHalf: primary.recallAtHalf,
+      blends,
     };
   }
   let blueprintSemantic: PairwiseBlueprintSemanticReading | undefined;
@@ -942,8 +951,13 @@ export function renderPairwiseMarkdown(
       '| --- | ---: | ---: | ---: |',
       `| Best operating point | ${arm.bestF1.toFixed(4)} | ${arm.bestPrecision.toFixed(4)} | ${arm.bestRecall.toFixed(4)} |`,
       `| Fixed 0.5 probability cut | ${arm.f1AtHalf.toFixed(4)} | ${arm.precisionAtHalf.toFixed(4)} | ${arm.recallAtHalf.toFixed(4)} |`,
-      `| Override blend, best operating point | ${arm.override.bestF1.toFixed(4)} | ${arm.override.bestPrecision.toFixed(4)} | ${arm.override.bestRecall.toFixed(4)} |`,
-      `| Override blend, fixed 0.5 cut | ${arm.override.f1AtHalf.toFixed(4)} | ${arm.override.precisionAtHalf.toFixed(4)} | ${arm.override.recallAtHalf.toFixed(4)} |`,
+      '',
+      '| Blend | Best F1 | Best P | Best R | 0.5-cut F1 | 0.5-cut P | 0.5-cut R |',
+      '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+      ...RULE_BLENDS.map((mode) => {
+        const reading = arm.blends[mode];
+        return `| ${mode} | ${reading.bestF1.toFixed(4)} | ${reading.bestPrecision.toFixed(4)} | ${reading.bestRecall.toFixed(4)} | ${reading.f1AtHalf.toFixed(4)} | ${reading.precisionAtHalf.toFixed(4)} | ${reading.recallAtHalf.toFixed(4)} |`;
+      }),
       '',
       `Reported blend: ${arm.blend}.`,
       '',

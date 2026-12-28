@@ -872,6 +872,67 @@ describe('evaluateRulePolicy', () => {
     expect(evaluateRulePolicy(policy([]), {}, {}, 0.42, options).probability).toBe(0.42);
   });
 
+  it('log-odds blending adds calibrated evidence and ignores a 0.5-confidence rule', () => {
+    const policyLogodds = policy([
+      {
+        when: [{ field: 'domain', comparator: 'exact', operator: '>=', threshold: 1 }],
+        verdict: 'match',
+        confidence: 0.97,
+      },
+      {
+        when: [{ field: 'name', comparator: 'exact', operator: '>=', threshold: 1 }],
+        verdict: 'no_match',
+        confidence: 0.55,
+      },
+      {
+        when: [{ field: 'city', comparator: 'exact', operator: '>=', threshold: 1 }],
+        verdict: 'no_match',
+        confidence: 0.5,
+      },
+    ]);
+    const options = { blend: 'logodds' as const };
+    const sigmoid = (x: number): number => 1 / (1 + Math.exp(-x));
+    const logit = (p: number): number => Math.log(p / (1 - p));
+    const raised = evaluateRulePolicy(
+      policyLogodds,
+      { domain: 'a' },
+      { domain: 'a' },
+      0.6,
+      options,
+    ).probability;
+    expect(raised).toBeCloseTo(sigmoid(logit(0.6) + logit(0.97)), 12);
+    // A confident base stays confident rather than being pulled to 0.97.
+    const confident = evaluateRulePolicy(
+      policyLogodds,
+      { domain: 'a' },
+      { domain: 'a' },
+      0.99,
+      options,
+    ).probability;
+    expect(confident).toBeGreaterThan(0.999);
+    // A weak no_match (0.55) barely lowers a high base.
+    const lowered = evaluateRulePolicy(
+      policyLogodds,
+      { name: 'x' },
+      { name: 'x' },
+      0.9,
+      options,
+    ).probability;
+    expect(lowered).toBeCloseTo(sigmoid(logit(0.9) + logit(0.45)), 12);
+    expect(lowered).toBeGreaterThan(0.8);
+    // A 0.5-confidence rule carries no evidence at all.
+    expect(
+      evaluateRulePolicy(policyLogodds, { city: 'x' }, { city: 'x' }, 0.37, options).probability,
+    ).toBeCloseTo(0.37, 12);
+    // Clamping keeps the sigmoid finite at the base extremes.
+    expect(
+      evaluateRulePolicy(policyLogodds, { domain: 'a' }, { domain: 'a' }, 1, options).probability,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      evaluateRulePolicy(policyLogodds, { name: 'x' }, { name: 'x' }, 0, options).probability,
+    ).toBeGreaterThanOrEqual(0);
+  });
+
   it('override blending keeps the rule confidence verbatim, even below a stronger base', () => {
     const matchPolicy = policy([
       {

@@ -1161,7 +1161,7 @@ function conditionHolds(
 }
 
 /** How a rule verdict combines with the base probability. */
-export type RuleBlend = 'override' | 'monotone';
+export type RuleBlend = 'override' | 'monotone' | 'logodds';
 
 /** Options of {@link evaluateRulePolicy}. */
 export interface RulePolicyEvaluationOptions {
@@ -1170,7 +1170,9 @@ export interface RulePolicyEvaluationOptions {
    * confidence; `monotone` only moves the base probability in the direction
    * of the verdict (a match rule can raise it, a no_match rule can lower it,
    * never the reverse), so a calibrated base score stronger than the rule
-   * confidence survives.
+   * confidence survives; `logodds` treats the verdict as an independent
+   * log-likelihood ratio and adds it to the base log-odds (a confidence of
+   * 0.5 adds no evidence, and a confident base stays confident).
    */
   readonly blend?: RuleBlend;
 }
@@ -1188,11 +1190,18 @@ export function evaluateRulePolicy(
   options: RulePolicyEvaluationOptions = {},
 ): RulePolicyEvaluation {
   const base = Math.min(1, Math.max(0, baseProbability));
-  const monotone = options.blend === 'monotone';
+  const blend = options.blend ?? 'override';
+  const clampOdds = (value: number): number => Math.min(1 - 1e-12, Math.max(1e-12, value));
   const resolveVerdict = (verdict: 'match' | 'no_match', confidence: number): number => {
     const probability = verdict === 'match' ? confidence : 1 - confidence;
-    if (!monotone) return probability;
-    return verdict === 'match' ? Math.max(base, probability) : Math.min(base, probability);
+    if (blend === 'override') return probability;
+    if (blend === 'monotone') {
+      return verdict === 'match' ? Math.max(base, probability) : Math.min(base, probability);
+    }
+    const baseLogit = Math.log(clampOdds(base) / (1 - clampOdds(base)));
+    const ruleProbability = clampOdds(probability);
+    const ruleLogit = Math.log(ruleProbability / (1 - ruleProbability));
+    return 1 / (1 + Math.exp(-(baseLogit + ruleLogit)));
   };
   for (let index = 0; index < policy.rules.length; index++) {
     const rule = policy.rules[index]!;
