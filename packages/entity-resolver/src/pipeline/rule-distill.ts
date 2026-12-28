@@ -406,11 +406,13 @@ function identifyingTokens(values: readonly unknown[]): Set<string> {
 }
 
 /**
- * Throw when any original identifying token still appears in the outgoing
- * payload. The check is token-level (the intersection of the outgoing tokens
- * with the identifying tokens must be empty), runs on values only, and is
- * case-insensitive: a substring inside a longer synthetic token is not the
- * original token.
+ * Throw when an outgoing payload still carries an original identifying token
+ * of the same unit (one record, or both sides of one pair). The check is
+ * token-level (the intersection of the outgoing tokens with the identifying
+ * tokens must be empty), runs on values only, and is case-insensitive: a
+ * substring inside a longer synthetic token is not the original token. The
+ * guarantee is unit-scoped as in the paper's Eq. (2); a synthetic token of one
+ * record coinciding with a token of another record is not a leak of either.
  */
 export function assertPseudonymizedLeakFree(
   originalValues: readonly unknown[],
@@ -445,10 +447,6 @@ export function pseudonymizeSample(
   },
   seed = 0,
 ): PseudonymizedSample {
-  const originalValues = [
-    ...input.records.map((record) => Object.values(record)),
-    ...(input.pairs ?? []).flatMap((pair) => [Object.values(pair.left), Object.values(pair.right)]),
-  ];
   const countChanged = (before: RawRecord, after: RawRecord): number => {
     let changed = 0;
     for (const field of Object.keys(before)) {
@@ -471,12 +469,17 @@ export function pseudonymizeSample(
       replacedValues += countChanged(pair.left, left) + countChanged(pair.right, right);
       return { left, right };
     });
-    const outgoingValues = [
-      ...records.map((record) => Object.values(record)),
-      ...pairs.flatMap((pair) => [Object.values(pair.left), Object.values(pair.right)]),
-    ];
     try {
-      assertPseudonymizedLeakFree(originalValues, outgoingValues);
+      input.records.forEach((record, index) => {
+        assertPseudonymizedLeakFree(Object.values(record), Object.values(records[index]!));
+      });
+      (input.pairs ?? []).forEach((pair, index) => {
+        const mapped = pairs[index]!;
+        assertPseudonymizedLeakFree(
+          [...Object.values(pair.left), ...Object.values(pair.right)],
+          [...Object.values(mapped.left), ...Object.values(mapped.right)],
+        );
+      });
     } catch {
       continue;
     }

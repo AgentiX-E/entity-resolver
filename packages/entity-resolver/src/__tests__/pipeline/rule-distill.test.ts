@@ -224,14 +224,15 @@ describe('pseudonymizeSample and leak validation', () => {
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
       return state;
     };
-    const records: RawRecord[] = [];
-    for (let i = 0; i < 240; i++) {
-      let name = '';
-      for (let j = 0; j < 4; j++) name += alphabet.charAt(next() % 26);
-      records.push({ name });
+    const tokens: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      let token = '';
+      for (let j = 0; j < 4; j++) token += alphabet.charAt(next() % 26);
+      tokens.push(token);
     }
+    const records: RawRecord[] = [{ name: tokens.join(' ') }];
     let collision: ReturnType<typeof pseudonymizeSample> | undefined;
-    for (let seed = 0; seed < 400 && collision === undefined; seed++) {
+    for (let seed = 0; seed < 600 && collision === undefined; seed++) {
       const candidate = pseudonymizeSample({ records }, seed);
       if (candidate.attempts > 1) collision = candidate;
     }
@@ -287,6 +288,14 @@ describe('pseudonymizeSample and leak validation', () => {
     expect(() => {
       assertPseudonymizedLeakFree([], ['anything']);
     }).not.toThrow();
+    // Units are scoped: a different record's synthetic token may coincide with
+    // this record's original token without being a leak of this record.
+    expect(() => {
+      assertPseudonymizedLeakFree(['free'], ['lxfreefrolut']);
+    }).not.toThrow();
+    expect(() => {
+      assertPseudonymizedLeakFree(['abcd'], ['abcd']);
+    }).toThrow(ValidationError);
     // Numeric values tokenize like strings and nulls are ignored.
     expect(() => {
       assertPseudonymizedLeakFree([1234], [1234]);
