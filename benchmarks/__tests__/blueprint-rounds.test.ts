@@ -839,9 +839,9 @@ describe('entity merge gates', () => {
 
 describe('record merge gates', () => {
   const EDGES: RecordMergeEdge[] = [
-    { left: 0, right: 1, rank: 0, score: 30, titleJaccard: 1 },
-    { left: 1, right: 2, rank: 7, score: 12, titleJaccard: 0.4 },
-    { left: 2, right: 3, rank: 2, score: 20, titleJaccard: 0.6 },
+    { left: 0, right: 1, rank: 0, score: 30, titleJaccard: 1, mutual: true },
+    { left: 1, right: 2, rank: 7, score: 12, titleJaccard: 0.4, mutual: false },
+    { left: 2, right: 3, rank: 2, score: 20, titleJaccard: 0.6, mutual: true },
   ];
   const PAIRS = [
     { left: 0, right: 1, positive: true },
@@ -852,6 +852,7 @@ describe('record merge gates', () => {
     const rules = recordMergeGateRules(EDGES);
     expect(rules.map((rule) => rule.name)).toEqual([
       'all accepted edges',
+      'selected by both directions',
       'title Jaccard >= 0.3',
       'title Jaccard >= 0.5',
       'title Jaccard >= 0.7',
@@ -860,23 +861,28 @@ describe('record merge gates', () => {
       'rank <= 5',
       'title Jaccard >= 0.5 or BM25 score >= upper quartile',
       'title Jaccard >= 0.5 and BM25 score >= median',
+      'selected by both directions or title Jaccard >= 0.5',
     ]);
     expect(rules[0]!.keep(EDGES[0]!)).toBe(true);
     expect(rules[1]!.keep(EDGES[0]!)).toBe(true);
-    expect(rules[2]!.keep(EDGES[1]!)).toBe(false);
-    expect(rules[3]!.keep(EDGES[2]!)).toBe(false);
-    expect(rules[4]!.keep(EDGES[1]!)).toBe(false);
-    expect(rules[5]!.keep(EDGES[2]!)).toBe(false);
-    expect(rules[6]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[1]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[2]!.keep(EDGES[1]!)).toBe(true);
+    expect(rules[3]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[4]!.keep(EDGES[2]!)).toBe(false);
+    expect(rules[5]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[6]!.keep(EDGES[2]!)).toBe(false);
     expect(rules[7]!.keep(EDGES[1]!)).toBe(false);
-    expect(rules[8]!.keep(EDGES[2]!)).toBe(true);
+    expect(rules[8]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[9]!.keep(EDGES[2]!)).toBe(true);
+    expect(rules[10]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[10]!.keep(EDGES[2]!)).toBe(true);
   });
 
   it('handles an empty edge list and scores each gate on the record partition', () => {
     const emptyRules = recordMergeGateRules([]);
-    expect(emptyRules[4]!.name).toBe('BM25 score >= Infinity (accepted median)');
+    expect(emptyRules[5]!.name).toBe('BM25 score >= Infinity (accepted median)');
     const emptyReadings = evaluateRecordMergeGates(4, [], PAIRS, emptyRules);
-    expect(emptyReadings).toHaveLength(9);
+    expect(emptyReadings).toHaveLength(11);
     for (const reading of emptyReadings) {
       expect(reading.acceptedEdges).toBe(0);
       expect(reading.clusters).toBe(4);
@@ -895,7 +901,11 @@ describe('record merge gates', () => {
       tn: 0,
       fn: 0,
     });
-    expect(readings[5]).toMatchObject({
+    expect(readings[1]).toMatchObject({
+      name: 'selected by both directions',
+      acceptedEdges: 2,
+    });
+    expect(readings[6]).toMatchObject({
       name: 'BM25 score >= 30.00 (accepted upper quartile)',
       acceptedEdges: 1,
       clusters: 3,
@@ -904,7 +914,7 @@ describe('record merge gates', () => {
       fp: 0,
       fn: 0,
     });
-    expect(readings[5]!.f1).toBe(1);
+    expect(readings[6]!.f1).toBe(1);
   });
 });
 

@@ -151,6 +151,8 @@ export interface RecordMergeEdge {
   readonly score: number;
   /** Token Jaccard of the two titles. */
   readonly titleJaccard: number;
+  /** Selected from both records' anchored lists (false when only one direction selected it). */
+  readonly mutual: boolean;
 }
 
 /** One merge gate: keeps the accepted edges that satisfy its rule. */
@@ -747,6 +749,7 @@ export function recordMergeGateRules(edges: readonly RecordMergeEdge[]): RecordM
   const upperQuartile = orderStatistic(scores, 0.75);
   return [
     { name: 'all accepted edges', keep: () => true },
+    { name: 'selected by both directions', keep: (edge) => edge.mutual },
     { name: 'title Jaccard >= 0.3', keep: (edge) => edge.titleJaccard >= 0.3 },
     { name: 'title Jaccard >= 0.5', keep: (edge) => edge.titleJaccard >= 0.5 },
     { name: 'title Jaccard >= 0.7', keep: (edge) => edge.titleJaccard >= 0.7 },
@@ -766,6 +769,10 @@ export function recordMergeGateRules(edges: readonly RecordMergeEdge[]): RecordM
     {
       name: 'title Jaccard >= 0.5 and BM25 score >= median',
       keep: (edge) => edge.titleJaccard >= 0.5 && edge.score >= median,
+    },
+    {
+      name: 'selected by both directions or title Jaccard >= 0.5',
+      keep: (edge) => edge.mutual || edge.titleJaccard >= 0.5,
     },
   ];
 }
@@ -972,7 +979,12 @@ export async function runBlueprintRoundsArm(
   const recordDecisionCandidates = pairDedupe
     ? dedupeCandidateLists(recordCandidates)
     : recordCandidates;
-  const recordEdges: RecordMergeEdge[] = [];
+  const recordEdgeDrafts: {
+    readonly left: number;
+    readonly right: number;
+    readonly rank: number;
+  }[] = [];
+  const selectedDirections = new Map<string, { low: boolean; high: boolean }>();
   const recordTasks: DecisionTask[] = [];
   for (let index = 0; index < total; index++) {
     const candidates = recordDecisionCandidates[index]!;
@@ -983,14 +995,14 @@ export async function runBlueprintRoundsArm(
       onSelected: (selected) => {
         for (const position of selected) {
           const other = candidates[position]!;
-          const edgeKey = index < other ? `${index}:${other}` : `${other}:${index}`;
-          recordEdges.push({
-            left: index,
-            right: other,
-            rank: position,
-            score: edgeScore.get(edgeKey)!,
-            titleJaccard: tokenJaccard(contentRecords[index]!.title, contentRecords[other]!.title),
-          });
+          const low = index < other ? index : other;
+          const high = index < other ? other : index;
+          const edgeKey = `${low}:${high}`;
+          const directions = selectedDirections.get(edgeKey) ?? { low: false, high: false };
+          if (index === low) directions.low = true;
+          else directions.high = true;
+          selectedDirections.set(edgeKey, directions);
+          recordEdgeDrafts.push({ left: index, right: other, rank: position });
         }
       },
     });
@@ -1005,6 +1017,22 @@ export async function runBlueprintRoundsArm(
   });
   failOnFatal(recordUsageRun);
   const recordRound = addUsageCost(core, providerKind, recordUsageRun.usage);
+  const recordEdges: RecordMergeEdge[] = recordEdgeDrafts.map((draft) => {
+    const low = draft.left < draft.right ? draft.left : draft.right;
+    const high = draft.left < draft.right ? draft.right : draft.left;
+    const directions = selectedDirections.get(`${low}:${high}`)!;
+    return {
+      left: draft.left,
+      right: draft.right,
+      rank: draft.rank,
+      score: edgeScore.get(`${low}:${high}`)!,
+      titleJaccard: tokenJaccard(
+        contentRecords[draft.left]!.title,
+        contentRecords[draft.right]!.title,
+      ),
+      mutual: directions.low && directions.high,
+    };
+  });
   const recordClusterList = partitionClusters(
     total,
     recordEdges.map((edge) => [edge.left, edge.right] as const),
