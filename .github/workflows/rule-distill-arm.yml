@@ -19,6 +19,7 @@ on:
           - 'opensanctions-entity_disjoint'
           - 'opensanctions-source_disjoint'
           - 'opensanctions-temporal'
+          - 'opensanctions-common_auto_merge'
           - 'wdc-block-s'
           - 'all'
         default: 'tgtm'
@@ -94,12 +95,22 @@ on:
       blueprint_rounds_concurrency:
         description: 'In-flight anchored decisions of the two-round arm'
         default: '12'
+      blueprint_rounds_variant:
+        description: 'Anchored-prompt and render variant of the two-round arm'
+        type: choice
+        options:
+          - 'default'
+          - 'codes'
+          - 'codes-rule'
+          - 'codes-compact'
+          - 'compact'
+        default: 'default'
 
 permissions:
   contents: read
 
 concurrency:
-  group: rule-distill-arm-${{ github.ref }}-${{ github.event.inputs.board }}
+  group: rule-distill-arm-${{ github.ref }}-${{ github.event.inputs.board }}-${{ github.event.inputs.blueprint_rounds_variant }}
   cancel-in-progress: false
 
 jobs:
@@ -259,6 +270,7 @@ jobs:
             opensanctions-entity_disjoint) SPLITS="entity_disjoint" ;;
             opensanctions-source_disjoint) SPLITS="source_disjoint" ;;
             opensanctions-temporal) SPLITS="temporal" ;;
+            opensanctions-common_auto_merge) SPLITS="common_auto_merge" ;;
             all) SPLITS="analyst script_eval" ;;
             *) echo "unknown board: ${BOARD}" >&2; exit 1 ;;
           esac
@@ -283,6 +295,10 @@ jobs:
               temporal)
                 SPLIT_FILE=/tmp/osint/data/splits/temporal.jsonl
                 LABEL=temporal
+                ;;
+              common_auto_merge)
+                SPLIT_FILE=/tmp/osint/data/splits/common_auto_merge.jsonl
+                LABEL=common_auto_merge
                 ;;
               *) echo "unknown split: ${SPLIT}" >&2; exit 1 ;;
             esac
@@ -354,6 +370,12 @@ jobs:
             benchmarks/output/opensanctions-temporal-semantic-400-report.md
             benchmarks/output/opensanctions-temporal-semantic-800-report.json
             benchmarks/output/opensanctions-temporal-semantic-800-report.md
+            benchmarks/output/opensanctions-common_auto_merge-rule-distill-report.json
+            benchmarks/output/opensanctions-common_auto_merge-rule-distill-report.md
+            benchmarks/output/opensanctions-common_auto_merge-semantic-400-report.json
+            benchmarks/output/opensanctions-common_auto_merge-semantic-400-report.md
+            benchmarks/output/opensanctions-common_auto_merge-semantic-800-report.json
+            benchmarks/output/opensanctions-common_auto_merge-semantic-800-report.md
           if-no-files-found: ignore
           retention-days: 7
 
@@ -441,6 +463,7 @@ jobs:
       BLUEPRINT_ROUNDS_CONCURRENCY: ${{ github.event.inputs.blueprint_rounds_concurrency || '12' }}
       BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '3000' }}
       BLUEPRINT_ROUNDS_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
+      BLUEPRINT_ROUNDS_VARIANT: ${{ github.event.inputs.blueprint_rounds_variant || 'default' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -467,9 +490,17 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${BLUEPRINT_ROUNDS_PROVIDER}" = "zhipu" ]; then test -n "${ZHIPU_API_KEY}"; else test -n "${DEEPSEEK_API_KEY}"; fi
+          case "${BLUEPRINT_ROUNDS_VARIANT}" in
+            default) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80 ;;
+            codes) PROMPT_STYLE=codes; CODE_HINTS=1; VALUE_CHARS=80 ;;
+            codes-rule) PROMPT_STYLE=codes; CODE_HINTS=0; VALUE_CHARS=80 ;;
+            codes-compact) PROMPT_STYLE=codes; CODE_HINTS=1; VALUE_CHARS=48 ;;
+            compact) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=48 ;;
+            *) echo "unknown blueprint_rounds_variant: ${BLUEPRINT_ROUNDS_VARIANT}" >&2; exit 1 ;;
+          esac
           EXTRA=()
           if [ -n "${BLUEPRINT_ROUNDS_RECORDS_PER_SIDE}" ]; then EXTRA+=(--blueprint-rounds-records-per-side="${BLUEPRINT_ROUNDS_RECORDS_PER_SIDE}"); fi
-          node --import tsx benchmarks/blueprint-rounds.ts             --blueprint-rounds=1             --blueprint-rounds-provider="${BLUEPRINT_ROUNDS_PROVIDER}"             --blueprint-rounds-model="${BLUEPRINT_ROUNDS_MODEL}"             --blueprint-rounds-k="${BLUEPRINT_ROUNDS_K}"             --blueprint-rounds-cap="${BLUEPRINT_ROUNDS_CAP}"             --blueprint-rounds-selectivity="${BLUEPRINT_ROUNDS_SELECTIVITY}"             --blueprint-rounds-token-budget="${BLUEPRINT_ROUNDS_TOKEN_BUDGET}"             --blueprint-rounds-concurrency="${BLUEPRINT_ROUNDS_CONCURRENCY}"             --blueprint-rounds-design-max-tokens="${BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS}"             --blueprint-rounds-seed="${BLUEPRINT_ROUNDS_SEED}"             "${EXTRA[@]}"
+          node --import tsx benchmarks/blueprint-rounds.ts             --blueprint-rounds=1             --blueprint-rounds-provider="${BLUEPRINT_ROUNDS_PROVIDER}"             --blueprint-rounds-model="${BLUEPRINT_ROUNDS_MODEL}"             --blueprint-rounds-k="${BLUEPRINT_ROUNDS_K}"             --blueprint-rounds-cap="${BLUEPRINT_ROUNDS_CAP}"             --blueprint-rounds-selectivity="${BLUEPRINT_ROUNDS_SELECTIVITY}"             --blueprint-rounds-token-budget="${BLUEPRINT_ROUNDS_TOKEN_BUDGET}"             --blueprint-rounds-concurrency="${BLUEPRINT_ROUNDS_CONCURRENCY}"             --blueprint-rounds-decision-max-value-chars="${VALUE_CHARS}"             --blueprint-rounds-prompt-style="${PROMPT_STYLE}"             --blueprint-rounds-code-hints="${CODE_HINTS}"             --blueprint-rounds-design-max-tokens="${BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS}"             --blueprint-rounds-seed="${BLUEPRINT_ROUNDS_SEED}"             "${EXTRA[@]}"
 
       - name: Upload the two-round execution report
         uses: actions/upload-artifact@v7
