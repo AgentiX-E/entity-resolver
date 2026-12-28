@@ -1,0 +1,638 @@
+{
+  "pairs": 3000,
+  "positives": 2865,
+  "bestF1": 0.9779600205023066,
+  "bestPrecision": 0.9578313253012049,
+  "bestRecall": 0.9989528795811519,
+  "bestThresholdBits": -4.957428192000461,
+  "f1AtHalf": 0.966542750929368,
+  "precisionAtHalf": 0.9806034482758621,
+  "recallAtHalf": 0.9528795811518325,
+  "lambda": 0.931945808988641,
+  "comparisons": [
+    "name:alias_set",
+    "address:token_sort",
+    "lastName:ensemble",
+    "birthDate:date_diff",
+    "firstName:ensemble",
+    "createdAt:date_diff",
+    "modifiedAt:date_diff",
+    "email:exact",
+    "wikidataId:exact",
+    "description:idf_cosine"
+  ],
+  "wallMs": 31893,
+  "ruleDistill": {
+    "provider": "deepseek",
+    "model": "deepseek-chat",
+    "designRecords": 400,
+    "designPairs": 22,
+    "replacedValues": 4765,
+    "leakFree": true,
+    "rules": 23,
+    "conditions": 41,
+    "ruleLines": [
+      "wikidataId exact >= 1 -> match (0.99)",
+      "taxNumber exact >= 1 -> match (0.97)",
+      "registrationNumber exact >= 1 -> match (0.97)",
+      "ogrnCode exact >= 1 -> match (0.97)",
+      "innCode exact >= 1 -> match (0.96)",
+      "leiCode exact >= 1 -> match (0.96)",
+      "permId exact >= 1 -> match (0.96)",
+      "imoNumber exact >= 1 -> match (0.95)",
+      "idNumber exact >= 1 -> match (0.95)",
+      "passportNumber exact >= 1 -> match (0.95)",
+      "email exact >= 1 -> match (0.94)",
+      "phone exact >= 1 -> match (0.92)",
+      "name token_set >= 0.95 AND country exact >= 1 -> match (0.93)",
+      "name token_set >= 0.95 AND topics token_set >= 0.9 -> match (0.9)",
+      "name token_set >= 0.9 AND birthDate exact >= 1 -> match (0.9)",
+      "firstName token_set >= 0.9 AND lastName token_set >= 0.9 AND birthDate exact >= 1 -> match (0.9)",
+      "firstName token_set >= 0.9 AND lastName token_set >= 0.9 AND country exact >= 1 -> match (0.88)",
+      "address token_set >= 0.9 AND name token_set >= 0.85 -> match (0.88)",
+      "addressEntity exact >= 1 -> match (0.9)",
+      "name token_set >= 0.85 AND country exact >= 1 AND topics token_set >= 0.8 -> match (0.85)",
+      "name token_set >= 0.8 AND country exact >= 1 AND birthDate exact >= 1 -> match (0.82)",
+      "name token_set >= 0.7 AND country exact >= 1 AND topics token_set >= 0.7 AND birthDate exact >= 1 -> match (0.78)",
+      "name token_set >= 0.6 AND country exact >= 1 AND topics token_set >= 0.6 AND birthDate exact >= 1 -> no_match (0.6)"
+    ],
+    "identityCard": "Two records denote the same entity when they share a strong identifier (tax/registration/LEI/IMO/permId/wikidataId) or when their normalized names and corroborating attributes (country, birthDate, address, topics) agree closely.",
+    "policy": {
+      "identityCard": "Two records denote the same entity when they share a strong identifier (tax/registration/LEI/IMO/permId/wikidataId) or when their normalized names and corroborating attributes (country, birthDate, address, topics) agree closely.",
+      "rules": [
+        {
+          "when": [
+            {
+              "field": "wikidataId",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.99
+        },
+        {
+          "when": [
+            {
+              "field": "taxNumber",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.97
+        },
+        {
+          "when": [
+            {
+              "field": "registrationNumber",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.97
+        },
+        {
+          "when": [
+            {
+              "field": "ogrnCode",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.97
+        },
+        {
+          "when": [
+            {
+              "field": "innCode",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.96
+        },
+        {
+          "when": [
+            {
+              "field": "leiCode",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.96
+        },
+        {
+          "when": [
+            {
+              "field": "permId",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.96
+        },
+        {
+          "when": [
+            {
+              "field": "imoNumber",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.95
+        },
+        {
+          "when": [
+            {
+              "field": "idNumber",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.95
+        },
+        {
+          "when": [
+            {
+              "field": "passportNumber",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.95
+        },
+        {
+          "when": [
+            {
+              "field": "email",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.94
+        },
+        {
+          "when": [
+            {
+              "field": "phone",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.92
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.95
+            },
+            {
+              "field": "country",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.93
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.95
+            },
+            {
+              "field": "topics",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.9
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.9
+            },
+            {
+              "field": "birthDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "firstName",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.9
+            },
+            {
+              "field": "lastName",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.9
+            },
+            {
+              "field": "birthDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "firstName",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.9
+            },
+            {
+              "field": "lastName",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.9
+            },
+            {
+              "field": "country",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.88
+        },
+        {
+          "when": [
+            {
+              "field": "address",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.9
+            },
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.85
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.88
+        },
+        {
+          "when": [
+            {
+              "field": "addressEntity",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.85
+            },
+            {
+              "field": "country",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "topics",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.8
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.85
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.8
+            },
+            {
+              "field": "country",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "birthDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.82
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.7
+            },
+            {
+              "field": "country",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "topics",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.7
+            },
+            {
+              "field": "birthDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.78
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.6
+            },
+            {
+              "field": "country",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "topics",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.6
+            },
+            {
+              "field": "birthDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "no_match",
+          "confidence": 0.6
+        }
+      ],
+      "defaultVerdict": "pass",
+      "defaultConfidence": 0.5,
+      "blockingKeys": [
+        {
+          "field": "wikidataId",
+          "mode": "value"
+        },
+        {
+          "field": "taxNumber",
+          "mode": "digits"
+        },
+        {
+          "field": "registrationNumber",
+          "mode": "digits"
+        },
+        {
+          "field": "ogrnCode",
+          "mode": "digits"
+        },
+        {
+          "field": "innCode",
+          "mode": "digits"
+        },
+        {
+          "field": "leiCode",
+          "mode": "value"
+        },
+        {
+          "field": "permId",
+          "mode": "digits"
+        },
+        {
+          "field": "name",
+          "mode": "token"
+        }
+      ],
+      "entityTypes": [
+        {
+          "name": "person",
+          "patterns": [
+            "^\\p{L}+(\\s\\p{L}+){0,3}$"
+          ]
+        },
+        {
+          "name": "organization",
+          "patterns": [
+            "^\\p{L}+(\\s\\p{L}+){1,6}$"
+          ]
+        },
+        {
+          "name": "identifier",
+          "patterns": [
+            "^\\p{N}{6,20}$"
+          ]
+        },
+        {
+          "name": "date",
+          "patterns": [
+            "^\\p{N}{4}-\\p{N}{2}-\\p{N}{2}$"
+          ]
+        },
+        {
+          "name": "url",
+          "patterns": [
+            "^\\p{L}+://\\S+$"
+          ]
+        },
+        {
+          "name": "email",
+          "patterns": [
+            "^\\S+@\\S+\\.\\p{L}+$"
+          ]
+        },
+        {
+          "name": "phone",
+          "patterns": [
+            "^\\+?\\p{N}[\\p{N}\\s-]{6,}$"
+          ]
+        },
+        {
+          "name": "countryCode",
+          "patterns": [
+            "^\\p{L}{2}$"
+          ]
+        },
+        {
+          "name": "address",
+          "patterns": [
+            "^.*\\p{N}+.*$"
+          ]
+        }
+      ]
+    },
+    "firedPairs": 1770,
+    "firedMatch": 1765,
+    "firedNoMatch": 5,
+    "passedPairs": 1230,
+    "ruleHits": [
+      391,
+      19,
+      21,
+      86,
+      37,
+      8,
+      2,
+      55,
+      10,
+      9,
+      10,
+      2,
+      457,
+      449,
+      43,
+      103,
+      55,
+      2,
+      0,
+      3,
+      1,
+      2,
+      5
+    ],
+    "promptTokens": 77228,
+    "completionTokens": 1556,
+    "costUSD": 0.00285925,
+    "blend": "logodds",
+    "payloadCharacters": 159752,
+    "droppedDesignRecords": 0,
+    "droppedDesignPairs": 78,
+    "bestF1": 0.9779600205023066,
+    "bestPrecision": 0.9578313253012049,
+    "bestRecall": 0.9989528795811519,
+    "f1AtHalf": 0.9676392572944297,
+    "precisionAtHalf": 0.9806451612903225,
+    "recallAtHalf": 0.9549738219895288,
+    "blends": {
+      "override": {
+        "bestF1": 0.9779600205023066,
+        "bestPrecision": 0.9578313253012049,
+        "bestRecall": 0.9989528795811519,
+        "f1AtHalf": 0.9676392572944297,
+        "precisionAtHalf": 0.9806451612903225,
+        "recallAtHalf": 0.9549738219895288
+      },
+      "monotone": {
+        "bestF1": 0.9779600205023066,
+        "bestPrecision": 0.9578313253012049,
+        "bestRecall": 0.9989528795811519,
+        "f1AtHalf": 0.9676392572944297,
+        "precisionAtHalf": 0.9806451612903225,
+        "recallAtHalf": 0.9549738219895288
+      },
+      "logodds": {
+        "bestF1": 0.9779600205023066,
+        "bestPrecision": 0.9578313253012049,
+        "bestRecall": 0.9989528795811519,
+        "f1AtHalf": 0.9676392572944297,
+        "precisionAtHalf": 0.9806451612903225,
+        "recallAtHalf": 0.9549738219895288
+      }
+    }
+  },
+  "sample": "OpenSanctions Pairs official source_disjoint split (n from the manifest-checked split; rule distillation at the fixed 0.5 cut, split=source_disjoint, records=400, pairs=100; prepared 3000 pairs (2865 positive, 0 skipped) from local file source_disjoint.jsonl; stride 1, limit 0, config sample_1000)",
+  "namedSubset": {
+    "pairs": 2935,
+    "positives": 2800,
+    "bestF1": 0.9829120683517266,
+    "bestPrecision": 0.9797728885734563,
+    "bestRecall": 0.9860714285714286,
+    "bestThresholdBits": -0.83020353378314,
+    "f1AtHalf": 0.9776106036181265,
+    "precisionAtHalf": 0.9805964786201941,
+    "recallAtHalf": 0.9746428571428571,
+    "lambda": 0.955090896462717,
+    "comparisons": [
+      "name:alias_set",
+      "address:token_sort",
+      "lastName:ensemble",
+      "birthDate:date_diff",
+      "firstName:ensemble",
+      "createdAt:date_diff",
+      "modifiedAt:date_diff",
+      "email:exact",
+      "wikidataId:exact",
+      "description:idf_cosine"
+    ],
+    "wallMs": 3107,
+    "excludedPairs": 65,
+    "excludedPositives": 65
+  }
+}

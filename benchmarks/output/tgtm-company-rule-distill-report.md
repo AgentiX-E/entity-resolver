@@ -2,7 +2,7 @@
 
 Source: https://thegtmdirectory.com/data/company-matching/company-matching-pairs.json (edition 2026-10, CC0-1.0). Pairs: 1700 (1600 test pairs + 100 recent renames); 800 test positives.
 
-Zero-configuration projection of the four published columns onto the shipped pipeline: comparisons name:org_ensemble, city:levenshtein, city_ensemble:ensemble, region:levenshtein; EM prior lambda 0.7028; 98203 ms.
+Zero-configuration projection of the four published columns onto the shipped pipeline: comparisons name:org_ensemble, city:levenshtein, city_ensemble:ensemble, region:levenshtein; EM prior lambda 0.7028; 6953 ms.
 
 | Reading | Accuracy | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: |
@@ -21,54 +21,41 @@ Recent-rename recall 1.0000; without-alias accuracy 0.8771; published rank 10 of
 
 ## Rule distillation (one design call, zero-token execution)
 
-Identity card: Two records refer to the same entity when their name strings are near-identical after normalization (punctuation, spacing, and trailing legal-form tokens ignored) and any populated city/region/domain fields agree, with small token insertions or deletions tolerated only when the shared name prefix is long and the location context matches.
+Identity card: Two records denote the same entity when their normalized name strings are near-identical (differing only in punctuation, spacing, or a short inserted/deleted token) and any populated city or region fields agree.
 
-Design: 400 pseudonymized records + 100 near-duplicate pairs, 1452 values replaced (leak-free); policy: 24 rule(s) over 48 condition(s); 708 pairs decided by a rule (692 match / 16 no_match), 992 passed to the base score.
+Design: 400 pseudonymized records + 100 near-duplicate pairs, 1452 values replaced (leak-free); policy: 24 rule(s) over 48 condition(s); 652 pairs decided by a rule (652 match / 0 no_match), 1048 passed to the base score.
 
 | Rule-distilled reading | Accuracy | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: |
-| Best operating point | 0.7312 | 0.6939 | 0.8275 | 0.7548 |
-| Fixed 0.5 probability cut | 0.6781 | 0.6119 | 0.9738 | 0.7516 |
-
-- name token_set >= 0.95 AND city exact >= 1 AND region exact >= 1 -> match (0.97) — 0 pair(s)
-- name token_set >= 0.95 AND city exact >= 1 -> match (0.95) — 1 pair(s)
-- name token_set >= 0.95 AND region exact >= 1 -> match (0.93) — 0 pair(s)
-- name token_set >= 0.95 -> match (0.9) — 53 pair(s)
-- name token_sort >= 0.9 AND city exact >= 1 AND region exact >= 1 -> match (0.9) — 34 pair(s)
-- name token_sort >= 0.9 AND city exact >= 1 -> match (0.87) — 6 pair(s)
-- name token_sort >= 0.9 AND region exact >= 1 -> match (0.85) — 6 pair(s)
-- name token_sort >= 0.9 -> match (0.82) — 237 pair(s)
-- name jaro_winkler >= 0.92 AND city exact >= 1 AND region exact >= 1 -> match (0.88) — 8 pair(s)
-- name jaro_winkler >= 0.92 AND city exact >= 1 -> match (0.85) — 3 pair(s)
-- name jaro_winkler >= 0.92 AND region exact >= 1 -> match (0.83) — 0 pair(s)
-- name jaro_winkler >= 0.92 -> match (0.8) — 92 pair(s)
-- name token_set >= 0.8 AND city exact >= 1 AND region exact >= 1 -> match (0.85) — 0 pair(s)
-- name token_set >= 0.8 AND city exact >= 1 -> match (0.82) — 0 pair(s)
-- name token_set >= 0.8 AND region exact >= 1 -> match (0.8) — 0 pair(s)
-- name token_set >= 0.8 -> match (0.75) — 0 pair(s)
-- name token_sort >= 0.8 AND city exact >= 1 AND region exact >= 1 -> match (0.8) — 36 pair(s)
-- name token_sort >= 0.8 AND city exact >= 1 -> match (0.77) — 14 pair(s)
-- name token_sort >= 0.8 AND region exact >= 1 -> match (0.75) — 5 pair(s)
-- name token_sort >= 0.8 -> match (0.7) — 183 pair(s)
-- name token_set >= 0.6 AND city exact >= 1 AND region exact >= 1 -> match (0.7) — 12 pair(s)
-- name token_set >= 0.6 AND city exact >= 1 -> match (0.65) — 1 pair(s)
-- name token_set >= 0.6 AND region exact >= 1 -> match (0.62) — 1 pair(s)
-- name token_set >= 0.6 -> no_match (0.6) — 16 pair(s)
-
-Design cost: 19757 prompt + 1420 completion tokens = $0.001193 for 1700 pairs (inference tokens: 0); rank 18 of 21; recent-rename recall 0.9700, without-alias accuracy 0.7507.
-
-## Blueprint semantic execution (identity-card anchored boundary)
-
-Identity card: Two records refer to the same entity when their name strings are near-identical after normalization (punctuation, spacing, and trailing legal-form tokens ignored) and any populated city/region/domain fields agree, with small token insertions or deletions tolerated only when the shared name prefix is long and the location context matches.
-
-Execution: 400 of 400 boundary candidates evaluated by deepseek/deepseek-chat with the anchored prompt; the returned score replaces the base probability for those pairs only.
-
-| Semantic-arm reading | Accuracy | Precision | Recall | F1 |
-| --- | ---: | ---: | ---: | ---: |
 | Best operating point | 0.8475 | 0.8286 | 0.8762 | 0.8518 |
-| Fixed 0.5 probability cut | 0.8050 | 0.7542 | 0.9050 | 0.8227 |
+| Fixed 0.5 probability cut | 0.7525 | 0.6732 | 0.9812 | 0.7986 |
 
-Execution cost: 83839 prompt + 21348 completion tokens = $0.017723; stopped for budget: no; rank 10 of 21; recent-rename recall 1.0000, without-alias accuracy 0.8771.
+- name exact >= 1 -> match (0.97) — 32 pair(s)
+- name token_sort >= 0.95 AND city exact >= 1 -> match (0.93) — 15 pair(s)
+- name token_sort >= 0.95 AND region exact >= 1 -> match (0.9) — 2 pair(s)
+- name token_sort >= 0.95 -> match (0.85) — 88 pair(s)
+- name token_set >= 0.9 AND city exact >= 1 AND region exact >= 1 -> match (0.88) — 0 pair(s)
+- name token_set >= 0.9 AND city exact >= 1 -> match (0.82) — 0 pair(s)
+- name token_set >= 0.9 AND region exact >= 1 -> match (0.8) — 0 pair(s)
+- name jaro_winkler >= 0.95 AND city exact >= 1 -> match (0.8) — 5 pair(s)
+- name jaro_winkler >= 0.95 AND region exact >= 1 -> match (0.78) — 0 pair(s)
+- name token_set >= 0.75 AND city exact >= 1 AND region exact >= 1 -> match (0.75) — 11 pair(s)
+- name token_set >= 0.75 AND city exact >= 1 -> match (0.7) — 5 pair(s)
+- name token_set >= 0.75 AND region exact >= 1 -> match (0.68) — 0 pair(s)
+- name token_set >= 0.75 -> match (0.62) — 32 pair(s)
+- name token_sort >= 0.85 AND city exact >= 1 AND region exact >= 1 -> match (0.72) — 35 pair(s)
+- name token_sort >= 0.85 AND city exact >= 1 -> match (0.68) — 11 pair(s)
+- name token_sort >= 0.85 AND region exact >= 1 -> match (0.66) — 9 pair(s)
+- name token_sort >= 0.85 -> match (0.6) — 300 pair(s)
+- name token_set >= 0.6 AND city exact >= 1 AND region exact >= 1 -> match (0.65) — 14 pair(s)
+- name token_set >= 0.6 AND city exact >= 1 -> match (0.6) — 1 pair(s)
+- name token_set >= 0.6 AND region exact >= 1 -> match (0.58) — 1 pair(s)
+- name token_set >= 0.6 -> match (0.55) — 38 pair(s)
+- name token_sort >= 0.7 AND city exact >= 1 AND region exact >= 1 -> match (0.6) — 37 pair(s)
+- name token_sort >= 0.7 AND city exact >= 1 -> match (0.56) — 14 pair(s)
+- name token_sort >= 0.7 AND region exact >= 1 -> match (0.54) — 2 pair(s)
+
+Design cost: 19936 prompt + 1568 completion tokens = $0.001273 for 1700 pairs (inference tokens: 0); rank 10 of 21; recent-rename recall 1.0000, without-alias accuracy 0.8771.
 
 ## Published TGTM methods (edition 2026-10)
 

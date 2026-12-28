@@ -6133,6 +6133,105 @@ Tests: `semantic-rounds.test.ts` (22 tests, `semantic-rounds.ts`
 files passed / 1 skipped, coverage 98.73 / 96.51 / 98.80 / 99.31; bench 43
 files / 492 tests.
 
+### Rule-blend fusion, cross-split anchored gate and two-round variance (i145)
+
+**Why a rule policy lost to the zero-token base, and the fix.** The rule
+distillation executor replaced the base probability with the rule confidence
+whenever a rule fired. On a calibrated Fellegi–Sunter posterior that
+re-ranks the best cut: the same design policy scored under `override` reads
+0.9221 on analyst (base 0.9437) and 0.9239 on script_eval (base 0.9470), and
+0.8709 on entity-disjoint (base 0.9013). Three blends are now exposed by
+`evaluateRulePolicy(policy, left, right, baseProbability, { blend })` and the
+benchmark reports all three from the same design call at zero extra token
+cost: `monotone` moves the base only in the verdict direction, and `logodds`
+(now the product default, commit `acc529f`) adds the verdict's log-likelihood
+ratio to the base log-odds — a 0.5-confidence rule is inert, a confident base
+stays confident, and a weak no_match (e.g. 0.55) can no longer demote a strong
+match. Across five splits `logodds` stays within −0.04 to +0.28 points of the
+base best F1 and matches or beats the base at the fixed 0.5 cut:
+
+| Split (one design call, deepseek-chat) | Rules / fired | Base best F1 | Override | Monotone | **Log-odds** | Log-odds 0.5-cut F1 (base) | Design cost |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OpenSanctions analyst | 22 / 1,359 | 0.9437 | 0.9221 | 0.9397 | **0.9441** | 0.9163 (0.9163) | $0.002989 |
+| OpenSanctions script_eval | 24 / 762 | 0.9470 | 0.9239 | 0.9477 | **0.9478** | 0.9112 (0.9112) | $0.003098 |
+| OpenSanctions entity_disjoint | 24 / 1,202 | 0.9013 | 0.8709 | 0.9013 | **0.9041** | 0.8657 (0.8642) | $0.003004 |
+| OpenSanctions source_disjoint | 23 / 1,770 | 0.9780 | 0.9780 | 0.9780 | **0.9780** | 0.9676 (0.9665) | $0.002859 |
+| OpenSanctions temporal | 24 / 1,056 | 0.9316 | 0.9312 | 0.9312 | **0.9312** | 0.9138 (0.9124) | $0.003505 |
+| TGTM company-matching | 24 / 652 | 0.8475 acc | 0.7506 acc | — | **0.8475 acc** (rank 10 of 21, F1 0.8518) | 0.7525 acc (0.7575) | $0.001273 |
+
+- **TGTM recovered from 0.6913/0.7081 to base parity.** Earlier override runs
+  scored 0.6913 and 0.7081 accuracy (rank 20/19); the log-odds blend reads
+  0.8475 accuracy, rank 10 of 21, tied with the zero-token base. The rule
+  policy is still zero-token at inference and remains opt-in as an arm; the
+  execution default changed, the arm stays off unless `--rule-distill=1`.
+- **Design-call variance is real.** Temperature 0 still returns different
+  policies across runs of the same sample (analyst: 24 rules in i144 vs 22
+  here; TGTM 652 match-only rules here vs 1,595 fired earlier). The blend
+  comparison is taken inside one design call so the fusion ranking is not
+  confounded by that variance.
+- **Design retry fixes.** `entity_disjoint` failed twice on a 25-rule reply
+  (ceiling 24) and `source_disjoint` on an unknown comparator `digits`; a
+  retry at temperature 0 repeated the same invalid completion. `withDesignRetry`
+  now escalates the sampling temperature to 0.3 on retry (attempt 1 stays at
+  0, commit `d29c9f6`), and the default design completion cap rose from 1,200
+  to 2,000 in i144 and to 3,000 here (`7fa8a4f`) after `source_disjoint`
+  truncated at 2,000 tokens.
+
+**Cross-split anchored gate.** The shared pairwise board and the arm workflow
+now cover the three additional official OpenSanctions splits
+(`entity_disjoint`, `source_disjoint`, `temporal`; the five splits above are
+all from the authors' manifest-checked builder). The anchored gate lifts
+every split, including the harder entity-disjoint split:
+
+| Official split | Base best / 0.5 | Anchored 400 best / 0.5 | Anchored 800 best / 0.5 | 800-candidate cost | 800 tokens (P + C) |
+| --- | --- | --- | --- | ---: | --- |
+| analyst | 0.9437 / 0.9163 | 0.9558 / 0.9511 | **0.9665 / 0.9658** | $0.162449 | 1,045,070 + 57,568 |
+| script_eval | 0.9470 / 0.9112 | 0.9588 / 0.9578 | **0.9671 / 0.9669** | $0.157226 | 1,002,697 + 60,142 |
+| entity_disjoint | 0.9013 / 0.8642 | 0.9068 / 0.8981 | **0.9223 / 0.9197** | $0.080447 | 476,986 + 48,792 |
+| source_disjoint | 0.9780 / 0.9665 | 0.9802 / 0.9798 | **0.9814 / 0.9811** | $0.078241 | 477,174 + 40,791 |
+| temporal | 0.9316 / 0.9124 | 0.9420 / 0.9406 | **0.9425 / 0.9418** | $0.054022 | 305,628 + 40,113 |
+
+The 800-candidate cell evaluated the 800 boundary pairs on analyst and
+script_eval and entity_disjoint, 616 of 800 on source_disjoint and 690 of 800
+on temporal (fewer pairs sit around the fixed 0.5 cut in those splits).
+`entity_disjoint` gains **+2.10 best / +5.55 cut points** over the base, the
+largest relative lift of the five, with P 0.8756 / R 0.9744 at 800; against
+the paper's finding that an entity-disjoint split costs a frontier model about
+four points, the anchored gate is already applied to a pair-level board where
+the base itself drops from 0.9437 to 0.9013.
+
+**Entity-round ranking alignment and WDC two-round variance.** The entity
+round's candidate tie-break now ranks by shared selective keys and then by
+the maximum record-round BM25 score over member pairs (the paper's
+record-round blocker score), replacing the previous token-Jaccard tie-break
+(`837a9c0`). On all 10,000 WDC Block small records with `deepseek-chat` the
+two-round arm gives:
+
+| Seed | Precision | Recall | F1 | Accuracy | Reach (record / entity) | Merges record → entity | Cost | Wall |
+| --- | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: |
+| 20261228 (i144, Jaccard tie-break) | 0.6478 | 0.8680 | 0.7419 | 0.9329 | 0.9660 (0.8380 / 0.8940) | 7,932 → 257 | $3.251792 | 552.8 s |
+| 20261229 (blocker score) | 0.6211 | 0.9180 | 0.7409 | 0.9287 | 0.9740 (0.8380 / 0.9380) | 8,042 → 221 | $3.243186 | 665.9 s |
+| 20261230 (blocker score) | 0.6159 | 0.8980 | 0.7307 | 0.9264 | 0.9700 (0.8380 / 0.9160) | 8,032 → 215 | $3.210367 | 793.3 s |
+
+- **Variance is tight in F1 and looser in precision/recall.** Seeds 29–30
+  (same code) read F1 0.7409 and 0.7307 (mean 0.7358, range 1.02 points);
+  precision 0.6159–0.6480 and recall 0.8680–0.9180 trade off against each
+  other as the design sample changes the identity card and the blocking key
+  set (`description:prefix:8/10` vs `title:digits`). Entity-round reach rose
+  from 0.8940 to 0.9160–0.9380 after the blocker-score tie-break; record-round
+  reach is identical at 0.8380 across all three runs.
+- **Position stays.** Mean F1 ≈ 0.738 is 6.2 points below the paper's
+  gpt-oss-120b Blueprint 0.800 and 3.0 below supervised SC-Block+Ditto 0.768,
+  at roughly $3.2 per 10,000-record run; the gap remains anchored precision
+  on model-code titles, not candidate coverage (reach 0.97).
+
+**Updated artifacts.** New reports replace the i144 rule-arm files and add
+the three splits and the two extra WDC seeds:
+`benchmarks/output/opensanctions-{analyst,script_eval,entity_disjoint,source_disjoint,temporal}-rule-distill-report.{json,md}`,
+`benchmarks/output/opensanctions-{entity_disjoint,source_disjoint,temporal}-semantic-{400,800}-report.{json,md}`,
+`benchmarks/output/wdc-block-blueprint-rounds-seed-{20261229,20261230}-report.{json,md}`,
+`benchmarks/output/tgtm-company-rule-distill-report.{json,md}`.
+
 Artifacts: `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`,
 `benchmarks/output/tgtm-company-semantic-160-report.{json,md}`,
 `benchmarks/output/opensanctions-analyst-rule-distill-report.{json,md}`,

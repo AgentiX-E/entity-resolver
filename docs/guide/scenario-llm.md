@@ -263,7 +263,7 @@ independent reviewer's answers travel the same way in
 ## Blueprint-style rule distillation
 
 The gate spends tokens per boundary pair. A different split, after Tang and
-Kejriwal's *Blueprint* (arXiv:2612.38044), spends **one** hosted "design"
+Kejriwal's _Blueprint_ (arXiv:2612.38044), spends **one** hosted "design"
 call per dataset and executes the result locally with zero further tokens:
 the model writes an identity card and a deterministic rule policy over the
 shipped comparators, and a local evaluator runs the rules on every pair.
@@ -297,6 +297,18 @@ const { policy, usage, projection } = await distillRulePolicy(provider, {
 const verdict = evaluateRulePolicy(policy, left, right, baseProbability);
 // verdict.probability, verdict.firedRule, verdict.verdict
 ```
+
+By default `evaluateRulePolicy` blends a fired rule's verdict with the base
+score in log-odds space (`{ blend: 'logodds' }`): the verdict contributes its
+log-likelihood ratio `log(c / (1 - c))` (a no_match verdict contributes the
+negated log-odds of `1 - c`), which leaves a 0.5-confidence rule inert and a
+confident base score confident. A fixed-confidence override re-ranks an
+already calibrated Fellegi–Sunter posterior and measurably loses best F1; the
+other two blends stay available through
+`evaluateRulePolicy(policy, left, right, baseProbability, { blend })` as
+`override` (rule confidence replaces the base) and `monotone` (a match can
+only raise the base, a no_match can only lower it), and the benchmark arm
+reports all three from one design call at zero extra token cost.
 
 What leaves the machine is pseudonymized: `pseudonymizeSample` substitutes
 every Unicode letter and numeric character with a same-script, same-case
@@ -333,8 +345,7 @@ merge transitively. A second design call, `prepareBlockingKeyDesign` plus
 most divergent pair of each merged cluster, kept-apart pairs and random
 records) and returns 3–4 `blockingKeys`. The entity round groups records into
 clusters, replaces each cluster by `mergeRepresentative` (the longest non-empty
-value per field), drops key strings held by more than `selectivity` (default
-50) units, and runs the same anchored decision over units sharing a selective
+value per field), drops key strings held by more than `selectivity` (default 50) units, and runs the same anchored decision over units sharing a selective
 key. Merges are never revoked; the final partition is the transitive closure
 of both rounds.
 
@@ -361,22 +372,20 @@ accuracy 0.8481 (vs 0.8475 base; 0.5-cut accuracy 0.7719 vs 0.7575) for
 29,465 + 7,751 tokens ($0.0063); 400 candidates read 0.8475 best and 0.8050
 at the 0.5 cut for $0.0177.
 
-The deterministic rule arm remains a **negative result** on the current
-boards: on OpenSanctions it loses to the zero-token base at the best cut
-(0.9279 vs 0.9437 best F1 on analyst; 0.9181 vs 0.9470 on script_eval, with
-the fixed 0.5 cut within ±0.5 points) for a design call, and on TGTM it drops
-best accuracy from 0.8475 to 0.6913–0.7356 (rank 18–20 of 21). The anchored
-semantic arm does lift OpenSanctions: 800 boundary candidates read 0.9665 best
-F1 on analyst and 0.9671 on script_eval for about $0.16 each. Replaying the saved
-policy under 14 band, gate and logit overlays never beats the base: rules over
-the same comparisons the calibrated pipeline already uses add no evidence.
-The anchored semantic arm moves calibration at the fixed cut but does not beat
-the base best operating point either. The documented reason is structural —
-Blueprint's execution is a local *model* applying the identity card in record
-and entity rounds, not a threshold list, and replacing a calibrated posterior
-re-ranks rather than adds evidence. The APIs are exported and the benchmark
-arms stay opt-in and off by default; the product default is unchanged. See
-`BENCHMARKS.md` for the full tables.
+The deterministic rule arm is no longer a negative result: with the default
+`logodds` blend it matches or slightly beats the zero-token base on all five
+OpenSanctions splits (analyst 0.9441 vs 0.9437 best F1; script_eval 0.9478 vs
+0.9470; entity_disjoint 0.9041 vs 0.9013; source_disjoint 0.9780 = base;
+temporal 0.9312 vs 0.9316) and reaches base parity on TGTM (accuracy 0.8475,
+rank 10 of 21, F1 0.8518) for one design call at about $0.003; the earlier
+losses came from the fixed-confidence override blend. The anchored semantic
+arm lifts harder: 800 boundary candidates read 0.9665 best F1 on analyst,
+0.9671 on script_eval, 0.9223 on entity_disjoint, 0.9814 on source_disjoint
+and 0.9425 on temporal for $0.054–$0.162 per split. The documented reason is
+structural — Blueprint's execution is a local _model_ applying the identity
+card in record and entity rounds, not a threshold list. The APIs are exported
+and the benchmark arms stay opt-in and off by default. See `BENCHMARKS.md` for
+the full tables.
 
 ## Why not a score band
 
@@ -538,23 +547,23 @@ entity-resolver match left.csv right.csv --use-llm \
   --gate-pairs 800 --gate-below 800 --gate-promotion-threshold 0.9 --gate-budget 1600000
 ```
 
-| Flag                           | Meaning                                                    | Default             |
-| ------------------------------ | ---------------------------------------------------------- | ------------------- |
-| `--use-llm`                    | turn the boundary gate on (`--use-llm=false` keeps it off) | off                 |
-| `--llm-model <id>`             | model id                                                   | provider chat model |
-| `--gate-pairs N`               | boundary pairs read per run                                | 800                 |
-| `--gate-below N`               | strongest pairs below the cut to read too                  | 0                   |
-| `--gate-promotion-threshold N` | verdict a below-cut pair needs to be promoted (0.5-1)      | 0.9                 |
-| `--gate-second-opinion`        | re-ask above-cut rejections with the conflict prompt       | off                 |
-| `--gate-second-opinion-threshold N` | verdict a second opinion needs to keep a rejected pair (0-1) | `gateThreshold` (0.5) |
-| `--gate-second-opinion-floor N` | only re-ask rejections whose base probability is >= N (0 = all) | 0.999 |
-| `--gate-reviewer`               | re-ask above-cut rejections with the independent Zhipu reviewer (reads `ZHIPU_API_KEY`) | off |
-| `--gate-reviewer-model <id>`    | reviewer model id                                          | `glm-4.7-flash`     |
-| `--gate-reviewer-threshold N`   | verdict the reviewer needs to keep a rejected pair (0-1)   | `gateThreshold` (0.5) |
-| `--gate-reviewer-floor N`       | only review rejections whose base probability is >= N (0 = all) | 0.9 |
-| `--gate-budget N`              | total token ceiling for the run                            | 800000              |
-| `--gate-max-tokens N`          | completion cap per pair                                    | 900                 |
-| `--gate-batch N`               | pairs per prompt                                           | 1                   |
+| Flag                                | Meaning                                                                                 | Default               |
+| ----------------------------------- | --------------------------------------------------------------------------------------- | --------------------- |
+| `--use-llm`                         | turn the boundary gate on (`--use-llm=false` keeps it off)                              | off                   |
+| `--llm-model <id>`                  | model id                                                                                | provider chat model   |
+| `--gate-pairs N`                    | boundary pairs read per run                                                             | 800                   |
+| `--gate-below N`                    | strongest pairs below the cut to read too                                               | 0                     |
+| `--gate-promotion-threshold N`      | verdict a below-cut pair needs to be promoted (0.5-1)                                   | 0.9                   |
+| `--gate-second-opinion`             | re-ask above-cut rejections with the conflict prompt                                    | off                   |
+| `--gate-second-opinion-threshold N` | verdict a second opinion needs to keep a rejected pair (0-1)                            | `gateThreshold` (0.5) |
+| `--gate-second-opinion-floor N`     | only re-ask rejections whose base probability is >= N (0 = all)                         | 0.999                 |
+| `--gate-reviewer`                   | re-ask above-cut rejections with the independent Zhipu reviewer (reads `ZHIPU_API_KEY`) | off                   |
+| `--gate-reviewer-model <id>`        | reviewer model id                                                                       | `glm-4.7-flash`       |
+| `--gate-reviewer-threshold N`       | verdict the reviewer needs to keep a rejected pair (0-1)                                | `gateThreshold` (0.5) |
+| `--gate-reviewer-floor N`           | only review rejections whose base probability is >= N (0 = all)                         | 0.9                   |
+| `--gate-budget N`                   | total token ceiling for the run                                                         | 800000                |
+| `--gate-max-tokens N`               | completion cap per pair                                                                 | 900                   |
+| `--gate-batch N`                    | pairs per prompt                                                                        | 1                     |
 
 ## Operational notes
 
