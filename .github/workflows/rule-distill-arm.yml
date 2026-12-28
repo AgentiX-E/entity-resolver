@@ -57,6 +57,9 @@ on:
       blueprint_semantic_token_budget:
         description: 'Token budget of the semantic arm (prompt + completion)'
         default: '200000'
+      opensanctions_semantic_candidates:
+        description: 'Comma-separated candidate sizes of the OpenSanctions anchored replay'
+        default: '400,800'
       blueprint_blocking:
         description: 'Run the design-side blocking-key and entity-type arm on WDC Block small (0/1)'
         type: choice
@@ -188,6 +191,9 @@ jobs:
       RULE_DISTILL_FIELDS: ${{ github.event.inputs.rule_distill_fields }}
       RULE_DISTILL_MAX_VALUE_CHARS: ${{ github.event.inputs.rule_distill_max_value_chars || '80' }}
       RULE_DISTILL_MAX_PAYLOAD_CHARS: ${{ github.event.inputs.rule_distill_max_payload_chars || '160000' }}
+      BLUEPRINT_SEMANTIC: ${{ github.event.inputs.blueprint_semantic || '0' }}
+      BLUEPRINT_SEMANTIC_TOKEN_BUDGET: ${{ github.event.inputs.blueprint_semantic_token_budget || '200000' }}
+      OPENSANCTIONS_SEMANTIC_CANDIDATES: ${{ github.event.inputs.opensanctions_semantic_candidates || '400,800' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -277,6 +283,18 @@ jobs:
               --rule-distill-max-payload-chars="${RULE_DISTILL_MAX_PAYLOAD_CHARS}" \
               "${EXTRA[@]}" \
               --out="${OUT}"
+            if [ "${BLUEPRINT_SEMANTIC}" = "1" ]; then
+              for CAND in ${OPENSANCTIONS_SEMANTIC_CANDIDATES//,/ }; do
+                node --import tsx benchmarks/suites/opensanctions.ts \
+                  --data="${DATA}" \
+                  --sample="OpenSanctions Pairs official ${LABEL} split (anchored semantic execution over the ${CAND} boundary candidates of the fixed 0.5 cut, split=${SPLIT})" \
+                  --blueprint-semantic=1 \
+                  --blueprint-semantic-candidates="${CAND}" \
+                  --blueprint-semantic-token-budget="${BLUEPRINT_SEMANTIC_TOKEN_BUDGET}" \
+                  --blueprint-semantic-card-file="${OUT}.json" \
+                  --out="benchmarks/output/opensanctions-${SPLIT}-semantic-${CAND}-report"
+              done
+            fi
           done
 
       - name: Upload the OpenSanctions rule-distillation reports
@@ -288,11 +306,19 @@ jobs:
             benchmarks/output/opensanctions-analyst-rule-distill-report.md
             benchmarks/output/opensanctions-script_eval-rule-distill-report.json
             benchmarks/output/opensanctions-script_eval-rule-distill-report.md
+            benchmarks/output/opensanctions-analyst-semantic-400-report.json
+            benchmarks/output/opensanctions-analyst-semantic-400-report.md
+            benchmarks/output/opensanctions-analyst-semantic-800-report.json
+            benchmarks/output/opensanctions-analyst-semantic-800-report.md
+            benchmarks/output/opensanctions-script_eval-semantic-400-report.json
+            benchmarks/output/opensanctions-script_eval-semantic-400-report.md
+            benchmarks/output/opensanctions-script_eval-semantic-800-report.json
+            benchmarks/output/opensanctions-script_eval-semantic-800-report.md
           if-no-files-found: ignore
           retention-days: 7
 
   wdc-block-blueprint-blocking:
-    if: github.event.inputs.board == 'wdc-block-s'
+    if: github.event.inputs.board == 'wdc-block-s' && github.event.inputs.blueprint_blocking == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

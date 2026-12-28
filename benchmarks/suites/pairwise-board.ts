@@ -17,6 +17,11 @@ import {
   type RuleDistillArmOptions,
   type RuleDistillArmReading,
 } from '../lib/rule-distill-arm.js';
+import {
+  applyBlueprintSemantic,
+  type BlueprintSemanticArmOptions,
+  type BlueprintSemanticArmReading,
+} from '../lib/blueprint-semantic-arm.js';
 import type { GatePolicy } from '../../packages/entity-resolver/dist/index.js';
 
 /** One projected labelled pair. */
@@ -43,6 +48,8 @@ export interface PairwiseBoardReading {
   readonly gate?: PairwiseGateReading;
   /** Present only when the rule-distillation arm was requested (`--rule-distill=1`). */
   readonly ruleDistill?: PairwiseRuleDistillReading;
+  /** Present only when the identity-card anchored arm was requested. */
+  readonly blueprintSemantic?: PairwiseBlueprintSemanticReading;
 }
 
 /**
@@ -50,6 +57,16 @@ export interface PairwiseBoardReading {
  * samples, then zero-token deterministic evaluation of the returned rules.
  */
 export interface PairwiseRuleDistillReading extends RuleDistillArmReading {
+  readonly bestF1: number;
+  readonly bestPrecision: number;
+  readonly bestRecall: number;
+  readonly f1AtHalf: number;
+  readonly precisionAtHalf: number;
+  readonly recallAtHalf: number;
+}
+
+/** The identity-card anchored semantic execution reading on the pair scores. */
+export interface PairwiseBlueprintSemanticReading extends BlueprintSemanticArmReading {
   readonly bestF1: number;
   readonly bestPrecision: number;
   readonly bestRecall: number;
@@ -443,6 +460,11 @@ export async function scorePairwisePairs(
     readonly gate?: PairwiseGateOptions;
     /** Rule-distillation arm (one hosted design call, local execution). */
     readonly ruleDistill?: RuleDistillArmOptions;
+    /** Identity-card anchored semantic execution over the boundary candidates. */
+    readonly blueprintSemantic?: {
+      readonly options: BlueprintSemanticArmOptions;
+      readonly identityCard: string;
+    };
   } = {},
 ): Promise<PairwiseBoardReading> {
   const core = (await import(
@@ -531,6 +553,33 @@ export async function scorePairwisePairs(
       f1AtHalf: ruleHalf.f1,
       precisionAtHalf: ruleHalf.precision,
       recallAtHalf: ruleHalf.recall,
+    };
+  }
+  let blueprintSemantic: PairwiseBlueprintSemanticReading | undefined;
+  if (options.blueprintSemantic !== undefined) {
+    const semantic = options.blueprintSemantic;
+    const outcome = await applyBlueprintSemantic(
+      left,
+      right,
+      scored.map((pair) => pair.probability),
+      semantic.identityCard,
+      semantic.options,
+    );
+    const semanticScored = scored.map((pair, index) => ({
+      ...pair,
+      score: outcome.probabilities[index]!,
+      probability: outcome.probabilities[index]!,
+    }));
+    const semanticBest = bestOperatingPoint(semanticScored, positives, ids, ids, 0.5);
+    const semanticHalf = computeMetrics(semanticScored, positives, ids, ids, 0.5);
+    blueprintSemantic = {
+      ...outcome.reading,
+      bestF1: semanticBest.metrics.f1,
+      bestPrecision: semanticBest.metrics.precision,
+      bestRecall: semanticBest.metrics.recall,
+      f1AtHalf: semanticHalf.f1,
+      precisionAtHalf: semanticHalf.precision,
+      recallAtHalf: semanticHalf.recall,
     };
   }
   let gate: PairwiseGateReading | undefined;
@@ -724,6 +773,7 @@ export async function scorePairwisePairs(
     wallMs: Math.round(performance.now() - started),
     ...(gate === undefined ? {} : { gate }),
     ...(ruleDistill === undefined ? {} : { ruleDistill }),
+    ...(blueprintSemantic === undefined ? {} : { blueprintSemantic }),
   };
 }
 
@@ -859,6 +909,22 @@ export function renderPairwiseMarkdown(
       ...arm.ruleLines.map((line, index) => `- ${line} — ${arm.ruleHits[index] ?? 0} pair(s)`),
       '',
       `Design cost: ${arm.promptTokens} prompt + ${arm.completionTokens} completion tokens = $${arm.costUSD.toFixed(6)} for ${reading.pairs} pairs (inference tokens: 0).`,
+    );
+  }
+  if (reading.blueprintSemantic !== undefined) {
+    const arm = reading.blueprintSemantic;
+    lines.push(
+      '',
+      '### Identity-card anchored semantic execution',
+      '',
+      `Identity card: ${arm.identityCard}`,
+      '',
+      `Execution: ${arm.evaluated} of ${arm.candidates} boundary candidates evaluated by ${arm.provider}/${arm.model} with the anchored prompt; cost ${arm.promptTokens} prompt + ${arm.completionTokens} completion tokens = $${arm.costUSD.toFixed(6)}; stopped for budget: ${arm.stoppedForBudget ? 'yes' : 'no'}.`,
+      '',
+      '| Anchored reading | F1 | Precision | Recall |',
+      '| --- | ---: | ---: | ---: |',
+      `| Best operating point (weight bits) | ${arm.bestF1.toFixed(4)} | ${arm.bestPrecision.toFixed(4)} | ${arm.bestRecall.toFixed(4)} |`,
+      `| Fixed 0.5 probability cut | ${arm.f1AtHalf.toFixed(4)} | ${arm.precisionAtHalf.toFixed(4)} | ${arm.recallAtHalf.toFixed(4)} |`,
     );
   }
   lines.push('');

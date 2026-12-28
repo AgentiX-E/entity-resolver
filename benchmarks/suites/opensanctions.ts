@@ -43,6 +43,10 @@ import {
   ruleDistillOptionsFromFlags,
   type RuleDistillArmOptions,
 } from '../lib/rule-distill-arm.js';
+import {
+  blueprintSemanticOptionsFromFlags,
+  type BlueprintSemanticArmOptions,
+} from '../lib/blueprint-semantic-arm.js';
 
 export { gateOptionsFromFlags, ruleDistillOptionsFromFlags };
 
@@ -217,6 +221,10 @@ export async function scoreOpenSanctionsPairs(
     readonly seed?: number;
     readonly gate?: PairwiseGateOptions;
     readonly ruleDistill?: RuleDistillArmOptions;
+    readonly blueprintSemantic?: {
+      readonly options: BlueprintSemanticArmOptions;
+      readonly identityCard: string;
+    };
   } = {},
 ): Promise<OsBoardReading> {
   return scorePairwisePairs(pairs, options);
@@ -269,11 +277,30 @@ async function main(): Promise<void> {
   }));
   const gate = gateOptionsFromFlags();
   const ruleDistill = ruleDistillOptionsFromFlags();
+  const semanticOptions = blueprintSemanticOptionsFromFlags();
+  let blueprintSemantic:
+    { readonly options: BlueprintSemanticArmOptions; readonly identityCard: string } | undefined;
+  if (semanticOptions !== undefined) {
+    const cardFile = flag('blueprint-semantic-card-file');
+    if (cardFile === undefined) {
+      throw new Error('--blueprint-semantic-card-file=<report.json> is required');
+    }
+    const report = JSON.parse(fs.readFileSync(cardFile, 'utf8')) as {
+      ruleDistill?: { identityCard?: string };
+      identityCard?: string;
+    };
+    const card = report.ruleDistill?.identityCard ?? report.identityCard;
+    if (typeof card !== 'string' || card.trim().length === 0) {
+      throw new Error(`no identity card in ${cardFile}`);
+    }
+    blueprintSemantic = { options: semanticOptions, identityCard: card };
+  }
   const randomPairs = flag('random-pairs') === undefined ? undefined : Number(flag('random-pairs'));
   const reading = await scoreOpenSanctionsPairs(inputs, {
     ...(randomPairs === undefined ? {} : { randomPairs }),
     ...(gate === undefined ? {} : { gate }),
     ...(ruleDistill === undefined ? {} : { ruleDistill }),
+    ...(blueprintSemantic === undefined ? {} : { blueprintSemantic }),
   });
   // Named-entity subset: the release contains relationship entities whose
   // caption is their schema label, and two of them agree on every name
