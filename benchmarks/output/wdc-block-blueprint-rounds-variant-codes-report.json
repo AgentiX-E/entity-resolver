@@ -1,0 +1,138 @@
+{
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "identityCard": "Two records refer to the same product when their titles and/or descriptions agree on the same distinctive model code, brand token, and numeric specification pattern, allowing for minor lexical variation.",
+  "corpusRecords": 10000,
+  "leftRecords": 5000,
+  "rightRecords": 5000,
+  "recordsPerSide": 5000,
+  "neighbourK": 20,
+  "candidateCap": 59,
+  "selectivity": 50,
+  "anchoredPrompt": {
+    "style": "codes",
+    "codeHints": true,
+    "maxValueChars": 80
+  },
+  "recordRound": {
+    "calls": 9886,
+    "parsed": 9886,
+    "failed": 0,
+    "promptTokens": 17762794,
+    "completionTokens": 189978,
+    "cacheHitTokens": 7096995,
+    "costUSD": 3.26493034,
+    "stoppedForBudget": false,
+    "lists": 9886,
+    "candidatePairs": 137241,
+    "merges": 7827,
+    "units": 2173
+  },
+  "design": {
+    "blockingKeys": [
+      {
+        "field": "title",
+        "mode": "prefix",
+        "width": 8
+      },
+      {
+        "field": "title",
+        "mode": "token"
+      },
+      {
+        "field": "brand",
+        "mode": "prefix",
+        "width": 6
+      },
+      {
+        "field": "description",
+        "mode": "prefix",
+        "width": 8
+      }
+    ],
+    "ignoredBlockingKeys": [],
+    "selectedKeys": 4,
+    "mergedPairs": 49,
+    "keptApartPairs": 40,
+    "randomRecords": 200,
+    "strata": 7,
+    "promptTokens": 26394,
+    "completionTokens": 55,
+    "cacheHitTokens": 12928,
+    "costUSD": 0.00415556,
+    "payloadCharacters": 56574,
+    "replacedValues": 820,
+    "droppedDesignPairs": 0,
+    "droppedDesignRecords": 0,
+    "leakFree": true
+  },
+  "entityRound": {
+    "calls": 1494,
+    "parsed": 1494,
+    "failed": 0,
+    "promptTokens": 1738634,
+    "completionTokens": 7856,
+    "cacheHitTokens": 347640,
+    "costUSD": 0.40251176,
+    "stoppedForBudget": false,
+    "lists": 1494,
+    "candidatePairs": 20653,
+    "merges": 315,
+    "units": 2173,
+    "selectiveKeys": 4402,
+    "droppedKeys": 0,
+    "mergedUnits": 315
+  },
+  "clustersAfterRecordRound": 2173,
+  "clustersAfterEntityRound": 1858,
+  "evaluation": {
+    "pairs": 4500,
+    "skippedPairs": 0,
+    "positives": 500,
+    "tp": 428,
+    "fp": 234,
+    "fn": 72,
+    "tn": 3766,
+    "precision": 0.6465256797583081,
+    "recall": 0.856,
+    "f1": 0.7366609294320137,
+    "accuracy": 0.932,
+    "reach": 0.954,
+    "reachHits": 477,
+    "reachRecordRound": 0.838,
+    "reachRecordRoundHits": 419,
+    "reachEntityRound": 0.88,
+    "reachEntityRoundHits": 440
+  },
+  "evaluationAfterRecordRound": {
+    "tp": 374,
+    "fp": 94,
+    "fn": 126,
+    "tn": 3906,
+    "precision": 0.7991452991452992,
+    "recall": 0.748,
+    "f1": 0.7727272727272728,
+    "accuracy": 0.9511111111111111
+  },
+  "base": {
+    "bestF1": 0.5080500894454383,
+    "bestPrecision": 0.459546925566343,
+    "bestRecall": 0.568,
+    "f1AtHalf": 0.45449707291112296,
+    "precisionAtHalf": 0.3096446700507614,
+    "recallAtHalf": 0.854,
+    "comparisons": [
+      "brand:ensemble",
+      "description:idf_cosine",
+      "title:idf_cosine",
+      "title:digit_token_set"
+    ]
+  },
+  "promptTokens": 19554271,
+  "completionTokens": 199611,
+  "cacheHitTokens": 7483803,
+  "costUSD": 3.6731141399999996,
+  "design1CostUSD": 0.00151648,
+  "stoppedForBudget": false,
+  "wallMs": 700084.67598
+}

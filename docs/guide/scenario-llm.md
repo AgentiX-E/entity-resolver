@@ -339,7 +339,18 @@ round builds BM25 top-k lists over `title`/`brand`/`description` with
 (own list first, then records listing it, capped at 59; a record with no mutual
 neighbour costs no call), and asks the model to pick only from each candidate
 list with `buildAnchoredDecisionPrompt` / `resolveAnchoredCandidates`
-(`{"selected":[...]}`; an unparseable reply selects nothing). Selected edges
+(`{"selected":[...]}`; an unparseable reply selects nothing). The anchored
+prompt takes `promptStyle: 'plain' | 'codes'` (default `plain`) and
+`codeHints`; the `codes` style adds a model-code rule and, with `codeHints`
+on, appends each record's letter-digit signature from `modelCodeTokens`
+(` | codes=5d,eos5d`). On WDC Block small the `codes` style reads 0.7367 F1
+with signatures and 0.7249 rule only against a plain seed spread of
+0.7277–0.7409, at 22% more prompt tokens, so `plain` is the measured default
+and the switch stays available for boards whose identifiers are not mixed
+letter-digit codes. Rendering 48 instead of 80 characters saves 15.5% of the
+prompt tokens but loses 4.66 F1 points. Scoring the record-round partition
+alone reads 0.7972 F1 against 0.7385 after the entity round, so the entity
+round's merges are the largest single F1 loss on that board. Selected edges
 merge transitively. A second design call, `prepareBlockingKeyDesign` plus
 `designBlockingKeys`, reads pseudonymized evidence from the record round (the
 most divergent pair of each merged cluster, kept-apart pairs and random

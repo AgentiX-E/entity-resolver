@@ -1,0 +1,913 @@
+{
+  "pairs": 1000,
+  "positives": 1000,
+  "bestF1": 1,
+  "bestPrecision": 1,
+  "bestRecall": 1,
+  "bestThresholdBits": -9.659235462005398,
+  "f1AtHalf": 0.9029072956664839,
+  "precisionAtHalf": 1,
+  "recallAtHalf": 0.823,
+  "lambda": 0.8235616956345867,
+  "comparisons": [
+    "name:alias_set",
+    "post:exact",
+    "status:exact",
+    "holder:exact",
+    "startDate:date_diff",
+    "endDate:date_diff",
+    "person:exact",
+    "relative:exact",
+    "organization:org_ensemble",
+    "percentage:numeric_diff"
+  ],
+  "wallMs": 6031,
+  "ruleDistill": {
+    "provider": "deepseek",
+    "model": "deepseek-chat",
+    "designRecords": 400,
+    "designPairs": 100,
+    "replacedValues": 2837,
+    "leakFree": true,
+    "rules": 24,
+    "conditions": 94,
+    "ruleLines": [
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 -> match (0.97)",
+      "name exact >= 1 AND predecessor exact >= 1 AND successor exact >= 1 -> match (0.97)",
+      "name exact >= 1 AND holder exact >= 1 AND startDate exact >= 1 AND endDate exact >= 1 -> match (0.95)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND status exact >= 1 -> match (0.96)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND startDate exact >= 1 -> match (0.95)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND endDate exact >= 1 -> match (0.95)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND status exact <= 0 -> match (0.94)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND startDate exact <= 0 -> match (0.94)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND endDate exact <= 0 -> match (0.94)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND startDate exact >= 1 -> match (0.93)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND endDate exact >= 1 -> match (0.93)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND status exact >= 1 -> match (0.92)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND startDate exact >= 1 -> match (0.91)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND endDate exact >= 1 -> match (0.91)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND status exact >= 1 -> match (0.9)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND startDate exact >= 1 -> match (0.9)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND endDate exact >= 1 -> match (0.9)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND status exact >= 1 -> match (0.9)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND startDate exact >= 1 -> match (0.9)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND endDate exact >= 1 -> match (0.9)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND status exact >= 1 -> match (0.9)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND startDate exact >= 1 -> match (0.9)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND endDate exact >= 1 -> match (0.9)",
+      "name exact >= 1 AND holder exact >= 1 AND post exact >= 1 AND status exact >= 1 -> match (0.9)"
+    ],
+    "identityCard": "Two records describe the same entity when they share the same name and the same holder/post identifiers (or the same predecessor/successor pair for relationship records), with dates and status consistent.",
+    "policy": {
+      "identityCard": "Two records describe the same entity when they share the same name and the same holder/post identifiers (or the same predecessor/successor pair for relationship records), with dates and status consistent.",
+      "rules": [
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.97
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "predecessor",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "successor",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.97
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "startDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "endDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.95
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "status",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.96
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "startDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.95
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "endDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.95
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "status",
+              "comparator": "exact",
+              "operator": "<=",
+              "threshold": 0
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.94
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "startDate",
+              "comparator": "exact",
+              "operator": "<=",
+              "threshold": 0
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.94
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "endDate",
+              "comparator": "exact",
+              "operator": "<=",
+              "threshold": 0
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.94
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "startDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.93
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "endDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.93
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "status",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.92
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "startDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.91
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "endDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.91
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "status",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "startDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "endDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "status",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "startDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "endDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "status",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "startDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "endDate",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "holder",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "post",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "status",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        }
+      ],
+      "defaultVerdict": "pass",
+      "defaultConfidence": 0.5,
+      "blockingKeys": [
+        {
+          "field": "name",
+          "mode": "value"
+        },
+        {
+          "field": "holder",
+          "mode": "value"
+        },
+        {
+          "field": "post",
+          "mode": "value"
+        },
+        {
+          "field": "predecessor",
+          "mode": "value"
+        },
+        {
+          "field": "successor",
+          "mode": "value"
+        }
+      ],
+      "entityTypes": [
+        {
+          "name": "personRecord",
+          "patterns": [
+            "^\\[\\p{L}+\\]$",
+            "^j\\p{N}+$"
+          ]
+        },
+        {
+          "name": "relationshipRecord",
+          "patterns": [
+            "^ko-\\p{L}+-\\p{N}+$",
+            "^\\p{L}+$"
+          ]
+        },
+        {
+          "name": "assetRecord",
+          "patterns": [
+            "^hum-\\p{N}+\\p{L}+\\p{N}+$",
+            "^\\p{N}+$"
+          ]
+        }
+      ]
+    },
+    "firedPairs": 918,
+    "firedMatch": 918,
+    "firedNoMatch": 0,
+    "passedPairs": 82,
+    "ruleHits": [
+      773,
+      144,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "promptTokens": 26796,
+    "completionTokens": 2374,
+    "costUSD": 0.00837094,
+    "blend": "logodds",
+    "payloadCharacters": 68508,
+    "droppedDesignRecords": 0,
+    "droppedDesignPairs": 0,
+    "bestF1": 1,
+    "bestPrecision": 1,
+    "bestRecall": 1,
+    "f1AtHalf": 0.9029072956664839,
+    "precisionAtHalf": 1,
+    "recallAtHalf": 0.823,
+    "blends": {
+      "override": {
+        "bestF1": 1,
+        "bestPrecision": 1,
+        "bestRecall": 1,
+        "f1AtHalf": 0.9832231825114387,
+        "precisionAtHalf": 1,
+        "recallAtHalf": 0.967
+      },
+      "monotone": {
+        "bestF1": 1,
+        "bestPrecision": 1,
+        "bestRecall": 1,
+        "f1AtHalf": 0.9832231825114387,
+        "precisionAtHalf": 1,
+        "recallAtHalf": 0.967
+      },
+      "logodds": {
+        "bestF1": 1,
+        "bestPrecision": 1,
+        "bestRecall": 1,
+        "f1AtHalf": 0.9029072956664839,
+        "precisionAtHalf": 1,
+        "recallAtHalf": 0.823
+      }
+    }
+  },
+  "sample": "OpenSanctions Pairs official common_auto_merge split (n from the manifest-checked split; rule distillation at the fixed 0.5 cut, split=common_auto_merge, records=400, pairs=100; prepared 1000 pairs (1000 positive, 0 skipped) from local file common_auto_merge.jsonl; stride 1, limit 0, config sample_1000)",
+  "namedSubset": {
+    "pairs": 8,
+    "positives": 8,
+    "bestF1": 1,
+    "bestPrecision": 1,
+    "bestRecall": 1,
+    "bestThresholdBits": 14.454966714919374,
+    "f1AtHalf": 1,
+    "precisionAtHalf": 1,
+    "recallAtHalf": 1,
+    "lambda": 0.999999998617016,
+    "comparisons": [
+      "name:alias_set",
+      "organization:org_ensemble",
+      "startDate:date_diff",
+      "endDate:date_diff"
+    ],
+    "wallMs": 7,
+    "excludedPairs": 992,
+    "excludedPositives": 992
+  }
+}

@@ -6239,6 +6239,66 @@ the three splits and the two extra WDC seeds:
 `benchmarks/output/wdc-block-blueprint-rounds-seed-{20261228,20261229,20261230}-report.{json,md}`,
 `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`.
 
+### Model-code prompt, value-cap arm, record-round ablation and the all-positive split (i146)
+
+The i145 position — anchored precision on model-code titles is the gap — was
+tested directly. `buildAnchoredDecisionPrompt` now takes
+`promptStyle: 'plain' | 'codes'` and `codeHints` (default true): the `codes`
+style adds a model-code rule to the system prompt and appends each record's
+letter-digit signature (` | codes=5d,eos5d`, extracted by the exported
+`modelCodeTokens`). The arm exposes `--blueprint-rounds-prompt-style`,
+`--blueprint-rounds-code-hints` and `--blueprint-rounds-decision-max-value-chars`;
+the workflow gains one `blueprint_rounds_variant` input (`default`, `codes`,
+`codes-rule`, `codes-compact`, `compact`) and keys its concurrency group on it
+so variants run in parallel. Every arm run now also scores the record-round
+partition alone on the same pairs (`evaluationAfterRecordRound`).
+
+| Variant (seed 20261228, deepseek-chat) | Prompt / cap | P | R | F1 | Record round only F1 (P / R) | Reach (record / entity) | Prompt tokens | Cost |
+| --- | --- | ---: | ---: | ---: | --- | --- | ---: | ---: |
+| plain / 80, i145 aligned seed | plain 80 | 0.6155 | 0.8900 | 0.7277 | — | 0.9640 (0.8380 / 0.9100) | 15,985,816 | $3.225807 |
+| plain / 80, i146 rerun (`default`) | plain 80 | 0.6341 | 0.8840 | **0.7385** | **0.7972** (0.7886 / 0.8060) | 0.9680 (0.8380 / 0.9060) | 15,982,957 | $3.222061 |
+| codes + hints / 80 | codes 80 | 0.6465 | 0.8560 | 0.7367 | 0.7727 (0.7991 / 0.7480) | 0.9540 (0.8380 / 0.8800) | 19,554,271 | $3.673114 |
+| codes rule only / 80 | codes 80 | 0.6124 | 0.8880 | 0.7249 | 0.7897 (0.7835 / 0.7960) | 0.9640 (0.8380 / 0.9040) | 17,043,761 | $3.199869 |
+| codes + hints / 48 | codes 48 | 0.6089 | 0.8440 | 0.7075 | 0.7235 (0.7532 / 0.6960) | 0.9560 (0.8380 / 0.8820) | 17,338,329 | $3.259531 |
+| plain / 48 (`compact`) | plain 48 | 0.5882 | 0.8400 | 0.6919 | 0.7465 (0.7572 / 0.7360) | 0.9680 (0.8380 / 0.8780) | 13,492,996 | $2.722556 |
+
+- **The model-code prompt is refuted.** `codes` with signatures reads 0.7367
+  and the rule-only variant 0.7249 against 0.7385 plain — all inside the
+  same-code seed spread (0.7277–0.7409, sd 0.69 points) — while the explicit
+  signatures cost 3.6M more prompt tokens (+22%, +$0.45). The product default
+  stays `plain`; both styles remain available through the option and the
+  workflow input.
+- **The value cap is a real cost lever, and it costs accuracy.** Rendering 48
+  instead of 80 characters saves 15.5% of the prompt tokens ($2.72 vs $3.22)
+  but drops F1 by 4.66 points (0.7385 → 0.6919), because the model codes and
+  qualifiers truncated at 48 characters are exactly what the decision needs.
+  The 80-character cap is retained; further cost work must come from fewer
+  candidates or batched lists, not from cutting values.
+- **The entity round is now the largest single source of F1 loss.** Scored on
+  the same pairs, the record-round partition alone reads **0.7972** F1
+  (P 0.7886 / R 0.8060) against 0.7385 after the entity round: the entity
+  round adds 229 unit merges that raise recall by 7.8 points (0.8060 →
+  0.8840) but cut precision by 15.5 points (0.7886 → 0.6341), netting −5.9 F1
+  points. The same pattern holds in all five variants (record-only 0.7235–0.7972
+  vs final 0.6919–0.7385). Record-only equals the paper's gpt-oss-120b 0.800,
+  so the gap is no longer anchored precision at the record round; the entity
+  round (its candidate construction or its decision) is over-merging and is
+  the target of the next iteration.
+- **The all-positive split (`common_auto_merge`, 1,000 positives, 0
+  negatives) is clean.** The zero-token base already reaches 1.0000 best F1
+  (all 1,000 auto-merge positives recovered at its best cut; 0.9029 F1 at the
+  fixed 0.5 cut), the rule arm reads 1.0000 under all three blends, and the
+  anchored gate lifts the fixed-cut F1 to 0.9691 (400 candidates, 377
+  evaluated, $0.0165) and 0.9696 (800 candidates, 577 evaluated, $0.0251).
+  The split carries no negatives, so its precision is 1 by construction and
+  the diagnostic is recall; the schema-derived links (family, ownership,
+  directorship) are not a failure mode of the shipped engine.
+
+**Updated artifacts.** i146 adds the five variant reports and the all-positive
+split reports:
+`benchmarks/output/wdc-block-blueprint-rounds-variant-{default,codes,codes-rule,codes-compact,compact}-report.{json,md}`,
+`benchmarks/output/opensanctions-common_auto_merge-{rule-distill,semantic-400,semantic-800}-report.{json,md}`.
+
 Artifacts: `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`,
 `benchmarks/output/tgtm-company-semantic-160-report.{json,md}`,
 `benchmarks/output/opensanctions-analyst-rule-distill-report.{json,md}`,
