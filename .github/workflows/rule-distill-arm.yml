@@ -10,12 +10,15 @@ on:
   workflow_dispatch:
     inputs:
       board:
-        description: 'Board: tgtm, opensanctions-analyst, opensanctions-script_eval, wdc-block-s or all'
+        description: 'Board: tgtm, an OpenSanctions split, wdc-block-s or all'
         type: choice
         options:
           - 'tgtm'
           - 'opensanctions-analyst'
           - 'opensanctions-script_eval'
+          - 'opensanctions-entity_disjoint'
+          - 'opensanctions-source_disjoint'
+          - 'opensanctions-temporal'
           - 'wdc-block-s'
           - 'all'
         default: 'tgtm'
@@ -173,7 +176,7 @@ jobs:
           retention-days: 7
 
   opensanctions-rule-distill:
-    if: github.event.inputs.board == 'opensanctions-analyst' || github.event.inputs.board == 'opensanctions-script_eval' || github.event.inputs.board == 'all'
+    if: startsWith(github.event.inputs.board, 'opensanctions-') || github.event.inputs.board == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -253,17 +256,36 @@ jobs:
           case "${BOARD}" in
             opensanctions-analyst) SPLITS="analyst" ;;
             opensanctions-script_eval) SPLITS="script_eval" ;;
+            opensanctions-entity_disjoint) SPLITS="entity_disjoint" ;;
+            opensanctions-source_disjoint) SPLITS="source_disjoint" ;;
+            opensanctions-temporal) SPLITS="temporal" ;;
             all) SPLITS="analyst script_eval" ;;
             *) echo "unknown board: ${BOARD}" >&2; exit 1 ;;
           esac
           for SPLIT in ${SPLITS}; do
-            if [ "${SPLIT}" = "analyst" ]; then
-              SPLIT_FILE=/tmp/osint/data/splits/common_analyst_judged.jsonl
-              LABEL=common_analyst_judged
-            else
-              SPLIT_FILE=/tmp/osint/data/splits/script_eval.jsonl
-              LABEL=script_eval
-            fi
+            case "${SPLIT}" in
+              analyst)
+                SPLIT_FILE=/tmp/osint/data/splits/common_analyst_judged.jsonl
+                LABEL=common_analyst_judged
+                ;;
+              script_eval)
+                SPLIT_FILE=/tmp/osint/data/splits/script_eval.jsonl
+                LABEL=script_eval
+                ;;
+              entity_disjoint)
+                SPLIT_FILE=/tmp/osint/data/splits/entity_disjoint.jsonl
+                LABEL=entity_disjoint
+                ;;
+              source_disjoint)
+                SPLIT_FILE=/tmp/osint/data/splits/source_disjoint.jsonl
+                LABEL=source_disjoint
+                ;;
+              temporal)
+                SPLIT_FILE=/tmp/osint/data/splits/temporal.jsonl
+                LABEL=temporal
+                ;;
+              *) echo "unknown split: ${SPLIT}" >&2; exit 1 ;;
+            esac
             DATA="/tmp/os-rule-distill-${SPLIT}.jsonl"
             OUT="benchmarks/output/opensanctions-${SPLIT}-rule-distill-report"
             python3 benchmarks/datasets/opensanctions-pairs/prepare.py \
@@ -314,6 +336,24 @@ jobs:
             benchmarks/output/opensanctions-script_eval-semantic-400-report.md
             benchmarks/output/opensanctions-script_eval-semantic-800-report.json
             benchmarks/output/opensanctions-script_eval-semantic-800-report.md
+            benchmarks/output/opensanctions-entity_disjoint-rule-distill-report.json
+            benchmarks/output/opensanctions-entity_disjoint-rule-distill-report.md
+            benchmarks/output/opensanctions-entity_disjoint-semantic-400-report.json
+            benchmarks/output/opensanctions-entity_disjoint-semantic-400-report.md
+            benchmarks/output/opensanctions-entity_disjoint-semantic-800-report.json
+            benchmarks/output/opensanctions-entity_disjoint-semantic-800-report.md
+            benchmarks/output/opensanctions-source_disjoint-rule-distill-report.json
+            benchmarks/output/opensanctions-source_disjoint-rule-distill-report.md
+            benchmarks/output/opensanctions-source_disjoint-semantic-400-report.json
+            benchmarks/output/opensanctions-source_disjoint-semantic-400-report.md
+            benchmarks/output/opensanctions-source_disjoint-semantic-800-report.json
+            benchmarks/output/opensanctions-source_disjoint-semantic-800-report.md
+            benchmarks/output/opensanctions-temporal-rule-distill-report.json
+            benchmarks/output/opensanctions-temporal-rule-distill-report.md
+            benchmarks/output/opensanctions-temporal-semantic-400-report.json
+            benchmarks/output/opensanctions-temporal-semantic-400-report.md
+            benchmarks/output/opensanctions-temporal-semantic-800-report.json
+            benchmarks/output/opensanctions-temporal-semantic-800-report.md
           if-no-files-found: ignore
           retention-days: 7
 
@@ -400,6 +440,7 @@ jobs:
       BLUEPRINT_ROUNDS_TOKEN_BUDGET: ${{ github.event.inputs.blueprint_rounds_token_budget || '40000000' }}
       BLUEPRINT_ROUNDS_CONCURRENCY: ${{ github.event.inputs.blueprint_rounds_concurrency || '12' }}
       BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
+      BLUEPRINT_ROUNDS_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -428,7 +469,7 @@ jobs:
           if [ "${BLUEPRINT_ROUNDS_PROVIDER}" = "zhipu" ]; then test -n "${ZHIPU_API_KEY}"; else test -n "${DEEPSEEK_API_KEY}"; fi
           EXTRA=()
           if [ -n "${BLUEPRINT_ROUNDS_RECORDS_PER_SIDE}" ]; then EXTRA+=(--blueprint-rounds-records-per-side="${BLUEPRINT_ROUNDS_RECORDS_PER_SIDE}"); fi
-          node --import tsx benchmarks/blueprint-rounds.ts             --blueprint-rounds=1             --blueprint-rounds-provider="${BLUEPRINT_ROUNDS_PROVIDER}"             --blueprint-rounds-model="${BLUEPRINT_ROUNDS_MODEL}"             --blueprint-rounds-k="${BLUEPRINT_ROUNDS_K}"             --blueprint-rounds-cap="${BLUEPRINT_ROUNDS_CAP}"             --blueprint-rounds-selectivity="${BLUEPRINT_ROUNDS_SELECTIVITY}"             --blueprint-rounds-token-budget="${BLUEPRINT_ROUNDS_TOKEN_BUDGET}"             --blueprint-rounds-concurrency="${BLUEPRINT_ROUNDS_CONCURRENCY}"             --blueprint-rounds-design-max-tokens="${BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS}"             "${EXTRA[@]}"
+          node --import tsx benchmarks/blueprint-rounds.ts             --blueprint-rounds=1             --blueprint-rounds-provider="${BLUEPRINT_ROUNDS_PROVIDER}"             --blueprint-rounds-model="${BLUEPRINT_ROUNDS_MODEL}"             --blueprint-rounds-k="${BLUEPRINT_ROUNDS_K}"             --blueprint-rounds-cap="${BLUEPRINT_ROUNDS_CAP}"             --blueprint-rounds-selectivity="${BLUEPRINT_ROUNDS_SELECTIVITY}"             --blueprint-rounds-token-budget="${BLUEPRINT_ROUNDS_TOKEN_BUDGET}"             --blueprint-rounds-concurrency="${BLUEPRINT_ROUNDS_CONCURRENCY}"             --blueprint-rounds-design-max-tokens="${BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS}"             --blueprint-rounds-seed="${BLUEPRINT_ROUNDS_SEED}"             "${EXTRA[@]}"
 
       - name: Upload the two-round execution report
         uses: actions/upload-artifact@v7
