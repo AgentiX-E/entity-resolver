@@ -105,6 +105,7 @@ on:
           - 'codes-compact'
           - 'compact'
           - 'record-only'
+          - 'dedupe'
         default: 'record-only'
 
 permissions:
@@ -492,6 +493,7 @@ jobs:
           set -euo pipefail
           if [ "${BLUEPRINT_ROUNDS_PROVIDER}" = "zhipu" ]; then test -n "${ZHIPU_API_KEY}"; else test -n "${DEEPSEEK_API_KEY}"; fi
           ENTITY_ROUND=1
+          PAIR_DEDUPE=0
           case "${BLUEPRINT_ROUNDS_VARIANT}" in
             default) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80 ;;
             codes) PROMPT_STYLE=codes; CODE_HINTS=1; VALUE_CHARS=80 ;;
@@ -499,6 +501,7 @@ jobs:
             codes-compact) PROMPT_STYLE=codes; CODE_HINTS=1; VALUE_CHARS=48 ;;
             compact) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=48 ;;
             record-only) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; ENTITY_ROUND=0 ;;
+            dedupe) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; ENTITY_ROUND=0; PAIR_DEDUPE=1 ;;
             *) echo "unknown blueprint_rounds_variant: ${BLUEPRINT_ROUNDS_VARIANT}" >&2; exit 1 ;;
           esac
           EXTRA=()
