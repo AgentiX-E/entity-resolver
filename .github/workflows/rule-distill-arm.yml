@@ -110,6 +110,7 @@ on:
           - 'card'
           - 'full-card'
           - 'full-card-two-round'
+          - 'card-two-round'
         default: 'record-only'
 
 permissions:
@@ -511,6 +512,7 @@ jobs:
             card) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; ENTITY_ROUND=0; STRUCTURED_CARD=1 ;;
             full-card) PROMPT_STYLE=full; CODE_HINTS=1; VALUE_CHARS=80; ENTITY_ROUND=0; STRUCTURED_CARD=1 ;;
             full-card-two-round) PROMPT_STYLE=full; CODE_HINTS=1; VALUE_CHARS=80; ENTITY_ROUND=1; STRUCTURED_CARD=1 ;;
+            card-two-round) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; ENTITY_ROUND=1; STRUCTURED_CARD=1 ;;
             *) echo "unknown blueprint_rounds_variant: ${BLUEPRINT_ROUNDS_VARIANT}" >&2; exit 1 ;;
           esac
           EXTRA=()
