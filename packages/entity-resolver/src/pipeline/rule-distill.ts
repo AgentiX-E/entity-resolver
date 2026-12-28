@@ -86,6 +86,10 @@ export interface PseudonymizedSample {
   readonly pairs: readonly PseudonymizedPair[];
   readonly replacedValues: number;
   readonly leakFree: true;
+  /** Number of derived seeds tried before the payload was leak-free. */
+  readonly attempts: number;
+  /** Effective seed of the accepted substitution tables. */
+  readonly seed: number;
 }
 
 /** Result of one rule-distillation design call. */
@@ -425,7 +429,15 @@ export function assertPseudonymizedLeakFree(
   }
 }
 
-/** Pseudonymize a sample of records and pairs and validate the result. */
+/** Maximum derived seeds tried before pseudonymization gives up. */
+const PSEUDONYMIZATION_ATTEMPTS = 16;
+
+/**
+ * Pseudonymize a sample of records and pairs and validate the result. When a
+ * synthetic token collides with an original identifying token under the given
+ * seed, the next derived seed is tried; the accepted seed and attempt count
+ * are returned with the sample.
+ */
 export function pseudonymizeSample(
   input: {
     readonly records: readonly RawRecord[];
@@ -433,8 +445,10 @@ export function pseudonymizeSample(
   },
   seed = 0,
 ): PseudonymizedSample {
-  const pseudonymizer = new Pseudonymizer(seed);
-  let replacedValues = 0;
+  const originalValues = [
+    ...input.records.map((record) => Object.values(record)),
+    ...(input.pairs ?? []).flatMap((pair) => [Object.values(pair.left), Object.values(pair.right)]),
+  ];
   const countChanged = (before: RawRecord, after: RawRecord): number => {
     let changed = 0;
     for (const field of Object.keys(before)) {
@@ -442,28 +456,43 @@ export function pseudonymizeSample(
     }
     return changed;
   };
-  const records = input.records.map((record) => {
-    const mapped = pseudonymizer.mapRecord(record);
-    replacedValues += countChanged(record, mapped);
-    return mapped;
-  });
-  const pairs = (input.pairs ?? []).map((pair) => {
-    const left = pseudonymizer.mapRecord(pair.left);
-    const right = pseudonymizer.mapRecord(pair.right);
-    replacedValues += countChanged(pair.left, left) + countChanged(pair.right, right);
-    return { left, right };
-  });
-
-  const originalValues = [
-    ...input.records.map((record) => Object.values(record)),
-    ...(input.pairs ?? []).flatMap((pair) => [Object.values(pair.left), Object.values(pair.right)]),
-  ];
-  const outgoingValues = [
-    ...records.map((record) => Object.values(record)),
-    ...pairs.flatMap((pair) => [Object.values(pair.left), Object.values(pair.right)]),
-  ];
-  assertPseudonymizedLeakFree(originalValues, outgoingValues);
-  return { records, pairs, replacedValues, leakFree: true };
+  for (let attempt = 0; attempt < PSEUDONYMIZATION_ATTEMPTS; attempt++) {
+    const attemptSeed = (seed + Math.imul(attempt, 0x9e3779b1)) >>> 0;
+    const pseudonymizer = new Pseudonymizer(attemptSeed);
+    let replacedValues = 0;
+    const records = input.records.map((record) => {
+      const mapped = pseudonymizer.mapRecord(record);
+      replacedValues += countChanged(record, mapped);
+      return mapped;
+    });
+    const pairs = (input.pairs ?? []).map((pair) => {
+      const left = pseudonymizer.mapRecord(pair.left);
+      const right = pseudonymizer.mapRecord(pair.right);
+      replacedValues += countChanged(pair.left, left) + countChanged(pair.right, right);
+      return { left, right };
+    });
+    const outgoingValues = [
+      ...records.map((record) => Object.values(record)),
+      ...pairs.flatMap((pair) => [Object.values(pair.left), Object.values(pair.right)]),
+    ];
+    try {
+      assertPseudonymizedLeakFree(originalValues, outgoingValues);
+    } catch {
+      continue;
+    }
+    return {
+      records,
+      pairs,
+      replacedValues,
+      leakFree: true,
+      attempts: attempt + 1,
+      seed: attemptSeed,
+    };
+  }
+  throw new ValidationError(
+    `pseudonymization could not remove every original token in ${PSEUDONYMIZATION_ATTEMPTS} attempts`,
+    { operation: 'pseudonymizeSample' },
+  );
 }
 
 // ═══════════════════════════════════════════════════════════════

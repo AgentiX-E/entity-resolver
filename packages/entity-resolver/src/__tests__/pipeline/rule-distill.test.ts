@@ -217,6 +217,29 @@ describe('pseudonymizeSample and leak validation', () => {
     expect(sample.replacedValues).toBe(1);
   });
 
+  it('retries with a derived seed when a synthetic token collides with an original token', () => {
+    const alphabet = 'abcdefghijklmnopqrstuvwxyz';
+    let state = 123456789;
+    const next = (): number => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state;
+    };
+    const records: RawRecord[] = [];
+    for (let i = 0; i < 240; i++) {
+      let name = '';
+      for (let j = 0; j < 4; j++) name += alphabet.charAt(next() % 26);
+      records.push({ name });
+    }
+    let collision: ReturnType<typeof pseudonymizeSample> | undefined;
+    for (let seed = 0; seed < 400 && collision === undefined; seed++) {
+      const candidate = pseudonymizeSample({ records }, seed);
+      if (candidate.attempts > 1) collision = candidate;
+    }
+    expect(collision).toBeDefined();
+    expect(collision!.attempts).toBeGreaterThan(1);
+    expect(collision!.leakFree).toBe(true);
+  });
+
   it('stays leak-free on non-Latin scripts', () => {
     const sample = pseudonymizeSample(
       {
