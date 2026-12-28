@@ -230,6 +230,26 @@ describe('buildAnchoredDecisionPrompt', () => {
     expect(prompt.user).not.toContain('codes=');
   });
 
+  it('states the full rule set and gives the identity card precedence in the full style', () => {
+    const prompt = buildAnchoredDecisionPrompt({
+      identityCard: 'IDENTIFIES: model code. VARIANT: capacity.',
+      promptStyle: 'full',
+      target: { title: 'Nikon D700 Body', brand: 'Nikon' },
+      candidates: [{ title: 'Nikon D80 Body', brand: 'Nikon' }],
+    });
+    expect(prompt.system).toContain('You are an entity resolution expert.');
+    expect(prompt.system).toContain('appears on one side only or differs');
+    expect(prompt.system).toContain('Weigh numeric attributes');
+    expect(prompt.system).toContain('lacks or contradicts');
+    expect(prompt.system).toContain('A wrong match cannot be undone later');
+    expect(prompt.system).toContain('it takes precedence');
+    expect(prompt.system).toContain('IDENTIFIES: model code. VARIANT: capacity.');
+    expect(prompt.system).toContain('{"selected":[candidate indexes]}');
+    expect(prompt.system).not.toContain('Model-code rule:');
+    expect(prompt.user).toContain('Target: {"brand":"Nikon","title":"Nikon D700 Body"}');
+    expect(prompt.user).not.toContain('codes=');
+  });
+
   it('rejects an unknown prompt style', () => {
     expect(() =>
       buildAnchoredDecisionPrompt({
@@ -238,7 +258,7 @@ describe('buildAnchoredDecisionPrompt', () => {
         candidates: [{ title: 'b' }],
         promptStyle: 'fancy' as never,
       }),
-    ).toThrow(/promptStyle must be plain or codes/);
+    ).toThrow(/promptStyle must be plain, codes or full/);
   });
 });
 

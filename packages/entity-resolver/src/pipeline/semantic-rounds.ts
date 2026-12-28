@@ -309,8 +309,15 @@ function renderDecisionRecord(record: RawRecord, maxValueChars: number): string 
   return JSON.stringify(projected);
 }
 
-/** Prompt style of one anchored candidate-list decision. */
-export type AnchoredPromptStyle = 'plain' | 'codes';
+/**
+ * Prompt style of one anchored candidate-list decision: `plain` (short
+ * principles), `codes` (`plain` plus the explicit model-code rule and optional
+ * code signatures), or `full` (the complete anchored-decision rule set of the
+ * Blueprint protocol with the identity card taking precedence).
+ */
+export type AnchoredPromptStyle = 'plain' | 'codes' | 'full';
+
+const ANCHORED_PROMPT_STYLES: readonly AnchoredPromptStyle[] = ['plain', 'codes', 'full'];
 
 /** Fields whose alphanumeric tokens form the model-code signature. */
 export const ANCHORED_CODE_FIELDS: readonly string[] = ['title', 'brand'];
@@ -363,7 +370,10 @@ export interface AnchoredDecisionOptions {
   readonly temperature?: number;
   /**
    * Prompt style (default `plain`). `codes` adds the model-code rule and, when
-   * `codeHints` is on, the code signature of every rendered record.
+   * `codeHints` is on, the code signature of every rendered record. `full`
+   * states the complete anchored-decision rule set (one-sided qualifiers,
+   * asymmetrically weighted numerics, model codes, irreversible merges) and
+   * gives the identity card precedence over the generic rules.
    */
   readonly promptStyle?: AnchoredPromptStyle;
   /** Append the code signature of each record in the `codes` style (default true). */
@@ -386,22 +396,40 @@ export function buildAnchoredDecisionPrompt(
 ): AnchoredDecisionPrompt {
   const maxValueChars = options.maxValueChars ?? 80;
   const promptStyle = options.promptStyle ?? 'plain';
-  if (promptStyle !== 'plain' && promptStyle !== 'codes') {
-    throw new ValidationError('anchored decision promptStyle must be plain or codes', {
+  if (!ANCHORED_PROMPT_STYLES.includes(promptStyle)) {
+    throw new ValidationError('anchored decision promptStyle must be plain, codes or full', {
       operation: 'buildAnchoredDecisionPrompt',
     });
   }
   const codeHints = options.codeHints ?? true;
-  const system = [
-    'You resolve entity records by applying an identity card.',
-    'Decide which candidates refer to the same real-world entity as the target. Only candidates in the list can be selected.',
-    `Identity card: ${options.identityCard.trim()}`,
-    'Principles:',
-    '- Superficial differences (case, punctuation, word order, abbreviations) do not change identity.',
-    '- A difference in a qualifier (edition, size, version, capacity) changes identity.',
-    '- Agreement on a rare value is stronger evidence than agreement on a common value.',
-    '- An uncertain candidate is not selected.',
-  ];
+  const card = options.identityCard.trim();
+  const system =
+    promptStyle === 'full'
+      ? [
+          'You are an entity resolution expert.',
+          'You are given one TARGET item and a numbered list of CANDIDATE items from its candidate block. Select every candidate that denotes the same real-world entity as the target. Only candidates in the list can be selected.',
+          'Rules:',
+          "- For a candidate to be selected, its identity-bearing attributes must refer to the same thing as the target's; surface variance in form is fine (spelling, accents, abbreviation, word order, punctuation, truncation, formatting, missing values).",
+          '- Do NOT select a candidate when a qualifier, edition, part, model, size, quantity, version or sub-type appears on one side only or differs.',
+          '- Agreement on a common value is weak evidence; agreement on a rare value is strong.',
+          '- Weigh numeric attributes (price, size, duration, count) asymmetrically: close agreement supports a match, and a large gap raises the bar and needs additional agreeing evidence.',
+          '- If one item states a model, part or product code that the other lacks or contradicts, do not select unless the rest of the record makes the identity certain.',
+          '- A wrong match cannot be undone later; a missed match can be repaired in a later round.',
+          '- When genuinely unsure, do not select.',
+          'Identity card (apply it; where it conflicts with the rules above, it takes precedence):',
+          card,
+          'Return one JSON object only (no markdown, no prose): {"selected":[candidate indexes]}',
+        ]
+      : [
+          'You resolve entity records by applying an identity card.',
+          'Decide which candidates refer to the same real-world entity as the target. Only candidates in the list can be selected.',
+          `Identity card: ${card}`,
+          'Principles:',
+          '- Superficial differences (case, punctuation, word order, abbreviations) do not change identity.',
+          '- A difference in a qualifier (edition, size, version, capacity) changes identity.',
+          '- Agreement on a rare value is stronger evidence than agreement on a common value.',
+          '- An uncertain candidate is not selected.',
+        ];
   if (promptStyle === 'codes') {
     system.push(
       'Model-code rule:',
@@ -415,9 +443,11 @@ export function buildAnchoredDecisionPrompt(
       );
     }
   }
-  system.push(
-    'Return one JSON object only (no markdown, no prose): {"selected":[candidate indexes]}',
-  );
+  if (promptStyle !== 'full') {
+    system.push(
+      'Return one JSON object only (no markdown, no prose): {"selected":[candidate indexes]}',
+    );
+  }
   const renderLine = (record: RawRecord): string => {
     const json = renderDecisionRecord(record, maxValueChars);
     if (promptStyle !== 'codes' || !codeHints) return json;

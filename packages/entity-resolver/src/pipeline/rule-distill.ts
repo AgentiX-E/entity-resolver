@@ -192,7 +192,18 @@ export interface RuleDistillationOptions {
   readonly maxArrayItems?: number;
   /** Serialized payload budget, in characters; excess pairs/records are dropped. */
   readonly maxPayloadChars?: number;
+  /**
+   * Identity-card shape the design call is asked for (default `sentence`): one
+   * sentence, or a structured card with IDENTIFIES / HARMLESS / VARIANT /
+   * SAME MEANS parts (at most 120 words).
+   */
+  readonly cardStyle?: IdentityCardStyle;
 }
+
+/** Shape of the identity card the design call returns. */
+export type IdentityCardStyle = 'sentence' | 'structured';
+
+const IDENTITY_CARD_STYLES: readonly IdentityCardStyle[] = ['sentence', 'structured'];
 
 /** Outcome of evaluating a policy on one record pair. */
 export interface RulePolicyEvaluation {
@@ -699,19 +710,37 @@ export interface RuleDistillationPrompt {
   readonly user: string;
 }
 
+/** Options of the design prompt beyond the pseudonymized sample itself. */
+export interface RuleDistillationPromptOptions {
+  readonly cardStyle?: IdentityCardStyle;
+}
+
 /**
  * Build the design request: a field profile, pseudonymized records and
  * near-duplicate pairs, the comparator catalogue and the strict output schema.
  */
-export function buildRuleDistillationPrompt(sample: PseudonymizedSample): RuleDistillationPrompt {
+export function buildRuleDistillationPrompt(
+  sample: PseudonymizedSample,
+  options: RuleDistillationPromptOptions = {},
+): RuleDistillationPrompt {
   const comparators = Object.keys(ALL_SCORERS).join(', ');
+  const cardStyle = options.cardStyle ?? 'sentence';
+  if (!IDENTITY_CARD_STYLES.includes(cardStyle)) {
+    throw new ValidationError(`rule distillation cardStyle must be sentence or structured`, {
+      operation: 'buildRuleDistillationPrompt',
+    });
+  }
+  const cardDescription =
+    cardStyle === 'structured'
+      ? 'identity card of the main entity kind, at most 120 words in plain text with four labelled parts: IDENTIFIES: what identifies an entity of this kind (fields, codes, patterns; which are decisive alone, which need corroboration); HARMLESS: differences between records that do NOT change identity (word order, formatting, missing secondary fields, translation of generic words, reworded descriptions); VARIANT: attribute differences that make a DIFFERENT entity (size, capacity, colour, pack count, edition, generation, model suffix, version); SAME MEANS: one sentence stating what same means for this kind here'
+      : 'one-sentence definition of when two records are the same entity';
   const system = [
     'You design deterministic entity-resolution rules from pseudonymized records.',
     'Every Unicode letter and numeric character of every value has been replaced by a synthetic character of the same script, case and class; lengths, punctuation, shared prefixes and differences are preserved. Field names are real. Long values, arrays and nested objects may be truncated to bound the payload. Reason about form and structure, never about real-world knowledge of the values.',
     `Available comparators (similarity in [0, 1]): ${comparators}.`,
     "The field '@base' with comparator 'score' is the base pipeline probability.",
     'Return one JSON object only (no markdown, no prose) with this exact shape:',
-    '{"identityCard":"one-sentence definition of when two records are the same entity",' +
+    `{"identityCard":"${cardDescription}",` +
       '"rules":[{"when":[{"field":"name","comparator":"token_set","operator":">=","threshold":0.8}],' +
       '"verdict":"match","confidence":0.95}],' +
       '"defaultVerdict":"pass","defaultConfidence":0.5,' +
@@ -1324,11 +1353,14 @@ export async function distillRulePolicy(
   }));
   const sample = pseudonymizeSample({ records: sampled, pairs }, seed);
   const trimmed = trimToPayloadBudget(sample.records, sample.pairs, maxPayloadChars);
-  const prompt = buildRuleDistillationPrompt({
-    ...sample,
-    records: trimmed.records,
-    pairs: trimmed.pairs,
-  });
+  const prompt = buildRuleDistillationPrompt(
+    {
+      ...sample,
+      records: trimmed.records,
+      pairs: trimmed.pairs,
+    },
+    { ...(options.cardStyle === undefined ? {} : { cardStyle: options.cardStyle }) },
+  );
   const response = await provider.complete({
     system: prompt.system,
     user: prompt.user,

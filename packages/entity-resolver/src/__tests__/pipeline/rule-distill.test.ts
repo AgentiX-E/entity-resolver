@@ -372,6 +372,23 @@ describe('buildRuleDistillationPrompt', () => {
     const payload = JSON.parse(prompt.user.split('\n')[1]!) as { nearDuplicatePairs: unknown[] };
     expect(payload.nearDuplicatePairs).toEqual([]);
   });
+
+  it('asks for the four-part card only in the structured card style', () => {
+    const sample = pseudonymizeSample({ records: [{ name: 'Solo' }] });
+    const sentence = buildRuleDistillationPrompt(sample);
+    const structured = buildRuleDistillationPrompt(sample, { cardStyle: 'structured' });
+    expect(sentence.system).toContain('one-sentence definition of when two records are the same');
+    expect(sentence.system).not.toContain('IDENTIFIES:');
+    expect(structured.system).toContain('IDENTIFIES:');
+    expect(structured.system).toContain('HARMLESS:');
+    expect(structured.system).toContain('VARIANT:');
+    expect(structured.system).toContain('SAME MEANS:');
+    expect(structured.system).toContain('at most 120 words');
+    expect(structured.user).toEqual(sentence.user);
+    expect(() => buildRuleDistillationPrompt(sample, { cardStyle: 'fancy' as never })).toThrow(
+      /cardStyle must be sentence or structured/,
+    );
+  });
 });
 
 describe('design payload projection', () => {
@@ -1058,6 +1075,13 @@ describe('distillRulePolicy', () => {
     expect(result.pseudonymization.pairs).toBe(3);
     expect(stub.requests[0]!.maxTokens).toBe(123);
     expect(stub.requests[0]!.temperature).toBe(0.2);
+  });
+
+  it('forwards the structured card style to the design request', async () => {
+    const stub = stubProvider(JSON.stringify(VALID_POLICY));
+    await distillRulePolicy(stub.provider, { ...baseOptions, cardStyle: 'structured' });
+    expect(stub.requests[0]!.system).toContain('IDENTIFIES:');
+    expect(stub.requests[0]!.system).toContain('SAME MEANS:');
   });
 
   it('accepts a records-only design request without evidence pairs', async () => {
