@@ -36,7 +36,7 @@ on:
         default: '100'
       rule_distill_max_tokens:
         description: 'Completion token cap of the design call (positive integer)'
-        default: '2000'
+        default: '3000'
       rule_distill_seed:
         description: 'Sampling seed of the design sample (non-negative integer)'
         default: '20261228'
@@ -114,7 +114,7 @@ jobs:
       RULE_DISTILL_MODEL: ${{ github.event.inputs.rule_distill_model || 'deepseek-chat' }}
       RULE_DISTILL_RECORDS: ${{ github.event.inputs.rule_distill_records || '400' }}
       RULE_DISTILL_PAIRS: ${{ github.event.inputs.rule_distill_pairs || '100' }}
-      RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
+      RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '3000' }}
       RULE_DISTILL_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
       RULE_DISTILL_FIELDS: ${{ github.event.inputs.rule_distill_fields }}
       RULE_DISTILL_MAX_VALUE_CHARS: ${{ github.event.inputs.rule_distill_max_value_chars || '80' }}
@@ -189,7 +189,7 @@ jobs:
       RULE_DISTILL_MODEL: ${{ github.event.inputs.rule_distill_model || 'deepseek-chat' }}
       RULE_DISTILL_RECORDS: ${{ github.event.inputs.rule_distill_records || '400' }}
       RULE_DISTILL_PAIRS: ${{ github.event.inputs.rule_distill_pairs || '100' }}
-      RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
+      RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '3000' }}
       RULE_DISTILL_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
       RULE_DISTILL_FIELDS: ${{ github.event.inputs.rule_distill_fields }}
       RULE_DISTILL_MAX_VALUE_CHARS: ${{ github.event.inputs.rule_distill_max_value_chars || '80' }}
@@ -367,7 +367,7 @@ jobs:
       RULE_DISTILL_PROVIDER: ${{ github.event.inputs.rule_distill_provider || 'deepseek' }}
       RULE_DISTILL_MODEL: ${{ github.event.inputs.rule_distill_model || 'deepseek-chat' }}
       RULE_DISTILL_RECORDS: ${{ github.event.inputs.rule_distill_records || '400' }}
-      RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
+      RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '3000' }}
       RULE_DISTILL_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
       RULE_DISTILL_FIELDS: ${{ github.event.inputs.rule_distill_fields }}
       RULE_DISTILL_MAX_VALUE_CHARS: ${{ github.event.inputs.rule_distill_max_value_chars || '80' }}
@@ -439,7 +439,7 @@ jobs:
       BLUEPRINT_ROUNDS_SELECTIVITY: ${{ github.event.inputs.blueprint_rounds_selectivity || '50' }}
       BLUEPRINT_ROUNDS_TOKEN_BUDGET: ${{ github.event.inputs.blueprint_rounds_token_budget || '40000000' }}
       BLUEPRINT_ROUNDS_CONCURRENCY: ${{ github.event.inputs.blueprint_rounds_concurrency || '12' }}
-      BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
+      BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '3000' }}
       BLUEPRINT_ROUNDS_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
     steps:
       - uses: actions/checkout@v7
