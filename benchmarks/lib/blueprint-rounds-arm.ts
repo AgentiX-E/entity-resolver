@@ -233,7 +233,6 @@ function truncateCodePoints(value: string, maxChars: number): string {
 export function contentRecord(row: Record<string, unknown>): Record<string, string> {
   const content: Record<string, string> = {};
   for (const field of ROUNDS_CONTENT_FIELDS) {
-    if (BLOCKING_EXCLUDED_FIELDS.includes(field)) continue;
     const value = row[field];
     if (typeof value === 'string') {
       const trimmed = value.trim();
@@ -394,18 +393,21 @@ export function buildBlockingEvidence(
   for (const cluster of clusters) {
     if (cluster.length < 2) continue;
     mergedClusters++;
-    let best: { left: number; right: number; differingFields: string[] } | undefined;
+    const pairs: { left: number; right: number; differingFields: string[] }[] = [];
     for (let a = 0; a < cluster.length; a++) {
       for (let b = a + 1; b < cluster.length; b++) {
         const left = cluster[a]!;
         const right = cluster[b]!;
-        const differing = differingFields(records[left]!, records[right]!, options.fields);
-        if (best === undefined || differing.length > best.differingFields.length) {
-          best = { left, right, differingFields: differing };
-        }
+        pairs.push({
+          left,
+          right,
+          differingFields: differingFields(records[left]!, records[right]!, options.fields),
+        });
       }
     }
-    if (best === undefined) continue;
+    const best = pairs.reduce((chosen, pair) =>
+      pair.differingFields.length > chosen.differingFields.length ? pair : chosen,
+    );
     const key = best.differingFields.length === 0 ? '(identical)' : best.differingFields.join('+');
     const bucket = strata.get(key);
     if (bucket === undefined) strata.set(key, [best]);
@@ -475,11 +477,16 @@ function emptyUsage(): CallUsageTotals {
 
 function addUsage(
   target: CallUsageTotals,
-  usage: { promptTokens?: number; completionTokens?: number; cacheHitTokens?: number },
+  usage: { promptTokens: number; completionTokens: number; cacheHitTokens?: number },
 ): void {
-  target.promptTokens += usage.promptTokens ?? 0;
-  target.completionTokens += usage.completionTokens ?? 0;
+  target.promptTokens += usage.promptTokens;
+  target.completionTokens += usage.completionTokens;
   target.cacheHitTokens += usage.cacheHitTokens ?? 0;
+}
+
+/** Rethrow a round's fatal error, if any. */
+function failOnFatal(run: { readonly fatalError?: unknown }): void {
+  if (run.fatalError !== undefined) throw run.fatalError;
 }
 
 interface DecisionTask {
@@ -550,7 +557,7 @@ async function resolveTasks(
           codeHints: options.codeHints,
         });
         addUsage(usage, result.usage);
-        spent += (result.usage.promptTokens ?? 0) + (result.usage.completionTokens ?? 0);
+        spent += result.usage.promptTokens + result.usage.completionTokens;
         if (result.parsed) usage.parsed += 1;
         task.onSelected(result.selected);
       } catch (error) {
@@ -763,10 +770,7 @@ export async function runBlueprintRoundsArm(
       target: contentRecords[index]!,
       candidates: candidates.map((candidate) => contentRecords[candidate]!),
       onSelected: (selected) => {
-        for (const position of selected) {
-          const other = candidates[position];
-          if (other !== undefined) recordEdges.push([index, other]);
-        }
+        for (const position of selected) recordEdges.push([index, candidates[position]!]);
       },
     });
   }
@@ -778,7 +782,7 @@ export async function runBlueprintRoundsArm(
     promptStyle,
     codeHints,
   });
-  if (recordUsageRun.fatalError !== undefined) throw recordUsageRun.fatalError;
+  failOnFatal(recordUsageRun);
   const recordRound = addUsageCost(core, providerKind, recordUsageRun.usage);
   const recordClusterList = partitionClusters(total, recordEdges);
   const clusterOfRecord = new Int32Array(total);
@@ -892,8 +896,9 @@ export async function runBlueprintRoundsArm(
     for (let unit = 0; unit < units.length; unit++) {
       const shared = new Map<number, number>();
       for (const key of new Set(unitKeys[unit]!)) {
-        const holders = keyHolders.get(key);
-        if (holders === undefined || holders.length > selectivity) continue;
+        // Every key of a unit was registered in keyHolders when the key map was built.
+        const holders = keyHolders.get(key)!;
+        if (holders.length > selectivity) continue;
         for (const other of holders) {
           if (other === unit) continue;
           shared.set(other, (shared.get(other) ?? 0) + 1);
@@ -903,8 +908,7 @@ export async function runBlueprintRoundsArm(
       const blockerScores = new Map<number, number>();
       for (const other of shared.keys()) {
         const unitKey = unit < other ? `${unit}:${other}` : `${other}:${unit}`;
-        const score = unitBlockerScore.get(unitKey);
-        if (score !== undefined) blockerScores.set(other, score);
+        blockerScores.set(other, unitBlockerScore.get(unitKey) ?? 0);
       }
       const ranked = rankUnitCandidates(shared, blockerScores, candidateCap);
       unitCandidateLists.set(unit, ranked);
@@ -912,10 +916,7 @@ export async function runBlueprintRoundsArm(
         target: representatives[unit]!,
         candidates: ranked.map((other) => representatives[other]!),
         onSelected: (selected) => {
-          for (const position of selected) {
-            const other = ranked[position];
-            if (other !== undefined) entityEdges.push([unit, other]);
-          }
+          for (const position of selected) entityEdges.push([unit, ranked[position]!]);
         },
       });
     }
@@ -935,7 +936,7 @@ export async function runBlueprintRoundsArm(
     promptStyle,
     codeHints,
   });
-  if (entityUsageRun.fatalError !== undefined) throw entityUsageRun.fatalError;
+  failOnFatal(entityUsageRun);
   const entityRound = addUsageCost(core, providerKind, entityUsageRun.usage);
   const finalUnitSet = new DisjointSet(units.length);
   for (const [leftUnit, rightUnit] of entityEdges) finalUnitSet.union(leftUnit, rightUnit);

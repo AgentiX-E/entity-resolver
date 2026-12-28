@@ -118,6 +118,68 @@ function stubRounds(): { requests: StubRequest[] } {
   return { requests };
 }
 
+interface VariantConfig {
+  readonly keys?: unknown;
+  readonly usage?: Record<string, number>;
+  readonly unparsedDecision?: boolean;
+  readonly decisionStatus?: number;
+}
+
+/** Stub with configurable blocking keys, usage fields and decision failures. */
+function stubRoundsVariant(config: VariantConfig = {}): { requests: StubRequest[] } {
+  const requests: StubRequest[] = [];
+  vi.stubGlobal('fetch', (_url: unknown, init?: { body?: string }) => {
+    const body = JSON.parse(init?.body ?? '{}') as {
+      messages: { role: string; content: string }[];
+    };
+    const system = body.messages[0]?.content ?? '';
+    const user = body.messages[1]?.content ?? '';
+    let content: string;
+    let kind: StubRequest['kind'];
+    if (system.includes('You design deterministic entity-resolution rules')) {
+      kind = 'rules';
+      content = JSON.stringify({
+        identityCard: 'Two products match when their titles agree.',
+        rules: [],
+        defaultVerdict: 'pass',
+        defaultConfidence: 0.5,
+      });
+    } else if (system.includes('You design deterministic blocking-key functions')) {
+      kind = 'keys';
+      content = JSON.stringify({
+        blockingKeys: config.keys ?? [
+          { field: 'title', mode: 'token' },
+          { field: 'cluster_id', mode: 'value' },
+        ],
+      });
+    } else {
+      kind = 'decision';
+      if (config.decisionStatus !== undefined) {
+        requests.push({ kind, system, user });
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: { message: 'rejected decision' } }), {
+            status: config.decisionStatus,
+          }),
+        );
+      }
+      content = config.unparsedDecision
+        ? 'no json here'
+        : JSON.stringify({ selected: anchorSelects(user) });
+    }
+    requests.push({ kind, system, user });
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content } }],
+          usage: config.usage ?? { prompt_tokens: 50, completion_tokens: 10 },
+        }),
+        { status: 200 },
+      ),
+    );
+  });
+  return { requests };
+}
+
 const OPTIONS: BlueprintRoundsArmOptions = {
   apiKey: 'test-key',
   provider: 'deepseek',
@@ -153,6 +215,33 @@ describe('contentRecord and strideIndices', () => {
 });
 
 describe('DisjointSet and partitionClusters', () => {
+  it('returns false on a repeated union and always attaches the smaller set', () => {
+    const set = new DisjointSet(4);
+    expect(set.union(0, 1)).toBe(true);
+    expect(set.union(0, 3)).toBe(true);
+    expect(set.union(2, 0)).toBe(true);
+    expect(set.union(1, 2)).toBe(false);
+    expect(set.find(3)).toBe(0);
+    expect(set.find(2)).toBe(0);
+  });
+
+  it('compresses a multi-level parent chain on find', () => {
+    const set = new DisjointSet(8);
+    for (const [left, right] of [
+      [0, 1],
+      [2, 3],
+      [4, 5],
+      [6, 7],
+      [0, 2],
+      [4, 6],
+      [0, 4],
+    ] as const) {
+      set.union(left, right);
+    }
+    expect(set.find(6)).toBe(0);
+    expect(set.find(7)).toBe(0);
+  });
+
   it('unions components and orders clusters by ascending root', () => {
     const set = new DisjointSet(4);
     expect(set.union(0, 1)).toBe(true);
@@ -169,6 +258,15 @@ describe('DisjointSet and partitionClusters', () => {
       [2, 3],
     ]);
     expect(partitionClusters(2, [])).toEqual([[0], [1]]);
+  });
+});
+
+describe('contentRecord value handling', () => {
+  it('keeps finite numbers, drops blank strings and ignores other types', () => {
+    expect(
+      contentRecord({ brand: 2012, description: '   ', title: ' Alpha ', price: true, id: 'x' }),
+    ).toEqual({ brand: '2012', title: 'Alpha' });
+    expect(contentRecord({ brand: null, title: 42 })).toEqual({ title: '42' });
   });
 });
 
@@ -199,6 +297,64 @@ describe('buildBlockingEvidence', () => {
     expect(evidence.keptApartPairs).toHaveLength(2);
     expect(evidence.keptApartPairs[0]!.left).toEqual(records[1]);
     expect(evidence.randomRecords).toHaveLength(2);
+  });
+
+  it('samples strata above eight clusters, caps merged pairs and fills the kept-apart list', () => {
+    const records: Record<string, string>[] = [];
+    const clusters: number[][] = [];
+    for (let cluster = 0; cluster < 9; cluster++) {
+      const base = records.length;
+      records.push({ title: 'Alpha' });
+      records.push({ title: 'Alpha' });
+      clusters.push([base, base + 1]);
+    }
+    const candidatePairs = new Map<string, number>();
+    for (let cluster = 0; cluster < 9; cluster++) {
+      for (let offset = 1; offset <= 3; offset++) {
+        const left = cluster * 2;
+        const right = ((cluster + offset) % 9) * 2 + 1;
+        candidatePairs.set(`${left}:${right}`, 10 - (cluster * 3 + offset) * 0.1);
+      }
+    }
+    const evidence = buildBlockingEvidence(records, clusters, candidatePairs, {
+      fields: ['title', 'brand'],
+      designRecords: 200,
+      mergedPairCap: 3,
+    });
+    expect(evidence.strata).toBe(1);
+    expect(evidence.mergedClusters).toBe(9);
+    expect(evidence.mergedPairs).toHaveLength(3);
+    expect(evidence.mergedPairs[0]!.differingFields).toEqual([]);
+    expect(evidence.keptApartPairs).toHaveLength(27);
+    expect(evidence.randomRecords).toHaveLength(18);
+  });
+
+  it('picks the most divergent pair of a cluster with three or more members', () => {
+    const records = [
+      { title: 'Alpha', brand: 'Acme' },
+      { title: 'Alpha', brand: 'Acme' },
+      { title: 'Beta', brand: 'Acme' },
+    ];
+    const evidence = buildBlockingEvidence(records, [[0, 1, 2]], new Map(), {
+      fields: ['title', 'brand'],
+      designRecords: 3,
+      mergedPairCap: 10,
+    });
+    expect(evidence.mergedPairs).toHaveLength(1);
+    expect(evidence.mergedPairs[0]!.differingFields).toEqual(['title']);
+  });
+
+  it('reads a missing field as empty when deciding the differing fields', () => {
+    const records: Record<string, string>[] = [
+      { title: 'Alpha' },
+      { title: 'Alpha', brand: 'Acme' },
+    ];
+    const evidence = buildBlockingEvidence(records, [[0, 1]], new Map(), {
+      fields: ['title', 'brand'],
+      designRecords: 2,
+      mergedPairCap: 10,
+    });
+    expect(evidence.mergedPairs[0]!.differingFields).toEqual([]);
   });
 
   it('caps merged pairs and treats identical pairs as one stratum', () => {
@@ -301,6 +457,8 @@ describe('runBlueprintRoundsArm', () => {
     expect(outcome.reading.stoppedForBudget).toBe(true);
     expect(outcome.reading.evaluation.tp).toBe(0);
     expect(outcome.reading.evaluation.fn).toBe(3);
+    expect(renderBlueprintRoundsMarkdown(outcome.reading)).toContain('stopped early: yes');
+    expect(renderBlueprintRoundsMarkdown(outcome.reading)).toContain('with code signatures');
   });
 
   it('skips labelled pairs outside a sampled corpus and handles an empty evaluation', async () => {
@@ -321,6 +479,180 @@ describe('runBlueprintRoundsArm', () => {
     expect(outcome.reading.evaluation.skippedPairs).toBe(1);
     expect(outcome.reading.base.bestF1).toBe(0);
     expect(outcome.reading.entityRound.calls).toBe(0);
+  });
+
+  it('defaults every option and forwards a base URL', async () => {
+    stubRoundsVariant();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      apiKey: 'k',
+      baseUrl: 'http://localhost:9',
+    });
+    expect(outcome.reading.provider).toBe('deepseek');
+    expect(outcome.reading.model).toBe('deepseek-chat');
+    expect(outcome.reading.design.blockingKeys).toEqual([{ field: 'title', mode: 'token' }]);
+    expect(outcome.reading.anchoredPrompt).toEqual({
+      style: 'plain',
+      codeHints: true,
+      maxValueChars: 80,
+    });
+    stubRoundsVariant();
+    const zhipu = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      apiKey: 'z',
+      provider: 'zhipu',
+    });
+    expect(zhipu.reading.provider).toBe('zhipu');
+    expect(zhipu.reading.model).toBe('glm-4.7-flash');
+  });
+
+  it('falls back to the row position when a record has no id column', async () => {
+    stubRoundsVariant();
+    const outcome = await runBlueprintRoundsArm(
+      [{ title: 'Alpha Widget', brand: 'Acme' }],
+      [{ title: 'Alpha Widget', brand: 'Acme' }],
+      [{ leftId: '0', rightId: '0', positive: true }],
+      { ...OPTIONS, designRecords: 1 },
+    );
+    expect(outcome.reading.corpusRecords).toBe(2);
+    expect(outcome.reading.evaluation).toMatchObject({ pairs: 1, positives: 1, tp: 1, fn: 0 });
+  });
+
+  it('merges two units in the entity round when their representatives share a title prefix', async () => {
+    stubRoundsVariant({ keys: [{ field: 'title', mode: 'token' }] });
+    const left = [
+      { id: '0', title: 'Alpha Widget', brand: 'Acme' },
+      { id: '1', title: 'Alpha Widget Pro', brand: 'Acme' },
+    ];
+    const right = [
+      { id: '0', title: 'Alpha Widget', brand: 'Acme' },
+      { id: '1', title: 'Alpha Widget Pro', brand: 'Acme' },
+    ];
+    const outcome = await runBlueprintRoundsArm(
+      left,
+      right,
+      [
+        { leftId: '0', rightId: '0', positive: true },
+        { leftId: '1', rightId: '1', positive: true },
+      ],
+      { ...OPTIONS, neighbourK: 1, designRecords: 2 },
+    );
+    expect(outcome.reading.clustersAfterRecordRound).toBe(2);
+    expect(outcome.reading.clustersAfterEntityRound).toBe(1);
+    expect(outcome.reading.entityRound.mergedUnits).toBe(1);
+    expect(outcome.reading.evaluation.f1).toBe(1);
+  });
+
+  it('renders the no-hint protocol note in the codes style', async () => {
+    stubRoundsVariant();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      ...OPTIONS,
+      promptStyle: 'codes',
+      codeHints: false,
+    });
+    expect(renderBlueprintRoundsMarkdown(outcome.reading)).toContain('with no code signatures');
+  });
+
+  it('accepts blocking keys with widths and records usage with and without cache hits', async () => {
+    stubRoundsVariant({
+      keys: [
+        { field: 'title', mode: 'prefix', width: 8 },
+        { field: 'brand', mode: 'token' },
+      ],
+      usage: { prompt_tokens: 50, completion_tokens: 10, prompt_cache_hit_tokens: 5 },
+    });
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, OPTIONS);
+    expect(outcome.reading.design.blockingKeys).toEqual([
+      { field: 'title', mode: 'prefix', width: 8 },
+      { field: 'brand', mode: 'token' },
+    ]);
+    expect(outcome.reading.design.ignoredBlockingKeys).toEqual([]);
+    expect(outcome.reading.cacheHitTokens).toBeGreaterThan(0);
+    const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
+    expect(markdown).toContain('| 1 | `title` | prefix | 8 |');
+    expect(markdown).toContain('| 2 | `brand` | token | — |');
+    expect(markdown).not.toContain('Ignored keys on excluded annotation fields');
+  });
+
+  it('handles an empty blocking-key design and missing usage fields', async () => {
+    stubRoundsVariant({ keys: [], usage: { prompt_tokens: 50 } });
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, OPTIONS);
+    expect(outcome.reading.design.blockingKeys).toEqual([]);
+    expect(outcome.reading.cacheHitTokens).toBe(0);
+    expect(outcome.reading.entityRound.lists).toBe(0);
+    const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
+    expect(markdown).toContain('DesignKeys returned no blocking keys');
+  });
+
+  it('counts unparsed decisions as empty selections without failing', async () => {
+    stubRoundsVariant({ unparsedDecision: true });
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, OPTIONS);
+    expect(outcome.reading.recordRound.parsed).toBe(0);
+    expect(outcome.reading.recordRound.failed).toBe(0);
+    expect(outcome.reading.evaluation.tp).toBe(0);
+  });
+
+  it('drops selective keys held above the selectivity ceiling', async () => {
+    stubRoundsVariant({ keys: [{ field: 'title', mode: 'token' }] });
+    const left = [
+      { id: '0', title: 'Alpha Widget', brand: 'Acme' },
+      { id: '1', title: 'Alpha Gadget', brand: 'Acme' },
+    ];
+    const right = [
+      { id: '0', title: 'Alpha Widget', brand: 'Acme' },
+      { id: '1', title: 'Alpha Gadget', brand: 'Acme' },
+    ];
+    const outcome = await runBlueprintRoundsArm(
+      left,
+      right,
+      [
+        { leftId: '0', rightId: '0', positive: true },
+        { leftId: '1', rightId: '1', positive: true },
+      ],
+      { ...OPTIONS, selectivity: 1 },
+    );
+    expect(outcome.reading.entityRound.droppedKeys).toBeGreaterThan(0);
+    expect(outcome.reading.entityRound.selectiveKeys).toBe(0);
+    expect(outcome.reading.entityRound.lists).toBe(0);
+  });
+
+  it('scores reach only when a candidate list or a unit merge reaches the positive', async () => {
+    stubRoundsVariant();
+    const left = [
+      { id: '0', title: 'Alpha Widget', brand: 'Acme' },
+      { id: '1', title: 'Zebra', brand: 'Zeta' },
+    ];
+    const right = [
+      { id: '0', title: 'Alpha Widget', brand: 'Acme' },
+      { id: '1', title: 'Quokka', brand: 'Kappa' },
+    ];
+    const outcome = await runBlueprintRoundsArm(
+      left,
+      right,
+      [
+        { leftId: '0', rightId: '0', positive: true },
+        { leftId: '1', rightId: '1', positive: true },
+      ],
+      { ...OPTIONS, designRecords: 2 },
+    );
+    expect(outcome.reading.evaluation.positives).toBe(2);
+    expect(outcome.reading.evaluation.reachHits).toBeLessThan(2);
+    expect(outcome.reading.evaluation.reach).toBeLessThan(1);
+  });
+
+  it('throws the fatal error after twenty unparsed-zero failures', async () => {
+    stubRoundsVariant({ decisionStatus: 400 });
+    const left = Array.from({ length: 12 }, (_, index) => ({
+      id: String(index),
+      title: 'Alpha Widget',
+      brand: 'Acme',
+    }));
+    const right = Array.from({ length: 12 }, (_, index) => ({
+      id: String(index),
+      title: 'Alpha Widget',
+      brand: 'Acme',
+    }));
+    await expect(
+      runBlueprintRoundsArm(left, right, [], { ...OPTIONS, concurrency: 2, designRecords: 2 }),
+    ).rejects.toThrow();
   });
 
   it('validates its inputs', async () => {
