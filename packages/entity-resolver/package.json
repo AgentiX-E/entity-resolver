@@ -81,7 +81,7 @@
     "@duckdb/node-api": "1.5.5-r.5",
     "fastest-levenshtein": "^1.0.16",
     "hono": "^5.0.3",
-    "jose": "^6.2.8",
+    "jose": "^6.3.1",
     "pg": "^8.23.1",
     "pino": "^10.3.1",
     "strsimkit": "^0.1.0",
