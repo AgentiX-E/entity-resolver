@@ -111,7 +111,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: rule-distill-arm-${{ github.ref }}-${{ github.event.inputs.board }}-${{ github.event.inputs.blueprint_rounds_variant }}
+  group: rule-distill-arm-${{ github.ref }}-${{ github.event.inputs.board }}-${{ github.event.inputs.blueprint_rounds_variant }}-${{ github.event.inputs.rule_distill_seed }}-${{ github.event.inputs.blueprint_rounds_k }}-${{ github.event.inputs.blueprint_rounds_cap }}
   cancel-in-progress: false
 
 jobs:
