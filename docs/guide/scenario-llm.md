@@ -320,6 +320,32 @@ design payload and from execution, because a key on them would read the
 dataset's cluster labels. See `BENCHMARKS.md` for the tables and the per-key
 ablation.
 
+Blueprint's execution side is two anchored rounds, and the package exposes each
+part separately so a caller can run them without a board harness. The record
+round builds BM25 top-k lists over `title`/`brand`/`description` with
+`buildNeighbourLists`, keeps mutual neighbours with `mutualNeighbourLists`
+(own list first, then records listing it, capped at 59; a record with no mutual
+neighbour costs no call), and asks the model to pick only from each candidate
+list with `buildAnchoredDecisionPrompt` / `resolveAnchoredCandidates`
+(`{"selected":[...]}`; an unparseable reply selects nothing). Selected edges
+merge transitively. A second design call, `prepareBlockingKeyDesign` plus
+`designBlockingKeys`, reads pseudonymized evidence from the record round (the
+most divergent pair of each merged cluster, kept-apart pairs and random
+records) and returns 3–4 `blockingKeys`. The entity round groups records into
+clusters, replaces each cluster by `mergeRepresentative` (the longest non-empty
+value per field), drops key strings held by more than `selectivity` (default
+50) units, and runs the same anchored decision over units sharing a selective
+key. Merges are never revoked; the final partition is the transitive closure
+of both rounds.
+
+The benchmark arm (`benchmarks/blueprint-rounds.ts`, `--blueprint-rounds=1`)
+wraps both rounds with a hard `--blueprint-rounds-token-budget`, a concurrency
+limit and a report that scores the final partition against the official WDC
+Block small labelled pairs next to the zero-token base cut. OpenSanctions
+replay uses the shared pairwise board: `--blueprint-semantic=1` with
+`--blueprint-semantic-card-file=<rule-distill-report.json>` re-decides the
+boundary candidates under the distilled identity card.
+
 The design payload is projected before pseudonymization: an optional `fields`
 allowlist, a code-point `maxValueChars`, `maxArrayItems`, and a serialized
 `maxPayloadChars` budget that drops trailing pairs then trailing records.

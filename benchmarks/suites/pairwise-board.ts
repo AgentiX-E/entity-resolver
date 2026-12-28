@@ -452,6 +452,28 @@ export function mulberry32(seed: number): () => number {
 /**
  * Score labelled pairs with the shipped zero-config Fellegi-Sunter pipeline.
  */
+/**
+ * Rewrite the probability of already-scored pairs for a downstream arm.
+ * The base match weight is dropped on purpose: `bestOperatingPoint` ranks on
+ * `weight` when present, so keeping the base weight would sweep the base
+ * order while `computeMetrics` reads the rewritten probability, and the same
+ * 0.5 cut could then beat the reported best cut.
+ */
+export function rewriteScores<
+  T extends { readonly weight?: number; readonly score?: number; readonly probability?: number },
+>(
+  pairs: readonly T[],
+  probabilities: readonly number[],
+): (Omit<T, 'weight'> & { score: number; probability: number })[] {
+  if (pairs.length !== probabilities.length) {
+    throw new Error('rewriteScores: pairs and probabilities must align');
+  }
+  return pairs.map((pair, index) => {
+    const { weight: _weight, ...rest } = pair;
+    return { ...rest, score: probabilities[index]!, probability: probabilities[index]! };
+  });
+}
+
 export async function scorePairwisePairs(
   pairs: readonly PairwiseInput[],
   options: {
@@ -538,11 +560,7 @@ export async function scorePairwisePairs(
       scored.map((pair) => pair.probability),
       options.ruleDistill,
     );
-    const ruleScored = scored.map((pair, index) => ({
-      ...pair,
-      score: outcome.probabilities[index]!,
-      probability: outcome.probabilities[index]!,
-    }));
+    const ruleScored = rewriteScores(scored, outcome.probabilities);
     const ruleBest = bestOperatingPoint(ruleScored, positives, ids, ids, 0.5);
     const ruleHalf = computeMetrics(ruleScored, positives, ids, ids, 0.5);
     ruleDistill = {
@@ -565,11 +583,7 @@ export async function scorePairwisePairs(
       semantic.identityCard,
       semantic.options,
     );
-    const semanticScored = scored.map((pair, index) => ({
-      ...pair,
-      score: outcome.probabilities[index]!,
-      probability: outcome.probabilities[index]!,
-    }));
+    const semanticScored = rewriteScores(scored, outcome.probabilities);
     const semanticBest = bestOperatingPoint(semanticScored, positives, ids, ids, 0.5);
     const semanticHalf = computeMetrics(semanticScored, positives, ids, ids, 0.5);
     blueprintSemantic = {
@@ -903,7 +917,7 @@ export function renderPairwiseMarkdown(
       '',
       '| Rule-distilled reading | F1 | Precision | Recall |',
       '| --- | ---: | ---: | ---: |',
-      `| Best operating point (weight bits) | ${arm.bestF1.toFixed(4)} | ${arm.bestPrecision.toFixed(4)} | ${arm.bestRecall.toFixed(4)} |`,
+      `| Best operating point | ${arm.bestF1.toFixed(4)} | ${arm.bestPrecision.toFixed(4)} | ${arm.bestRecall.toFixed(4)} |`,
       `| Fixed 0.5 probability cut | ${arm.f1AtHalf.toFixed(4)} | ${arm.precisionAtHalf.toFixed(4)} | ${arm.recallAtHalf.toFixed(4)} |`,
       '',
       ...arm.ruleLines.map((line, index) => `- ${line} — ${arm.ruleHits[index] ?? 0} pair(s)`),
@@ -923,7 +937,7 @@ export function renderPairwiseMarkdown(
       '',
       '| Anchored reading | F1 | Precision | Recall |',
       '| --- | ---: | ---: | ---: |',
-      `| Best operating point (weight bits) | ${arm.bestF1.toFixed(4)} | ${arm.bestPrecision.toFixed(4)} | ${arm.bestRecall.toFixed(4)} |`,
+      `| Best operating point | ${arm.bestF1.toFixed(4)} | ${arm.bestPrecision.toFixed(4)} | ${arm.bestRecall.toFixed(4)} |`,
       `| Fixed 0.5 probability cut | ${arm.f1AtHalf.toFixed(4)} | ${arm.precisionAtHalf.toFixed(4)} | ${arm.recallAtHalf.toFixed(4)} |`,
     );
   }

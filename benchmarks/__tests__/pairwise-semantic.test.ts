@@ -2,7 +2,7 @@
 // pairwise board: the base ranking, the rewritten ranking and its report section.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { scorePairwisePairs } from '../suites/pairwise-board.js';
+import { rewriteScores, scorePairwisePairs } from '../suites/pairwise-board.js';
 import { renderOpenSanctionsMarkdown, type OsPairInput } from '../suites/opensanctions.js';
 
 afterEach(() => {
@@ -71,6 +71,9 @@ describe('pairwise board anchored semantic execution', () => {
     expect(arm!.costUSD).toBeGreaterThan(0);
     expect(arm!.bestF1).toBeGreaterThanOrEqual(0);
     expect(arm!.f1AtHalf).toBeGreaterThanOrEqual(0);
+    // The best cut scans the arm's rewritten probabilities, so it can never be
+    // worse than the fixed 0.5 cut on those same probabilities.
+    expect(arm!.bestF1).toBeGreaterThanOrEqual(arm!.f1AtHalf - 1e-9);
     const markdown = renderOpenSanctionsMarkdown({ ...reading, sample: 'synthetic' });
     expect(markdown).toContain('### Identity-card anchored semantic execution');
     expect(markdown).toContain('Same company when the name agrees.');
@@ -85,5 +88,23 @@ describe('pairwise board anchored semantic execution', () => {
     expect(reading.blueprintSemantic).toBeUndefined();
     const markdown = renderOpenSanctionsMarkdown({ ...reading, sample: 'synthetic' });
     expect(markdown).not.toContain('Identity-card anchored semantic execution');
+  });
+});
+
+describe('rewriteScores', () => {
+  it('drops the base weight so a best-cut sweep ranks on the rewritten probability', () => {
+    const rewritten = rewriteScores(
+      [
+        { weight: 9.5, score: 0.9, probability: 0.9, leftId: 0 },
+        { weight: -3.2, score: 0.1, probability: 0.1, leftId: 1 },
+      ],
+      [0.2, 0.8],
+    );
+    expect(rewritten).toEqual([
+      { score: 0.2, probability: 0.2, leftId: 0 },
+      { score: 0.8, probability: 0.8, leftId: 1 },
+    ]);
+    expect('weight' in rewritten[0]!).toBe(false);
+    expect(() => rewriteScores([{ score: 0.1 }], [])).toThrow(/align/);
   });
 });
