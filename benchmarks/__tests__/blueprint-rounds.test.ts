@@ -7,12 +7,16 @@ import {
   buildBlockingEvidence,
   contentRecord,
   DisjointSet,
+  entityMergeGateRules,
+  evaluateEntityMergeGates,
   partitionClusters,
   rankUnitCandidates,
   renderBlueprintRoundsMarkdown,
   runBlueprintRoundsArm,
   strideIndices,
+  tokenJaccard,
   type BlueprintRoundsArmOptions,
+  type EntityMergeEdge,
 } from '../lib/blueprint-rounds-arm.js';
 import { blueprintRoundsOptionsFromFlags } from '../blueprint-rounds.js';
 
@@ -418,6 +422,9 @@ describe('runBlueprintRoundsArm', () => {
       fn: 1,
       tn: 1,
     });
+    expect(reading.entityMergeGates[0]!.name).toBe('all accepted edges');
+    expect(reading.entityMergeGates[0]!.f1).toBeCloseTo(reading.evaluation.f1, 12);
+    expect(reading.entityMergeGates[0]!.precision).toBeCloseTo(reading.evaluation.precision, 12);
     expect(reading.base.bestF1).toBeGreaterThan(0);
     expect(reading.base.comparisons.length).toBeGreaterThan(0);
     expect(reading.costUSD).toBeGreaterThan(0);
@@ -479,6 +486,8 @@ describe('runBlueprintRoundsArm', () => {
     expect(outcome.reading.evaluation.skippedPairs).toBe(1);
     expect(outcome.reading.base.bestF1).toBe(0);
     expect(outcome.reading.entityRound.calls).toBe(0);
+    expect(outcome.reading.entityMergeGates).toEqual([]);
+    expect(renderBlueprintRoundsMarkdown(outcome.reading)).not.toContain('Entity-merge gate sweep');
   });
 
   it('defaults every option and forwards a base URL', async () => {
@@ -671,6 +680,104 @@ describe('runBlueprintRoundsArm', () => {
   });
 });
 
+describe('entity merge gates', () => {
+  const EDGES: EntityMergeEdge[] = [
+    { left: 0, right: 1, sharedKeys: 3, blockerScore: 10, titleJaccard: 0.8 },
+    { left: 1, right: 2, sharedKeys: 1, blockerScore: 4, titleJaccard: 0.2 },
+    { left: 2, right: 3, sharedKeys: 2, blockerScore: 8, titleJaccard: 0.6 },
+  ];
+  const UNIT_OF = new Int32Array([0, 1, 2, 3]);
+  const PAIRS = [
+    { left: 0, right: 1, positive: true },
+    { left: 2, right: 3, positive: false },
+  ];
+
+  it('computes case-folded token Jaccard and returns 0 without tokens', () => {
+    expect(tokenJaccard('Alpha Widget', 'alpha widget')).toBe(1);
+    expect(tokenJaccard('Alpha Widget', 'Beta Gadget')).toBe(0);
+    expect(tokenJaccard('Alpha Widget Pro', 'Alpha Widget')).toBeCloseTo(2 / 3, 12);
+    expect(tokenJaccard('', 'Alpha')).toBe(0);
+    expect(tokenJaccard(undefined, 'Alpha')).toBe(0);
+    expect(tokenJaccard('Alpha', undefined)).toBe(0);
+    expect(tokenJaccard('!!!', '???')).toBe(0);
+  });
+
+  it('builds label-free gates with order-statistic thresholds', () => {
+    const rules = entityMergeGateRules(EDGES);
+    expect(rules.map((rule) => rule.name)).toEqual([
+      'all accepted edges',
+      'shared keys >= 2',
+      'shared keys >= 3',
+      'blocker score >= 8.00 (accepted median)',
+      'blocker score >= 10.00 (accepted upper quartile)',
+      'title Jaccard >= 0.5',
+      'shared keys >= 2 or title Jaccard >= 0.5',
+      'shared keys >= 2 and title Jaccard >= 0.5',
+    ]);
+    expect(rules[0]!.keep(EDGES[0]!)).toBe(true);
+    expect(rules[1]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[2]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[3]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[4]!.keep(EDGES[2]!)).toBe(false);
+    expect(rules[5]!.keep(EDGES[1]!)).toBe(false);
+    expect(rules[6]!.keep(EDGES[2]!)).toBe(true);
+    expect(rules[7]!.keep(EDGES[1]!)).toBe(false);
+  });
+
+  it('handles gates with no accepted edges and an empty edge list', () => {
+    const emptyRules = entityMergeGateRules([]);
+    expect(emptyRules[3]!.name).toBe('blocker score >= Infinity (accepted median)');
+    expect(emptyRules[4]!.name).toBe('blocker score >= Infinity (accepted upper quartile)');
+    const readings = evaluateEntityMergeGates(4, UNIT_OF, [], PAIRS, emptyRules);
+    expect(readings).toHaveLength(8);
+    for (const reading of readings) {
+      expect(reading.acceptedEdges).toBe(0);
+      expect(reading.clusters).toBe(4);
+      expect(reading.tp).toBe(0);
+      expect(reading.fn).toBe(1);
+      expect(reading.tn).toBe(1);
+      expect(reading.f1).toBe(0);
+    }
+  });
+
+  it('scores each gate through the unit map on the same pairs', () => {
+    const unitOf = new Int32Array([0, 0, 1, 2]);
+    const edges: EntityMergeEdge[] = [
+      { left: 0, right: 1, sharedKeys: 2, blockerScore: 6, titleJaccard: 0.5 },
+      { left: 1, right: 2, sharedKeys: 1, blockerScore: 2, titleJaccard: 0 },
+    ];
+    const pairs = [
+      { left: 0, right: 2, positive: true },
+      { left: 0, right: 3, positive: false },
+    ];
+    const rules = entityMergeGateRules(edges);
+    const readings = evaluateEntityMergeGates(3, unitOf, edges, pairs, rules);
+    expect(readings[0]).toMatchObject({
+      name: 'all accepted edges',
+      acceptedEdges: 2,
+      clusters: 1,
+      tp: 1,
+      tn: 0,
+      fp: 1,
+      fn: 0,
+    });
+    expect(readings[0]!.precision).toBeCloseTo(0.5, 12);
+    expect(readings[0]!.recall).toBe(1);
+    expect(readings[0]!.f1).toBeCloseTo(2 / 3, 12);
+    expect(readings[1]).toMatchObject({
+      name: 'shared keys >= 2',
+      acceptedEdges: 1,
+      clusters: 2,
+      tp: 1,
+      tn: 1,
+      fp: 0,
+      fn: 0,
+    });
+    expect(readings[1]!.f1).toBe(1);
+    expect(readings[1]!.accuracy).toBe(1);
+  });
+});
+
 describe('renderBlueprintRoundsMarkdown', () => {
   it('renders the protocol, cost table, keys and evaluation', async () => {
     stubRounds();
@@ -683,6 +790,10 @@ describe('renderBlueprintRoundsMarkdown', () => {
     expect(markdown).toContain('Ignored keys on excluded annotation fields');
     expect(markdown).toContain('cluster_id:value');
     expect(markdown).toContain('Reach: record round');
+    expect(markdown).toContain(
+      '**Entity-merge gate sweep (same entity decisions, same labelled pairs, zero extra tokens)**',
+    );
+    expect(markdown).toContain('| all accepted edges |');
   });
 });
 

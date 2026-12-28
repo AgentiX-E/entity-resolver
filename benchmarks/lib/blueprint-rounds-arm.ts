@@ -127,6 +127,31 @@ export interface EntityRoundReading extends RoundClusterReading {
   readonly mergedUnits: number;
 }
 
+/** One accepted entity-round merge edge with the zero-token evidence around it. */
+export interface EntityMergeEdge {
+  readonly left: number;
+  readonly right: number;
+  /** Selective blocking keys shared by the two unit representatives. */
+  readonly sharedKeys: number;
+  /** Strongest record-round BM25 score over member pairs of the two units. */
+  readonly blockerScore: number;
+  /** Token Jaccard of the two unit representatives' titles. */
+  readonly titleJaccard: number;
+}
+
+/** One entity-merge gate: keeps the accepted edges that satisfy its rule. */
+export interface EntityMergeGateRule {
+  readonly name: string;
+  readonly keep: (edge: EntityMergeEdge) => boolean;
+}
+
+/** Confusion of one gated entity partition on the labelled pairs. */
+export interface EntityGateReading extends RoundsPartitionReading {
+  readonly name: string;
+  readonly acceptedEdges: number;
+  readonly clusters: number;
+}
+
 /** Confusion of one partition on the labelled pairs. */
 export interface RoundsPartitionReading {
   readonly tp: number;
@@ -183,6 +208,8 @@ export interface BlueprintRoundsReading {
   readonly evaluation: RoundsEvaluationReading;
   /** Same labelled pairs scored on the record-round partition alone (entity round off). */
   readonly evaluationAfterRecordRound: RoundsPartitionReading;
+  /** Entity-round merge gates scored on the same decisions and pairs (zero extra tokens). */
+  readonly entityMergeGates: readonly EntityGateReading[];
   readonly base: {
     readonly bestF1: number;
     readonly bestPrecision: number;
@@ -636,6 +663,83 @@ function partitionConfusion(
   };
 }
 
+const TITLE_TOKEN_PATTERN = /[\p{L}\p{N}]+/gu;
+
+/** Case-folded alphanumeric token Jaccard of two strings (0 when either has no token). */
+export function tokenJaccard(left: string | undefined, right: string | undefined): number {
+  const leftTokens = new Set((left ?? '').toLowerCase().match(TITLE_TOKEN_PATTERN) ?? []);
+  const rightTokens = new Set((right ?? '').toLowerCase().match(TITLE_TOKEN_PATTERN) ?? []);
+  if (leftTokens.size === 0 || rightTokens.size === 0) return 0;
+  let shared = 0;
+  for (const token of leftTokens) if (rightTokens.has(token)) shared++;
+  return shared / (leftTokens.size + rightTokens.size - shared);
+}
+
+/**
+ * Label-free entity-merge gates derived from the accepted edges alone. The
+ * blocker-score thresholds are order statistics of those edges, so no label
+ * or evaluation pair enters their choice; every gate is scored on the same
+ * decisions, which costs zero extra tokens.
+ */
+export function entityMergeGateRules(edges: readonly EntityMergeEdge[]): EntityMergeGateRule[] {
+  const scores = edges.map((edge) => edge.blockerScore).sort((left, right) => left - right);
+  const orderStatistic = (fraction: number): number => {
+    if (scores.length === 0) return Number.POSITIVE_INFINITY;
+    return scores[Math.min(scores.length - 1, Math.floor(fraction * scores.length))]!;
+  };
+  const median = orderStatistic(0.5);
+  const upperQuartile = orderStatistic(0.75);
+  return [
+    { name: 'all accepted edges', keep: () => true },
+    { name: 'shared keys >= 2', keep: (edge) => edge.sharedKeys >= 2 },
+    { name: 'shared keys >= 3', keep: (edge) => edge.sharedKeys >= 3 },
+    {
+      name: `blocker score >= ${median.toFixed(2)} (accepted median)`,
+      keep: (edge) => edge.blockerScore >= median,
+    },
+    {
+      name: `blocker score >= ${upperQuartile.toFixed(2)} (accepted upper quartile)`,
+      keep: (edge) => edge.blockerScore >= upperQuartile,
+    },
+    { name: 'title Jaccard >= 0.5', keep: (edge) => edge.titleJaccard >= 0.5 },
+    {
+      name: 'shared keys >= 2 or title Jaccard >= 0.5',
+      keep: (edge) => edge.sharedKeys >= 2 || edge.titleJaccard >= 0.5,
+    },
+    {
+      name: 'shared keys >= 2 and title Jaccard >= 0.5',
+      keep: (edge) => edge.sharedKeys >= 2 && edge.titleJaccard >= 0.5,
+    },
+  ];
+}
+
+/** Score every gate on the same entity decisions and the same labelled pairs. */
+export function evaluateEntityMergeGates(
+  unitCount: number,
+  unitOf: Int32Array,
+  edges: readonly EntityMergeEdge[],
+  pairs: readonly { readonly left: number; readonly right: number; readonly positive: boolean }[],
+  rules: readonly EntityMergeGateRule[],
+): EntityGateReading[] {
+  return rules.map((rule) => {
+    const set = new DisjointSet(unitCount);
+    let acceptedEdges = 0;
+    for (const edge of edges) {
+      if (!rule.keep(edge)) continue;
+      acceptedEdges++;
+      set.union(edge.left, edge.right);
+    }
+    const rootByUnit = new Int32Array(unitCount);
+    for (let unit = 0; unit < unitCount; unit++) rootByUnit[unit] = set.find(unit);
+    const clusters = new Set(rootByUnit).size;
+    const confusion = partitionConfusion(
+      pairs,
+      (left, right) => rootByUnit[unitOf[left]!] === rootByUnit[unitOf[right]!],
+    );
+    return { name: rule.name, acceptedEdges, clusters, ...confusion };
+  });
+}
+
 /**
  * Run the two-round Blueprint execution arm on the WDC Block plain tables.
  * Only the labelled pairs are read for scoring; no label drives selection.
@@ -890,7 +994,7 @@ export async function runBlueprintRoundsArm(
     else droppedKeys++;
   }
   const unitCandidateLists = new Map<number, number[]>();
-  const entityEdges: [number, number][] = [];
+  const entityEdges: EntityMergeEdge[] = [];
   const entityTasks: DecisionTask[] = [];
   if (entityRoundEnabled) {
     for (let unit = 0; unit < units.length; unit++) {
@@ -916,7 +1020,19 @@ export async function runBlueprintRoundsArm(
         target: representatives[unit]!,
         candidates: ranked.map((other) => representatives[other]!),
         onSelected: (selected) => {
-          for (const position of selected) entityEdges.push([unit, ranked[position]!]);
+          for (const position of selected) {
+            const other = ranked[position]!;
+            entityEdges.push({
+              left: unit,
+              right: other,
+              sharedKeys: shared.get(other)!,
+              blockerScore: blockerScores.get(other)!,
+              titleJaccard: tokenJaccard(
+                representatives[unit]!.title,
+                representatives[other]!.title,
+              ),
+            });
+          }
         },
       });
     }
@@ -939,7 +1055,7 @@ export async function runBlueprintRoundsArm(
   failOnFatal(entityUsageRun);
   const entityRound = addUsageCost(core, providerKind, entityUsageRun.usage);
   const finalUnitSet = new DisjointSet(units.length);
-  for (const [leftUnit, rightUnit] of entityEdges) finalUnitSet.union(leftUnit, rightUnit);
+  for (const edge of entityEdges) finalUnitSet.union(edge.left, edge.right);
   const finalOfRecord = new Int32Array(total);
   for (let index = 0; index < total; index++) {
     finalOfRecord[index] = finalUnitSet.find(unitOf[index]!);
@@ -995,6 +1111,15 @@ export async function runBlueprintRoundsArm(
     evaluatedPairs,
     (left, right) => clusterOfRecord[left] === clusterOfRecord[right],
   );
+  const entityMergeGates = entityRoundEnabled
+    ? evaluateEntityMergeGates(
+        units.length,
+        unitOf,
+        entityEdges,
+        evaluatedPairs,
+        entityMergeGateRules(entityEdges),
+      )
+    : [];
   const precision = tp + fp === 0 ? 0 : tp / (tp + fp);
   const recall = positives === 0 ? 0 : tp / positives;
   const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
@@ -1090,6 +1215,7 @@ export async function runBlueprintRoundsArm(
     clustersAfterEntityRound,
     evaluation,
     evaluationAfterRecordRound,
+    entityMergeGates,
     base: {
       bestF1: base?.bestF1 ?? 0,
       bestPrecision: base?.bestPrecision ?? 0,
@@ -1214,5 +1340,19 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
       `wall time ${(reading.wallMs / 1000).toFixed(1)} s.`,
   );
   lines.push('');
+  if (reading.entityMergeGates.length > 0) {
+    lines.push(
+      '**Entity-merge gate sweep (same entity decisions, same labelled pairs, zero extra tokens)**',
+    );
+    lines.push('');
+    lines.push('| Gate | Accepted edges | Clusters | Precision | Recall | F1 |');
+    lines.push('| --- | ---: | ---: | ---: | ---: | ---: |');
+    for (const gate of reading.entityMergeGates) {
+      lines.push(
+        `| ${gate.name} | ${gate.acceptedEdges} | ${gate.clusters} | ${gate.precision.toFixed(4)} | ${gate.recall.toFixed(4)} | ${gate.f1.toFixed(4)} |`,
+      );
+    }
+    lines.push('');
+  }
   return lines.join('\n');
 }
