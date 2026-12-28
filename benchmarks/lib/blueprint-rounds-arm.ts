@@ -290,19 +290,29 @@ export function partitionClusters(
   return [...groups.values()];
 }
 
-function jaccard(left: ReadonlySet<string>, right: ReadonlySet<string>): number {
-  if (left.size === 0 || right.size === 0) return 0;
-  let shared = 0;
-  for (const token of left) if (right.has(token)) shared++;
-  return shared / (left.size + right.size - shared);
-}
-
-function tokenSetOf(record: Record<string, string>): Set<string> {
-  const tokens = new Set<string>();
-  for (const value of Object.values(record)) {
-    for (const match of value.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) tokens.add(match[0]);
-  }
-  return tokens;
+/**
+ * Rank the units sharing a selective blocking key with the target unit the
+ * way Blueprint's entity round does: more shared keys first, then the
+ * stronger record-round blocker score (the maximum BM25 score over member
+ * pairs of the two units), then the lower unit index.
+ */
+export function rankUnitCandidates(
+  shared: ReadonlyMap<number, number>,
+  blockerScores: ReadonlyMap<number, number>,
+  cap: number,
+): number[] {
+  return [...shared.entries()]
+    .map(([other, sharedCount]) => ({
+      other,
+      sharedCount,
+      blockerScore: blockerScores.get(other) ?? 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.sharedCount - a.sharedCount || b.blockerScore - a.blockerScore || a.other - b.other,
+    )
+    .slice(0, cap)
+    .map((entry) => entry.other);
 }
 
 function differingFields(
@@ -771,7 +781,20 @@ export async function runBlueprintRoundsArm(
         string
       >,
   );
-  const unitTokens = representatives.map((record) => tokenSetOf(record));
+  // Record-round blocker score per pair of units: the strongest BM25 score
+  // among member pairs of that unit pair.
+  const unitBlockerScore = new Map<string, number>();
+  for (const [edgeKey, score] of edgeScore) {
+    const separator = edgeKey.indexOf(':');
+    const first = Number(edgeKey.slice(0, separator));
+    const second = Number(edgeKey.slice(separator + 1));
+    const firstUnit = clusterOfRecord[first]!;
+    const secondUnit = clusterOfRecord[second]!;
+    if (firstUnit === secondUnit) continue;
+    const unitKey =
+      firstUnit < secondUnit ? `${firstUnit}:${secondUnit}` : `${secondUnit}:${firstUnit}`;
+    unitBlockerScore.set(unitKey, Math.max(unitBlockerScore.get(unitKey) ?? 0, score));
+  }
   const policyForKeys = { blockingKeys };
   const unitKeys = representatives.map(
     (record) => core.blockingKeysFor(record, policyForKeys) as string[],
@@ -805,18 +828,13 @@ export async function runBlueprintRoundsArm(
         }
       }
       if (shared.size === 0) continue;
-      const ranked = [...shared.entries()]
-        .map(([other, sharedCount]) => ({
-          other,
-          sharedCount,
-          similarity: jaccard(unitTokens[unit]!, unitTokens[other]!),
-        }))
-        .sort(
-          (a, b) =>
-            b.sharedCount - a.sharedCount || b.similarity - a.similarity || a.other - b.other,
-        )
-        .slice(0, candidateCap)
-        .map((entry) => entry.other);
+      const blockerScores = new Map<number, number>();
+      for (const other of shared.keys()) {
+        const unitKey = unit < other ? `${unit}:${other}` : `${other}:${unit}`;
+        const score = unitBlockerScore.get(unitKey);
+        if (score !== undefined) blockerScores.set(other, score);
+      }
+      const ranked = rankUnitCandidates(shared, blockerScores, candidateCap);
       unitCandidateLists.set(unit, ranked);
       entityTasks.push({
         target: representatives[unit]!,
@@ -1105,7 +1123,7 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
   lines.push('');
   lines.push(
     `Protocol notes: anchored decisions return a candidate subset applied locally; representatives are the deterministic longest-value merge of each cluster; ` +
-      `the entity-round tie-break substitutes token Jaccard for the record-round blocker score; the token budget stopped early: ${reading.stoppedForBudget ? 'yes' : 'no'}; ` +
+      `entity-round candidate lists rank by shared selective keys then by the maximum record-round BM25 score over member pairs (the paper's blocker-score tie-break); the token budget stopped early: ${reading.stoppedForBudget ? 'yes' : 'no'}; ` +
       `wall time ${(reading.wallMs / 1000).toFixed(1)} s.`,
   );
   lines.push('');

@@ -8,6 +8,7 @@ import {
   contentRecord,
   DisjointSet,
   partitionClusters,
+  rankUnitCandidates,
   renderBlueprintRoundsMarkdown,
   runBlueprintRoundsArm,
   strideIndices,
@@ -407,5 +408,37 @@ describe('blueprintRoundsOptionsFromFlags', () => {
         { DEEPSEEK_API_KEY: 'k' },
       ),
     ).toThrow(/must be 0 or 1/);
+  });
+});
+
+describe('rankUnitCandidates', () => {
+  it('orders by shared keys, then record-round blocker score, then unit index', () => {
+    const shared = new Map<number, number>([
+      [4, 1],
+      [2, 1],
+      [7, 2],
+      [9, 1],
+    ]);
+    const blockers = new Map<number, number>([
+      [4, 5.5],
+      [2, 5.5],
+      [9, 0.25],
+    ]);
+    // 7 wins on shared keys; 4 and 2 tie on both keys and blocker score so
+    // the lower index goes first; 9 has no recorded edge score and is last.
+    expect(rankUnitCandidates(shared, blockers, 4)).toEqual([7, 2, 4, 9]);
+    expect(rankUnitCandidates(shared, blockers, 2)).toEqual([7, 2]);
+  });
+
+  it('keeps a blocker score of zero when the units never co-occur in a neighbour list', () => {
+    const ranked = rankUnitCandidates(
+      new Map<number, number>([
+        [1, 1],
+        [2, 1],
+      ]),
+      new Map([[1, 0.5]]),
+      5,
+    );
+    expect(ranked).toEqual([1, 2]);
   });
 });
