@@ -270,7 +270,7 @@ jobs:
           done
 
       - name: Upload reports
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: opensanctions-official-reports
           path: |
@@ -388,7 +388,7 @@ jobs:
             --out=benchmarks/output/ncvr-random-negative-report
 
       - name: Upload reports
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ncvr-pairwise-report
           path: |
