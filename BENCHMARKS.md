@@ -6210,26 +6210,33 @@ two-round arm gives:
 | Seed | Precision | Recall | F1 | Accuracy | Reach (record / entity) | Merges record → entity | Cost | Wall |
 | --- | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: |
 | 20261228 (i144, Jaccard tie-break) | 0.6478 | 0.8680 | 0.7419 | 0.9329 | 0.9660 (0.8380 / 0.8940) | 7,932 → 257 | $3.251792 | 552.8 s |
+| 20261228 (blocker score) | 0.6155 | 0.8900 | 0.7277 | 0.9260 | 0.9640 (0.8380 / 0.9100) | 8,011 → 225 | $3.225807 | 678.5 s |
 | 20261229 (blocker score) | 0.6211 | 0.9180 | 0.7409 | 0.9287 | 0.9740 (0.8380 / 0.9380) | 8,042 → 221 | $3.243186 | 665.9 s |
 | 20261230 (blocker score) | 0.6159 | 0.8980 | 0.7307 | 0.9264 | 0.9700 (0.8380 / 0.9160) | 8,032 → 215 | $3.210367 | 793.3 s |
 
-- **Variance is tight in F1 and looser in precision/recall.** Seeds 29–30
-  (same code) read F1 0.7409 and 0.7307 (mean 0.7358, range 1.02 points);
-  precision 0.6159–0.6480 and recall 0.8680–0.9180 trade off against each
-  other as the design sample changes the identity card and the blocking key
-  set (`description:prefix:8/10` vs `title:digits`). Entity-round reach rose
-  from 0.8940 to 0.9160–0.9380 after the blocker-score tie-break; record-round
-  reach is identical at 0.8380 across all three runs.
-- **Position stays.** Mean F1 ≈ 0.738 is 6.2 points below the paper's
-  gpt-oss-120b Blueprint 0.800 and 3.0 below supervised SC-Block+Ditto 0.768,
+- **Variance is tight in F1 and looser in recall.** The three same-code runs
+  (seeds 20261228–30, blocker-score tie-break) read F1 0.7277 / 0.7409 /
+  0.7307 (mean 0.7331, range 1.32 points), precision 0.6155–0.6211 (spread
+  0.56 points) and recall 0.8900–0.9180 (spread 2.80 points); the design
+  sample changes the identity card and the blocking key set
+  (`description:prefix:8/10` vs `title:digits`), and wider recall mostly buys
+  extra false merges of look-alike titles. The re-run of seed 20261228 on the
+  final code reads 0.7277 against 0.7419 with the Jaccard tie-break (i144):
+  the blocker-score tie-break raised entity-round reach from 0.8940 to
+  0.9100–0.9380 (mean 0.9213) and left F1 inside the seed spread — the newly
+  reached positives are offset by mistaken merges, so the ranking change is
+  coverage-neutral for F1 today. Record-round reach is identical at 0.8380
+  across all four runs.
+- **Position stays.** Mean F1 ≈ 0.733 is 6.7 points below the paper's
+  gpt-oss-120b Blueprint 0.800 and 3.5 below supervised SC-Block+Ditto 0.768,
   at roughly $3.2 per 10,000-record run; the gap remains anchored precision
-  on model-code titles, not candidate coverage (reach 0.97).
+  on model-code titles, not candidate coverage (reach 0.96–0.97).
 
 **Updated artifacts.** New reports replace the i144 rule-arm files and add
 the three splits and the two extra WDC seeds:
 `benchmarks/output/opensanctions-{analyst,script_eval,entity_disjoint,source_disjoint,temporal}-rule-distill-report.{json,md}`,
 `benchmarks/output/opensanctions-{entity_disjoint,source_disjoint,temporal}-semantic-{400,800}-report.{json,md}`,
-`benchmarks/output/wdc-block-blueprint-rounds-seed-{20261229,20261230}-report.{json,md}`,
+`benchmarks/output/wdc-block-blueprint-rounds-seed-{20261228,20261229,20261230}-report.{json,md}`,
 `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`.
 
 Artifacts: `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`,
