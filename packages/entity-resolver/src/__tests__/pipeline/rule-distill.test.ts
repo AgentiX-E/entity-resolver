@@ -1195,3 +1195,39 @@ describe('design-side blocking keys and entity-type classifiers (K and kappa)', 
     expect(typesCompatible(['product'], [])).toBe(true);
   });
 });
+
+describe('parseRulePolicyResponse backslash repair', () => {
+  it('repairs raw regex backslashes that JSON forbids', () => {
+    const content =
+      '{"identityCard":"c","rules":[],"defaultVerdict":"pass","defaultConfidence":0.5,' +
+      '"entityTypes":[{"name":"product","patterns":["^\\p{L}+\\s\\p{N}+$","\\d{4}\\.\\d{2}"]}]}';
+    const policy = parseRulePolicyResponse(content);
+    expect(policy.entityTypes).toEqual([
+      { name: 'product', patterns: ['^\\p{L}+\\s\\p{N}+$', '\\d{4}\\.\\d{2}'] },
+    ]);
+  });
+
+  it('keeps valid escapes and unicode escapes intact during a repair', () => {
+    const content =
+      '{"identityCard":"line\\nnext \\u00e9 \\"quoted\\" \\\\","rules":[],' +
+      '"defaultVerdict":"pass","defaultConfidence":0.5,' +
+      '"entityTypes":[{"name":"product","patterns":["^\\p{L}+$"]}]}';
+    const policy = parseRulePolicyResponse(content);
+    expect(policy.identityCard).toBe('line\nnext é "quoted" \\');
+    expect(policy.entityTypes).toEqual([{ name: 'product', patterns: ['^\\p{L}+$'] }]);
+  });
+
+  it('still rejects a completion whose JSON cannot be repaired', () => {
+    expect(() => parseRulePolicyResponse('{"identityCard":"c","rules":}')).toThrow(
+      /not valid JSON/,
+    );
+    expect(() => parseRulePolicyResponse('{"identityCard":"c","rules":[')).toThrow(
+      /contains no JSON object/,
+    );
+  });
+
+  it('repairs an incomplete unicode escape', () => {
+    const badUnicode = String.raw`{"identityCard":"a\uZZZZ","rules":[],"defaultVerdict":"pass","defaultConfidence":0.5}`;
+    expect(parseRulePolicyResponse(badUnicode).identityCard).toBe('a\\uZZZZ');
+  });
+});

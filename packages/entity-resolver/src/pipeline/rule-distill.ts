@@ -932,6 +932,56 @@ export function parseRulePolicy(raw: unknown): DistilledRulePolicy {
   };
 }
 
+const VALID_JSON_ESCAPES = new Set(['"', '\\', '/', 'b', 'f', 'n', 'r', 't']);
+
+/**
+ * Repair raw backslashes inside JSON strings. The policy carries Unicode
+ * regular expressions, and models routinely write `\p{L}` or `\d` there
+ * instead of the JSON-escaped `\\p{L}` / `\\d`; those are invalid JSON
+ * escapes but unambiguous to repair: a backslash that does not start a valid
+ * JSON escape is doubled so the parsed string keeps the intended character.
+ * Valid escapes (`\n`, `\"`, `\\`, `\uXXXX`) are copied unchanged.
+ */
+function repairJsonBackslashes(text: string): string {
+  let repaired = '';
+  let inString = false;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]!;
+    if (!inString) {
+      if (char === '"') inString = true;
+      repaired += char;
+      continue;
+    }
+    if (char === '"') {
+      inString = false;
+      repaired += char;
+      continue;
+    }
+    if (char !== '\\') {
+      repaired += char;
+      continue;
+    }
+    const next = text.charAt(index + 1);
+    if (next === 'u') {
+      const hex = text.slice(index + 2, index + 6);
+      if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+        repaired += `\\u${hex}`;
+        index += 5;
+        continue;
+      }
+      repaired += '\\\\';
+      continue;
+    }
+    if (VALID_JSON_ESCAPES.has(next)) {
+      repaired += `\\${next}`;
+      index += 1;
+      continue;
+    }
+    repaired += '\\\\';
+  }
+  return repaired;
+}
+
 /** Extract the first JSON object from a completion and validate it as a policy. */
 export function parseRulePolicyResponse(content: string): DistilledRulePolicy {
   let text = content.trim();
@@ -947,13 +997,18 @@ export function parseRulePolicyResponse(content: string): DistilledRulePolicy {
       operation: 'distillRulePolicy',
     });
   }
+  const body = text.slice(start, end + 1);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text.slice(start, end + 1));
+    parsed = JSON.parse(body);
   } catch {
-    throw new ValidationError('rule policy completion is not valid JSON', {
-      operation: 'distillRulePolicy',
-    });
+    try {
+      parsed = JSON.parse(repairJsonBackslashes(body));
+    } catch {
+      throw new ValidationError('rule policy completion is not valid JSON', {
+        operation: 'distillRulePolicy',
+      });
+    }
   }
   return parseRulePolicy(parsed);
 }
