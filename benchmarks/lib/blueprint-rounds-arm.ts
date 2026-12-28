@@ -64,6 +64,8 @@ export interface BlueprintRoundsArmOptions {
   readonly promptStyle?: 'plain' | 'codes';
   /** Append code signatures in the `codes` style (default true). */
   readonly codeHints?: boolean;
+  /** Decide every unordered record pair once from the first list that names it (default false). */
+  readonly pairDedupe?: boolean;
   /** Random records shown in the blocking-key evidence (default 200). */
   readonly designRecords?: number;
   /** Cap on the merged-cluster pairs of the blocking-key evidence (default 1000). */
@@ -215,6 +217,7 @@ export interface BlueprintRoundsReading {
     readonly codeHints: boolean;
     readonly maxValueChars: number;
   };
+  readonly pairDedupe: boolean;
   readonly recordRound: RoundClusterReading;
   readonly design: BlockingKeyDesignReading;
   readonly entityRound: EntityRoundReading;
@@ -818,6 +821,32 @@ export function evaluateRecordMergeGates(
  * Run the two-round Blueprint execution arm on the WDC Block plain tables.
  * Only the labelled pairs are read for scoring; no label drives selection.
  */
+/**
+ * Decide every unordered record pair once. Lists are scanned in record order
+ * and, within a list, in rank order; a candidate already claimed by an earlier
+ * list is dropped, so each unordered pair is submitted to the model exactly
+ * once instead of from both of its lists. Returns a new list per record and
+ * never mutates the input.
+ */
+export function dedupeCandidateLists(candidates: readonly (readonly number[])[]): number[][] {
+  const width = candidates.length;
+  const seen = new Set<number>();
+  const result: number[][] = [];
+  for (let index = 0; index < width; index++) {
+    const kept: number[] = [];
+    for (const candidate of candidates[index]!) {
+      const low = index < candidate ? index : candidate;
+      const high = index < candidate ? candidate : index;
+      const key = low * width + high;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      kept.push(candidate);
+    }
+    result.push(kept);
+  }
+  return result;
+}
+
 export async function runBlueprintRoundsArm(
   left: readonly Record<string, unknown>[],
   right: readonly Record<string, unknown>[],
@@ -846,6 +875,7 @@ export async function runBlueprintRoundsArm(
     );
   }
   const codeHints = options.codeHints ?? true;
+  const pairDedupe = options.pairDedupe ?? false;
   const designRecords = options.designRecords ?? 200;
   const designMergedPairCap = options.designMergedPairCap ?? 1000;
   const designMaxTokens = options.designMaxTokens ?? 2000;
@@ -939,10 +969,13 @@ export async function runBlueprintRoundsArm(
   const recordCandidates = recordRoundEnabled
     ? (core.mutualNeighbourLists(neighbourLists, { cap: candidateCap }) as number[][])
     : Array.from({ length: total }, () => [] as number[]);
+  const recordDecisionCandidates = pairDedupe
+    ? dedupeCandidateLists(recordCandidates)
+    : recordCandidates;
   const recordEdges: RecordMergeEdge[] = [];
   const recordTasks: DecisionTask[] = [];
   for (let index = 0; index < total; index++) {
-    const candidates = recordCandidates[index]!;
+    const candidates = recordDecisionCandidates[index]!;
     if (candidates.length === 0) continue;
     recordTasks.push({
       target: contentRecords[index]!,
@@ -1288,6 +1321,7 @@ export async function runBlueprintRoundsArm(
     candidateCap,
     selectivity,
     anchoredPrompt: { style: promptStyle, codeHints, maxValueChars: decisionMaxValueChars },
+    pairDedupe,
     recordRound: {
       ...recordRound.reading,
       lists: recordTasks.length,
@@ -1432,6 +1466,7 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
   lines.push(
     `Protocol notes: anchored decisions return a candidate subset applied locally; representatives are the deterministic longest-value merge of each cluster; ` +
       `anchored prompt ${reading.anchoredPrompt.style} style with ${reading.anchoredPrompt.codeHints ? 'code signatures' : 'no code signatures'} and a ${reading.anchoredPrompt.maxValueChars}-character value cap; ` +
+      `record-round pair dedupe ${reading.pairDedupe ? 'on (each unordered pair decided once)' : 'off (each list decided independently)'}; ` +
       `entity-round candidate lists rank by shared selective keys then by the maximum record-round BM25 score over member pairs (the paper's blocker-score tie-break); the token budget stopped early: ${reading.stoppedForBudget ? 'yes' : 'no'}; ` +
       `wall time ${(reading.wallMs / 1000).toFixed(1)} s.`,
   );

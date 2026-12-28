@@ -6,6 +6,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   buildBlockingEvidence,
   contentRecord,
+  dedupeCandidateLists,
   DisjointSet,
   entityMergeGateRules,
   evaluateEntityMergeGates,
@@ -380,6 +381,21 @@ describe('buildBlockingEvidence', () => {
   });
 });
 
+describe('dedupeCandidateLists', () => {
+  it('keeps the first claim of every unordered pair and preserves rank order', () => {
+    const deduped = dedupeCandidateLists([[1, 2], [0, 2], [0, 1], []]);
+    expect(deduped).toEqual([[1, 2], [2], [], []]);
+  });
+
+  it('returns empty lists for an empty input and does not mutate the input', () => {
+    expect(dedupeCandidateLists([])).toEqual([]);
+    const input = [[2, 1], [0]];
+    const snapshot = JSON.stringify(input);
+    expect(dedupeCandidateLists(input)).toEqual([[2, 1], []]);
+    expect(JSON.stringify(input)).toBe(snapshot);
+  });
+});
+
 describe('runBlueprintRoundsArm', () => {
   it('runs both rounds with a stub model and scores the labelled pairs', async () => {
     const stub = stubRounds();
@@ -437,6 +453,41 @@ describe('runBlueprintRoundsArm', () => {
     expect(reading.completionTokens).toBeGreaterThan(0);
     expect(reading.stoppedForBudget).toBe(false);
     expect(outcome.clusterOf).toHaveLength(6);
+  });
+
+  it('decides each unordered pair once when pairDedupe is enabled', async () => {
+    const left = [
+      { id: '0', title: 'Amber Widget', brand: 'Amber', description: 'Amber widget' },
+      { id: '1', title: 'Birch Widget', brand: 'Birch', description: 'Birch widget' },
+    ];
+    const right = [
+      { id: '0', title: 'Cedar Widget', brand: 'Cedar', description: 'Cedar widget' },
+      { id: '1', title: 'Dune Widget', brand: 'Dune', description: 'Dune widget' },
+    ];
+    const pair = [{ leftId: '0', rightId: '0', positive: true }];
+    const baseStub = stubRounds();
+    const base = await runBlueprintRoundsArm(left, right, pair, { ...OPTIONS, designRecords: 2 });
+    const baseDecisions = baseStub.requests.filter((request) => request.kind === 'decision');
+    const dedupeStub = stubRounds();
+    const deduped = await runBlueprintRoundsArm(left, right, pair, {
+      ...OPTIONS,
+      designRecords: 2,
+      pairDedupe: true,
+    });
+    const dedupeDecisions = dedupeStub.requests.filter((request) => request.kind === 'decision');
+    expect(base.reading.pairDedupe).toBe(false);
+    expect(deduped.reading.pairDedupe).toBe(true);
+    expect(base.reading.recordRound.lists).toBe(4);
+    expect(deduped.reading.recordRound.lists).toBe(3);
+    expect(baseDecisions).toHaveLength(4);
+    expect(dedupeDecisions).toHaveLength(3);
+    const submittedPairs = dedupeDecisions.reduce((sum, request) => {
+      return sum + request.user.split('\n').filter((line) => /^\[\d+\] /.test(line)).length;
+    }, 0);
+    expect(submittedPairs).toBe(6);
+    expect(renderBlueprintRoundsMarkdown(deduped.reading)).toContain(
+      'record-round pair dedupe on (each unordered pair decided once)',
+    );
   });
 
   it('sends the codes prompt style and code signatures to the anchored decisions', async () => {
@@ -869,6 +920,7 @@ describe('renderBlueprintRoundsMarkdown', () => {
     expect(markdown).toContain('Ignored keys on excluded annotation fields');
     expect(markdown).toContain('cluster_id:value');
     expect(markdown).toContain('Reach: record round');
+    expect(markdown).toContain('record-round pair dedupe off (each list decided independently)');
     expect(markdown).toContain(
       '**Record-merge gate sweep (same record decisions, same labelled pairs, zero extra tokens)**',
     );
@@ -896,6 +948,7 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       'blueprint-rounds-decision-max-value-chars': '48',
       'blueprint-rounds-prompt-style': 'codes',
       'blueprint-rounds-code-hints': '0',
+      'blueprint-rounds-pair-dedupe': '1',
       'blueprint-rounds-design-records': '200',
       'blueprint-rounds-design-max-tokens': '900',
       'blueprint-rounds-seed': '7',
@@ -920,6 +973,7 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       decisionMaxValueChars: 48,
       promptStyle: 'codes',
       codeHints: false,
+      pairDedupe: true,
       designRecords: 200,
       designMaxTokens: 900,
       seed: 7,

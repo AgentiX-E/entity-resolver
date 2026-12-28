@@ -119,6 +119,7 @@ export function blueprintRoundsOptionsFromFlags(
     ...(decisionMaxValueChars === undefined ? {} : { decisionMaxValueChars }),
     ...(promptStyleRaw === undefined ? {} : { promptStyle: promptStyleRaw }),
     codeHints: toggle(readFlag, 'blueprint-rounds-code-hints', true),
+    pairDedupe: toggle(readFlag, 'blueprint-rounds-pair-dedupe', false),
     ...(designRecords === undefined ? {} : { designRecords }),
     ...(designMaxTokens === undefined ? {} : { designMaxTokens }),
     ...(seed === undefined ? {} : { seed }),
