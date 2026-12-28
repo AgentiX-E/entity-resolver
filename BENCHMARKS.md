@@ -2575,7 +2575,7 @@ phone and `lowercase` email passes:
 | Predicted pairs | 180 | 86 | 129 |
 
 At the board's optimal weight cut (10.75) all 180 true pairs sit above every
-negative (min true 10.75, max false 6.28); at the default 0.5 probability cut
+negative (min true 10.75, max false 3.60); at the default 0.5 probability cut
 the board reads 0.9254 because shared-organisation/same-city negatives carry a
 strong organisation weight. Zero tokens. Local score/blocking ablations (the
 same F1-optimal cut protocol; 6,484 candidates):
