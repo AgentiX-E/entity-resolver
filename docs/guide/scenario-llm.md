@@ -260,6 +260,60 @@ cause? }` — so the audit can attribute a pair to `above-recovered` instead of
 independent reviewer's answers travel the same way in
 `outcome.reviewerOpinions`.
 
+## Blueprint-style rule distillation
+
+The gate spends tokens per boundary pair. A different split, after Tang and
+Kejriwal's *Blueprint* (arXiv:2612.38044), spends **one** hosted "design"
+call per dataset and executes the result locally with zero further tokens:
+the model writes an identity card and a deterministic rule policy over the
+shipped comparators, and a local evaluator runs the rules on every pair.
+
+```typescript
+import {
+  createLLMProvider,
+  distillRulePolicy,
+  evaluateRulePolicy,
+} from '@agentix-e/entity-resolver';
+
+const provider = createLLMProvider({
+  kind: 'deepseek',
+  model: 'deepseek-chat',
+  apiKey: process.env['DEEPSEEK_API_KEY']!,
+});
+
+const { policy, usage } = await distillRulePolicy(provider, {
+  records, // raw records; pseudonymized before anything leaves the process
+  pairs, // optional unlabeled near-duplicate evidence pairs
+  maxRecords: 400,
+  maxPairs: 100,
+  seed: 20261228,
+  maxTokens: 2000,
+});
+
+const verdict = evaluateRulePolicy(policy, left, right, baseProbability);
+// verdict.probability, verdict.firedRule, verdict.verdict
+```
+
+What leaves the machine is pseudonymized: `pseudonymizeSample` substitutes
+every Unicode letter and numeric character with a same-script, same-case
+character under a seeded derangement, so lengths, punctuation and shared
+prefixes survive. `assertPseudonymizedLeakFree` enforces the paper's Eq. (2)
+at token level per record (or both sides of a pair) — a substring inside a
+longer synthetic token is not a leak — and the sample retries a derived seed
+if a synthetic token collides with an original token.
+
+The arm is measured, not assumed, and it is a **negative result** on the
+current boards: on OpenSanctions it only ties the zero-token base (0.9437 best
+F1 on analyst, 0.9179 vs 0.9163 at the fixed 0.5 cut; 0.9470 / 0.9112 on
+script_eval) for $0.17–$0.21 per design call, and on TGTM it drops best
+accuracy from 0.8475 to 0.6913 (rank 20 of 21). Replaying the saved policy
+under 14 band, gate and logit overlays never beats the base: rules over the
+same comparisons the calibrated pipeline already uses add no evidence. The
+documented reason is structural — Blueprint's execution is a local *model*
+applying the identity card in record and entity rounds, not a threshold list.
+The API is exported and the benchmark arm stays opt-in and off by default;
+the product default is unchanged. See `BENCHMARKS.md` for the full tables.
+
 ## Why not a score band
 
 The obvious design is "send pairs scoring between 0.3 and 0.7". It is wrong for a

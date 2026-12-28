@@ -1,0 +1,765 @@
+{
+  "datasetUrl": "https://thegtmdirectory.com/data/company-matching/company-matching-pairs.json",
+  "edition": "2026-10",
+  "pairs": 1700,
+  "testPairs": 1600,
+  "recentRenamePairs": 100,
+  "positives": 800,
+  "summary": {
+    "bestAccuracy": 0.8475,
+    "bestPrecision": 0.8286052009456265,
+    "bestRecall": 0.87625,
+    "bestF1": 0.8517618469015796,
+    "atHalf": {
+      "accuracy": 0.7575,
+      "precision": 0.6778929188255614,
+      "recall": 0.98125,
+      "f1": 0.8018386108273748,
+      "truePositives": 785,
+      "falsePositives": 373,
+      "falseNegatives": 15,
+      "trueNegatives": 427
+    },
+    "recentRenameRecall": 1,
+    "withoutAliasAccuracy": 0.8770833333333333,
+    "groupAccuracy": {
+      "brand vs legal name": 0.92,
+      "renamed company": 1,
+      "alias": 0.58125,
+      "look-alike name": 0.7897058823529411,
+      "random pair": 0.9833333333333333
+    },
+    "groupPairs": {
+      "brand vs legal name": 400,
+      "renamed company": 240,
+      "alias": 160,
+      "look-alike name": 680,
+      "random pair": 120
+    }
+  },
+  "comparisons": [
+    "name:org_ensemble",
+    "city:levenshtein",
+    "city_ensemble:ensemble",
+    "region:levenshtein"
+  ],
+  "lambda": 0.7027785243572297,
+  "wallMs": 5030,
+  "methods": [
+    {
+      "name": "GPT-6.1 Sol",
+      "family": "Frontier LLM",
+      "accuracy": 0.9637,
+      "precision": 0.9934,
+      "recall": 0.9337,
+      "costPer1000USD": 0.326049,
+      "ranked": true
+    },
+    {
+      "name": "Gemini 4 Argon",
+      "family": "Frontier LLM",
+      "accuracy": 0.9569,
+      "precision": 0.9946,
+      "recall": 0.9187,
+      "costPer1000USD": 0.252004,
+      "ranked": true
+    },
+    {
+      "name": "Claude Opus 5.5",
+      "family": "Frontier LLM",
+      "accuracy": 0.9413,
+      "precision": 0.9986,
+      "recall": 0.8838,
+      "costPer1000USD": 1.038302,
+      "ranked": true
+    },
+    {
+      "name": "GPT-6 Luna",
+      "family": "Small LLM",
+      "accuracy": 0.9012,
+      "precision": 0.9938,
+      "recall": 0.8075,
+      "costPer1000USD": 0.028975,
+      "ranked": true
+    },
+    {
+      "name": "Grok 4.7",
+      "family": "Frontier LLM",
+      "accuracy": 0.8875,
+      "precision": 0.9984,
+      "recall": 0.7762,
+      "costPer1000USD": 1.133176,
+      "ranked": true
+    },
+    {
+      "name": "Claude Haiku 5.5",
+      "family": "Small LLM",
+      "accuracy": 0.8706,
+      "precision": 0.9917,
+      "recall": 0.7475,
+      "costPer1000USD": 0.034109,
+      "ranked": true
+    },
+    {
+      "name": "Voyage rerank-3-lite",
+      "family": "Reranker",
+      "accuracy": 0.8681,
+      "precision": 0.8436,
+      "recall": 0.9038,
+      "costPer1000USD": 0.000376,
+      "ranked": true
+    },
+    {
+      "name": "Gemini 3.5 Flash-Lite",
+      "family": "Small LLM",
+      "accuracy": 0.865,
+      "precision": 0.9983,
+      "recall": 0.7312,
+      "costPer1000USD": 0.051474,
+      "ranked": true
+    },
+    {
+      "name": "Voyage rerank-3",
+      "family": "Reranker",
+      "accuracy": 0.8644,
+      "precision": 0.8851,
+      "recall": 0.8375,
+      "costPer1000USD": 0.000939,
+      "ranked": true
+    },
+    {
+      "name": "Jev 1.14",
+      "family": "Jev",
+      "accuracy": 0.8475,
+      "precision": 0.929,
+      "recall": 0.7525,
+      "costPer1000USD": 0.014388,
+      "ranked": true
+    },
+    {
+      "name": "Logistic regression",
+      "family": "Classic ML",
+      "accuracy": 0.8469,
+      "precision": 0.8675,
+      "recall": 0.8187,
+      "costPer1000USD": 0,
+      "ranked": true
+    },
+    {
+      "name": "DeepSeek V4.1 Flash",
+      "family": "Open model",
+      "accuracy": 0.8462,
+      "precision": 0.9014,
+      "recall": 0.7775,
+      "costPer1000USD": 0.127489,
+      "ranked": false
+    },
+    {
+      "name": "Voyage 4",
+      "family": "Embedding",
+      "accuracy": 0.8375,
+      "precision": 0.823,
+      "recall": 0.86,
+      "costPer1000USD": 0.000432,
+      "ranked": true
+    },
+    {
+      "name": "gemini-embedding-2",
+      "family": "Embedding",
+      "accuracy": 0.8206,
+      "precision": 0.7931,
+      "recall": 0.8675,
+      "costPer1000USD": 0.001372,
+      "ranked": true
+    },
+    {
+      "name": "OpenAI text-embedding-3-large",
+      "family": "Embedding",
+      "accuracy": 0.8125,
+      "precision": 0.7914,
+      "recall": 0.8488,
+      "costPer1000USD": 0.000935,
+      "ranked": true
+    },
+    {
+      "name": "Voyage 4 lite",
+      "family": "Embedding",
+      "accuracy": 0.8031,
+      "precision": 0.8005,
+      "recall": 0.8075,
+      "costPer1000USD": 0.000144,
+      "ranked": true
+    },
+    {
+      "name": "OpenAI text-embedding-3-small",
+      "family": "Embedding",
+      "accuracy": 0.7881,
+      "precision": 0.7921,
+      "recall": 0.7812,
+      "costPer1000USD": 0.000144,
+      "ranked": true
+    },
+    {
+      "name": "Token-set similarity",
+      "family": "String similarity",
+      "accuracy": 0.7725,
+      "precision": 0.9192,
+      "recall": 0.5975,
+      "costPer1000USD": 0,
+      "ranked": true
+    },
+    {
+      "name": "Jaro-Winkler similarity",
+      "family": "String similarity",
+      "accuracy": 0.7094,
+      "precision": 0.8798,
+      "recall": 0.485,
+      "costPer1000USD": 0,
+      "ranked": true
+    },
+    {
+      "name": "Exact name match",
+      "family": "Rule",
+      "accuracy": 0.7006,
+      "precision": 0.9938,
+      "recall": 0.4037,
+      "costPer1000USD": 0,
+      "ranked": true
+    },
+    {
+      "name": "Domain match",
+      "family": "Rule",
+      "accuracy": 0.6544,
+      "precision": 0.9524,
+      "recall": 0.325,
+      "costPer1000USD": 0,
+      "ranked": true
+    }
+  ],
+  "ruleDistill": {
+    "provider": "deepseek",
+    "model": "deepseek-chat",
+    "designRecords": 400,
+    "designPairs": 100,
+    "replacedValues": 1452,
+    "leakFree": true,
+    "rules": 24,
+    "conditions": 48,
+    "ruleLines": [
+      "name token_set >= 0.95 AND city exact >= 1 AND region exact >= 1 -> match (0.97)",
+      "name token_set >= 0.95 AND city exact >= 1 -> match (0.95)",
+      "name token_set >= 0.95 AND region exact >= 1 -> match (0.93)",
+      "name token_set >= 0.95 -> match (0.9)",
+      "name token_sort >= 0.9 AND city exact >= 1 AND region exact >= 1 -> match (0.92)",
+      "name token_sort >= 0.9 AND city exact >= 1 -> match (0.88)",
+      "name token_sort >= 0.9 AND region exact >= 1 -> match (0.86)",
+      "name token_sort >= 0.9 -> match (0.82)",
+      "name jaro_winkler >= 0.92 AND city exact >= 1 AND region exact >= 1 -> match (0.9)",
+      "name jaro_winkler >= 0.92 AND city exact >= 1 -> match (0.86)",
+      "name jaro_winkler >= 0.92 AND region exact >= 1 -> match (0.84)",
+      "name jaro_winkler >= 0.92 -> match (0.8)",
+      "name token_set >= 0.8 AND city exact >= 1 AND region exact >= 1 -> match (0.85)",
+      "name token_set >= 0.8 AND city exact >= 1 -> match (0.8)",
+      "name token_set >= 0.8 AND region exact >= 1 -> match (0.78)",
+      "name token_set >= 0.8 -> match (0.72)",
+      "name token_sort >= 0.75 AND city exact >= 1 AND region exact >= 1 -> match (0.78)",
+      "name token_sort >= 0.75 AND city exact >= 1 -> match (0.74)",
+      "name token_sort >= 0.75 AND region exact >= 1 -> match (0.72)",
+      "name token_sort >= 0.75 -> match (0.68)",
+      "name token_set <= 0.35 AND city exact >= 1 AND region exact >= 1 -> no_match (0.8)",
+      "name token_set <= 0.35 AND city exact >= 1 -> no_match (0.75)",
+      "name token_set <= 0.35 AND region exact >= 1 -> no_match (0.72)",
+      "name token_set <= 0.35 -> no_match (0.65)"
+    ],
+    "identityCard": "Two records refer to the same entity when their names are near-identical after normalization (punctuation, spacing, and trailing legal-form tokens ignored) and any shared city/region/domain fields are consistent; small token insertions or substitutions in the name are tolerated only when the city and region also agree.",
+    "policy": {
+      "identityCard": "Two records refer to the same entity when their names are near-identical after normalization (punctuation, spacing, and trailing legal-form tokens ignored) and any shared city/region/domain fields are consistent; small token insertions or substitutions in the name are tolerated only when the city and region also agree.",
+      "rules": [
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.95
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.97
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.95
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.95
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.95
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.93
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.95
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_sort",
+              "operator": ">=",
+              "threshold": 0.9
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.92
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_sort",
+              "operator": ">=",
+              "threshold": 0.9
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.88
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_sort",
+              "operator": ">=",
+              "threshold": 0.9
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.86
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_sort",
+              "operator": ">=",
+              "threshold": 0.9
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.82
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "jaro_winkler",
+              "operator": ">=",
+              "threshold": 0.92
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.9
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "jaro_winkler",
+              "operator": ">=",
+              "threshold": 0.92
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.86
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "jaro_winkler",
+              "operator": ">=",
+              "threshold": 0.92
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.84
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "jaro_winkler",
+              "operator": ">=",
+              "threshold": 0.92
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.8
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.8
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.85
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.8
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.8
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.8
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.78
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": ">=",
+              "threshold": 0.8
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.72
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_sort",
+              "operator": ">=",
+              "threshold": 0.75
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.78
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_sort",
+              "operator": ">=",
+              "threshold": 0.75
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.74
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_sort",
+              "operator": ">=",
+              "threshold": 0.75
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.72
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_sort",
+              "operator": ">=",
+              "threshold": 0.75
+            }
+          ],
+          "verdict": "match",
+          "confidence": 0.68
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": "<=",
+              "threshold": 0.35
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "no_match",
+          "confidence": 0.8
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": "<=",
+              "threshold": 0.35
+            },
+            {
+              "field": "city",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "no_match",
+          "confidence": 0.75
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": "<=",
+              "threshold": 0.35
+            },
+            {
+              "field": "region",
+              "comparator": "exact",
+              "operator": ">=",
+              "threshold": 1
+            }
+          ],
+          "verdict": "no_match",
+          "confidence": 0.72
+        },
+        {
+          "when": [
+            {
+              "field": "name",
+              "comparator": "token_set",
+              "operator": "<=",
+              "threshold": 0.35
+            }
+          ],
+          "verdict": "no_match",
+          "confidence": 0.65
+        }
+      ],
+      "defaultVerdict": "pass",
+      "defaultConfidence": 0.5
+    },
+    "firedPairs": 1595,
+    "firedMatch": 772,
+    "firedNoMatch": 823,
+    "passedPairs": 105,
+    "ruleHits": [
+      0,
+      1,
+      0,
+      53,
+      34,
+      6,
+      6,
+      237,
+      8,
+      3,
+      0,
+      92,
+      0,
+      0,
+      0,
+      0,
+      52,
+      20,
+      5,
+      255,
+      179,
+      53,
+      8,
+      583
+    ],
+    "promptTokens": 19742,
+    "completionTokens": 1421,
+    "costUSD": 0.00118941,
+    "bestAccuracy": 0.69125,
+    "bestPrecision": 0.78125,
+    "bestRecall": 0.53125,
+    "bestF1": 0.6324404761904762,
+    "atHalf": {
+      "accuracy": 0.631875,
+      "precision": 0.631055900621118,
+      "recall": 0.635,
+      "f1": 0.6330218068535826,
+      "truePositives": 508,
+      "falsePositives": 297,
+      "falseNegatives": 292,
+      "trueNegatives": 503
+    },
+    "recentRenameRecall": 0.32,
+    "withoutAliasAccuracy": 0.7368055555555556,
+    "rank": 20
+  }
+}

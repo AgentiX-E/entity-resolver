@@ -5776,6 +5776,112 @@ its boundary band holds):
 
 ---
 
+## Blueprint-style rule distillation (one design call, zero-token execution)
+
+The boundary gate asks a model about every pair at the margin. A second
+question is whether one hosted *design* call can replace the per-pair gate with
+deterministic local rules. This follows the separation proposed by Tang and
+Kejriwal, *Pseudonymized entity resolution with large language models*
+(Blueprint, arXiv:2612.38044): a hosted model designs the resolution from
+pseudonymized records and the execution stays local and token-free.
+
+The shipped arm (`packages/entity-resolver/src/pipeline/rule-distill.ts`,
+exported from `@agentix-e/entity-resolver`) adapts that separation to a
+zero-token executor:
+
+- **Form-preserving pseudonymization** (`Pseudonymizer`, `pseudonymizeSample`):
+  every Unicode letter and numeric character is substituted by a character of
+  the same script, case and class under a seeded derangement (ASCII upper /
+  lower / digit, Han, hiragana, katakana, hangul, Latin Extended, Greek,
+  Cyrillic, Arabic, Hebrew, Armenian, Devanagari, Bengali, Tamil, Thai,
+  Georgian, Ethiopic; other scripts fall back to a same-case letter). Lengths,
+  case, punctuation and shared prefixes survive, so the design model sees
+  equality and difference structure while no real value leaves the process.
+- **Token-level leak validation** (`assertPseudonymizedLeakFree`): the
+  intersection of outgoing tokens with the original identifying tokens (4+
+  characters, or 3+ with a digit) must be empty, case-insensitively; the scope
+  is one record or both sides of one pair, matching Eq. (2) of the paper. A
+  corpus-wide intersection is unsatisfiable under character substitution —
+  with thousands of tokens the expected number of random synthetic tokens
+  matching some original token is about |T|²/26⁴ ≈ 20 per seed, which is why
+  16 global retries failed on the analyst split. When a synthetic token
+  collides inside a unit, `pseudonymizeSample` retries a derived seed (up to
+  16, deterministic, returning the accepted `seed` and `attempts`).
+- **One design call** (`distillRulePolicy`): 400 pseudonymized records, 100
+  unlabelled near-duplicate pairs (lexical Jaccard selection), a field profile,
+  the comparator catalogue and a strict output schema go to
+  `provider.complete` with `maxTokens: 2000` and `temperature: 0`. The reply is
+  parsed and validated strictly (`parseRulePolicy`, `parseRulePolicyResponse`):
+  an identity card (at most 2,000 characters) and up to 24 ordered rules, each
+  a conjunction of up to 4 conditions over a shipped comparator or `'@base'`
+  (`score`), with `>=`, `>`, `<=`, `<` and a threshold in [0, 1], a `match` /
+  `no_match` verdict and a confidence in [0.5, 1].
+- **Zero-token execution** (`evaluateRulePolicy`): the first rule whose
+  conditions all hold decides; `match` returns the confidence, `no_match`
+  returns `1 - confidence`, and `defaultVerdict: 'pass'` keeps the base
+  pipeline probability. A missing, null or empty field fails its condition.
+
+**Measured readings.** All boards ran on the dispatch-only
+`Rule-Distillation Arm` workflow (`.github/workflows/rule-distill-arm.yml`,
+7 inputs; `deepseek-chat`, 400 records / 100 pairs / seed 20261228), one
+design call per split:
+
+| Board | Base zero-token | Rule-distilled best | Rule-distilled 0.5 cut | Design cost | Fired / passed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| OpenSanctions analyst | 0.9437 best F1 | **0.9437** (P 0.9459 / R 0.9415) | **0.9179** vs 0.9163 (+0.0016) | 602,906 + 1,440 tok, $0.169 | 988 / 2,012 |
+| OpenSanctions script_eval | 0.9470 best F1 | **0.9470** (P 0.9269 / R 0.9680) | **0.9112** = base | 753,336 + 1,654 tok, $0.212 | 753 / 1,247 |
+| TGTM company-matching | 0.8475 best accuracy | **0.6913** (P 0.7813 / R 0.5313, F1 0.6324) | accuracy 0.6319 | 19,742 + 1,421 tok, $0.0012 | 1,595 / 105 |
+
+- **OpenSanctions: equal at best, noise at the cut.** Both identity cards name
+  the strong identifiers, and all 24 rules on each split are `match` rules
+  (nine identifier equalities plus email on analyst, identifiers plus
+  name/date/address/contact conditions elsewhere). The fired pairs were already
+  above the base decision boundary, so the best-F1 point is identical to 15
+  decimals; the fixed 0.5 cut moves +0.0016 F1 on analyst and by 0 on
+  script_eval. The cost is real: $0.169 and $0.212 for 602,906 and 753,336
+  prompt tokens, because 400 OpenSanctions records and 100 pairs carry long
+  address and alias lists.
+- **TGTM: a 15.6-point loss.** TGTM has no field the base ignores (domain is
+  never populated on both sides of a pair; only name, city and region exist),
+  and the model's name-threshold decision list replaces calibrated
+  Fellegi-Sunter probabilities with arbitrary confidences: best accuracy
+  0.6913, rank 20 of 21 published methods, recent-rename recall 0.3200,
+  without-alias accuracy 0.7368. A repeat run (same inputs, temperature 0)
+  returned a different 24-rule policy and read 0.7081 accuracy, rank 19; the
+  hosted design call is not deterministic even at temperature 0.
+- **No overlay recovers TGTM.** Replaying the saved policy offline on the same
+  scores under 14 fixed application rules — rule probability replacing base
+  inside base bands [0.5, 1], [0.5, 0.9], [0.5, 0.95], [0.3, 0.7], [0.4, 0.6],
+  [0.35, 0.65] or everywhere; opposite-side override (a rule only overrides a
+  base vote on the other side of 0.5); logit combination at weights 0.25, 0.5
+  and 1; hard verdict gates in [0.5, 1], [0.5, 0.9] and [0.5, 0.8] — never
+  exceeds the 0.8475 base (best 0.8475, worst 0.6831). The rules re-express
+  thresholds on the same four name/city/region comparisons the base already
+  calibrates, so they carry no new evidence; this is the same lesson as "why
+  not let the model re-score", now measured for a rule policy.
+- **What Blueprint actually does.** The paper's identity rules are not numeric
+  threshold lists: the design call returns an entity-type classifier plus
+  natural-language identity cards, and a local model (not a deterministic
+  scorer) makes anchored per-record decisions in a record round and an entity
+  round over blocking keys. The deterministic zero-token executor is our
+  adaptation; the negative result locates the gap in semantic execution, not
+  in pseudonymization, whose form-preservation cost is at most about one point
+  of recall in the paper's own ablation.
+- **Cost controls.** Design cost is linear in `--rule-distill-records` and
+  `--rule-distill-pairs` and bounded by `--rule-distill-max-tokens`; repeated
+  identical prompts benefit from the provider's cache rate (the second TGTM
+  call cost $0.0012 against $0.0061 cold, about 5x lower). The arm is opt-in,
+  off by default, and the product default does not change.
+
+Artifacts: `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`,
+`benchmarks/output/opensanctions-analyst-rule-distill-report.{json,md}`,
+`benchmarks/output/opensanctions-script_eval-rule-distill-report.{json,md}`.
+Tests: `packages/entity-resolver/src/__tests__/pipeline/rule-distill.test.ts`
+(30 tests; `rule-distill.ts` 100/100/100/100 coverage) and
+`benchmarks/__tests__/rule-distill.test.ts` (10 tests).
+
+---
+
 ## Merge policy on the multi-class grid
 
 Connected components and greedy one-to-one matching read the same scored pairs
