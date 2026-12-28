@@ -32,7 +32,7 @@ import type { ILogger } from '../interfaces/ILogger.js';
 import { LLMError } from '../errors/hierarchy.js';
 import { pairKey } from '../matching/sql-comparison.js';
 import { scoreWithLLM } from '../llm/scorer.js';
-import type { LLMProviderKind, LLMScorerResult, NeutralCause } from '../llm/scorer.js';
+import type { LLMProviderKind, LLMScorerResult, NeutralCause, PromptStyle } from '../llm/scorer.js';
 import {
   acceptancePolicyOverrules,
   rejectionPolicyOverrules,
@@ -160,6 +160,17 @@ export interface BoundaryGateConfig {
   readonly model?: string;
   /** Base URL override for OpenAI-compatible gateways. */
   readonly apiBaseUrl?: string;
+  /**
+   * Framing of the gate's pair prompt (default: `'similarity'`).
+   *
+   * `'anchored'` uses an identity card distilled by the design call as the
+   * definition of a match, so the design step and the gate agree on what a
+   * match is. `'conflict'` is the contradiction-detection framing. Both keep
+   * the same numeric score contract as the default prompt.
+   */
+  readonly promptStyle?: PromptStyle;
+  /** Identity card that anchors the `'anchored'` prompt style (required then). */
+  readonly identityCard?: string;
   /**
    * Pairs read just *below* `threshold`, closest to the cut first (default: 0).
    *
@@ -853,6 +864,14 @@ export async function runBoundaryGate(
   if (!config.apiKey) {
     throw new LLMError('BoundaryGateConfig.apiKey is required for boundary gating');
   }
+  if (
+    config.promptStyle === 'anchored' &&
+    (config.identityCard === undefined || config.identityCard.trim().length === 0)
+  ) {
+    throw new LLMError(
+      "BoundaryGateConfig.identityCard is required for the 'anchored' prompt style",
+    );
+  }
   if (!Number.isInteger(pairsPerPrompt) || pairsPerPrompt < 1) {
     throw new LLMError(
       `BoundaryGateConfig.pairsPerPrompt must be a positive integer, got ${pairsPerPrompt}`,
@@ -982,6 +1001,8 @@ export async function runBoundaryGate(
       ? {}
       : { circuitBreakerThreshold: config.circuitBreakerThreshold }),
     ...(config.pairsPerPrompt === undefined ? {} : { pairsPerPrompt: config.pairsPerPrompt }),
+    ...(config.promptStyle === undefined ? {} : { promptStyle: config.promptStyle }),
+    ...(config.identityCard === undefined ? {} : { identityCard: config.identityCard }),
   };
 
   for (let start = 0; start < promptPairs.length; start += REQUESTS_PER_BATCH) {

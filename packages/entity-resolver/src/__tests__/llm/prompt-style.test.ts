@@ -104,3 +104,73 @@ describe('the conflict prompt style', () => {
     expect(results[0]?.neutralCause).toBeUndefined();
   });
 });
+
+describe('the anchored prompt style', () => {
+  const CARD = 'Two records are the same company when the domain and the registered name agree.';
+
+  it('anchors a single-pair decision on the identity card', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'anchored',
+      identityCard: CARD,
+    });
+    const prompt = prompts[0]!;
+    expect(prompt).toContain(CARD);
+    expect(prompt).toContain('identity card');
+    expect(prompt).toContain('Score: 1 = same entity under the identity card');
+    expect(prompt).toContain('name: Acme Widget');
+    expect(prompt).not.toContain('Are these the same entity?');
+  });
+
+  it('carries the identity card into the batched anchored prompt', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS, RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      pairsPerPrompt: 2,
+      promptStyle: 'anchored',
+      identityCard: CARD,
+    });
+    const prompt = prompts[0]!;
+    expect(prompt).toContain(CARD);
+    expect(prompt).toContain('Apply this identity card');
+    expect(prompt).toContain('"pair": 1');
+  });
+
+  it('requires a non-empty identity card for the anchored style', async () => {
+    const prompts = stubPrompts();
+    await expect(
+      scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+        apiKey: 'k',
+        maxRetries: 0,
+        retryBaseMs: 0,
+        promptStyle: 'anchored',
+      }),
+    ).rejects.toThrow(/identityCard is required/);
+    await expect(
+      scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+        apiKey: 'k',
+        maxRetries: 0,
+        retryBaseMs: 0,
+        promptStyle: 'anchored',
+        identityCard: '   ',
+      }),
+    ).rejects.toThrow(/identityCard is required/);
+    expect(prompts).toHaveLength(0);
+  });
+
+  it('keeps the card out of the other prompt styles', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      identityCard: CARD,
+    });
+    expect(prompts[0]).not.toContain(CARD);
+  });
+});

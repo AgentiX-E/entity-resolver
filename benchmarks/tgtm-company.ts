@@ -10,6 +10,7 @@
  */
 import { gateOptionsFromFlags } from './suites/pairwise-board.js';
 import { ruleDistillOptionsFromFlags } from './lib/rule-distill-arm.js';
+import { blueprintSemanticOptionsFromFlags } from './lib/blueprint-semantic-arm.js';
 import { publishedRank, runAndWriteTgtmCompanySuite } from './suites/tgtm-company.js';
 
 const dataArg = process.argv.find((arg) => arg.startsWith('--data='));
@@ -18,9 +19,11 @@ const dataRoot = dataArg === undefined ? undefined : dataArg.slice('--data='.len
 try {
   const gate = gateOptionsFromFlags();
   const ruleDistill = ruleDistillOptionsFromFlags();
+  const blueprintSemantic = blueprintSemanticOptionsFromFlags();
   const report = await runAndWriteTgtmCompanySuite(dataRoot, {
     ...(gate === undefined ? {} : { gate }),
     ...(ruleDistill === undefined ? {} : { ruleDistill }),
+    ...(blueprintSemantic === undefined ? {} : { blueprintSemantic }),
   });
   const s = report.summary;
   const rankedMethods = report.methods.filter((method) => method.ranked).length;
@@ -38,6 +41,15 @@ try {
         `${rd.firedPairs} pairs decided by a rule (${rd.firedMatch} match / ${rd.firedNoMatch} no_match), ` +
         `${rd.promptTokens} + ${rd.completionTokens} tokens = $${rd.costUSD.toFixed(6)}; ` +
         `rule accuracy ${rd.bestAccuracy.toFixed(4)} (rank ${rd.rank}), 0.5 accuracy ${rd.atHalf.accuracy.toFixed(4)}`,
+    );
+  }
+  if (report.blueprintSemantic !== undefined) {
+    const b = report.blueprintSemantic;
+    console.log(
+      `TGTM blueprint semantic execution: ${b.evaluated} of ${b.candidates} boundary candidates ` +
+        `evaluated by ${b.provider}/${b.model} (anchored prompt), ` +
+        `${b.promptTokens} + ${b.completionTokens} tokens = $${b.costUSD.toFixed(6)}; ` +
+        `accuracy ${b.bestAccuracy.toFixed(4)} (rank ${b.rank}), 0.5 accuracy ${b.atHalf.accuracy.toFixed(4)}`,
     );
   }
   if (report.gate !== undefined) {

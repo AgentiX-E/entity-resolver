@@ -11,9 +11,13 @@ import {
   parseRulePolicyResponse,
   evaluateRulePolicy,
   distillRulePolicy,
+  projectRecord,
   RULE_DISTILL_MAX_CARD_CHARS,
   RULE_DISTILL_MAX_CONDITIONS,
   RULE_DISTILL_MAX_RULES,
+  RULE_DISTILL_DEFAULT_MAX_VALUE_CHARS,
+  RULE_DISTILL_DEFAULT_MAX_ARRAY_ITEMS,
+  RULE_DISTILL_DEFAULT_MAX_PAYLOAD_CHARS,
 } from '../../index.js';
 import type {
   DistilledRulePolicy,
@@ -363,6 +367,158 @@ describe('buildRuleDistillationPrompt', () => {
     const prompt = buildRuleDistillationPrompt(sample);
     const payload = JSON.parse(prompt.user.split('\n')[1]!) as { nearDuplicatePairs: unknown[] };
     expect(payload.nearDuplicatePairs).toEqual([]);
+  });
+});
+
+describe('design payload projection', () => {
+  function promptStub(content: string): { provider: LLMProvider; requests: LLMRequest[] } {
+    const requests: LLMRequest[] = [];
+    return {
+      requests,
+      provider: {
+        id: 'stub',
+        model: 'stub-model',
+        complete: (request: LLMRequest) => {
+          requests.push(request);
+          return Promise.resolve({
+            content,
+            usage: { promptTokens: 11, completionTokens: 22 },
+            model: 'stub-model',
+            finishReason: 'stop',
+          });
+        },
+      },
+    };
+  }
+
+  it('truncates strings by code points, caps arrays and recurses into objects', () => {
+    const projected = projectRecord(
+      {
+        title: 'A'.repeat(200),
+        tags: ['t1', 't2', 't3', 't4', 't5', 't6'],
+        count: 42,
+        ratio: 0.5,
+        flag: true,
+        empty: null,
+        emoji: '😀😀😀😀😀',
+        nested: { note: 'B'.repeat(100), list: [1, 2, 3, 4, 5] },
+      },
+      { maxValueChars: 10, maxArrayItems: 3 },
+    );
+    expect(projected.title).toBe('AAAAAAAAAA');
+    expect(projected.tags).toEqual(['t1', 't2', 't3']);
+    expect(projected.count).toBe(42);
+    expect(projected.ratio).toBe(0.5);
+    expect(projected.flag).toBe(true);
+    expect(projected.empty).toBeNull();
+    const nested = projected.nested as { note: string; list: number[] };
+    expect(nested.note).toBe('BBBBBBBBBB');
+    expect(nested.list).toEqual([1, 2, 3]);
+
+    const shortEmoji = projectRecord({ emoji: '😀😀😀😀😀' }, { maxValueChars: 3 });
+    expect(shortEmoji.emoji).toBe('😀😀😀');
+    expect((shortEmoji.emoji as string).length).toBe(6);
+  });
+
+  it('keeps only the allowlisted fields, in allowlist order, and applies the default caps', () => {
+    const projected = projectRecord(
+      {
+        name: 'Alpha Inc',
+        domain: 'alpha.example',
+        notes: 'X'.repeat(500),
+        list: Array.from({ length: 10 }, (_, index) => index),
+      },
+      { fields: ['name', 'unknown', 'notes', 'list'] },
+    );
+    expect(Object.keys(projected)).toEqual(['name', 'notes', 'list']);
+    expect((projected.notes as string).length).toBe(RULE_DISTILL_DEFAULT_MAX_VALUE_CHARS);
+    expect((projected.list as number[]).length).toBe(RULE_DISTILL_DEFAULT_MAX_ARRAY_ITEMS);
+  });
+
+  it('rejects invalid projection limits and empty field allowlists before any call', async () => {
+    const stub = promptStub(JSON.stringify(VALID_POLICY));
+    for (const [option, pattern] of [
+      [{ maxValueChars: 0 }, /maxValueChars must be a positive integer/],
+      [{ maxValueChars: 1.5 }, /maxValueChars must be a positive integer/],
+      [{ maxArrayItems: -1 }, /maxArrayItems must be a positive integer/],
+      [{ maxPayloadChars: 0 }, /maxPayloadChars must be a positive integer/],
+      [{ fields: [] }, /fields must list at least one field name/],
+      [{ fields: ['name', '  '] }, /fields must contain non-empty field names/],
+    ] as const) {
+      await expect(
+        distillRulePolicy(stub.provider, { records: [{ name: 'Alpha' }], ...option }),
+      ).rejects.toThrow(pattern);
+    }
+    expect(stub.requests).toHaveLength(0);
+  });
+
+  it('projects before pseudonymizing and trims the payload to its character budget', async () => {
+    const stub = promptStub(JSON.stringify(VALID_POLICY));
+    const records = Array.from({ length: 5 }, (_, index) => ({
+      name: `Company ${index}`,
+      aliases: Array.from({ length: 8 }, (__, alias) => `alias-${index}-${alias}`),
+      notes: 'Z'.repeat(400),
+    }));
+    const pairs = Array.from({ length: 3 }, (_, index) => ({
+      left: { name: `Company ${index}` },
+      right: { name: `Company ${index + 1}` },
+    }));
+    const unbounded = await distillRulePolicy(stub.provider, {
+      records,
+      pairs,
+      fields: ['name', 'aliases'],
+      maxValueChars: 12,
+      maxArrayItems: 2,
+    });
+    expect(unbounded.projection.fields).toBe(2);
+    expect(unbounded.projection.maxValueChars).toBe(12);
+    expect(unbounded.projection.maxArrayItems).toBe(2);
+    expect(unbounded.projection.maxPayloadChars).toBe(RULE_DISTILL_DEFAULT_MAX_PAYLOAD_CHARS);
+    expect(unbounded.projection.droppedRecords).toBe(0);
+    expect(unbounded.projection.droppedPairs).toBe(0);
+    expect(unbounded.projection.withinBudget).toBe(true);
+    expect(unbounded.pseudonymization.records).toBe(5);
+    expect(unbounded.pseudonymization.pairs).toBe(3);
+
+    const promptRequest = stub.requests[0]!;
+    const userPayload = JSON.parse(promptRequest.user.split('\n')[1]!) as {
+      records: Record<string, unknown>[];
+      nearDuplicatePairs: unknown[];
+    };
+    expect(Object.keys(userPayload.records[0]!)).toEqual(['name', 'aliases']);
+    expect((userPayload.records[0]!.aliases as string[]).length).toBe(2);
+    expect(promptRequest.user).not.toContain('Company');
+    expect(promptRequest.user).not.toContain('alias-');
+
+    const budgeted = await distillRulePolicy(promptStub(JSON.stringify(VALID_POLICY)).provider, {
+      records,
+      pairs,
+      fields: ['name', 'aliases'],
+      maxValueChars: 12,
+      maxArrayItems: 2,
+      maxPayloadChars: unbounded.projection.payloadCharacters - 1,
+    });
+    expect(budgeted.projection.droppedPairs + budgeted.projection.droppedRecords).toBeGreaterThan(
+      0,
+    );
+    expect(budgeted.projection.payloadCharacters).toBeLessThanOrEqual(
+      unbounded.projection.payloadCharacters - 1,
+    );
+    expect(budgeted.projection.withinBudget).toBe(true);
+    expect(budgeted.pseudonymization.records + budgeted.projection.droppedRecords).toBe(5);
+    expect(budgeted.pseudonymization.pairs + budgeted.projection.droppedPairs).toBe(3);
+
+    const impossible = await distillRulePolicy(promptStub(JSON.stringify(VALID_POLICY)).provider, {
+      records,
+      pairs,
+      fields: ['name', 'aliases'],
+      maxValueChars: 12,
+      maxArrayItems: 2,
+      maxPayloadChars: 1,
+    });
+    expect(impossible.pseudonymization.records).toBe(1);
+    expect(impossible.pseudonymization.pairs).toBe(0);
+    expect(impossible.projection.withinBudget).toBe(false);
   });
 });
 

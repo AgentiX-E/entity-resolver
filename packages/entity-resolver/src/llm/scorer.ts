@@ -24,7 +24,7 @@ import type { ILogger } from '../interfaces/ILogger.js';
 export type LLMProviderKind = 'deepseek' | 'openai' | 'anthropic' | 'ollama' | 'zhipu' | 'custom';
 
 /** How the pair prompt frames the matching question. */
-export type PromptStyle = 'similarity' | 'conflict';
+export type PromptStyle = 'similarity' | 'conflict' | 'anchored';
 
 /** Chain-of-thought switch for providers that expose one. */
 export type ThinkingMode = 'enabled' | 'disabled';
@@ -155,6 +155,17 @@ export interface LLMScorerProviderConfig {
    * stay comparable with the first pass.
    */
   readonly promptStyle?: PromptStyle;
+  /**
+   * Identity card that anchors the `'anchored'` prompt style (required then).
+   *
+   * The card is the one-sentence definition of a match produced by the
+   * rule-distillation design call (`distillRulePolicy`). The anchored prompt
+   * asks the model to apply that definition to the two records instead of
+   * asking whether they are the same entity in the abstract, so the design
+   * call and the per-pair execution stay consistent. It is ignored by the
+   * other styles.
+   */
+  readonly identityCard?: string;
   /**
    * Chain-of-thought switch (default: off on Zhipu, unset elsewhere).
    *
@@ -387,6 +398,13 @@ export async function scoreWithLLM(
     throw new LLMError('LLMScorerConfig.pairsPerPrompt must be a positive integer');
   }
 
+  if (
+    config.promptStyle === 'anchored' &&
+    (config.identityCard === undefined || config.identityCard.trim().length === 0)
+  ) {
+    throw new LLMError("LLMScorerConfig.identityCard is required for the 'anchored' prompt style");
+  }
+
   const { apiBase, model, provider } = resolveProvider(config);
   const maxRetries = config.maxRetries ?? 3;
   const retryBaseMs = config.retryBaseMs ?? 1000;
@@ -434,6 +452,9 @@ export async function scoreWithLLM(
     batchSize: config.batchSize ?? 5,
     pairsPerPrompt,
     promptStyle: config.promptStyle ?? 'similarity',
+    ...(config.promptStyle === 'anchored' && config.identityCard !== undefined
+      ? { identityCard: config.identityCard }
+      : {}),
     // Thinking is off by default on Zhipu and unset everywhere else: the
     // field is described only for providers that define it.
     ...(thinking === undefined ? {} : { thinking }),
@@ -487,12 +508,14 @@ async function processBatches(
               records[group[0]!.leftId] ?? {},
               records[group[0]!.rightId] ?? {},
               state.promptStyle,
+              state.identityCard,
             )
           : buildBatchedPairPrompt(
               group.map(
                 (pair) => [records[pair.leftId] ?? {}, records[pair.rightId] ?? {}] as const,
               ),
               state.promptStyle,
+              state.identityCard,
             ),
     }));
 
@@ -602,6 +625,7 @@ interface SharedState {
   batchSize: number;
   pairsPerPrompt: number;
   promptStyle: PromptStyle;
+  identityCard?: string;
   thinking?: ThinkingMode;
   maxRetries: number;
   retryBaseMs: number;
@@ -698,9 +722,25 @@ function buildPairPrompt(
   a: Record<string, unknown>,
   b: Record<string, unknown>,
   style: PromptStyle,
+  identityCard = '',
 ): string {
   const fieldsA = renderFields(a);
   const fieldsB = renderFields(b);
+  if (style === 'anchored') {
+    return `Determine whether these two records refer to the same real-world entity by applying the identity card below as the definition of a match.
+Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
+
+Identity card:
+${identityCard}
+
+Record A:
+${fieldsA}
+
+Record B:
+${fieldsB}
+
+Apply the identity card: Score: 1 = same entity under the identity card, 0 = different entities under it.`;
+  }
   if (style === 'conflict') {
     return `Determine whether these two records refer to the same real-world entity by looking for CONFLICTS, not similarities.
 Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
@@ -739,15 +779,18 @@ Are these the same entity? Score: 1 = definitely same, 0 = definitely different.
 function buildBatchedPairPrompt(
   pairs: readonly (readonly [Record<string, unknown>, Record<string, unknown>])[],
   style: PromptStyle,
+  identityCard = '',
 ): string {
   const blocks = pairs.map(
     ([a, b], index) =>
       `Pair ${index + 1}:\nRecord A:\n${renderFields(a)}\n\nRecord B:\n${renderFields(b)}`,
   );
   const rule =
-    style === 'conflict'
-      ? `For each pair look for CONFLICTS, not similarities.\n${CONFLICT_RULES}\nScore: 1 = no conflict (same entity), 0 = explicit conflict (different entities).`
-      : 'Score: 1 = definitely same, 0 = definitely different.';
+    style === 'anchored'
+      ? `Apply this identity card as the definition of a match:\n${identityCard}\nFor each pair score: 1 = same entity under the identity card, 0 = different entities under it.`
+      : style === 'conflict'
+        ? `For each pair look for CONFLICTS, not similarities.\n${CONFLICT_RULES}\nScore: 1 = no conflict (same entity), 0 = explicit conflict (different entities).`
+        : 'Score: 1 = definitely same, 0 = definitely different.';
 
   return `You are given ${pairs.length} record pairs. For each pair decide whether the two records refer to the same real-world entity.
 Respond with a JSON array only, one object per pair, with the pair number:

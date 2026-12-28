@@ -36,6 +36,11 @@ import {
   type RuleDistillArmOptions,
   type RuleDistillArmReading,
 } from '../lib/rule-distill-arm.js';
+import {
+  applyBlueprintSemantic,
+  type BlueprintSemanticArmOptions,
+  type BlueprintSemanticArmReading,
+} from '../lib/blueprint-semantic-arm.js';
 
 /** Published pairs file (pinned by checksum in the dataset recipe). */
 export const TGTM_PAIRS_URL =
@@ -564,6 +569,18 @@ export interface TgtmRuleDistillReading extends RuleDistillArmReading {
   readonly rank: number;
 }
 
+/** The identity-card anchored semantic execution reading. */
+export interface TgtmBlueprintSemanticReading extends BlueprintSemanticArmReading {
+  readonly bestAccuracy: number;
+  readonly bestPrecision: number;
+  readonly bestRecall: number;
+  readonly bestF1: number;
+  readonly atHalf: TgtmConfusion;
+  readonly recentRenameRecall: number;
+  readonly withoutAliasAccuracy: number;
+  readonly rank: number;
+}
+
 export interface TgtmBoardReport {
   readonly datasetUrl: string;
   readonly edition: string;
@@ -580,6 +597,8 @@ export interface TgtmBoardReport {
   readonly gate?: TgtmGateReading;
   /** Present only when the rule-distillation arm was requested (`--rule-distill=1`). */
   readonly ruleDistill?: TgtmRuleDistillReading;
+  /** Present only when the semantic execution arm was requested (`--blueprint-semantic=1`). */
+  readonly blueprintSemantic?: TgtmBlueprintSemanticReading;
 }
 
 /** Format the neutral causes of one re-ask stage for the report sentence. */
@@ -714,6 +733,28 @@ export function renderTgtmMarkdown(report: TgtmBoardReport): string {
             `recent-rename recall ${report.ruleDistill.recentRenameRecall.toFixed(4)}, without-alias accuracy ${report.ruleDistill.withoutAliasAccuracy.toFixed(4)}.`,
           '',
         ]),
+    ...(report.blueprintSemantic === undefined
+      ? []
+      : [
+          '## Blueprint semantic execution (identity-card anchored boundary)',
+          '',
+          `Identity card: ${report.blueprintSemantic.identityCard}`,
+          '',
+          `Execution: ${report.blueprintSemantic.evaluated} of ${report.blueprintSemantic.candidates} boundary candidates evaluated ` +
+            `by ${report.blueprintSemantic.provider}/${report.blueprintSemantic.model} with the anchored prompt; ` +
+            `the returned score replaces the base probability for those pairs only.`,
+          '',
+          '| Semantic-arm reading | Accuracy | Precision | Recall | F1 |',
+          '| --- | ---: | ---: | ---: | ---: |',
+          `| Best operating point | ${report.blueprintSemantic.bestAccuracy.toFixed(4)} | ${report.blueprintSemantic.bestPrecision.toFixed(4)} | ${report.blueprintSemantic.bestRecall.toFixed(4)} | ${report.blueprintSemantic.bestF1.toFixed(4)} |`,
+          `| Fixed 0.5 probability cut | ${report.blueprintSemantic.atHalf.accuracy.toFixed(4)} | ${report.blueprintSemantic.atHalf.precision.toFixed(4)} | ${report.blueprintSemantic.atHalf.recall.toFixed(4)} | ${report.blueprintSemantic.atHalf.f1.toFixed(4)} |`,
+          '',
+          `Execution cost: ${report.blueprintSemantic.promptTokens} prompt + ${report.blueprintSemantic.completionTokens} completion tokens = ` +
+            `$${report.blueprintSemantic.costUSD.toFixed(6)}; stopped for budget: ${report.blueprintSemantic.stoppedForBudget ? 'yes' : 'no'}; ` +
+            `rank ${report.blueprintSemantic.rank} of ${report.methods.filter((m) => m.ranked).length + 1}; ` +
+            `recent-rename recall ${report.blueprintSemantic.recentRenameRecall.toFixed(4)}, without-alias accuracy ${report.blueprintSemantic.withoutAliasAccuracy.toFixed(4)}.`,
+          '',
+        ]),
     '## Published TGTM methods (edition ' + report.edition + ')',
     '',
     '| Method | Family | Accuracy | Precision | Recall | Cost / 1k (USD) | Ranked |',
@@ -739,6 +780,7 @@ export async function runTgtmCompanyBoard(
   options: {
     readonly gate?: PairwiseGateOptions;
     readonly ruleDistill?: RuleDistillArmOptions;
+    readonly blueprintSemantic?: BlueprintSemanticArmOptions;
   } = {},
 ): Promise<TgtmBoardReport> {
   const pairsPath = path.join(datasetRoot, 'company-matching-pairs.json');
@@ -824,6 +866,44 @@ export async function runTgtmCompanyBoard(
       recentRenameRecall: rdSummary.recentRenameRecall,
       withoutAliasAccuracy: rdSummary.withoutAliasAccuracy,
       rank: publishedRank(rdSummary.bestAccuracy),
+    };
+  }
+  let blueprintSemantic: TgtmBlueprintSemanticReading | undefined;
+  if (options.blueprintSemantic !== undefined) {
+    if (ruleDistill === undefined) {
+      throw new Error(
+        'TGTM blueprint semantic execution needs the identity card of --rule-distill=1 on the same run',
+      );
+    }
+    const outcome = await applyBlueprintSemantic(
+      left,
+      right,
+      scored.map((row) => row.probability),
+      ruleDistill.identityCard,
+      options.blueprintSemantic,
+    );
+    const rows: TgtmScoredPair[] = scored.map((row, index) => {
+      const probability = outcome.probabilities[index]!;
+      if (probability === row.probability) return row;
+      const clamped = Math.min(1 - 1e-12, Math.max(1e-12, probability));
+      return {
+        ...row,
+        probability,
+        weight: Math.log2(clamped / (1 - clamped)),
+      };
+    });
+    const semanticCut = bestTgtmCut(rows);
+    const semanticSummary = summariseTgtmScoring(rows, semanticCut);
+    blueprintSemantic = {
+      ...outcome.reading,
+      bestAccuracy: semanticSummary.bestAccuracy,
+      bestPrecision: semanticSummary.bestPrecision,
+      bestRecall: semanticSummary.bestRecall,
+      bestF1: semanticSummary.bestF1,
+      atHalf: semanticSummary.atHalf,
+      recentRenameRecall: semanticSummary.recentRenameRecall,
+      withoutAliasAccuracy: semanticSummary.withoutAliasAccuracy,
+      rank: publishedRank(semanticSummary.bestAccuracy),
     };
   }
   let gate: TgtmGateReading | undefined;
@@ -1006,6 +1086,7 @@ export async function runTgtmCompanyBoard(
     methods: TGTM_PUBLISHED_METHODS,
     ...(gate === undefined ? {} : { gate }),
     ...(ruleDistill === undefined ? {} : { ruleDistill }),
+    ...(blueprintSemantic === undefined ? {} : { blueprintSemantic }),
   };
 }
 
@@ -1015,6 +1096,7 @@ export async function runAndWriteTgtmCompanySuite(
   options: {
     readonly gate?: PairwiseGateOptions;
     readonly ruleDistill?: RuleDistillArmOptions;
+    readonly blueprintSemantic?: BlueprintSemanticArmOptions;
   } = {},
 ): Promise<TgtmBoardReport> {
   const report = await runTgtmCompanyBoard(datasetRoot, options);

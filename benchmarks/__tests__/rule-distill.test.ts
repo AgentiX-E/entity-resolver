@@ -109,6 +109,50 @@ describe('ruleDistillOptionsFromFlags', () => {
     });
   });
 
+  it('reads projection flags and rejects an empty field allowlist', () => {
+    expect(
+      ruleDistillOptionsFromFlags(
+        reader({
+          'rule-distill': '1',
+          'rule-distill-fields': ' name, domain ',
+          'rule-distill-max-value-chars': '40',
+          'rule-distill-max-payload-chars': '5000',
+        }),
+        { DEEPSEEK_API_KEY: 'ds' },
+      ),
+    ).toEqual({
+      apiKey: 'ds',
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      fields: ['name', 'domain'],
+      maxValueChars: 40,
+      maxPayloadChars: 5000,
+    });
+    expect(() =>
+      ruleDistillOptionsFromFlags(reader({ 'rule-distill': '1', 'rule-distill-fields': '' }), {
+        DEEPSEEK_API_KEY: 'ds',
+      }),
+    ).toThrow(/at least one field/);
+    expect(() =>
+      ruleDistillOptionsFromFlags(
+        reader({ 'rule-distill': '1', 'rule-distill-fields': 'name,,' }),
+        { DEEPSEEK_API_KEY: 'ds' },
+      ),
+    ).toThrow(/at least one field/);
+    expect(() =>
+      ruleDistillOptionsFromFlags(
+        reader({ 'rule-distill': '1', 'rule-distill-max-value-chars': '0' }),
+        { DEEPSEEK_API_KEY: 'ds' },
+      ),
+    ).toThrow(/positive integer/);
+    expect(() =>
+      ruleDistillOptionsFromFlags(
+        reader({ 'rule-distill': '1', 'rule-distill-max-payload-chars': '1.5' }),
+        { DEEPSEEK_API_KEY: 'ds' },
+      ),
+    ).toThrow(/positive integer/);
+  });
+
   it('validates numeric overrides', () => {
     const env = { DEEPSEEK_API_KEY: 'ds' };
     expect(() =>
@@ -381,5 +425,52 @@ describe('rule-distillation rendering', () => {
     expect(markdown).toContain('## Rule distillation (one design call, zero-token execution)');
     expect(markdown).toContain('rank 4 of');
     expect(markdown).toContain('domain exact >= 1 -> match (0.97) — 1 pair(s)');
+  });
+
+  it('renders the blueprint semantic execution section', () => {
+    const scored: TgtmScoredPair[] = [
+      { weight: 9, probability: 0.998, positive: true, group: 'brand vs legal name' },
+      { weight: -3, probability: 0.1, positive: false, group: 'look-alike name' },
+    ];
+    const summary = summariseTgtmScoring(scored, bestTgtmCut(scored));
+    const report: TgtmBoardReport = {
+      datasetUrl: TGTM_PAIRS_URL,
+      edition: TGTM_EDITION,
+      pairs: 1700,
+      testPairs: 2,
+      recentRenamePairs: 0,
+      positives: 1,
+      summary,
+      comparisons: ['name:org_ensemble'],
+      lambda: 0.7,
+      wallMs: 12,
+      methods: TGTM_PUBLISHED_METHODS,
+      blueprintSemantic: {
+        identityCard: 'Same company when the domain and the name agree.',
+        promptStyle: 'anchored',
+        provider: 'deepseek',
+        model: 'deepseek-chat',
+        candidates: 120,
+        evaluated: 120,
+        promptTokens: 9000,
+        completionTokens: 1200,
+        costUSD: 0.0021,
+        stoppedForBudget: false,
+        bestAccuracy: summary.bestAccuracy,
+        bestPrecision: summary.bestPrecision,
+        bestRecall: summary.bestRecall,
+        bestF1: summary.bestF1,
+        atHalf: summary.atHalf,
+        recentRenameRecall: summary.recentRenameRecall,
+        withoutAliasAccuracy: summary.withoutAliasAccuracy,
+        rank: 2,
+      },
+    };
+    const markdown = renderTgtmMarkdown(report);
+    expect(markdown).toContain('## Blueprint semantic execution (identity-card anchored boundary)');
+    expect(markdown).toContain('120 of 120 boundary candidates evaluated');
+    expect(markdown).toContain('deepseek/deepseek-chat');
+    expect(markdown).toContain('rank 2 of');
+    expect(markdown).toContain('stopped for budget: no');
   });
 });

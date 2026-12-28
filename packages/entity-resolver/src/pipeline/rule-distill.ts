@@ -38,6 +38,34 @@ export const RULE_DISTILL_MAX_RULES = 24;
 export const RULE_DISTILL_MAX_CONDITIONS = 4;
 /** Largest identity card the validator accepts (characters). */
 export const RULE_DISTILL_MAX_CARD_CHARS = 2000;
+/** Default per-value character cap of the design payload, in code points. */
+export const RULE_DISTILL_DEFAULT_MAX_VALUE_CHARS = 80;
+/** Default per-array item cap of the design payload. */
+export const RULE_DISTILL_DEFAULT_MAX_ARRAY_ITEMS = 4;
+/** Default serialized payload budget sent to the design model (characters). */
+export const RULE_DISTILL_DEFAULT_MAX_PAYLOAD_CHARS = 160_000;
+
+/** Projection applied to every record before it enters the design sample. */
+export interface RecordProjectionOptions {
+  /** Allowlist of fields to send; omitted keeps every field. */
+  readonly fields?: readonly string[];
+  /** Cap on a string value, in code points (default 80). */
+  readonly maxValueChars?: number;
+  /** Cap on an array value, in items (default 4). */
+  readonly maxArrayItems?: number;
+}
+
+/** What the projection did to the design sample. */
+export interface RuleDistillationProjectionReport {
+  readonly fields: number | null;
+  readonly maxValueChars: number;
+  readonly maxArrayItems: number;
+  readonly maxPayloadChars: number;
+  readonly droppedRecords: number;
+  readonly droppedPairs: number;
+  readonly payloadCharacters: number;
+  readonly withinBudget: boolean;
+}
 
 /** Comparison operator of one rule condition. */
 export type RuleConditionOperator = '>=' | '>' | '<=' | '<';
@@ -104,6 +132,8 @@ export interface RuleDistillationResult {
     readonly pairs: number;
     readonly replacedValues: number;
   };
+  /** What the payload projection kept and dropped before the call. */
+  readonly projection: RuleDistillationProjectionReport;
 }
 
 /** Options of the rule-distillation design call. */
@@ -117,6 +147,14 @@ export interface RuleDistillationOptions {
   readonly seed?: number;
   readonly maxTokens?: number;
   readonly temperature?: number;
+  /** Allowlist of fields sent to the design call; omitted keeps every field. */
+  readonly fields?: readonly string[];
+  /** Cap on a string value sent to the design call, in code points. */
+  readonly maxValueChars?: number;
+  /** Cap on an array value sent to the design call, in items. */
+  readonly maxArrayItems?: number;
+  /** Serialized payload budget, in characters; excess pairs/records are dropped. */
+  readonly maxPayloadChars?: number;
 }
 
 /** Outcome of evaluating a policy on one record pair. */
@@ -499,6 +537,89 @@ export function pseudonymizeSample(
 }
 
 // ═══════════════════════════════════════════════════════════════
+// Design payload projection
+// ═══════════════════════════════════════════════════════════════
+
+function truncateString(value: string, maxChars: number): string {
+  if (value.length <= maxChars) return value;
+  return Array.from(value).slice(0, maxChars).join('');
+}
+
+function truncateUnknown(value: unknown, maxValueChars: number, maxArrayItems: number): unknown {
+  if (typeof value === 'string') return truncateString(value, maxValueChars);
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, maxArrayItems)
+      .map((entry) => truncateUnknown(entry, maxValueChars, maxArrayItems));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const nested: RawRecord = {};
+    for (const [key, entry] of Object.entries(value)) {
+      nested[key] = truncateUnknown(entry, maxValueChars, maxArrayItems);
+    }
+    return nested;
+  }
+  return value;
+}
+
+/**
+ * Project one record onto the bounded design payload: an optional field
+ * allowlist, a per-string code-point cap and a per-array item cap. Numbers,
+ * booleans and null pass through; truncation never cuts a surrogate pair.
+ */
+export function projectRecord(record: RawRecord, options: RecordProjectionOptions = {}): RawRecord {
+  const maxValueChars = options.maxValueChars ?? RULE_DISTILL_DEFAULT_MAX_VALUE_CHARS;
+  const maxArrayItems = options.maxArrayItems ?? RULE_DISTILL_DEFAULT_MAX_ARRAY_ITEMS;
+  const fields = options.fields ?? Object.keys(record);
+  const projected: RawRecord = {};
+  for (const field of fields) {
+    if (!Object.prototype.hasOwnProperty.call(record, field)) continue;
+    projected[field] = truncateUnknown(record[field], maxValueChars, maxArrayItems);
+  }
+  return projected;
+}
+
+function payloadFor(
+  records: readonly RawRecord[],
+  pairs: readonly PseudonymizedPair[],
+): {
+  readonly fields: readonly FieldProfile[];
+  readonly records: readonly RawRecord[];
+  readonly nearDuplicatePairs: readonly PseudonymizedPair[];
+} {
+  return { fields: profileFields(records), records, nearDuplicatePairs: pairs };
+}
+
+function trimToPayloadBudget(
+  records: readonly RawRecord[],
+  pairs: readonly PseudonymizedPair[],
+  maxPayloadChars: number,
+): {
+  readonly records: readonly RawRecord[];
+  readonly pairs: readonly PseudonymizedPair[];
+  readonly payloadCharacters: number;
+  readonly withinBudget: boolean;
+} {
+  let keptRecords = [...records];
+  let keptPairs = [...pairs];
+  let payloadCharacters = JSON.stringify(payloadFor(keptRecords, keptPairs)).length;
+  while (payloadCharacters > maxPayloadChars && keptPairs.length > 0) {
+    keptPairs = keptPairs.slice(0, -1);
+    payloadCharacters = JSON.stringify(payloadFor(keptRecords, keptPairs)).length;
+  }
+  while (payloadCharacters > maxPayloadChars && keptRecords.length > 1) {
+    keptRecords = keptRecords.slice(0, -1);
+    payloadCharacters = JSON.stringify(payloadFor(keptRecords, keptPairs)).length;
+  }
+  return {
+    records: keptRecords,
+    pairs: keptPairs,
+    payloadCharacters,
+    withinBudget: payloadCharacters <= maxPayloadChars,
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
 // Design prompt
 // ═══════════════════════════════════════════════════════════════
 
@@ -549,7 +670,7 @@ export function buildRuleDistillationPrompt(sample: PseudonymizedSample): RuleDi
   const comparators = Object.keys(ALL_SCORERS).join(', ');
   const system = [
     'You design deterministic entity-resolution rules from pseudonymized records.',
-    'Every Unicode letter and numeric character of every value has been replaced by a synthetic character of the same script, case and class; lengths, punctuation, shared prefixes and differences are preserved. Field names are real. Reason about form and structure, never about real-world knowledge of the values.',
+    'Every Unicode letter and numeric character of every value has been replaced by a synthetic character of the same script, case and class; lengths, punctuation, shared prefixes and differences are preserved. Field names are real. Long values, arrays and nested objects may be truncated to bound the payload. Reason about form and structure, never about real-world knowledge of the values.',
     `Available comparators (similarity in [0, 1]): ${comparators}.`,
     "The field '@base' with comparator 'score' is the base pipeline probability.",
     'Return one JSON object only (no markdown, no prose) with this exact shape:',
@@ -562,11 +683,7 @@ export function buildRuleDistillationPrompt(sample: PseudonymizedSample): RuleDi
     `At most ${RULE_DISTILL_MAX_RULES} rules, each with at most ${RULE_DISTILL_MAX_CONDITIONS} conditions; operators are >=, >, <=, <; thresholds are in [0, 1].`,
     'defaultVerdict is "pass" (keep the base probability), "match" or "no_match"; defaultConfidence is in [0.5, 1].',
   ].join('\n');
-  const payload = {
-    fields: profileFields(sample.records),
-    records: sample.records,
-    nearDuplicatePairs: sample.pairs,
-  };
+  const payload = payloadFor(sample.records, sample.pairs);
   const user = [
     'Design the rule policy for this dataset. The near-duplicate pairs were selected by lexical similarity and carry no labels.',
     JSON.stringify(payload),
@@ -834,11 +951,53 @@ export async function distillRulePolicy(
       operation: 'distillRulePolicy',
     });
   }
+  const maxValueChars = options.maxValueChars ?? RULE_DISTILL_DEFAULT_MAX_VALUE_CHARS;
+  const maxArrayItems = options.maxArrayItems ?? RULE_DISTILL_DEFAULT_MAX_ARRAY_ITEMS;
+  const maxPayloadChars = options.maxPayloadChars ?? RULE_DISTILL_DEFAULT_MAX_PAYLOAD_CHARS;
+  for (const [name, value] of [
+    ['maxValueChars', maxValueChars],
+    ['maxArrayItems', maxArrayItems],
+    ['maxPayloadChars', maxPayloadChars],
+  ] as const) {
+    if (!Number.isInteger(value) || value < 1) {
+      throw new ValidationError(`${name} must be a positive integer`, {
+        operation: 'distillRulePolicy',
+      });
+    }
+  }
+  const fields = options.fields;
+  if (fields !== undefined) {
+    if (fields.length === 0) {
+      throw new ValidationError('fields must list at least one field name', {
+        operation: 'distillRulePolicy',
+      });
+    }
+    if (fields.some((field) => field.trim().length === 0)) {
+      throw new ValidationError('fields must contain non-empty field names', {
+        operation: 'distillRulePolicy',
+      });
+    }
+  }
+  const projectionOptions: RecordProjectionOptions = {
+    ...(fields === undefined ? {} : { fields }),
+    maxValueChars,
+    maxArrayItems,
+  };
   const seed = options.seed ?? 1;
-  const sampled = sampleRecords(options.records, maxRecords, seed);
-  const pairs = (options.pairs ?? []).slice(0, maxPairs);
+  const sampled = sampleRecords(options.records, maxRecords, seed).map((record) =>
+    projectRecord(record, projectionOptions),
+  );
+  const pairs = (options.pairs ?? []).slice(0, maxPairs).map((pair) => ({
+    left: projectRecord(pair.left, projectionOptions),
+    right: projectRecord(pair.right, projectionOptions),
+  }));
   const sample = pseudonymizeSample({ records: sampled, pairs }, seed);
-  const prompt = buildRuleDistillationPrompt(sample);
+  const trimmed = trimToPayloadBudget(sample.records, sample.pairs, maxPayloadChars);
+  const prompt = buildRuleDistillationPrompt({
+    ...sample,
+    records: trimmed.records,
+    pairs: trimmed.pairs,
+  });
   const response = await provider.complete({
     system: prompt.system,
     user: prompt.user,
@@ -853,9 +1012,19 @@ export async function distillRulePolicy(
     ...(response.finishReason === undefined ? {} : { finishReason: response.finishReason }),
     promptCharacters: prompt.system.length + prompt.user.length,
     pseudonymization: {
-      records: sample.records.length,
-      pairs: sample.pairs.length,
+      records: trimmed.records.length,
+      pairs: trimmed.pairs.length,
       replacedValues: sample.replacedValues,
+    },
+    projection: {
+      fields: fields === undefined ? null : fields.length,
+      maxValueChars,
+      maxArrayItems,
+      maxPayloadChars,
+      droppedRecords: sample.records.length - trimmed.records.length,
+      droppedPairs: sample.pairs.length - trimmed.pairs.length,
+      payloadCharacters: trimmed.payloadCharacters,
+      withinBudget: trimmed.withinBudget,
     },
   };
 }

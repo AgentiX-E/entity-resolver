@@ -18,6 +18,12 @@ export interface RuleDistillArmOptions {
   readonly maxPairs?: number;
   readonly seed?: number;
   readonly maxTokens?: number;
+  /** Allowlist of fields sent to the design call (comma-separated on the CLI). */
+  readonly fields?: readonly string[];
+  /** Per-string cap of the design payload, in code points. */
+  readonly maxValueChars?: number;
+  /** Serialized payload budget of the design call, in characters. */
+  readonly maxPayloadChars?: number;
 }
 
 /** Everything the design call spent and did, independent of the board metric. */
@@ -42,6 +48,12 @@ export interface RuleDistillArmReading {
   readonly promptTokens: number;
   readonly completionTokens: number;
   readonly costUSD: number;
+  /** Serialized payload characters sent to the design call (when reported). */
+  readonly payloadCharacters?: number;
+  /** Records dropped to respect the payload budget (when reported). */
+  readonly droppedDesignRecords?: number;
+  /** Pairs dropped to respect the payload budget (when reported). */
+  readonly droppedDesignPairs?: number;
 }
 
 export interface RuleDistillArmEvaluation {
@@ -120,6 +132,16 @@ export function ruleDistillOptionsFromFlags(
   const maxRecords = positiveInteger(readFlag, 'rule-distill-records');
   const maxPairs = positiveInteger(readFlag, 'rule-distill-pairs');
   const maxTokens = positiveInteger(readFlag, 'rule-distill-max-tokens');
+  const maxValueChars = positiveInteger(readFlag, 'rule-distill-max-value-chars');
+  const maxPayloadChars = positiveInteger(readFlag, 'rule-distill-max-payload-chars');
+  const fieldsRaw = readFlag('rule-distill-fields');
+  let fields: string[] | undefined;
+  if (fieldsRaw !== undefined) {
+    fields = fieldsRaw.split(',').map((field) => field.trim());
+    if (fields.length === 0 || fields.some((field) => field.length === 0)) {
+      throw new Error(`--rule-distill-fields must list at least one field, got "${fieldsRaw}"`);
+    }
+  }
   const seedRaw = readFlag('rule-distill-seed');
   const seed = (() => {
     if (seedRaw === undefined) return undefined;
@@ -138,6 +160,9 @@ export function ruleDistillOptionsFromFlags(
     ...(maxPairs === undefined ? {} : { maxPairs }),
     ...(seed === undefined ? {} : { seed }),
     ...(maxTokens === undefined ? {} : { maxTokens }),
+    ...(fields === undefined ? {} : { fields }),
+    ...(maxValueChars === undefined ? {} : { maxValueChars }),
+    ...(maxPayloadChars === undefined ? {} : { maxPayloadChars }),
   };
 }
 
@@ -255,6 +280,9 @@ export async function applyRuleDistillation(
     maxPairs,
     seed,
     ...(options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens }),
+    ...(options.fields === undefined ? {} : { fields: options.fields }),
+    ...(options.maxValueChars === undefined ? {} : { maxValueChars: options.maxValueChars }),
+    ...(options.maxPayloadChars === undefined ? {} : { maxPayloadChars: options.maxPayloadChars }),
   });
   const policy = result.policy as RuleDistillArmOutcome['policy'];
   const ruleHits = policy.rules.map(() => 0);
@@ -307,6 +335,9 @@ export async function applyRuleDistillation(
     promptTokens: result.usage.promptTokens,
     completionTokens: result.usage.completionTokens,
     costUSD: core.estimateCostUsd(result.usage, pricing) as number,
+    payloadCharacters: result.projection.payloadCharacters as number,
+    droppedDesignRecords: result.projection.droppedRecords as number,
+    droppedDesignPairs: result.projection.droppedPairs as number,
   };
   return { reading, probabilities, evaluations, policy };
 }

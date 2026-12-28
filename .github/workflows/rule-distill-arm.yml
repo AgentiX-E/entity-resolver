@@ -32,6 +32,26 @@ on:
       rule_distill_seed:
         description: 'Sampling seed of the design sample (non-negative integer)'
         default: '20261228'
+      rule_distill_fields:
+        description: 'Comma-separated field allowlist for the design call (empty keeps every field)'
+        default: ''
+      rule_distill_max_value_chars:
+        description: 'Per-string cap of the design payload in code points'
+        default: '80'
+      rule_distill_max_payload_chars:
+        description: 'Serialized design payload budget in characters'
+        default: '160000'
+      blueprint_semantic:
+        description: 'Run the identity-card anchored semantic execution arm on TGTM (0/1)'
+        type: choice
+        options: ['0', '1']
+        default: '0'
+      blueprint_semantic_candidates:
+        description: 'Boundary candidates the semantic arm reads (split around 0.5)'
+        default: '160'
+      blueprint_semantic_token_budget:
+        description: 'Token budget of the semantic arm (prompt + completion)'
+        default: '200000'
 
 permissions:
   contents: read
@@ -54,6 +74,12 @@ jobs:
       RULE_DISTILL_PAIRS: ${{ github.event.inputs.rule_distill_pairs || '100' }}
       RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
       RULE_DISTILL_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
+      RULE_DISTILL_FIELDS: ${{ github.event.inputs.rule_distill_fields }}
+      RULE_DISTILL_MAX_VALUE_CHARS: ${{ github.event.inputs.rule_distill_max_value_chars || '80' }}
+      RULE_DISTILL_MAX_PAYLOAD_CHARS: ${{ github.event.inputs.rule_distill_max_payload_chars || '160000' }}
+      BLUEPRINT_SEMANTIC: ${{ github.event.inputs.blueprint_semantic || '0' }}
+      BLUEPRINT_SEMANTIC_CANDIDATES: ${{ github.event.inputs.blueprint_semantic_candidates || '160' }}
+      BLUEPRINT_SEMANTIC_TOKEN_BUDGET: ${{ github.event.inputs.blueprint_semantic_token_budget || '200000' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -80,13 +106,23 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${RULE_DISTILL_PROVIDER}" = "zhipu" ]; then test -n "${ZHIPU_API_KEY}"; else test -n "${DEEPSEEK_API_KEY}"; fi
+          EXTRA=()
+          if [ -n "${RULE_DISTILL_FIELDS}" ]; then EXTRA+=(--rule-distill-fields="${RULE_DISTILL_FIELDS}"); fi
+          if [ "${BLUEPRINT_SEMANTIC}" = "1" ]; then
+            EXTRA+=(--blueprint-semantic=1 \
+              --blueprint-semantic-candidates="${BLUEPRINT_SEMANTIC_CANDIDATES}" \
+              --blueprint-semantic-token-budget="${BLUEPRINT_SEMANTIC_TOKEN_BUDGET}")
+          fi
           node --import tsx benchmarks/tgtm-company.ts \
             --rule-distill=1 --rule-distill-provider="${RULE_DISTILL_PROVIDER}" \
             --rule-distill-model="${RULE_DISTILL_MODEL}" \
             --rule-distill-records="${RULE_DISTILL_RECORDS}" \
             --rule-distill-pairs="${RULE_DISTILL_PAIRS}" \
             --rule-distill-max-tokens="${RULE_DISTILL_MAX_TOKENS}" \
-            --rule-distill-seed="${RULE_DISTILL_SEED}"
+            --rule-distill-seed="${RULE_DISTILL_SEED}" \
+            --rule-distill-max-value-chars="${RULE_DISTILL_MAX_VALUE_CHARS}" \
+            --rule-distill-max-payload-chars="${RULE_DISTILL_MAX_PAYLOAD_CHARS}" \
+            "${EXTRA[@]}"
 
       - name: Upload the TGTM rule-distillation report
         uses: actions/upload-artifact@v7
@@ -113,6 +149,9 @@ jobs:
       RULE_DISTILL_PAIRS: ${{ github.event.inputs.rule_distill_pairs || '100' }}
       RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
       RULE_DISTILL_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
+      RULE_DISTILL_FIELDS: ${{ github.event.inputs.rule_distill_fields }}
+      RULE_DISTILL_MAX_VALUE_CHARS: ${{ github.event.inputs.rule_distill_max_value_chars || '80' }}
+      RULE_DISTILL_MAX_PAYLOAD_CHARS: ${{ github.event.inputs.rule_distill_max_payload_chars || '160000' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -187,6 +226,8 @@ jobs:
             OUT="benchmarks/output/opensanctions-${SPLIT}-rule-distill-report"
             python3 benchmarks/datasets/opensanctions-pairs/prepare.py \
               --file="${SPLIT_FILE}" --out="${DATA}" | tee "/tmp/prep-${SPLIT}.log"
+            EXTRA=()
+            if [ -n "${RULE_DISTILL_FIELDS}" ]; then EXTRA+=(--rule-distill-fields="${RULE_DISTILL_FIELDS}"); fi
             node --import tsx benchmarks/suites/opensanctions.ts \
               --data="${DATA}" \
               --sample="OpenSanctions Pairs official ${LABEL} split (n from the manifest-checked split; rule distillation at the fixed 0.5 cut, split=${SPLIT}, records=${RULE_DISTILL_RECORDS}, pairs=${RULE_DISTILL_PAIRS}; $(grep '^prepared ' "/tmp/prep-${SPLIT}.log" | tail -1))" \
@@ -196,6 +237,9 @@ jobs:
               --rule-distill-pairs="${RULE_DISTILL_PAIRS}" \
               --rule-distill-max-tokens="${RULE_DISTILL_MAX_TOKENS}" \
               --rule-distill-seed="${RULE_DISTILL_SEED}" \
+              --rule-distill-max-value-chars="${RULE_DISTILL_MAX_VALUE_CHARS}" \
+              --rule-distill-max-payload-chars="${RULE_DISTILL_MAX_PAYLOAD_CHARS}" \
+              "${EXTRA[@]}" \
               --out="${OUT}"
           done
 
