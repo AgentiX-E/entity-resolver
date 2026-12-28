@@ -116,7 +116,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
     "fake-indexeddb": "^6.2.9",
-    "fast-check": "^4.9.0",
+    "fast-check": "^5.0.1",
     "gliner": "^0.0.19",
     "jsdom": "^30.0.1",
     "pg-mem": "^3.0.14",
