@@ -192,7 +192,7 @@ const SCRIPT_BLOCKS: readonly {
 ];
 
 const LETTER_CLASS = /^\p{L}$/u;
-const DECIMAL_DIGIT_CLASS = /^\p{Nd}$/u;
+const NUMERIC_CLASS = /^\p{N}$/u;
 const FALLBACK_LETTER_RANGES: readonly (readonly [number, number])[] = [
   [0x00c0, 0x024f],
   [0x1e00, 0x1eff],
@@ -232,7 +232,7 @@ function classFor(cp: number): CharacterClass | undefined {
       caseMode: mode,
     };
   }
-  if (DECIMAL_DIGIT_CLASS.test(char)) {
+  if (NUMERIC_CLASS.test(char)) {
     const ranges = FALLBACK_DIGIT_RANGES;
     return { name: 'other-digit', ranges, kind: 'digit', caseMode: 'other' };
   }
@@ -366,16 +366,15 @@ export class Pseudonymizer {
   }
 }
 
-/** Collect every token that could identify a value (4+ chars, or 3+ with a digit). */
-function identifyingTokens(values: readonly unknown[]): Set<string> {
+/** Tokenize values only (field names are structure, never data). */
+function tokenSet(values: readonly unknown[]): Set<string> {
   const tokens = new Set<string>();
   const visit = (value: unknown): void => {
-    if (typeof value === 'string') {
-      for (const match of value.matchAll(/[\p{L}\p{N}]+/gu)) {
-        const token = match[0];
-        if (token.length >= 4 || (token.length >= 3 && /\d/.test(token))) {
-          tokens.add(token.toLowerCase());
-        }
+    if (typeof value === 'string' || typeof value === 'number') {
+      for (const match of String(value)
+        .toLowerCase()
+        .matchAll(/[\p{L}\p{N}]+/gu)) {
+        tokens.add(match[0]);
       }
       return;
     }
@@ -391,20 +390,33 @@ function identifyingTokens(values: readonly unknown[]): Set<string> {
   return tokens;
 }
 
+/** Collect every token that could identify a value (4+ chars, or 3+ with a digit). */
+function identifyingTokens(values: readonly unknown[]): Set<string> {
+  const tokens = new Set<string>();
+  for (const token of tokenSet(values)) {
+    if (token.length >= 4 || (token.length >= 3 && /\p{N}/u.test(token))) {
+      tokens.add(token);
+    }
+  }
+  return tokens;
+}
+
 /**
  * Throw when any original identifying token still appears in the outgoing
- * payload. The check runs on values only (field names are structure, not
- * data), so a field literally named after a value never trips it.
+ * payload. The check is token-level (the intersection of the outgoing tokens
+ * with the identifying tokens must be empty), runs on values only, and is
+ * case-insensitive: a substring inside a longer synthetic token is not the
+ * original token.
  */
 export function assertPseudonymizedLeakFree(
   originalValues: readonly unknown[],
   outgoingValues: readonly unknown[],
 ): void {
-  const tokens = identifyingTokens(originalValues);
-  if (tokens.size === 0) return;
-  const outgoing = JSON.stringify(outgoingValues).toLowerCase();
-  for (const token of tokens) {
-    if (outgoing.includes(token)) {
+  const original = identifyingTokens(originalValues);
+  if (original.size === 0) return;
+  const outgoing = tokenSet(outgoingValues);
+  for (const token of original) {
+    if (outgoing.has(token)) {
       throw new ValidationError(
         `pseudonymized payload still carries an original token (${token.length} characters)`,
         { operation: 'pseudonymizeSample' },
@@ -505,7 +517,7 @@ export function buildRuleDistillationPrompt(sample: PseudonymizedSample): RuleDi
   const comparators = Object.keys(ALL_SCORERS).join(', ');
   const system = [
     'You design deterministic entity-resolution rules from pseudonymized records.',
-    'Every letter, digit and CJK character of every value has been replaced by a synthetic character of the same class; lengths, case, punctuation, shared prefixes and differences are preserved. Field names are real. Reason about form and structure, never about real-world knowledge of the values.',
+    'Every Unicode letter and numeric character of every value has been replaced by a synthetic character of the same script, case and class; lengths, punctuation, shared prefixes and differences are preserved. Field names are real. Reason about form and structure, never about real-world knowledge of the values.',
     `Available comparators (similarity in [0, 1]): ${comparators}.`,
     "The field '@base' with comparator 'score' is the base pipeline probability.",
     'Return one JSON object only (no markdown, no prose) with this exact shape:',

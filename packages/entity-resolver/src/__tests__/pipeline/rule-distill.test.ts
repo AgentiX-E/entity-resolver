@@ -107,7 +107,7 @@ describe('Pseudonymizer', () => {
     }
   });
 
-  it('substitutes non-ASCII decimal digits and preserves case', () => {
+  it('substitutes non-ASCII decimal digits and numeric symbols and preserves case', () => {
     const pseudonymizer = new Pseudonymizer(19);
     const mapped = pseudonymizer.mapText('१२३ ١٢٣');
     expect(mapped).not.toBe('१२३ ١٢٣');
@@ -123,6 +123,11 @@ describe('Pseudonymizer', () => {
     expect(latin).toMatch(/^\p{Lu}\p{Ll}{3}$/u);
     expect(cyrillic).toMatch(/^\p{Script=Cyrillic}{3}$/u);
     expect(ascii).toMatch(/^[a-z]{3}$/u);
+
+    const numeric = pseudonymizer.mapText('x²');
+    expect(numeric).toHaveLength(2);
+    expect(numeric[1]).not.toBe('²');
+    expect(numeric[1]).toMatch(/^\p{N}$/u);
   });
 
   it('maps nested plain objects', () => {
@@ -241,10 +246,14 @@ describe('pseudonymizeSample and leak validation', () => {
     expect(() => {
       assertPseudonymizedLeakFree(['ab'], ['ab']);
     }).not.toThrow();
-    // A three-character token with a digit is identifying.
+    // A three-character token with a digit is identifying, case-insensitively.
     expect(() => {
-      assertPseudonymizedLeakFree(['ab1'], ['xxab1yy']);
+      assertPseudonymizedLeakFree(['ab1'], ['AB1']);
     }).toThrow(ValidationError);
+    // A substring inside a longer synthetic token is not a leaked token.
+    expect(() => {
+      assertPseudonymizedLeakFree(['free'], ['lxfreefrolut']);
+    }).not.toThrow();
     // Arrays and nested objects are traversed.
     expect(() => {
       assertPseudonymizedLeakFree([{ nested: ['DeepToken'] }], ['DeepToken']);
@@ -255,6 +264,13 @@ describe('pseudonymizeSample and leak validation', () => {
     expect(() => {
       assertPseudonymizedLeakFree([], ['anything']);
     }).not.toThrow();
+    // Numeric values tokenize like strings and nulls are ignored.
+    expect(() => {
+      assertPseudonymizedLeakFree([1234], [1234]);
+    }).toThrow(ValidationError);
+    expect(() => {
+      assertPseudonymizedLeakFree([null, 'DeepToken'], ['DeepToken']);
+    }).toThrow(ValidationError);
   });
 });
 
