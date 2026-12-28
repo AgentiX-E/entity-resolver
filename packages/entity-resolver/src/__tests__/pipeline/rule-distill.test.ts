@@ -80,11 +80,66 @@ describe('Pseudonymizer', () => {
     expect(hangul).not.toBe('가');
   });
 
-  it('leaves punctuation, symbols and non-class scripts untouched', () => {
+  it('leaves punctuation, symbols and emoji untouched', () => {
     const pseudonymizer = new Pseudonymizer(5);
     expect(pseudonymizer.mapText('--- ._/')).toBe('--- ._/');
     expect(pseudonymizer.mapText('😀')).toBe('😀');
     expect(pseudonymizer.mapText('')).toBe('');
+  });
+
+  it('substitutes non-Latin scripts within their own letter classes', () => {
+    const pseudonymizer = new Pseudonymizer(17);
+    const cases = [
+      { source: 'Газпром', pattern: /^\p{Script=Cyrillic}+$/u },
+      { source: 'Αθήνα', pattern: /^[\u0370-\u03ff\u1f00-\u1fff]+$/u },
+      { source: 'القاهرة', pattern: /^\p{Script=Arabic}+$/u },
+      { source: 'ירושלים', pattern: /^[\u05d0-\u05ea]+$/u },
+      { source: 'Café', pattern: /^[A-Za-z\u00c0-\u024f]+$/u },
+      { source: 'กรุงเทพ', pattern: /^[\u0e00-\u0e7f]+$/u },
+      { source: 'दिल्ली', pattern: /^[\u0900-\u097f]+$/u },
+    ] as const;
+    for (const { source, pattern } of cases) {
+      const mapped = pseudonymizer.mapText(source);
+      expect(mapped).toHaveLength(source.length);
+      expect(mapped).not.toBe(source);
+      expect(mapped).toMatch(pattern);
+      expect(pseudonymizer.mapText(source)).toBe(mapped);
+    }
+  });
+
+  it('substitutes non-ASCII decimal digits and preserves case', () => {
+    const pseudonymizer = new Pseudonymizer(19);
+    const mapped = pseudonymizer.mapText('१२३ ١٢٣');
+    expect(mapped).not.toBe('१२३ ١٢٣');
+    expect(mapped.split(' ')).toHaveLength(2);
+    for (const token of mapped.split(' ')) {
+      expect(token).toMatch(/^\p{Nd}+$/u);
+    }
+    expect(mapped.split(' ')[0]).not.toBe('१२३');
+    expect(mapped.split(' ')[1]).not.toBe('١٢٣');
+
+    const mixed = pseudonymizer.mapText('Ünlü АБВ abc');
+    const [latin, cyrillic, ascii] = mixed.split(' ');
+    expect(latin).toMatch(/^\p{Lu}\p{Ll}{3}$/u);
+    expect(cyrillic).toMatch(/^\p{Script=Cyrillic}{3}$/u);
+    expect(ascii).toMatch(/^[a-z]{3}$/u);
+  });
+
+  it('maps nested plain objects', () => {
+    const pseudonymizer = new Pseudonymizer(23);
+    const mapped = pseudonymizer.mapRecord({
+      nested: { city: 'Москва', code: 42 },
+    });
+    const nested = mapped.nested as { city: string; code: number };
+    expect(nested.city).not.toBe('Москва');
+    expect(String(nested.code)).toHaveLength(2);
+  });
+
+  it('falls back to a same-case letter class for scripts outside the shipped blocks', () => {
+    const pseudonymizer = new Pseudonymizer(29);
+    const mapped = pseudonymizer.mapText('Ꭰ');
+    expect(mapped).not.toBe('Ꭰ');
+    expect(mapped).toMatch(/^\p{Lu}$/u);
   });
 
   it('is deterministic per seed and preserves shared prefixes', () => {
@@ -155,6 +210,24 @@ describe('pseudonymizeSample and leak validation', () => {
     const sample = pseudonymizeSample({ records: [{ name: 'Solo' }] });
     expect(sample.pairs).toEqual([]);
     expect(sample.replacedValues).toBe(1);
+  });
+
+  it('stays leak-free on non-Latin scripts', () => {
+    const sample = pseudonymizeSample(
+      {
+        records: [
+          { name: 'Газпром', city: 'Москва' },
+          { name: 'Gazprom', city: 'Moscow' },
+        ],
+        pairs: [{ left: { name: 'Газпром' }, right: { name: 'Газпром Нефть' } }],
+      },
+      31,
+    );
+    expect(sample.leakFree).toBe(true);
+    const serialized = JSON.stringify(sample);
+    expect(serialized).not.toContain('Газпром');
+    expect(serialized).not.toContain('Москва');
+    expect(sample.records[0]!.name).not.toBe(sample.records[1]!.name);
   });
 
   it('rejects a payload that still carries an original identifying token', () => {

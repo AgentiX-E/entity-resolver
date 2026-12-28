@@ -226,6 +226,7 @@ describe('applyRuleDistillation', () => {
     expect(outcome.reading.promptTokens).toBe(1000);
     expect(outcome.reading.completionTokens).toBe(120);
     expect(outcome.reading.costUSD).toBeGreaterThan(0);
+    expect(outcome.reading.policy).toEqual(outcome.policy);
   });
 
   it('applies a default non-pass verdict when no rule fires', async () => {

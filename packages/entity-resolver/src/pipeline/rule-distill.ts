@@ -9,10 +9,10 @@
  * queries, so the design cost is a handful of tokens once per dataset and
  * inference stays free and deterministic.
  *
- * The pseudonymization is form-preserving: every letter, digit and CJK
- * character is replaced by a synthetic character of the same class under a
- * seeded derangement, so lengths, case, punctuation, shared prefixes and
- * character differences survive while no real token leaves the process. A
+ * The pseudonymization is form-preserving: every Unicode letter and decimal
+ * digit is replaced by a synthetic character of the same class (script, case)
+ * under a seeded derangement, so lengths, case, punctuation, shared prefixes
+ * and character differences survive while no real token leaves the process. A
  * token-level validator rejects any outgoing payload that still carries an
  * original token.
  *
@@ -131,19 +131,122 @@ export interface RulePolicyEvaluation {
 
 interface CharacterClass {
   readonly name: string;
-  readonly start: number;
-  readonly end: number;
+  readonly ranges: readonly (readonly [number, number])[];
+  readonly kind: 'letter' | 'digit';
+  readonly caseMode: 'upper' | 'lower' | 'other';
 }
 
 const CHARACTER_CLASSES: readonly CharacterClass[] = [
-  { name: 'upper', start: 0x41, end: 0x5a },
-  { name: 'lower', start: 0x61, end: 0x7a },
-  { name: 'digit', start: 0x30, end: 0x39 },
-  { name: 'han', start: 0x4e00, end: 0x9fff },
-  { name: 'hiragana', start: 0x3041, end: 0x3096 },
-  { name: 'katakana', start: 0x30a1, end: 0x30fa },
-  { name: 'hangul', start: 0xac00, end: 0xd7a3 },
+  { name: 'upper', ranges: [[0x41, 0x5a]], kind: 'letter', caseMode: 'upper' },
+  { name: 'lower', ranges: [[0x61, 0x7a]], kind: 'letter', caseMode: 'lower' },
+  { name: 'digit', ranges: [[0x30, 0x39]], kind: 'digit', caseMode: 'other' },
+  { name: 'han', ranges: [[0x4e00, 0x9fff]], kind: 'letter', caseMode: 'other' },
+  { name: 'hiragana', ranges: [[0x3041, 0x3096]], kind: 'letter', caseMode: 'other' },
+  { name: 'katakana', ranges: [[0x30a1, 0x30fa]], kind: 'letter', caseMode: 'other' },
+  { name: 'hangul', ranges: [[0xac00, 0xd7a3]], kind: 'letter', caseMode: 'other' },
 ];
+
+/** Major Unicode script blocks substituted within their own alphabet. */
+const SCRIPT_BLOCKS: readonly {
+  readonly name: string;
+  readonly ranges: readonly (readonly [number, number])[];
+}[] = [
+  {
+    name: 'latin-extended',
+    ranges: [
+      [0x00c0, 0x024f],
+      [0x1e00, 0x1eff],
+    ],
+  },
+  {
+    name: 'greek',
+    ranges: [
+      [0x0370, 0x03ff],
+      [0x1f00, 0x1fff],
+    ],
+  },
+  {
+    name: 'cyrillic',
+    ranges: [
+      [0x0400, 0x052f],
+      [0x2de0, 0x2dff],
+      [0xa640, 0xa69f],
+    ],
+  },
+  { name: 'armenian', ranges: [[0x0530, 0x058f]] },
+  { name: 'hebrew', ranges: [[0x05d0, 0x05ea]] },
+  {
+    name: 'arabic',
+    ranges: [
+      [0x0620, 0x06ff],
+      [0x0750, 0x077f],
+      [0x08a0, 0x08ff],
+    ],
+  },
+  { name: 'devanagari', ranges: [[0x0900, 0x097f]] },
+  { name: 'bengali', ranges: [[0x0980, 0x09ff]] },
+  { name: 'tamil', ranges: [[0x0b80, 0x0bff]] },
+  { name: 'thai', ranges: [[0x0e00, 0x0e7f]] },
+  { name: 'georgian', ranges: [[0x10a0, 0x10ff]] },
+  { name: 'ethiopic', ranges: [[0x1200, 0x137f]] },
+];
+
+const LETTER_CLASS = /^\p{L}$/u;
+const DECIMAL_DIGIT_CLASS = /^\p{Nd}$/u;
+const FALLBACK_LETTER_RANGES: readonly (readonly [number, number])[] = [
+  [0x00c0, 0x024f],
+  [0x1e00, 0x1eff],
+];
+const FALLBACK_DIGIT_RANGES: readonly (readonly [number, number])[] = [
+  [0x0660, 0x0669],
+  [0x0966, 0x096f],
+  [0x09e6, 0x09ef],
+  [0x0e50, 0x0e59],
+  [0x1040, 0x1049],
+  [0xff10, 0xff19],
+];
+
+function inRanges(cp: number, ranges: readonly (readonly [number, number])[]): boolean {
+  return ranges.some(([start, end]) => cp >= start && cp <= end);
+}
+
+function letterCase(char: string): 'upper' | 'lower' | 'other' {
+  if (char !== char.toLowerCase()) return 'upper';
+  if (char !== char.toUpperCase()) return 'lower';
+  return 'other';
+}
+
+/** Resolve the substitution class of a code point, or undefined for symbols. */
+function classFor(cp: number): CharacterClass | undefined {
+  const fixed = CHARACTER_CLASSES.find((entry) => inRanges(cp, entry.ranges));
+  if (fixed !== undefined) return fixed;
+  const char = String.fromCodePoint(cp);
+  if (LETTER_CLASS.test(char)) {
+    const mode = letterCase(char);
+    const block = SCRIPT_BLOCKS.find((entry) => inRanges(cp, entry.ranges));
+    const ranges = block?.ranges ?? FALLBACK_LETTER_RANGES;
+    return {
+      name: `${block?.name ?? 'other'}-letter:${mode}`,
+      ranges,
+      kind: 'letter',
+      caseMode: mode,
+    };
+  }
+  if (DECIMAL_DIGIT_CLASS.test(char)) {
+    const ranges = FALLBACK_DIGIT_RANGES;
+    return { name: 'other-digit', ranges, kind: 'digit', caseMode: 'other' };
+  }
+  return undefined;
+}
+
+function hashName(name: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < name.length; i++) {
+    hash ^= name.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
 
 /** Deterministic 32-bit PRNG for building the substitution tables. */
 function seededRandom(seed: number): () => number {
@@ -186,7 +289,10 @@ function derangement(length: number, random: () => number): number[] {
  */
 export class Pseudonymizer {
   private readonly seed: number;
-  private readonly tables = new Map<string, ReadonlyMap<number, number>>();
+  private readonly tables = new Map<
+    string,
+    { readonly table: ReadonlyMap<number, number>; readonly pool: readonly number[] }
+  >();
 
   constructor(seed = 0) {
     this.seed = seed >>> 0;
@@ -213,27 +319,50 @@ export class Pseudonymizer {
       return Number(`${sign}${this.mapText(Math.abs(value).toString())}`);
     }
     if (Array.isArray(value)) return value.map((entry) => this.mapValue(entry));
+    if (typeof value === 'object' && value !== null) {
+      const nested: RawRecord = {};
+      for (const [key, entry] of Object.entries(value)) nested[key] = this.mapValue(entry);
+      return nested;
+    }
     return value;
   }
 
   private mapCodePoint(char: string): string {
     const cp = char.codePointAt(0)!;
-    const classIndex = CHARACTER_CLASSES.findIndex((entry) => cp >= entry.start && cp <= entry.end);
-    if (classIndex < 0) return char;
-    const entry = CHARACTER_CLASSES[classIndex]!;
-    return String.fromCodePoint(this.tableFor(classIndex, entry).get(cp)!);
+    const entry = classFor(cp);
+    if (entry === undefined) return char;
+    const { table, pool } = this.tableFor(entry);
+    const mapped = table.get(cp);
+    if (mapped !== undefined) return String.fromCodePoint(mapped);
+    // A code point outside the substituted ranges (fallback class) rotates
+    // deterministically into the pool of its own class.
+    return String.fromCodePoint(pool[hashName(`${entry.name}:${cp}`) % pool.length]!);
   }
 
-  private tableFor(index: number, entry: CharacterClass): ReadonlyMap<number, number> {
+  private tableFor(entry: CharacterClass): {
+    readonly table: ReadonlyMap<number, number>;
+    readonly pool: readonly number[];
+  } {
     const cached = this.tables.get(entry.name);
     if (cached !== undefined) return cached;
-    const length = entry.end - entry.start + 1;
-    const random = seededRandom(this.seed ^ Math.imul(index + 1, 0x9e3779b1));
-    const order = derangement(length, random);
+    const pool: number[] = [];
+    for (const [start, end] of entry.ranges) {
+      for (let cp = start; cp <= end; cp++) {
+        const char = String.fromCodePoint(cp);
+        if (entry.kind === 'letter') {
+          if (!LETTER_CLASS.test(char)) continue;
+          if (entry.caseMode !== 'other' && letterCase(char) !== entry.caseMode) continue;
+        }
+        pool.push(cp);
+      }
+    }
+    const random = seededRandom(this.seed ^ hashName(entry.name));
+    const order = derangement(pool.length, random);
     const table = new Map<number, number>();
-    for (let i = 0; i < length; i++) table.set(entry.start + i, entry.start + order[i]!);
-    this.tables.set(entry.name, table);
-    return table;
+    for (let i = 0; i < pool.length; i++) table.set(pool[i]!, pool[order[i]!]!);
+    const result = { table, pool };
+    this.tables.set(entry.name, result);
+    return result;
   }
 }
 

@@ -32,6 +32,8 @@ export interface RuleDistillArmReading {
   readonly conditions: number;
   readonly ruleLines: readonly string[];
   readonly identityCard: string;
+  /** The distilled policy itself, persisted so a report can be replayed offline. */
+  readonly policy?: RuleDistillArmOutcome['policy'];
   readonly firedPairs: number;
   readonly firedMatch: number;
   readonly firedNoMatch: number;
@@ -296,6 +298,7 @@ export async function applyRuleDistillation(
     conditions: policy.rules.reduce((sum, rule) => sum + rule.when.length, 0),
     ruleLines: policy.rules.map(formatRule),
     identityCard: policy.identityCard,
+    policy,
     firedPairs,
     firedMatch,
     firedNoMatch,
