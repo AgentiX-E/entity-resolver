@@ -87,6 +87,17 @@ export function blueprintRoundsOptionsFromFlags(
     'blueprint-rounds-decision-max-tokens',
     undefined,
   );
+  const decisionMaxValueChars = positiveInt(
+    readFlag,
+    'blueprint-rounds-decision-max-value-chars',
+    undefined,
+  );
+  const promptStyleRaw = readFlag('blueprint-rounds-prompt-style');
+  if (promptStyleRaw !== undefined && promptStyleRaw !== 'plain' && promptStyleRaw !== 'codes') {
+    throw new Error(
+      `--blueprint-rounds-prompt-style must be plain or codes, got "${promptStyleRaw}"`,
+    );
+  }
   const designRecords = positiveInt(readFlag, 'blueprint-rounds-design-records', undefined);
   const designMaxTokens = positiveInt(readFlag, 'blueprint-rounds-design-max-tokens', undefined);
   const seed = positiveInt(readFlag, 'blueprint-rounds-seed', undefined);
@@ -105,6 +116,9 @@ export function blueprintRoundsOptionsFromFlags(
     ...(tokenBudget === undefined ? {} : { tokenBudget }),
     ...(concurrency === undefined ? {} : { concurrency }),
     ...(decisionMaxTokens === undefined ? {} : { decisionMaxTokens }),
+    ...(decisionMaxValueChars === undefined ? {} : { decisionMaxValueChars }),
+    ...(promptStyleRaw === undefined ? {} : { promptStyle: promptStyleRaw }),
+    codeHints: toggle(readFlag, 'blueprint-rounds-code-hints', true),
     ...(designRecords === undefined ? {} : { designRecords }),
     ...(designMaxTokens === undefined ? {} : { designMaxTokens }),
     ...(seed === undefined ? {} : { seed }),

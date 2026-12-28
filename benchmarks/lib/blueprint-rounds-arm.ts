@@ -60,6 +60,10 @@ export interface BlueprintRoundsArmOptions {
   readonly decisionMaxTokens?: number;
   /** Per-value code-point cap of anchored decision prompts (default 80). */
   readonly decisionMaxValueChars?: number;
+  /** Anchored decision prompt style (default `plain`). */
+  readonly promptStyle?: 'plain' | 'codes';
+  /** Append code signatures in the `codes` style (default true). */
+  readonly codeHints?: boolean;
   /** Random records shown in the blocking-key evidence (default 200). */
   readonly designRecords?: number;
   /** Cap on the merged-cluster pairs of the blocking-key evidence (default 1000). */
@@ -123,6 +127,18 @@ export interface EntityRoundReading extends RoundClusterReading {
   readonly mergedUnits: number;
 }
 
+/** Confusion of one partition on the labelled pairs. */
+export interface RoundsPartitionReading {
+  readonly tp: number;
+  readonly fp: number;
+  readonly fn: number;
+  readonly tn: number;
+  readonly precision: number;
+  readonly recall: number;
+  readonly f1: number;
+  readonly accuracy: number;
+}
+
 export interface RoundsEvaluationReading {
   readonly pairs: number;
   readonly skippedPairs: number;
@@ -154,12 +170,19 @@ export interface BlueprintRoundsReading {
   readonly neighbourK: number;
   readonly candidateCap: number;
   readonly selectivity: number;
+  readonly anchoredPrompt: {
+    readonly style: 'plain' | 'codes';
+    readonly codeHints: boolean;
+    readonly maxValueChars: number;
+  };
   readonly recordRound: RoundClusterReading;
   readonly design: BlockingKeyDesignReading;
   readonly entityRound: EntityRoundReading;
   readonly clustersAfterRecordRound: number;
   readonly clustersAfterEntityRound: number;
   readonly evaluation: RoundsEvaluationReading;
+  /** Same labelled pairs scored on the record-round partition alone (entity round off). */
+  readonly evaluationAfterRecordRound: RoundsPartitionReading;
   readonly base: {
     readonly bestF1: number;
     readonly bestPrecision: number;
@@ -481,6 +504,8 @@ async function resolveTasks(
     readonly concurrency: number;
     readonly maxTokens: number;
     readonly maxValueChars: number;
+    readonly promptStyle: 'plain' | 'codes';
+    readonly codeHints: boolean;
   },
 ): Promise<{ usage: CallUsageTotals; fatalError?: unknown }> {
   const usage = emptyUsage();
@@ -502,6 +527,8 @@ async function resolveTasks(
         target: task.target,
         candidates: task.candidates,
         maxValueChars: options.maxValueChars,
+        promptStyle: options.promptStyle,
+        codeHints: options.codeHints,
       });
       const estimate =
         core.estimateTokens(prompt.system) + core.estimateTokens(prompt.user) + options.maxTokens;
@@ -519,6 +546,8 @@ async function resolveTasks(
           candidates: task.candidates,
           maxValueChars: options.maxValueChars,
           maxTokens: options.maxTokens,
+          promptStyle: options.promptStyle,
+          codeHints: options.codeHints,
         });
         addUsage(usage, result.usage);
         spent += (result.usage.promptTokens ?? 0) + (result.usage.completionTokens ?? 0);
@@ -568,6 +597,38 @@ function addUsageCost(
   };
 }
 
+/** Confusion of one partition on the evaluated labelled pairs. */
+function partitionConfusion(
+  pairs: readonly { readonly left: number; readonly right: number; readonly positive: boolean }[],
+  same: (left: number, right: number) => boolean,
+): RoundsPartitionReading {
+  let tp = 0;
+  let fp = 0;
+  let fn = 0;
+  let tn = 0;
+  for (const pair of pairs) {
+    const predicted = same(pair.left, pair.right);
+    if (pair.positive) {
+      if (predicted) tp++;
+      else fn++;
+    } else if (predicted) fp++;
+    else tn++;
+  }
+  const precision = tp + fp === 0 ? 0 : tp / (tp + fp);
+  const recall = tp + fn === 0 ? 0 : tp / (tp + fn);
+  const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
+  return {
+    tp,
+    fp,
+    fn,
+    tn,
+    precision,
+    recall,
+    f1,
+    accuracy: pairs.length === 0 ? 0 : (tp + tn) / pairs.length,
+  };
+}
+
 /**
  * Run the two-round Blueprint execution arm on the WDC Block plain tables.
  * Only the labelled pairs are read for scoring; no label drives selection.
@@ -593,6 +654,13 @@ export async function runBlueprintRoundsArm(
   const concurrency = options.concurrency ?? 12;
   const decisionMaxTokens = options.decisionMaxTokens ?? 200;
   const decisionMaxValueChars = options.decisionMaxValueChars ?? 80;
+  const promptStyle = options.promptStyle ?? 'plain';
+  if (promptStyle !== 'plain' && promptStyle !== 'codes') {
+    throw new Error(
+      `blueprint rounds arm: promptStyle must be plain or codes, got "${promptStyle}"`,
+    );
+  }
+  const codeHints = options.codeHints ?? true;
   const designRecords = options.designRecords ?? 200;
   const designMergedPairCap = options.designMergedPairCap ?? 1000;
   const designMaxTokens = options.designMaxTokens ?? 2000;
@@ -707,6 +775,8 @@ export async function runBlueprintRoundsArm(
     concurrency,
     maxTokens: decisionMaxTokens,
     maxValueChars: decisionMaxValueChars,
+    promptStyle,
+    codeHints,
   });
   if (recordUsageRun.fatalError !== undefined) throw recordUsageRun.fatalError;
   const recordRound = addUsageCost(core, providerKind, recordUsageRun.usage);
@@ -862,6 +932,8 @@ export async function runBlueprintRoundsArm(
     concurrency,
     maxTokens: decisionMaxTokens,
     maxValueChars: decisionMaxValueChars,
+    promptStyle,
+    codeHints,
   });
   if (entityUsageRun.fatalError !== undefined) throw entityUsageRun.fatalError;
   const entityRound = addUsageCost(core, providerKind, entityUsageRun.usage);
@@ -916,6 +988,12 @@ export async function runBlueprintRoundsArm(
     if (entityReach) reachEntityRoundHits++;
     if (recordReach || entityReach) reachHits++;
   }
+  // Same pairs scored on the record-round partition alone: the entity round is
+  // the only difference between this reading and the final evaluation.
+  const evaluationAfterRecordRound = partitionConfusion(
+    evaluatedPairs,
+    (left, right) => clusterOfRecord[left] === clusterOfRecord[right],
+  );
   const precision = tp + fp === 0 ? 0 : tp / (tp + fp);
   const recall = positives === 0 ? 0 : tp / positives;
   const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
@@ -988,6 +1066,7 @@ export async function runBlueprintRoundsArm(
     neighbourK,
     candidateCap,
     selectivity,
+    anchoredPrompt: { style: promptStyle, codeHints, maxValueChars: decisionMaxValueChars },
     recordRound: {
       ...recordRound.reading,
       lists: recordTasks.length,
@@ -1009,6 +1088,7 @@ export async function runBlueprintRoundsArm(
     clustersAfterRecordRound,
     clustersAfterEntityRound,
     evaluation,
+    evaluationAfterRecordRound,
     base: {
       bestF1: base?.bestF1 ?? 0,
       bestPrecision: base?.bestPrecision ?? 0,
@@ -1112,6 +1192,9 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
     `| Zero-token base at fixed 0.5 cut | ${reading.evaluation.pairs.toLocaleString('en-US')} | ${reading.base.precisionAtHalf.toFixed(4)} | ${reading.base.recallAtHalf.toFixed(4)} | ${reading.base.f1AtHalf.toFixed(4)} | — | — | $0 |`,
   );
   lines.push(
+    `| Blueprint record round only (entity round disabled) | ${reading.evaluation.pairs.toLocaleString('en-US')} | ${reading.evaluationAfterRecordRound.precision.toFixed(4)} | ${reading.evaluationAfterRecordRound.recall.toFixed(4)} | ${reading.evaluationAfterRecordRound.f1.toFixed(4)} | ${reading.evaluationAfterRecordRound.accuracy.toFixed(4)} | — | same run |`,
+  );
+  lines.push(
     `| **Blueprint two-round execution** | ${reading.evaluation.pairs.toLocaleString('en-US')} | **${reading.evaluation.precision.toFixed(4)}** | **${reading.evaluation.recall.toFixed(4)}** | **${reading.evaluation.f1.toFixed(4)}** | ${reading.evaluation.accuracy.toFixed(4)} | ${reading.evaluation.reach.toFixed(4)} (${reading.evaluation.reachHits}/${reading.evaluation.positives}) | $${reading.costUSD.toFixed(6)} |`,
   );
   lines.push('');
@@ -1125,6 +1208,7 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
   lines.push('');
   lines.push(
     `Protocol notes: anchored decisions return a candidate subset applied locally; representatives are the deterministic longest-value merge of each cluster; ` +
+      `anchored prompt ${reading.anchoredPrompt.style} style with ${reading.anchoredPrompt.codeHints ? 'code signatures' : 'no code signatures'} and a ${reading.anchoredPrompt.maxValueChars}-character value cap; ` +
       `entity-round candidate lists rank by shared selective keys then by the maximum record-round BM25 score over member pairs (the paper's blocker-score tie-break); the token budget stopped early: ${reading.stoppedForBudget ? 'yes' : 'no'}; ` +
       `wall time ${(reading.wallMs / 1000).toFixed(1)} s.`,
   );

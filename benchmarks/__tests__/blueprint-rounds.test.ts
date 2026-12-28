@@ -47,16 +47,21 @@ interface StubRequest {
   readonly user: string;
 }
 
+function parseRendered(line: string): { title?: string } {
+  const body = line.split(' | codes=')[0] ?? '';
+  return JSON.parse(body) as { title?: string };
+}
+
 function anchorSelects(user: string): number[] {
   const lines = user.split('\n');
   const targetLine = lines.find((line) => line.startsWith('Target: ')) ?? '';
-  const target = JSON.parse(targetLine.slice('Target: '.length)) as { title?: string };
+  const target = parseRendered(targetLine.slice('Target: '.length));
   const targetTitle = (target.title ?? '').toLowerCase();
   const selected: number[] = [];
   for (const line of lines) {
     const match = /^\[(\d+)\] (.*)$/.exec(line);
     if (match === null) continue;
-    const candidate = JSON.parse(match[2]!) as { title?: string };
+    const candidate = parseRendered(match[2]!);
     const title = (candidate.title ?? '').toLowerCase();
     if (
       title.length > 0 &&
@@ -250,6 +255,13 @@ describe('runBlueprintRoundsArm', () => {
     expect(reading.evaluation.reachHits).toBe(3);
     expect(reading.evaluation.reachRecordRoundHits).toBe(3);
     expect(reading.evaluation.reachEntityRoundHits).toBe(2);
+    expect(reading.anchoredPrompt).toEqual({ style: 'plain', codeHints: true, maxValueChars: 80 });
+    expect(reading.evaluationAfterRecordRound).toMatchObject({
+      tp: 2,
+      fp: 1,
+      fn: 1,
+      tn: 1,
+    });
     expect(reading.base.bestF1).toBeGreaterThan(0);
     expect(reading.base.comparisons.length).toBeGreaterThan(0);
     expect(reading.costUSD).toBeGreaterThan(0);
@@ -257,6 +269,26 @@ describe('runBlueprintRoundsArm', () => {
     expect(reading.completionTokens).toBeGreaterThan(0);
     expect(reading.stoppedForBudget).toBe(false);
     expect(outcome.clusterOf).toHaveLength(6);
+  });
+
+  it('sends the codes prompt style and code signatures to the anchored decisions', async () => {
+    const stub = stubRounds();
+    const left = [{ id: '0', title: 'Alpha W100', brand: 'Acme', description: 'A widget' }];
+    const right = [{ id: '0', title: 'Alpha W100', brand: 'Acme', description: 'A widget' }];
+    const outcome = await runBlueprintRoundsArm(
+      left,
+      right,
+      [{ leftId: '0', rightId: '0', positive: true }],
+      { ...OPTIONS, promptStyle: 'codes', designRecords: 1 },
+    );
+    const decision = stub.requests.find((request) => request.kind === 'decision')!;
+    expect(decision.system).toContain('Model-code rule:');
+    expect(decision.user).toContain('| codes=w100');
+    expect(outcome.reading.anchoredPrompt).toEqual({
+      style: 'codes',
+      codeHints: true,
+      maxValueChars: 80,
+    });
   });
 
   it('stops before the first call when the token budget cannot fit a prompt', async () => {
@@ -301,6 +333,9 @@ describe('runBlueprintRoundsArm', () => {
     await expect(
       runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, { ...OPTIONS, concurrency: -1 }),
     ).rejects.toThrow(/concurrency/);
+    await expect(
+      runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, { ...OPTIONS, promptStyle: 'fancy' as never }),
+    ).rejects.toThrow(/promptStyle must be plain or codes/);
   });
 });
 
@@ -333,6 +368,9 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       'blueprint-rounds-token-budget': '1000',
       'blueprint-rounds-concurrency': '8',
       'blueprint-rounds-decision-max-tokens': '150',
+      'blueprint-rounds-decision-max-value-chars': '48',
+      'blueprint-rounds-prompt-style': 'codes',
+      'blueprint-rounds-code-hints': '0',
       'blueprint-rounds-design-records': '200',
       'blueprint-rounds-design-max-tokens': '900',
       'blueprint-rounds-seed': '7',
@@ -354,6 +392,9 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       tokenBudget: 1000,
       concurrency: 8,
       decisionMaxTokens: 150,
+      decisionMaxValueChars: 48,
+      promptStyle: 'codes',
+      codeHints: false,
       designRecords: 200,
       designMaxTokens: 900,
       seed: 7,
@@ -408,6 +449,16 @@ describe('blueprintRoundsOptionsFromFlags', () => {
         { DEEPSEEK_API_KEY: 'k' },
       ),
     ).toThrow(/must be 0 or 1/);
+    expect(() =>
+      blueprintRoundsOptionsFromFlags(
+        (name) =>
+          ({
+            'blueprint-rounds': '1',
+            'blueprint-rounds-prompt-style': 'fancy',
+          })[name],
+        { DEEPSEEK_API_KEY: 'k' },
+      ),
+    ).toThrow(/prompt-style must be plain or codes/);
   });
 });
 
