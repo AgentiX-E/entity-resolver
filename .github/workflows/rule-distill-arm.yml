@@ -299,6 +299,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install the shared CSV reader dependency
+        run: pip install --quiet pandas
+
       - name: Install and build
         run: |
           pnpm install --frozen-lockfile
