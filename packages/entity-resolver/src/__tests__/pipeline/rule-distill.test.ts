@@ -755,6 +755,7 @@ describe('evaluateRulePolicy', () => {
       { domain: 'a.com', name: 'x' },
       { domain: 'a.com', name: 'y' },
       0.2,
+      { blend: 'override' },
     );
     expect(first).toEqual({ probability: 0.9, firedRule: 0, verdict: 'match' });
     const second = evaluateRulePolicy(
@@ -762,6 +763,7 @@ describe('evaluateRulePolicy', () => {
       { domain: 'a.com', name: 'x' },
       { domain: 'b.com', name: 'x' },
       0.7,
+      { blend: 'override' },
     );
     expect(second.firedRule).toBe(1);
     expect(second.verdict).toBe('no_match');
@@ -797,6 +799,7 @@ describe('evaluateRulePolicy', () => {
         base,
         base,
         value,
+        { blend: 'override' },
       );
       expect(outcome.firedRule).toBe(expected ? 0 : null);
       expect(outcome.probability).toBe(expected ? 0.75 : value);
@@ -816,13 +819,13 @@ describe('evaluateRulePolicy', () => {
 
   it('uses the default verdict when no rule fires', () => {
     const matchDefault = policy([], { defaultVerdict: 'match', defaultConfidence: 0.8 });
-    expect(evaluateRulePolicy(matchDefault, {}, {}, 0.1)).toEqual({
+    expect(evaluateRulePolicy(matchDefault, {}, {}, 0.1, { blend: 'override' })).toEqual({
       probability: 0.8,
       firedRule: null,
       verdict: 'match',
     });
     const noMatchDefault = policy([], { defaultVerdict: 'no_match', defaultConfidence: 0.7 });
-    const noMatch = evaluateRulePolicy(noMatchDefault, {}, {}, 0.9);
+    const noMatch = evaluateRulePolicy(noMatchDefault, {}, {}, 0.9, { blend: 'override' });
     expect(noMatch.firedRule).toBeNull();
     expect(noMatch.verdict).toBe('no_match');
     expect(noMatch.probability).toBeCloseTo(0.3, 12);
@@ -931,6 +934,10 @@ describe('evaluateRulePolicy', () => {
     expect(
       evaluateRulePolicy(policyLogodds, { name: 'x' }, { name: 'x' }, 0, options).probability,
     ).toBeGreaterThanOrEqual(0);
+    // The product default is the measured best blend.
+    expect(
+      evaluateRulePolicy(policyLogodds, { domain: 'a' }, { domain: 'a' }, 0.6).probability,
+    ).toBeCloseTo(raised, 12);
   });
 
   it('override blending keeps the rule confidence verbatim, even below a stronger base', () => {

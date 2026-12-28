@@ -1166,13 +1166,13 @@ export type RuleBlend = 'override' | 'monotone' | 'logodds';
 /** Options of {@link evaluateRulePolicy}. */
 export interface RulePolicyEvaluationOptions {
   /**
-   * `override` (default) replaces the base probability with the rule
+   * `logodds` (default, the measured best blend) treats the verdict as an
+   * independent log-likelihood ratio and adds it to the base log-odds (a
+   * confidence of 0.5 adds no evidence, and a confident base stays
+   * confident); `override` replaces the base probability with the rule
    * confidence; `monotone` only moves the base probability in the direction
    * of the verdict (a match rule can raise it, a no_match rule can lower it,
-   * never the reverse), so a calibrated base score stronger than the rule
-   * confidence survives; `logodds` treats the verdict as an independent
-   * log-likelihood ratio and adds it to the base log-odds (a confidence of
-   * 0.5 adds no evidence, and a confident base stays confident).
+   * never the reverse).
    */
   readonly blend?: RuleBlend;
 }
@@ -1190,7 +1190,7 @@ export function evaluateRulePolicy(
   options: RulePolicyEvaluationOptions = {},
 ): RulePolicyEvaluation {
   const base = Math.min(1, Math.max(0, baseProbability));
-  const blend = options.blend ?? 'override';
+  const blend = options.blend ?? 'logodds';
   const clampOdds = (value: number): number => Math.min(1 - 1e-12, Math.max(1e-12, value));
   const resolveVerdict = (verdict: 'match' | 'no_match', confidence: number): number => {
     const probability = verdict === 'match' ? confidence : 1 - confidence;
