@@ -39,8 +39,12 @@ import {
   type PairwiseGateOptions,
   type PairwiseInput,
 } from './pairwise-board.js';
+import {
+  ruleDistillOptionsFromFlags,
+  type RuleDistillArmOptions,
+} from '../lib/rule-distill-arm.js';
 
-export { gateOptionsFromFlags };
+export { gateOptionsFromFlags, ruleDistillOptionsFromFlags };
 
 /** Hugging Face dataset the board's preparation downloads from. */
 export const OPEN_SANCTIONS_DATASET = 'sanctions-er-anon/opensanctions_pairs';
@@ -212,6 +216,7 @@ export async function scoreOpenSanctionsPairs(
     readonly randomPairs?: number;
     readonly seed?: number;
     readonly gate?: PairwiseGateOptions;
+    readonly ruleDistill?: RuleDistillArmOptions;
   } = {},
 ): Promise<OsBoardReading> {
   return scorePairwisePairs(pairs, options);
@@ -263,10 +268,12 @@ async function main(): Promise<void> {
     positive: pair.judgement === 'positive',
   }));
   const gate = gateOptionsFromFlags();
+  const ruleDistill = ruleDistillOptionsFromFlags();
   const randomPairs = flag('random-pairs') === undefined ? undefined : Number(flag('random-pairs'));
   const reading = await scoreOpenSanctionsPairs(inputs, {
     ...(randomPairs === undefined ? {} : { randomPairs }),
     ...(gate === undefined ? {} : { gate }),
+    ...(ruleDistill === undefined ? {} : { ruleDistill }),
   });
   // Named-entity subset: the release contains relationship entities whose
   // caption is their schema label, and two of them agree on every name

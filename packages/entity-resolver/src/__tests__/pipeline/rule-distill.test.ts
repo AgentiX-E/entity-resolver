@@ -1,0 +1,683 @@
+// Tests for Blueprint-style rule distillation: pseudonymization, prompt,
+// strict policy validation, deterministic evaluation and the design call.
+
+import { describe, it, expect } from 'vitest';
+import {
+  Pseudonymizer,
+  assertPseudonymizedLeakFree,
+  pseudonymizeSample,
+  buildRuleDistillationPrompt,
+  parseRulePolicy,
+  parseRulePolicyResponse,
+  evaluateRulePolicy,
+  distillRulePolicy,
+  RULE_DISTILL_MAX_CARD_CHARS,
+  RULE_DISTILL_MAX_CONDITIONS,
+  RULE_DISTILL_MAX_RULES,
+} from '../../index.js';
+import type {
+  DistilledRulePolicy,
+  LLMProvider,
+  LLMRequest,
+  LLMResponse,
+  RawRecord,
+  RuleDistillationOptions,
+} from '../../index.js';
+import { ValidationError } from '../../errors/hierarchy.js';
+
+const VALID_POLICY = {
+  identityCard: 'Two records denote the same company when the domain agrees.',
+  rules: [
+    {
+      when: [{ field: 'domain', comparator: 'exact', operator: '>=', threshold: 1 }],
+      verdict: 'match',
+      confidence: 0.95,
+    },
+  ],
+  defaultVerdict: 'pass',
+  defaultConfidence: 0.5,
+};
+
+function parseFailure(mutate: (draft: Record<string, unknown>) => void, pattern: RegExp): void {
+  const draft: Record<string, unknown> = structuredClone(VALID_POLICY);
+  mutate(draft);
+  expect(() => parseRulePolicy(draft)).toThrow(ValidationError);
+  expect(() => parseRulePolicy(draft)).toThrow(pattern);
+}
+
+describe('Pseudonymizer', () => {
+  it('substitutes letters, digits and CJK with same-class characters and keeps length', () => {
+    const pseudonymizer = new Pseudonymizer(7);
+    const mapped = pseudonymizer.mapText('Alice-42');
+    expect(mapped).toHaveLength('Alice-42'.length);
+    expect(mapped).toMatch(/^[A-Z][a-z]{4}-\d{2}$/);
+    expect(mapped).not.toBe('Alice-42');
+    for (let i = 0; i < mapped.length; i++) {
+      if (/[A-Za-z0-9]/.test('Alice-42'[i]!)) expect(mapped[i]).not.toBe('Alice-42'[i]);
+    }
+  });
+
+  it('covers Hanzi, hiragana, katakana and hangul within their own ranges', () => {
+    const pseudonymizer = new Pseudonymizer(3);
+    const han = pseudonymizer.mapText('张三');
+    expect(Array.from(han)).toHaveLength(2);
+    for (const char of han) {
+      const cp = char.codePointAt(0)!;
+      expect(cp).toBeGreaterThanOrEqual(0x4e00);
+      expect(cp).toBeLessThanOrEqual(0x9fff);
+    }
+    expect(han).not.toBe('张三');
+
+    const kana = pseudonymizer.mapText('あア');
+    expect(kana.codePointAt(0)!).toBeGreaterThanOrEqual(0x3041);
+    expect(kana.codePointAt(0)!).toBeLessThanOrEqual(0x3096);
+    expect(kana.codePointAt(1)!).toBeGreaterThanOrEqual(0x30a1);
+    expect(kana.codePointAt(1)!).toBeLessThanOrEqual(0x30fa);
+
+    const hangul = pseudonymizer.mapText('가');
+    expect(hangul.codePointAt(0)!).toBeGreaterThanOrEqual(0xac00);
+    expect(hangul.codePointAt(0)!).toBeLessThanOrEqual(0xd7a3);
+    expect(hangul).not.toBe('가');
+  });
+
+  it('leaves punctuation, symbols and non-class scripts untouched', () => {
+    const pseudonymizer = new Pseudonymizer(5);
+    expect(pseudonymizer.mapText('--- ._/')).toBe('--- ._/');
+    expect(pseudonymizer.mapText('😀')).toBe('😀');
+    expect(pseudonymizer.mapText('')).toBe('');
+  });
+
+  it('is deterministic per seed and preserves shared prefixes', () => {
+    const first = new Pseudonymizer(11);
+    const second = new Pseudonymizer(11);
+    const other = new Pseudonymizer(12);
+    expect(first.mapText('Acme Corp')).toBe(second.mapText('Acme Corp'));
+    expect(first.mapText('Acme Corp')).not.toBe(other.mapText('Acme Corp'));
+    const short = first.mapText('Acme');
+    const long = first.mapText('Acme Corporation');
+    expect(long.startsWith(short)).toBe(true);
+  });
+
+  it('maps records recursively and leaves non-string scalars alone', () => {
+    const pseudonymizer = new Pseudonymizer(9);
+    const record: RawRecord = {
+      name: 'Alice',
+      count: 1234,
+      tags: ['ab', 'cd'],
+      flag: true,
+      nothing: null,
+      bad: Number.NaN,
+    };
+    const mapped = pseudonymizer.mapRecord(record);
+    expect(mapped.name).not.toBe('Alice');
+    expect(typeof mapped.count).toBe('number');
+    expect(String(mapped.count)).toHaveLength(4);
+    expect(mapped.count).not.toBe(1234);
+    expect(Array.isArray(mapped.tags)).toBe(true);
+    expect((mapped.tags as string[])[0]).not.toBe('ab');
+    expect(mapped.flag).toBe(true);
+    expect(mapped.nothing).toBeNull();
+    expect(Number.isNaN(mapped.bad)).toBe(true);
+    const negative = pseudonymizer.mapRecord({ delta: -42 });
+    expect(String(negative.delta).startsWith('-')).toBe(true);
+  });
+});
+
+describe('pseudonymizeSample and leak validation', () => {
+  it('pseudonymizes records and pairs consistently and counts replacements', () => {
+    const sample = pseudonymizeSample(
+      {
+        records: [
+          { name: 'Acme Limited', city: 'Boston', missing: null },
+          { name: 'Acme Limited', city: 'Boston', missing: null },
+        ],
+        pairs: [
+          {
+            left: { name: 'Acme Limited', city: 'Boston' },
+            right: { name: 'Acme Ltd', city: 'Boston' },
+          },
+        ],
+      },
+      4,
+    );
+    expect(sample.leakFree).toBe(true);
+    expect(sample.records).toHaveLength(2);
+    expect(sample.pairs).toHaveLength(1);
+    // name and city changed on both records: 4; two values per side of the pair: 4.
+    expect(sample.replacedValues).toBe(8);
+    expect(sample.records[0]!.name).toBe(sample.records[1]!.name);
+    expect(sample.records[0]!.name).toBe(sample.pairs[0]!.left.name);
+    expect(sample.pairs[0]!.right.name).not.toBe(sample.pairs[0]!.left.name);
+    expect(sample.records[0]!.missing).toBeNull();
+  });
+
+  it('accepts a sample without pairs', () => {
+    const sample = pseudonymizeSample({ records: [{ name: 'Solo' }] });
+    expect(sample.pairs).toEqual([]);
+    expect(sample.replacedValues).toBe(1);
+  });
+
+  it('rejects a payload that still carries an original identifying token', () => {
+    expect(() => {
+      assertPseudonymizedLeakFree(['SecretCompany'], ['SecretCompany']);
+    }).toThrow(ValidationError);
+    expect(() => {
+      assertPseudonymizedLeakFree(['SecretCompany'], ['other']);
+    }).not.toThrow();
+    // Tokens shorter than three characters are not identifying.
+    expect(() => {
+      assertPseudonymizedLeakFree(['ab'], ['ab']);
+    }).not.toThrow();
+    // A three-character token with a digit is identifying.
+    expect(() => {
+      assertPseudonymizedLeakFree(['ab1'], ['xxab1yy']);
+    }).toThrow(ValidationError);
+    // Arrays and nested objects are traversed.
+    expect(() => {
+      assertPseudonymizedLeakFree([{ nested: ['DeepToken'] }], ['DeepToken']);
+    }).toThrow(ValidationError);
+    expect(() => {
+      assertPseudonymizedLeakFree([['ListedName']], ['ListedName']);
+    }).toThrow(ValidationError);
+    expect(() => {
+      assertPseudonymizedLeakFree([], ['anything']);
+    }).not.toThrow();
+  });
+});
+
+describe('buildRuleDistillationPrompt', () => {
+  it('includes the comparator catalogue, field profile and pseudonymized payload only', () => {
+    const sample = pseudonymizeSample(
+      {
+        records: [
+          { name: 'Zephyr Holdings', city: 'Portland', note: '', empty: null, tags: ['a', 'b'] },
+          { name: 'Zephyr Holdings', city: 'Portland', note: '', empty: null, tags: ['a', 'b'] },
+        ],
+        pairs: [
+          {
+            left: { name: 'Zephyr Holdings', city: 'Portland' },
+            right: { name: 'Zephyr Holding', city: 'Portland' },
+          },
+        ],
+      },
+      6,
+    );
+    const prompt = buildRuleDistillationPrompt(sample);
+    expect(prompt.system).toContain('token_set');
+    expect(prompt.system).toContain("@base' with comparator 'score'");
+    expect(prompt.system).toContain(String(RULE_DISTILL_MAX_RULES));
+    expect(prompt.system).toContain(String(RULE_DISTILL_MAX_CONDITIONS));
+    expect(prompt.user).not.toContain('Zephyr');
+    expect(prompt.user).not.toContain('Portland');
+
+    const payload = JSON.parse(prompt.user.split('\n')[1]!) as {
+      fields: {
+        field: string;
+        present: number;
+        distinct: number;
+        avgLength: number;
+        examples: string[];
+      }[];
+      records: RawRecord[];
+      nearDuplicatePairs: unknown[];
+    };
+    const byName = new Map(payload.fields.map((entry) => [entry.field, entry]));
+    expect(byName.get('name')!.present).toBe(2);
+    expect(byName.get('name')!.distinct).toBe(1);
+    expect(byName.get('name')!.avgLength).toBeGreaterThan(0);
+    expect(byName.get('name')!.examples).toHaveLength(1);
+    // Empty strings and nulls are missing, not values.
+    expect(byName.get('note')!.present).toBe(0);
+    expect(byName.get('empty')!.present).toBe(0);
+    expect(byName.get('empty')!.avgLength).toBe(0);
+    expect(byName.get('empty')!.examples).toEqual([]);
+    // Arrays are profiled through their JSON text.
+    expect(byName.get('tags')!.present).toBe(2);
+    expect(payload.records).toHaveLength(2);
+    expect(payload.nearDuplicatePairs).toHaveLength(1);
+  });
+
+  it('handles a prompt with no evidence pairs', () => {
+    const sample = pseudonymizeSample({ records: [{ name: 'Solo' }] });
+    const prompt = buildRuleDistillationPrompt(sample);
+    const payload = JSON.parse(prompt.user.split('\n')[1]!) as { nearDuplicatePairs: unknown[] };
+    expect(payload.nearDuplicatePairs).toEqual([]);
+  });
+});
+
+describe('parseRulePolicy', () => {
+  it('accepts a valid policy and ignores unknown keys', () => {
+    const policy = parseRulePolicy({ ...VALID_POLICY, blockingKeys: ['name:token'] });
+    expect(policy).toEqual(VALID_POLICY);
+    expect(parseRulePolicy({ ...VALID_POLICY, rules: [] }).rules).toEqual([]);
+  });
+
+  it('accepts an @base condition with the score comparator', () => {
+    const parsed = parseRulePolicy({
+      ...VALID_POLICY,
+      rules: [
+        {
+          when: [{ field: '@base', comparator: 'score', operator: '>=', threshold: 0.8 }],
+          verdict: 'no_match',
+          confidence: 0.9,
+        },
+      ],
+    });
+    expect(parsed.rules[0]!.when[0]).toEqual({
+      field: '@base',
+      comparator: 'score',
+      operator: '>=',
+      threshold: 0.8,
+    });
+    expect(evaluateRulePolicy(parsed, {}, {}, 0.9).firedRule).toBe(0);
+    expect(evaluateRulePolicy(parsed, {}, {}, 0.7).firedRule).toBeNull();
+  });
+
+  it('rejects every malformed shape with a ValidationError', () => {
+    expect(() => parseRulePolicy(null)).toThrow(/must be a JSON object/);
+    expect(() => parseRulePolicy([])).toThrow(/must be a JSON object/);
+    parseFailure((d) => delete d.identityCard, /identityCard: must be a string/);
+    parseFailure((d) => (d.identityCard = '   '), /identityCard: must not be empty/);
+    parseFailure(
+      (d) => (d.identityCard = 'x'.repeat(RULE_DISTILL_MAX_CARD_CHARS + 1)),
+      /identityCard: must be at most/,
+    );
+    parseFailure((d) => (d.rules = 'none'), /rules: must be an array/);
+    parseFailure(
+      (d) =>
+        (d.rules = Array.from({ length: RULE_DISTILL_MAX_RULES + 1 }, () => VALID_POLICY.rules[0])),
+      /rules: must hold at most/,
+    );
+    parseFailure((d) => (d.rules = [null]), /rules\[0\]: must be an object/);
+    parseFailure(
+      (d) => (d.rules = [{ ...VALID_POLICY.rules[0], when: [] }]),
+      /when: must be a non-empty array/,
+    );
+    parseFailure(
+      (d) =>
+        (d.rules = [
+          {
+            ...VALID_POLICY.rules[0],
+            when: Array.from(
+              { length: RULE_DISTILL_MAX_CONDITIONS + 1 },
+              () => VALID_POLICY.rules[0]!.when[0],
+            ),
+          },
+        ]),
+      /when: must hold at most/,
+    );
+    parseFailure(
+      (d) => (d.rules = [{ ...VALID_POLICY.rules[0], when: [null] }]),
+      /when\[0\]: must be an object/,
+    );
+    parseFailure(
+      (d) =>
+        (d.rules = [
+          { ...VALID_POLICY.rules[0], when: [{ ...VALID_POLICY.rules[0]!.when[0], field: '' }] },
+        ]),
+      /field: must not be empty/,
+    );
+    parseFailure(
+      (d) =>
+        (d.rules = [
+          { ...VALID_POLICY.rules[0], when: [{ ...VALID_POLICY.rules[0]!.when[0], field: 7 }] },
+        ]),
+      /field: must be a string/,
+    );
+    parseFailure(
+      (d) =>
+        (d.rules = [
+          {
+            ...VALID_POLICY.rules[0],
+            when: [{ field: '@base', comparator: 'exact', operator: '>=', threshold: 0.5 }],
+          },
+        ]),
+      /comparator: must be "score" for the @base field/,
+    );
+    parseFailure(
+      (d) =>
+        (d.rules = [
+          {
+            ...VALID_POLICY.rules[0],
+            when: [{ field: 'name', comparator: 'not_a_scorer', operator: '>=', threshold: 0.5 }],
+          },
+        ]),
+      /unknown comparator "not_a_scorer"/,
+    );
+    parseFailure(
+      (d) =>
+        (d.rules = [
+          {
+            ...VALID_POLICY.rules[0],
+            when: [{ ...VALID_POLICY.rules[0]!.when[0], operator: '==' }],
+          },
+        ]),
+      /operator: must be one of/,
+    );
+    parseFailure(
+      (d) =>
+        (d.rules = [
+          {
+            ...VALID_POLICY.rules[0],
+            when: [{ ...VALID_POLICY.rules[0]!.when[0], threshold: 1.2 }],
+          },
+        ]),
+      /threshold: must be a number in \[0, 1\]/,
+    );
+    parseFailure(
+      (d) =>
+        (d.rules = [
+          {
+            ...VALID_POLICY.rules[0],
+            when: [{ ...VALID_POLICY.rules[0]!.when[0], threshold: Number.NaN }],
+          },
+        ]),
+      /threshold: must be a number in \[0, 1\]/,
+    );
+    parseFailure(
+      (d) =>
+        (d.rules = [
+          {
+            ...VALID_POLICY.rules[0],
+            when: [{ ...VALID_POLICY.rules[0]!.when[0], threshold: '0.5' }],
+          },
+        ]),
+      /threshold: must be a number in \[0, 1\]/,
+    );
+    parseFailure((d) => (d.defaultVerdict = 'maybe'), /defaultVerdict: must be/);
+    parseFailure((d) => delete d.defaultVerdict, /defaultVerdict: must be a string/);
+    parseFailure(
+      (d) => (d.defaultConfidence = 0.4),
+      /defaultConfidence: must be a number in \[0.5, 1\]/,
+    );
+    parseFailure(
+      (d) => (d.rules = [{ ...VALID_POLICY.rules[0], verdict: 'maybe' }]),
+      /verdict: must be/,
+    );
+    parseFailure(
+      (d) => (d.rules = [{ ...VALID_POLICY.rules[0], verdict: 1 }]),
+      /verdict: must be a string/,
+    );
+    parseFailure(
+      (d) => (d.rules = [{ ...VALID_POLICY.rules[0], confidence: 0.49 }]),
+      /confidence: must be a number/,
+    );
+  });
+});
+
+describe('parseRulePolicyResponse', () => {
+  it('parses bare, fenced and prose-wrapped JSON', () => {
+    expect(parseRulePolicyResponse(JSON.stringify(VALID_POLICY))).toEqual(VALID_POLICY);
+    expect(
+      parseRulePolicyResponse(
+        '```json\n{"identityCard":"x","rules":[],"defaultVerdict":"pass","defaultConfidence":0.5}\n```',
+      ),
+    ).toEqual({
+      identityCard: 'x',
+      rules: [],
+      defaultVerdict: 'pass',
+      defaultConfidence: 0.5,
+    });
+    expect(
+      parseRulePolicyResponse(
+        '```{"identityCard":"x","rules":[],"defaultVerdict":"pass","defaultConfidence":0.5}```',
+      ),
+    ).toEqual({
+      identityCard: 'x',
+      rules: [],
+      defaultVerdict: 'pass',
+      defaultConfidence: 0.5,
+    });
+    expect(
+      parseRulePolicyResponse(`Here is the policy: ${JSON.stringify(VALID_POLICY)} thanks.`),
+    ).toEqual(VALID_POLICY);
+    // A truncated fence without the closing marker still parses its object.
+    expect(parseRulePolicyResponse(`\`\`\`json\n${JSON.stringify(VALID_POLICY)}`)).toEqual(
+      VALID_POLICY,
+    );
+  });
+
+  it('rejects a completion without a JSON object and invalid JSON', () => {
+    expect(() => parseRulePolicyResponse('no braces here')).toThrow(/no JSON object/);
+    expect(() => parseRulePolicyResponse('}{')).toThrow(/no JSON object/);
+    expect(() => parseRulePolicyResponse('{not json}')).toThrow(/not valid JSON/);
+  });
+});
+
+describe('evaluateRulePolicy', () => {
+  const policy = (
+    rules: DistilledRulePolicy['rules'],
+    rest: Partial<DistilledRulePolicy> = {},
+  ): DistilledRulePolicy => ({
+    identityCard: 'card',
+    rules,
+    defaultVerdict: 'pass',
+    defaultConfidence: 0.5,
+    ...rest,
+  });
+
+  it('fires the first matching rule in order and maps verdicts to probabilities', () => {
+    const matchPolicy = policy([
+      {
+        when: [{ field: 'domain', comparator: 'exact', operator: '>=', threshold: 1 }],
+        verdict: 'match',
+        confidence: 0.9,
+      },
+      {
+        when: [{ field: 'name', comparator: 'exact', operator: '>=', threshold: 1 }],
+        verdict: 'no_match',
+        confidence: 0.8,
+      },
+    ]);
+    const first = evaluateRulePolicy(
+      matchPolicy,
+      { domain: 'a.com', name: 'x' },
+      { domain: 'a.com', name: 'y' },
+      0.2,
+    );
+    expect(first).toEqual({ probability: 0.9, firedRule: 0, verdict: 'match' });
+    const second = evaluateRulePolicy(
+      matchPolicy,
+      { domain: 'a.com', name: 'x' },
+      { domain: 'b.com', name: 'x' },
+      0.7,
+    );
+    expect(second.firedRule).toBe(1);
+    expect(second.verdict).toBe('no_match');
+    expect(second.probability).toBeCloseTo(0.2, 12);
+  });
+
+  it('evaluates each comparison operator on both sides of the threshold', () => {
+    const base = { name: 'x' };
+    const cases: [
+      DistilledRulePolicy['rules'][number]['when'][number]['operator'],
+      number,
+      number,
+      boolean,
+    ][] = [
+      ['>=', 0.5, 0.5, true],
+      ['>=', 0.5, 0.49, false],
+      ['>', 0.5, 0.5, false],
+      ['>', 0.5, 0.51, true],
+      ['<=', 0.5, 0.5, true],
+      ['<=', 0.5, 0.51, false],
+      ['<', 0.5, 0.5, false],
+      ['<', 0.5, 0.49, true],
+    ];
+    for (const [operator, threshold, value, expected] of cases) {
+      const outcome = evaluateRulePolicy(
+        policy([
+          {
+            when: [{ field: '@base', comparator: 'score', operator, threshold }],
+            verdict: 'match',
+            confidence: 0.75,
+          },
+        ]),
+        base,
+        base,
+        value,
+      );
+      expect(outcome.firedRule).toBe(expected ? 0 : null);
+      expect(outcome.probability).toBe(expected ? 0.75 : value);
+    }
+  });
+
+  it('returns the base probability clamped to [0, 1] when the default passes', () => {
+    const empty = policy([]);
+    expect(evaluateRulePolicy(empty, {}, {})).toEqual({
+      probability: 0.5,
+      firedRule: null,
+      verdict: 'pass',
+    });
+    expect(evaluateRulePolicy(empty, {}, {}, 2).probability).toBe(1);
+    expect(evaluateRulePolicy(empty, {}, {}, -1).probability).toBe(0);
+  });
+
+  it('uses the default verdict when no rule fires', () => {
+    const matchDefault = policy([], { defaultVerdict: 'match', defaultConfidence: 0.8 });
+    expect(evaluateRulePolicy(matchDefault, {}, {}, 0.1)).toEqual({
+      probability: 0.8,
+      firedRule: null,
+      verdict: 'match',
+    });
+    const noMatchDefault = policy([], { defaultVerdict: 'no_match', defaultConfidence: 0.7 });
+    const noMatch = evaluateRulePolicy(noMatchDefault, {}, {}, 0.9);
+    expect(noMatch.firedRule).toBeNull();
+    expect(noMatch.verdict).toBe('no_match');
+    expect(noMatch.probability).toBeCloseTo(0.3, 12);
+  });
+
+  it('fails a condition when the field is missing, null or empty on either side', () => {
+    const rule = policy([
+      {
+        when: [{ field: 'postcode', comparator: 'exact', operator: '>=', threshold: 1 }],
+        verdict: 'match',
+        confidence: 0.9,
+      },
+    ]);
+    const absent: [RawRecord, RawRecord][] = [
+      [{}, { postcode: '12345' }],
+      [{ postcode: '12345' }, {}],
+      [{ postcode: null }, { postcode: '12345' }],
+      [{ postcode: '12345' }, { postcode: null }],
+      [{ postcode: '' }, { postcode: '12345' }],
+      [{ postcode: '12345' }, { postcode: '' }],
+    ];
+    for (const [left, right] of absent) {
+      expect(evaluateRulePolicy(rule, left, right, 0.3)).toEqual({
+        probability: 0.3,
+        firedRule: null,
+        verdict: 'pass',
+      });
+    }
+    expect(
+      evaluateRulePolicy(rule, { postcode: '12345' }, { postcode: '12345' }, 0.3).firedRule,
+    ).toBe(0);
+  });
+});
+
+describe('distillRulePolicy', () => {
+  function stubProvider(
+    content: string,
+    response: Partial<LLMResponse> = {},
+  ): { provider: LLMProvider; requests: LLMRequest[] } {
+    const requests: LLMRequest[] = [];
+    return {
+      requests,
+      provider: {
+        id: 'stub',
+        model: 'stub-model',
+        complete: (request: LLMRequest) => {
+          requests.push(request);
+          return Promise.resolve({
+            content,
+            usage: { promptTokens: 11, completionTokens: 22 },
+            model: 'stub-model',
+            ...response,
+          });
+        },
+      },
+    };
+  }
+
+  const baseOptions: RuleDistillationOptions = {
+    records: [
+      { name: 'Zephyr Holdings', city: 'Portland' },
+      { name: 'Zephyr Holdings', city: 'Portland' },
+      { other: 'Distinct Row' },
+    ],
+    pairs: [
+      { left: { name: 'Zephyr Holdings' }, right: { name: 'Zephyr Holding' } },
+      { left: { name: 'Alpha' }, right: { name: 'Alpha' } },
+      { left: { name: 'Beta' }, right: { name: 'Gamma' } },
+    ],
+  };
+
+  it('makes one design call with pseudonymized content and returns the policy and usage', async () => {
+    const stub = stubProvider(JSON.stringify(VALID_POLICY), { finishReason: 'stop' });
+    const result = await distillRulePolicy(stub.provider, {
+      ...baseOptions,
+      maxPairs: 2,
+      maxRecords: 1,
+    });
+    expect(result.policy).toEqual(VALID_POLICY);
+    expect(result.usage).toEqual({ promptTokens: 11, completionTokens: 22 });
+    expect(result.model).toBe('stub-model');
+    expect(result.finishReason).toBe('stop');
+    expect(result.promptCharacters).toBeGreaterThan(100);
+    expect(result.pseudonymization.records).toBe(1);
+    expect(result.pseudonymization.pairs).toBe(2);
+    expect(result.pseudonymization.replacedValues).toBeGreaterThan(0);
+    expect(stub.requests).toHaveLength(1);
+    const request = stub.requests[0]!;
+    expect(request.user).not.toContain('Zephyr');
+    expect(request.user).not.toContain('Portland');
+    expect(request.maxTokens).toBe(2000);
+    expect(request.temperature).toBe(0);
+  });
+
+  it('honours overrides and omits finishReason when the provider does not report one', async () => {
+    const stub = stubProvider(JSON.stringify(VALID_POLICY));
+    const result = await distillRulePolicy(stub.provider, {
+      ...baseOptions,
+      maxTokens: 123,
+      temperature: 0.2,
+      maxRecords: 10,
+      maxPairs: 10,
+    });
+    expect(result.finishReason).toBeUndefined();
+    expect(result.pseudonymization.records).toBe(2);
+    expect(result.pseudonymization.pairs).toBe(3);
+    expect(stub.requests[0]!.maxTokens).toBe(123);
+    expect(stub.requests[0]!.temperature).toBe(0.2);
+  });
+
+  it('accepts a records-only design request without evidence pairs', async () => {
+    const stub = stubProvider(JSON.stringify(VALID_POLICY));
+    const result = await distillRulePolicy(stub.provider, {
+      records: [{ name: 'Solo Record' }, { name: 'Second Record' }],
+    });
+    expect(result.pseudonymization.pairs).toBe(0);
+    expect(result.pseudonymization.records).toBe(2);
+    expect(stub.requests[0]!.user).toContain('"nearDuplicatePairs":[]');
+  });
+
+  it('rejects invalid options and malformed completions before evaluating anything', async () => {
+    const stub = stubProvider(JSON.stringify(VALID_POLICY));
+    await expect(distillRulePolicy(stub.provider, { records: [] })).rejects.toThrow(
+      /at least one record/,
+    );
+    await expect(
+      distillRulePolicy(stub.provider, { ...baseOptions, maxRecords: 0 }),
+    ).rejects.toThrow(/maxRecords must be a positive integer/);
+    await expect(
+      distillRulePolicy(stub.provider, { ...baseOptions, maxRecords: 1.5 }),
+    ).rejects.toThrow(/maxRecords must be a positive integer/);
+    await expect(distillRulePolicy(stub.provider, { ...baseOptions, maxPairs: 0 })).rejects.toThrow(
+      /maxPairs must be a positive integer/,
+    );
+    await expect(distillRulePolicy(stubProvider('not json').provider, baseOptions)).rejects.toThrow(
+      ValidationError,
+    );
+  });
+});

@@ -78,6 +78,26 @@ on:
       gate_model:
         description: 'Model id used by the bounded gate'
         default: 'deepseek-chat'
+      rule_distill:
+        description: 'Blueprint-style rule distillation: one hosted design call over pseudonymized samples, zero-token local execution (uses DEEPSEEK_API_KEY)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
+      rule_distill_provider:
+        description: 'Provider of the design call: deepseek or zhipu'
+        default: 'deepseek'
+      rule_distill_model:
+        description: 'Model id of the design call'
+        default: 'deepseek-chat'
+      rule_distill_records:
+        description: 'Pseudonymized records sent to the design call (positive integer)'
+        default: '400'
+      rule_distill_pairs:
+        description: 'Near-duplicate evidence pairs sent to the design call (positive integer)'
+        default: '100'
+      rule_distill_max_tokens:
+        description: 'Completion token cap of the design call (positive integer)'
+        default: '2000'
 
 permissions:
   contents: read
@@ -114,7 +134,22 @@ jobs:
 
       - name: Run the TGTM company-matching board
         if: github.event.inputs.gate != 'true'
-        run: node --import tsx benchmarks/tgtm-company.ts
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+          RULE_DISTILL: ${{ github.event.inputs.rule_distill || 'false' }}
+          RULE_DISTILL_PROVIDER: ${{ github.event.inputs.rule_distill_provider || 'deepseek' }}
+          RULE_DISTILL_MODEL: ${{ github.event.inputs.rule_distill_model || 'deepseek-chat' }}
+          RULE_DISTILL_RECORDS: ${{ github.event.inputs.rule_distill_records || '400' }}
+          RULE_DISTILL_PAIRS: ${{ github.event.inputs.rule_distill_pairs || '100' }}
+          RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
+        run: |
+          set -euo pipefail
+          RD_FLAG=""
+          if [ "${RULE_DISTILL}" = "true" ]; then
+            RD_FLAG="--rule-distill=1 --rule-distill-provider=${RULE_DISTILL_PROVIDER} --rule-distill-model=${RULE_DISTILL_MODEL} --rule-distill-records=${RULE_DISTILL_RECORDS} --rule-distill-pairs=${RULE_DISTILL_PAIRS} --rule-distill-max-tokens=${RULE_DISTILL_MAX_TOKENS}"
+          fi
+          node --import tsx benchmarks/tgtm-company.ts ${RD_FLAG}
 
       - name: Run the TGTM company-matching board with the bounded LLM gate
         if: github.event.inputs.gate == 'true'
@@ -142,14 +177,25 @@ jobs:
           GATE_POLICY_CORRECTION: ${{ github.event.inputs.gate_policy_correction || '' }}
           GATE_MAX_TOKENS: ${{ github.event.inputs.gate_max_tokens || '900' }}
           GATE_MODEL: ${{ github.event.inputs.gate_model || 'deepseek-chat' }}
+          RULE_DISTILL: ${{ github.event.inputs.rule_distill || 'false' }}
+          RULE_DISTILL_PROVIDER: ${{ github.event.inputs.rule_distill_provider || 'deepseek' }}
+          RULE_DISTILL_MODEL: ${{ github.event.inputs.rule_distill_model || 'deepseek-chat' }}
+          RULE_DISTILL_RECORDS: ${{ github.event.inputs.rule_distill_records || '400' }}
+          RULE_DISTILL_PAIRS: ${{ github.event.inputs.rule_distill_pairs || '100' }}
+          RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
         run: |
           set -euo pipefail
           test -n "${DEEPSEEK_API_KEY}"
+          if [ "${GATE_REVIEWER}" = "true" ]; then test -n "${ZHIPU_API_KEY}"; fi
           if [ "${GATE_REVIEWER}" = "true" ]; then test -n "${ZHIPU_API_KEY}"; fi
           POLICY_FLAG=""
           if [ -n "${GATE_POLICY}" ]; then POLICY_FLAG="--gate-policy=${GATE_POLICY}"; fi
           if [ -n "${GATE_POLICY_RULE}" ]; then POLICY_FLAG="${POLICY_FLAG} --gate-policy-rule=${GATE_POLICY_RULE}"; fi
           if [ -n "${GATE_POLICY_CORRECTION}" ]; then POLICY_FLAG="${POLICY_FLAG} --gate-policy-correction=${GATE_POLICY_CORRECTION}"; fi
+          RD_FLAG=""
+          if [ "${RULE_DISTILL}" = "true" ]; then
+            RD_FLAG="--rule-distill=1 --rule-distill-provider=${RULE_DISTILL_PROVIDER} --rule-distill-model=${RULE_DISTILL_MODEL} --rule-distill-records=${RULE_DISTILL_RECORDS} --rule-distill-pairs=${RULE_DISTILL_PAIRS} --rule-distill-max-tokens=${RULE_DISTILL_MAX_TOKENS}"
+          fi
           node --import tsx benchmarks/tgtm-company.ts \
             --gate=1 --gate-pairs="${GATE_PAIRS}" --gate-below="${GATE_BELOW}" --gate-budget="${GATE_BUDGET}" \
             --gate-beyond="${GATE_BEYOND}" --gate-beyond-reject-below="${GATE_BEYOND_REJECT_BELOW}" \
@@ -162,7 +208,7 @@ jobs:
             --gate-reviewer-threshold="${GATE_REVIEWER_THRESHOLD}" --gate-reviewer-floor="${GATE_REVIEWER_FLOOR}" \
             --gate-batch="${GATE_BATCH}" --gate-audit="${GATE_AUDIT}" \
             --gate-max-tokens="${GATE_MAX_TOKENS}" --gate-model="${GATE_MODEL}" \
-            ${POLICY_FLAG}
+            ${POLICY_FLAG} ${RD_FLAG}
 
       - name: Upload the TGTM report
         uses: actions/upload-artifact@v7

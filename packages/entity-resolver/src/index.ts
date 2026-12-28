@@ -597,6 +597,36 @@ export type {
   GatePolicyOptions,
   GatePolicyRow,
 } from './pipeline/gate-policy.js';
+export {
+  Pseudonymizer,
+  assertPseudonymizedLeakFree,
+  pseudonymizeSample,
+  buildRuleDistillationPrompt,
+  parseRulePolicy,
+  parseRulePolicyResponse,
+  evaluateRulePolicy,
+  distillRulePolicy,
+  RULE_DISTILL_DEFAULT_RECORDS,
+  RULE_DISTILL_DEFAULT_PAIRS,
+  RULE_DISTILL_DEFAULT_MAX_TOKENS,
+  RULE_DISTILL_MAX_RULES,
+  RULE_DISTILL_MAX_CONDITIONS,
+  RULE_DISTILL_MAX_CARD_CHARS,
+} from './pipeline/rule-distill.js';
+export type {
+  RuleCondition,
+  RuleConditionOperator,
+  IdentityRule,
+  IdentityVerdict,
+  RuleDefaultVerdict,
+  DistilledRulePolicy,
+  PseudonymizedPair,
+  PseudonymizedSample,
+  RuleDistillationOptions,
+  RuleDistillationResult,
+  RuleDistillationPrompt,
+  RulePolicyEvaluation,
+} from './pipeline/rule-distill.js';
 export { toCanonicalResult } from './pipeline/canonical.js';
 export type {
   CanonicalCluster,

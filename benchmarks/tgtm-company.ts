@@ -9,6 +9,7 @@
  *   node --import tsx benchmarks/tgtm-company.ts
  */
 import { gateOptionsFromFlags } from './suites/pairwise-board.js';
+import { ruleDistillOptionsFromFlags } from './lib/rule-distill-arm.js';
 import { publishedRank, runAndWriteTgtmCompanySuite } from './suites/tgtm-company.js';
 
 const dataArg = process.argv.find((arg) => arg.startsWith('--data='));
@@ -16,8 +17,10 @@ const dataRoot = dataArg === undefined ? undefined : dataArg.slice('--data='.len
 
 try {
   const gate = gateOptionsFromFlags();
+  const ruleDistill = ruleDistillOptionsFromFlags();
   const report = await runAndWriteTgtmCompanySuite(dataRoot, {
     ...(gate === undefined ? {} : { gate }),
+    ...(ruleDistill === undefined ? {} : { ruleDistill }),
   });
   const s = report.summary;
   const rankedMethods = report.methods.filter((method) => method.ranked).length;
@@ -28,6 +31,15 @@ try {
       `recent-rename recall ${s.recentRenameRecall.toFixed(2)}; ` +
       `comparisons ${report.comparisons.join(', ')}`,
   );
+  if (report.ruleDistill !== undefined) {
+    const rd = report.ruleDistill;
+    console.log(
+      `TGTM rule distillation: ${rd.rules} rule(s) over ${rd.designRecords} records + ${rd.designPairs} pairs, ` +
+        `${rd.firedPairs} pairs decided by a rule (${rd.firedMatch} match / ${rd.firedNoMatch} no_match), ` +
+        `${rd.promptTokens} + ${rd.completionTokens} tokens = $${rd.costUSD.toFixed(6)}; ` +
+        `rule accuracy ${rd.bestAccuracy.toFixed(4)} (rank ${rd.rank}), 0.5 accuracy ${rd.atHalf.accuracy.toFixed(4)}`,
+    );
+  }
   if (report.gate !== undefined) {
     const g = report.gate;
     console.log(

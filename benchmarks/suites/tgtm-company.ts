@@ -31,6 +31,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mulberry32, type PairwiseGateOptions } from './pairwise-board.js';
 import { buildGateAudit, renderGateAuditMarkdown, type GateAudit } from '../lib/gate-audit.js';
+import {
+  applyRuleDistillation,
+  type RuleDistillArmOptions,
+  type RuleDistillArmReading,
+} from '../lib/rule-distill-arm.js';
 
 /** Published pairs file (pinned by checksum in the dataset recipe). */
 export const TGTM_PAIRS_URL =
@@ -547,6 +552,18 @@ export interface TgtmGateReading {
   readonly audit?: GateAudit;
 }
 
+/** The rule-distilled policy reading (one design call, zero-token execution). */
+export interface TgtmRuleDistillReading extends RuleDistillArmReading {
+  readonly bestAccuracy: number;
+  readonly bestPrecision: number;
+  readonly bestRecall: number;
+  readonly bestF1: number;
+  readonly atHalf: TgtmConfusion;
+  readonly recentRenameRecall: number;
+  readonly withoutAliasAccuracy: number;
+  readonly rank: number;
+}
+
 export interface TgtmBoardReport {
   readonly datasetUrl: string;
   readonly edition: string;
@@ -561,6 +578,8 @@ export interface TgtmBoardReport {
   readonly methods: readonly TgtmPublishedMethod[];
   /** Present only when the bounded LLM gate was requested (`--gate=1`). */
   readonly gate?: TgtmGateReading;
+  /** Present only when the rule-distillation arm was requested (`--rule-distill=1`). */
+  readonly ruleDistill?: TgtmRuleDistillReading;
 }
 
 /** Format the neutral causes of one re-ask stage for the report sentence. */
@@ -667,6 +686,34 @@ export function renderTgtmMarkdown(report: TgtmBoardReport): string {
                 '',
               ]),
         ]),
+    ...(report.ruleDistill === undefined
+      ? []
+      : [
+          '## Rule distillation (one design call, zero-token execution)',
+          '',
+          `Identity card: ${report.ruleDistill.identityCard}`,
+          '',
+          `Design: ${report.ruleDistill.designRecords} pseudonymized records + ${report.ruleDistill.designPairs} near-duplicate pairs, ` +
+            `${report.ruleDistill.replacedValues} values replaced (leak-free); policy: ${report.ruleDistill.rules} rule(s) over ` +
+            `${report.ruleDistill.conditions} condition(s); ${report.ruleDistill.firedPairs} pairs decided by a rule ` +
+            `(${report.ruleDistill.firedMatch} match / ${report.ruleDistill.firedNoMatch} no_match), ` +
+            `${report.ruleDistill.passedPairs} passed to the base score.`,
+          '',
+          '| Rule-distilled reading | Accuracy | Precision | Recall | F1 |',
+          '| --- | ---: | ---: | ---: | ---: |',
+          `| Best operating point | ${report.ruleDistill.bestAccuracy.toFixed(4)} | ${report.ruleDistill.bestPrecision.toFixed(4)} | ${report.ruleDistill.bestRecall.toFixed(4)} | ${report.ruleDistill.bestF1.toFixed(4)} |`,
+          `| Fixed 0.5 probability cut | ${report.ruleDistill.atHalf.accuracy.toFixed(4)} | ${report.ruleDistill.atHalf.precision.toFixed(4)} | ${report.ruleDistill.atHalf.recall.toFixed(4)} | ${report.ruleDistill.atHalf.f1.toFixed(4)} |`,
+          '',
+          ...report.ruleDistill.ruleLines.map(
+            (line, index) => `- ${line} — ${report.ruleDistill?.ruleHits[index] ?? 0} pair(s)`,
+          ),
+          '',
+          `Design cost: ${report.ruleDistill.promptTokens} prompt + ${report.ruleDistill.completionTokens} completion tokens = ` +
+            `$${report.ruleDistill.costUSD.toFixed(6)} for ${report.pairs} pairs (inference tokens: 0); ` +
+            `rank ${report.ruleDistill.rank} of ${report.methods.filter((m) => m.ranked).length + 1}; ` +
+            `recent-rename recall ${report.ruleDistill.recentRenameRecall.toFixed(4)}, without-alias accuracy ${report.ruleDistill.withoutAliasAccuracy.toFixed(4)}.`,
+          '',
+        ]),
     '## Published TGTM methods (edition ' + report.edition + ')',
     '',
     '| Method | Family | Accuracy | Precision | Recall | Cost / 1k (USD) | Ranked |',
@@ -689,7 +736,10 @@ export function tgtmDatasetRoot(): string {
 /** Run the zero-config company-matching board on the downloaded pairs. */
 export async function runTgtmCompanyBoard(
   datasetRoot: string = tgtmDatasetRoot(),
-  options: { readonly gate?: PairwiseGateOptions } = {},
+  options: {
+    readonly gate?: PairwiseGateOptions;
+    readonly ruleDistill?: RuleDistillArmOptions;
+  } = {},
 ): Promise<TgtmBoardReport> {
   const pairsPath = path.join(datasetRoot, 'company-matching-pairs.json');
   if (!fs.existsSync(pairsPath)) {
@@ -742,6 +792,40 @@ export async function runTgtmCompanyBoard(
   const cut = bestTgtmCut(scored);
   const summary = summariseTgtmScoring(scored, cut);
   const recentRenamePairs = scored.filter((row) => row.group === TGTM_RECENT_GROUP).length;
+  let ruleDistill: TgtmRuleDistillReading | undefined;
+  if (options.ruleDistill !== undefined) {
+    const outcome = await applyRuleDistillation(
+      left,
+      right,
+      scored.map((row) => row.probability),
+      options.ruleDistill,
+    );
+    const rows: TgtmScoredPair[] = scored.map((row, index) => {
+      const evaluated = outcome.evaluations[index]!;
+      if (evaluated.verdict === 'pass') return { ...row, probability: evaluated.probability };
+      // A fired rule returns a probability, not bits; logit recovers the same
+      // ordering the board's best-cut search walks.
+      const probability = Math.min(1 - 1e-12, Math.max(1e-12, evaluated.probability));
+      return {
+        ...row,
+        probability: evaluated.probability,
+        weight: Math.log2(probability / (1 - probability)),
+      };
+    });
+    const rdCut = bestTgtmCut(rows);
+    const rdSummary = summariseTgtmScoring(rows, rdCut);
+    ruleDistill = {
+      ...outcome.reading,
+      bestAccuracy: rdSummary.bestAccuracy,
+      bestPrecision: rdSummary.bestPrecision,
+      bestRecall: rdSummary.bestRecall,
+      bestF1: rdSummary.bestF1,
+      atHalf: rdSummary.atHalf,
+      recentRenameRecall: rdSummary.recentRenameRecall,
+      withoutAliasAccuracy: rdSummary.withoutAliasAccuracy,
+      rank: publishedRank(rdSummary.bestAccuracy),
+    };
+  }
   let gate: TgtmGateReading | undefined;
   if (options.gate !== undefined) {
     const gateOptions = options.gate;
@@ -921,13 +1005,17 @@ export async function runTgtmCompanyBoard(
     wallMs: Math.round(performance.now() - started),
     methods: TGTM_PUBLISHED_METHODS,
     ...(gate === undefined ? {} : { gate }),
+    ...(ruleDistill === undefined ? {} : { ruleDistill }),
   };
 }
 
 /** Write the JSON and Markdown report next to the other benchmark outputs. */
 export async function runAndWriteTgtmCompanySuite(
   datasetRoot: string = tgtmDatasetRoot(),
-  options: { readonly gate?: PairwiseGateOptions } = {},
+  options: {
+    readonly gate?: PairwiseGateOptions;
+    readonly ruleDistill?: RuleDistillArmOptions;
+  } = {},
 ): Promise<TgtmBoardReport> {
   const report = await runTgtmCompanyBoard(datasetRoot, options);
   const outDir = decodeURIComponent(new URL('../output/', import.meta.url).pathname);

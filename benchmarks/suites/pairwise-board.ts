@@ -12,6 +12,11 @@
 import { bestOperatingPoint, computeMetrics, pairKey } from '../lib/metrics.js';
 import { buildGateAudit, renderGateAuditMarkdown, type GateAudit } from '../lib/gate-audit.js';
 import { loadGatePolicyFromAudit } from '../lib/gate-policy.js';
+import {
+  applyRuleDistillation,
+  type RuleDistillArmOptions,
+  type RuleDistillArmReading,
+} from '../lib/rule-distill-arm.js';
 import type { GatePolicy } from '../../packages/entity-resolver/dist/index.js';
 
 /** One projected labelled pair. */
@@ -36,6 +41,21 @@ export interface PairwiseBoardReading {
   readonly wallMs: number;
   /** Present only when the bounded LLM gate was requested (`--gate=1`). */
   readonly gate?: PairwiseGateReading;
+  /** Present only when the rule-distillation arm was requested (`--rule-distill=1`). */
+  readonly ruleDistill?: PairwiseRuleDistillReading;
+}
+
+/**
+ * The rule-distilled policy reading: one design call over pseudonymized
+ * samples, then zero-token deterministic evaluation of the returned rules.
+ */
+export interface PairwiseRuleDistillReading extends RuleDistillArmReading {
+  readonly bestF1: number;
+  readonly bestPrecision: number;
+  readonly bestRecall: number;
+  readonly f1AtHalf: number;
+  readonly precisionAtHalf: number;
+  readonly recallAtHalf: number;
 }
 
 /**
@@ -421,6 +441,8 @@ export async function scorePairwisePairs(
     readonly randomPairs?: number;
     readonly seed?: number;
     readonly gate?: PairwiseGateOptions;
+    /** Rule-distillation arm (one hosted design call, local execution). */
+    readonly ruleDistill?: RuleDistillArmOptions;
   } = {},
 ): Promise<PairwiseBoardReading> {
   const core = (await import(
@@ -483,6 +505,34 @@ export async function scorePairwisePairs(
   );
   const best = bestOperatingPoint(scored, positives, ids, ids, 0.5);
   const atHalf = computeMetrics(scored, positives, ids, ids, 0.5);
+  // The rule arm is independent of the gate: both read the base scores and
+  // neither feeds the other, so requesting both reports two readings side by
+  // side rather than composing them.
+  let ruleDistill: PairwiseRuleDistillReading | undefined;
+  if (options.ruleDistill !== undefined) {
+    const outcome = await applyRuleDistillation(
+      left,
+      right,
+      scored.map((pair) => pair.probability),
+      options.ruleDistill,
+    );
+    const ruleScored = scored.map((pair, index) => ({
+      ...pair,
+      score: outcome.probabilities[index]!,
+      probability: outcome.probabilities[index]!,
+    }));
+    const ruleBest = bestOperatingPoint(ruleScored, positives, ids, ids, 0.5);
+    const ruleHalf = computeMetrics(ruleScored, positives, ids, ids, 0.5);
+    ruleDistill = {
+      ...outcome.reading,
+      bestF1: ruleBest.metrics.f1,
+      bestPrecision: ruleBest.metrics.precision,
+      bestRecall: ruleBest.metrics.recall,
+      f1AtHalf: ruleHalf.f1,
+      precisionAtHalf: ruleHalf.precision,
+      recallAtHalf: ruleHalf.recall,
+    };
+  }
   let gate: PairwiseGateReading | undefined;
   if (options.gate !== undefined) {
     const gateOptions = options.gate;
@@ -673,6 +723,7 @@ export async function scorePairwisePairs(
     ),
     wallMs: Math.round(performance.now() - started),
     ...(gate === undefined ? {} : { gate }),
+    ...(ruleDistill === undefined ? {} : { ruleDistill }),
   };
 }
 
@@ -789,6 +840,26 @@ export function renderPairwiseMarkdown(
         ...renderGateAuditMarkdown(gate.audit),
       );
     }
+  }
+  if (reading.ruleDistill !== undefined) {
+    const arm = reading.ruleDistill;
+    lines.push(
+      '',
+      '### Rule distillation (one design call, zero-token execution)',
+      '',
+      `Identity card: ${arm.identityCard}`,
+      '',
+      `Design: ${arm.designRecords} pseudonymized records + ${arm.designPairs} near-duplicate pairs, ${arm.replacedValues} values replaced (leak-free); policy: ${arm.rules} rule(s) over ${arm.conditions} condition(s); ${arm.firedPairs} pairs decided by a rule (${arm.firedMatch} match / ${arm.firedNoMatch} no_match), ${arm.passedPairs} passed to the base score.`,
+      '',
+      '| Rule-distilled reading | F1 | Precision | Recall |',
+      '| --- | ---: | ---: | ---: |',
+      `| Best operating point (weight bits) | ${arm.bestF1.toFixed(4)} | ${arm.bestPrecision.toFixed(4)} | ${arm.bestRecall.toFixed(4)} |`,
+      `| Fixed 0.5 probability cut | ${arm.f1AtHalf.toFixed(4)} | ${arm.precisionAtHalf.toFixed(4)} | ${arm.recallAtHalf.toFixed(4)} |`,
+      '',
+      ...arm.ruleLines.map((line, index) => `- ${line} — ${arm.ruleHits[index] ?? 0} pair(s)`),
+      '',
+      `Design cost: ${arm.promptTokens} prompt + ${arm.completionTokens} completion tokens = $${arm.costUSD.toFixed(6)} for ${reading.pairs} pairs (inference tokens: 0).`,
+    );
   }
   lines.push('');
   return lines.join('\n');
