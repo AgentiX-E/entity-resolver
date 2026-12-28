@@ -10,9 +10,14 @@ on:
   workflow_dispatch:
     inputs:
       board:
-        description: 'Board: tgtm, opensanctions-analyst, opensanctions-script_eval or all'
+        description: 'Board: tgtm, opensanctions-analyst, opensanctions-script_eval, wdc-block-s or all'
         type: choice
-        options: ['tgtm', 'opensanctions-analyst', 'opensanctions-script_eval', 'all']
+        options:
+          - 'tgtm'
+          - 'opensanctions-analyst'
+          - 'opensanctions-script_eval'
+          - 'wdc-block-s'
+          - 'all'
         default: 'tgtm'
       rule_distill_provider:
         description: 'Provider of the design call: deepseek or zhipu'
@@ -52,6 +57,14 @@ on:
       blueprint_semantic_token_budget:
         description: 'Token budget of the semantic arm (prompt + completion)'
         default: '200000'
+      blueprint_blocking:
+        description: 'Run the design-side blocking-key and entity-type arm on WDC Block small (0/1)'
+        type: choice
+        options: ['0', '1']
+        default: '0'
+      blueprint_blocking_records_per_side:
+        description: 'Record sample per table sent to the design call (positive integer)'
+        default: '200'
 
 permissions:
   contents: read
@@ -253,4 +266,68 @@ jobs:
             benchmarks/output/opensanctions-script_eval-rule-distill-report.json
             benchmarks/output/opensanctions-script_eval-rule-distill-report.md
           if-no-files-found: ignore
+          retention-days: 7
+
+  wdc-block-blueprint-blocking:
+    if: github.event.inputs.board == 'wdc-block-s'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+      RULE_DISTILL_PROVIDER: ${{ github.event.inputs.rule_distill_provider || 'deepseek' }}
+      RULE_DISTILL_MODEL: ${{ github.event.inputs.rule_distill_model || 'deepseek-chat' }}
+      RULE_DISTILL_RECORDS: ${{ github.event.inputs.rule_distill_records || '400' }}
+      RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
+      RULE_DISTILL_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
+      RULE_DISTILL_FIELDS: ${{ github.event.inputs.rule_distill_fields }}
+      RULE_DISTILL_MAX_VALUE_CHARS: ${{ github.event.inputs.rule_distill_max_value_chars || '80' }}
+      RULE_DISTILL_MAX_PAYLOAD_CHARS: ${{ github.event.inputs.rule_distill_max_payload_chars || '160000' }}
+      BLUEPRINT_BLOCKING: ${{ github.event.inputs.blueprint_blocking || '0' }}
+      BLUEPRINT_BLOCKING_RECORDS_PER_SIDE: ${{ github.event.inputs.blueprint_blocking_records_per_side || '200' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run the blocking-design arm on WDC Block small
+        run: |
+          set -euo pipefail
+          if [ "${BLUEPRINT_BLOCKING}" != "1" ]; then echo "set blueprint_blocking=1 for board wdc-block-s" >&2; exit 1; fi
+          if [ "${RULE_DISTILL_PROVIDER}" = "zhipu" ]; then test -n "${ZHIPU_API_KEY}"; else test -n "${DEEPSEEK_API_KEY}"; fi
+          EXTRA=()
+          if [ -n "${RULE_DISTILL_FIELDS}" ]; then EXTRA+=(--rule-distill-fields="${RULE_DISTILL_FIELDS}"); fi
+          node --import tsx benchmarks/blueprint-blocking.ts \
+            --blueprint-blocking=1 \
+            --blueprint-blocking-records-per-side="${BLUEPRINT_BLOCKING_RECORDS_PER_SIDE}" \
+            --rule-distill-provider="${RULE_DISTILL_PROVIDER}" \
+            --rule-distill-model="${RULE_DISTILL_MODEL}" \
+            --rule-distill-max-tokens="${RULE_DISTILL_MAX_TOKENS}" \
+            --rule-distill-seed="${RULE_DISTILL_SEED}" \
+            --rule-distill-max-value-chars="${RULE_DISTILL_MAX_VALUE_CHARS}" \
+            --rule-distill-max-payload-chars="${RULE_DISTILL_MAX_PAYLOAD_CHARS}" \
+            "${EXTRA[@]}"
+
+      - name: Upload the blocking-design report
+        uses: actions/upload-artifact@v7
+        with:
+          name: blueprint-blocking-report
+          path: |
+            benchmarks/output/wdc-block-blueprint-blocking-report.json
+            benchmarks/output/wdc-block-blueprint-blocking-report.md
+          if-no-files-found: error
           retention-days: 7

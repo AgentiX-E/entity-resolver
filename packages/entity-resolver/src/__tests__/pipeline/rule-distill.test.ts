@@ -12,6 +12,10 @@ import {
   evaluateRulePolicy,
   distillRulePolicy,
   projectRecord,
+  blockingKeyFor,
+  blockingKeysFor,
+  classifyRecord,
+  typesCompatible,
   RULE_DISTILL_MAX_CARD_CHARS,
   RULE_DISTILL_MAX_CONDITIONS,
   RULE_DISTILL_MAX_RULES,
@@ -524,7 +528,7 @@ describe('design payload projection', () => {
 
 describe('parseRulePolicy', () => {
   it('accepts a valid policy and ignores unknown keys', () => {
-    const policy = parseRulePolicy({ ...VALID_POLICY, blockingKeys: ['name:token'] });
+    const policy = parseRulePolicy({ ...VALID_POLICY, explanation: 'ignored by the validator' });
     expect(policy).toEqual(VALID_POLICY);
     expect(parseRulePolicy({ ...VALID_POLICY, rules: [] }).rules).toEqual([]);
   });
@@ -956,5 +960,238 @@ describe('distillRulePolicy', () => {
     await expect(distillRulePolicy(stubProvider('not json').provider, baseOptions)).rejects.toThrow(
       ValidationError,
     );
+  });
+});
+
+describe('design-side blocking keys and entity-type classifiers (K and kappa)', () => {
+  it('keeps the optional keys absent when the model omits them', () => {
+    const policy = parseRulePolicy(structuredClone(VALID_POLICY));
+    expect(policy.blockingKeys).toBeUndefined();
+    expect(policy.entityTypes).toBeUndefined();
+  });
+
+  it('parses blocking keys and entity types strictly', () => {
+    const policy = parseRulePolicy({
+      ...structuredClone(VALID_POLICY),
+      blockingKeys: [
+        { field: 'title', mode: 'token' },
+        { field: 'title', mode: 'prefix', width: 4 },
+        { field: 'description', mode: 'digits' },
+        { field: 'brand', mode: 'suffix', width: 3 },
+      ],
+      entityTypes: [
+        { name: 'product', patterns: ['^\\p{L}+\\s\\p{N}+$', '^\\p{N}{4,}$'] },
+        { name: 'person', patterns: ['^\\p{Lu}\\p{Ll}+$'] },
+      ],
+    });
+    expect(policy.blockingKeys).toEqual([
+      { field: 'title', mode: 'token' },
+      { field: 'title', mode: 'prefix', width: 4 },
+      { field: 'description', mode: 'digits' },
+      { field: 'brand', mode: 'suffix', width: 3 },
+    ]);
+    expect(policy.entityTypes).toEqual([
+      { name: 'product', patterns: ['^\\p{L}+\\s\\p{N}+$', '^\\p{N}{4,}$'] },
+      { name: 'person', patterns: ['^\\p{Lu}\\p{Ll}+$'] },
+    ]);
+  });
+
+  it('rejects malformed blocking keys', () => {
+    expect(() =>
+      parseRulePolicy({ ...structuredClone(VALID_POLICY), blockingKeys: 'title' }),
+    ).toThrow(/blockingKeys: must be an array/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        blockingKeys: Array.from({ length: 9 }, () => ({ field: 'title', mode: 'value' })),
+      }),
+    ).toThrow(/blockingKeys: must hold at most 8 keys/);
+    expect(() =>
+      parseRulePolicy({ ...structuredClone(VALID_POLICY), blockingKeys: ['title'] }),
+    ).toThrow(/blockingKeys\[0\]: must be an object/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        blockingKeys: [{ field: ' ', mode: 'value' }],
+      }),
+    ).toThrow(/blockingKeys\[0\]\.field: must not be empty/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        blockingKeys: [{ field: 'title', mode: 'stem' }],
+      }),
+    ).toThrow(/blockingKeys\[0\]\.mode: must be one of/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        blockingKeys: [{ field: 'title', mode: 'prefix' }],
+      }),
+    ).toThrow(/blockingKeys\[0\]\.width: must be an integer in \[1, 32\]/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        blockingKeys: [{ field: 'title', mode: 'suffix', width: 0 }],
+      }),
+    ).toThrow(/blockingKeys\[0\]\.width: must be an integer in \[1, 32\]/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        blockingKeys: [{ field: 'title', mode: 'prefix', width: 1.5 }],
+      }),
+    ).toThrow(/blockingKeys\[0\]\.width: must be an integer in \[1, 32\]/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        blockingKeys: [{ field: 'title', mode: 'prefix', width: 33 }],
+      }),
+    ).toThrow(/blockingKeys\[0\]\.width: must be an integer in \[1, 32\]/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        blockingKeys: [{ field: 'title', mode: 'value', width: 4 }],
+      }),
+    ).toThrow(/blockingKeys\[0\]\.width: is only valid for prefix and suffix keys/);
+  });
+
+  it('rejects malformed entity types and regular expressions', () => {
+    expect(() =>
+      parseRulePolicy({ ...structuredClone(VALID_POLICY), entityTypes: 'product' }),
+    ).toThrow(/entityTypes: must be an array/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        entityTypes: Array.from({ length: 13 }, (_, i) => ({ name: `t${i}`, patterns: ['^a$'] })),
+      }),
+    ).toThrow(/entityTypes: must hold at most 12 types/);
+    expect(() =>
+      parseRulePolicy({ ...structuredClone(VALID_POLICY), entityTypes: ['product'] }),
+    ).toThrow(/entityTypes\[0\]: must be an object/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        entityTypes: [{ name: '', patterns: ['^a$'] }],
+      }),
+    ).toThrow(/entityTypes\[0\]\.name: must not be empty/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        entityTypes: [{ name: 'product', patterns: [] }],
+      }),
+    ).toThrow(/entityTypes\[0\]\.patterns: must be a non-empty array/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        entityTypes: [{ name: 'product', patterns: '^a$' }],
+      }),
+    ).toThrow(/entityTypes\[0\]\.patterns: must be a non-empty array/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        entityTypes: [{ name: 'product', patterns: Array.from({ length: 9 }, () => '^a$') }],
+      }),
+    ).toThrow(/entityTypes\[0\]\.patterns: must hold at most 8 patterns/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        entityTypes: [{ name: 'product', patterns: [''] }],
+      }),
+    ).toThrow(/entityTypes\[0\]\.patterns\[0\]: must not be empty/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        entityTypes: [{ name: 'product', patterns: ['a'.repeat(201)] }],
+      }),
+    ).toThrow(/entityTypes\[0\]\.patterns\[0\]: must be at most 200 characters/);
+    expect(() =>
+      parseRulePolicy({
+        ...structuredClone(VALID_POLICY),
+        entityTypes: [{ name: 'product', patterns: ['('] }],
+      }),
+    ).toThrow(/entityTypes\[0\]\.patterns\[0\]: must be a valid Unicode regular expression/);
+  });
+
+  it('states the blocking-key and entity-type schema in the design prompt', () => {
+    const sample = pseudonymizeSample({ records: [{ title: 'Alpha 42' }] }, 3);
+    const prompt = buildRuleDistillationPrompt(sample);
+    expect(prompt.system).toContain('"blockingKeys":[{"field":"title","mode":"prefix","width":4}]');
+    expect(prompt.system).toContain(
+      '"entityTypes":[{"name":"product","patterns":["^\\p{L}+\\s\\p{N}+$"]}]}',
+    );
+    expect(prompt.system).toContain('shape only');
+  });
+
+  it('derives blocking keys in every mode and skips missing or empty fields', () => {
+    const record: RawRecord = {
+      title: '  Samsung Galaxy S21 5G  ',
+      description: 'Model SM-G991B 128GB',
+      brand: 'Samsung',
+      price: 21990,
+      empty: '   ',
+    };
+    expect(blockingKeyFor(record, { field: 'title', mode: 'value' })).toBe('samsung galaxy s21 5g');
+    expect(blockingKeyFor(record, { field: 'title', mode: 'token' })).toBe('samsung');
+    expect(blockingKeyFor(record, { field: 'title', mode: 'prefix', width: 7 })).toBe('samsung');
+    expect(blockingKeyFor(record, { field: 'title', mode: 'suffix', width: 2 })).toBe('5g');
+    expect(blockingKeyFor(record, { field: 'title', mode: 'prefix', width: 80 })).toBe(
+      'samsung galaxy s21 5g',
+    );
+    expect(blockingKeyFor(record, { field: 'title', mode: 'digits' })).toBe('21-5');
+    expect(blockingKeyFor(record, { field: 'description', mode: 'digits' })).toBe('991-128');
+    expect(blockingKeyFor(record, { field: 'price', mode: 'value' })).toBe('21990');
+    expect(
+      blockingKeyFor({ title: 'No digits here' }, { field: 'title', mode: 'digits' }),
+    ).toBeUndefined();
+    expect(blockingKeyFor(record, { field: 'empty', mode: 'value' })).toBeUndefined();
+    expect(blockingKeyFor(record, { field: 'missing', mode: 'value' })).toBeUndefined();
+    expect(blockingKeyFor({ title: 12345 }, { field: 'title', mode: 'prefix', width: 3 })).toBe(
+      '123',
+    );
+    expect(
+      blockingKeyFor({ title: { nested: true } }, { field: 'title', mode: 'value' }),
+    ).toBeUndefined();
+    expect(blockingKeyFor({ title: null }, { field: 'title', mode: 'value' })).toBeUndefined();
+    expect(blockingKeyFor({ title: true }, { field: 'title', mode: 'value' })).toBeUndefined();
+    expect(blockingKeyFor({ title: 'Galaxy' }, { field: 'title', mode: 'prefix' })).toBeUndefined();
+    expect(blockingKeyFor({ title: '---' }, { field: 'title', mode: 'token' })).toBeUndefined();
+  });
+
+  it('lists every key of a record with its field and mode prefix', () => {
+    const keys = blockingKeysFor(
+      { title: 'Galaxy S21', brand: 'Samsung' },
+      {
+        blockingKeys: [
+          { field: 'title', mode: 'token' },
+          { field: 'brand', mode: 'prefix', width: 3 },
+          { field: 'missing', mode: 'value' },
+        ],
+      },
+    );
+    expect(keys).toEqual(['title:token:galaxy', 'brand:prefix:sam']);
+    expect(blockingKeysFor({ title: 'Galaxy S21' }, {})).toEqual([]);
+  });
+
+  it('classifies records by shape patterns and checks type compatibility', () => {
+    const policy = {
+      identityCard: 'card',
+      rules: [],
+      defaultVerdict: 'pass' as const,
+      defaultConfidence: 0.5,
+      entityTypes: [
+        { name: 'product', patterns: ['^\\p{L}+\\s\\p{N}+$'] },
+        { name: 'numeric', patterns: ['^\\p{N}{3}$'] },
+      ],
+    };
+    expect(classifyRecord({ title: 'Galaxy 21' }, policy)).toEqual(['product']);
+    expect(classifyRecord({ price: 123 }, policy)).toEqual(['numeric']);
+    expect(classifyRecord({ title: 'Galaxy' }, policy)).toEqual([]);
+    expect(classifyRecord({ title: 'Galaxy 21' }, { ...policy, entityTypes: undefined })).toEqual(
+      [],
+    );
+    expect(classifyRecord({}, policy)).toEqual([]);
+    expect(classifyRecord({ flag: true, score: Number.NaN }, policy)).toEqual([]);
+    expect(typesCompatible(['product'], ['product', 'numeric'])).toBe(true);
+    expect(typesCompatible(['product'], ['numeric'])).toBe(false);
+    expect(typesCompatible([], ['numeric'])).toBe(true);
+    expect(typesCompatible(['product'], [])).toBe(true);
   });
 });

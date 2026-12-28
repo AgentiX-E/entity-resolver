@@ -38,6 +38,16 @@ export const RULE_DISTILL_MAX_RULES = 24;
 export const RULE_DISTILL_MAX_CONDITIONS = 4;
 /** Largest identity card the validator accepts (characters). */
 export const RULE_DISTILL_MAX_CARD_CHARS = 2000;
+/** Largest blocking-key list a policy may carry. */
+export const RULE_DISTILL_MAX_BLOCKING_KEYS = 8;
+/** Largest entity-type list a policy may carry. */
+export const RULE_DISTILL_MAX_ENTITY_TYPES = 12;
+/** Largest pattern list one entity type may carry. */
+export const RULE_DISTILL_MAX_TYPE_PATTERNS = 8;
+/** Largest single classifier pattern accepted (characters). */
+export const RULE_DISTILL_MAX_PATTERN_CHARS = 200;
+/** Largest blocking-key width accepted (code points). */
+export const RULE_DISTILL_MAX_KEY_WIDTH = 32;
 /** Default per-value character cap of the design payload, in code points. */
 export const RULE_DISTILL_DEFAULT_MAX_VALUE_CHARS = 80;
 /** Default per-array item cap of the design payload. */
@@ -94,12 +104,39 @@ export interface IdentityRule {
 /** Verdict when no rule fires; `'pass'` keeps the base score. */
 export type RuleDefaultVerdict = IdentityVerdict | 'pass';
 
+/** How a blocking key is cut out of one field value. */
+export type BlockingKeyMode = 'value' | 'digits' | 'token' | 'prefix' | 'suffix';
+
+/**
+ * One blocking-key function of the design step: a field and a shape-preserving
+ * extraction mode. `prefix` and `suffix` take a `width` in code points; the
+ * other modes read the whole value, its digit runs, or its first token.
+ */
+export interface BlockingKeySpec {
+  readonly field: string;
+  readonly mode: BlockingKeyMode;
+  readonly width?: number;
+}
+
+/**
+ * One entity-type classifier of the design step: a type name and shape-based
+ * Unicode regular expressions tested against the record's string values.
+ */
+export interface EntityTypeSpec {
+  readonly name: string;
+  readonly patterns: readonly string[];
+}
+
 /** Deterministic policy produced by the design step. */
 export interface DistilledRulePolicy {
   readonly identityCard: string;
   readonly rules: readonly IdentityRule[];
   readonly defaultVerdict: RuleDefaultVerdict;
   readonly defaultConfidence: number;
+  /** Blocking-key functions of the design (`K`); absent when not requested. */
+  readonly blockingKeys?: readonly BlockingKeySpec[];
+  /** Shape-based entity-type classifiers of the design (`kappa`). */
+  readonly entityTypes?: readonly EntityTypeSpec[];
 }
 
 /** Record pair used as design evidence. */
@@ -677,7 +714,21 @@ export function buildRuleDistillationPrompt(sample: PseudonymizedSample): RuleDi
     '{"identityCard":"one-sentence definition of when two records are the same entity",' +
       '"rules":[{"when":[{"field":"name","comparator":"token_set","operator":">=","threshold":0.8}],' +
       '"verdict":"match","confidence":0.95}],' +
-      '"defaultVerdict":"pass","defaultConfidence":0.5}',
+      '"defaultVerdict":"pass","defaultConfidence":0.5,' +
+      '"blockingKeys":[{"field":"title","mode":"prefix","width":4}],' +
+      '"entityTypes":[{"name":"product","patterns":["^\\p{L}+\\s\\p{N}+$"]}]}',
+    'blockingKeys are deterministic blocking-key functions over one field; mode is one of value, digits, token, prefix, suffix; prefix and suffix take an integer width in [1, ' +
+      String(RULE_DISTILL_MAX_KEY_WIDTH) +
+      ']. At most ' +
+      String(RULE_DISTILL_MAX_BLOCKING_KEYS) +
+      ' keys and at most ' +
+      String(RULE_DISTILL_MAX_ENTITY_TYPES) +
+      ' entity types, each with at most ' +
+      String(RULE_DISTILL_MAX_TYPE_PATTERNS) +
+      ' patterns of at most ' +
+      String(RULE_DISTILL_MAX_PATTERN_CHARS) +
+      ' characters.',
+    'entityTypes patterns are JavaScript Unicode regular expressions compiled with the u flag and tested against every string value of a record. Because values are pseudonymized, a pattern must describe shape only (character classes such as \\p{L} and \\p{N}, lengths, separators, case); literal words never match.',
     'Rules are evaluated in order; the first rule whose conditions all hold decides. A condition on a field fails when either record lacks the field or holds an empty string.',
     'verdict is "match" or "no_match"; confidence is in [0.5, 1] and a no_match verdict yields probability 1 - confidence.',
     `At most ${RULE_DISTILL_MAX_RULES} rules, each with at most ${RULE_DISTILL_MAX_CONDITIONS} conditions; operators are >=, >, <=, <; thresholds are in [0, 1].`,
@@ -716,6 +767,84 @@ function requireNumberInRange(value: unknown, path: string, min: number, max: nu
     fail(path, `must be a number in [${min}, ${max}]`);
   }
   return value;
+}
+
+const BLOCKING_KEY_MODES: readonly BlockingKeyMode[] = [
+  'value',
+  'digits',
+  'token',
+  'prefix',
+  'suffix',
+];
+
+function parseBlockingKeys(raw: unknown): BlockingKeySpec[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) fail('blockingKeys', 'must be an array');
+  if (raw.length > RULE_DISTILL_MAX_BLOCKING_KEYS) {
+    fail('blockingKeys', `must hold at most ${RULE_DISTILL_MAX_BLOCKING_KEYS} keys`);
+  }
+  return raw.map((entry, index) => {
+    const path = `blockingKeys[${index}]`;
+    if (!isRecord(entry)) fail(path, 'must be an object');
+    const field = requireString(entry.field, `${path}.field`);
+    if (field.trim().length === 0) fail(`${path}.field`, 'must not be empty');
+    const mode = requireString(entry.mode, `${path}.mode`);
+    if (!BLOCKING_KEY_MODES.includes(mode as BlockingKeyMode)) {
+      fail(`${path}.mode`, `must be one of ${BLOCKING_KEY_MODES.join(', ')}`);
+    }
+    if (mode === 'prefix' || mode === 'suffix') {
+      const width = entry.width;
+      if (
+        typeof width !== 'number' ||
+        !Number.isInteger(width) ||
+        width < 1 ||
+        width > RULE_DISTILL_MAX_KEY_WIDTH
+      ) {
+        fail(`${path}.width`, `must be an integer in [1, ${RULE_DISTILL_MAX_KEY_WIDTH}]`);
+      }
+      return { field, mode: mode as BlockingKeyMode, width };
+    }
+    if (entry.width !== undefined) {
+      fail(`${path}.width`, 'is only valid for prefix and suffix keys');
+    }
+    return { field, mode: mode as BlockingKeyMode };
+  });
+}
+
+function parseEntityTypes(raw: unknown): EntityTypeSpec[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) fail('entityTypes', 'must be an array');
+  if (raw.length > RULE_DISTILL_MAX_ENTITY_TYPES) {
+    fail('entityTypes', `must hold at most ${RULE_DISTILL_MAX_ENTITY_TYPES} types`);
+  }
+  return raw.map((entry, index) => {
+    const path = `entityTypes[${index}]`;
+    if (!isRecord(entry)) fail(path, 'must be an object');
+    const name = requireString(entry.name, `${path}.name`);
+    if (name.trim().length === 0) fail(`${path}.name`, 'must not be empty');
+    const rawPatterns = entry.patterns;
+    if (!Array.isArray(rawPatterns) || rawPatterns.length === 0) {
+      fail(`${path}.patterns`, 'must be a non-empty array');
+    }
+    if (rawPatterns.length > RULE_DISTILL_MAX_TYPE_PATTERNS) {
+      fail(`${path}.patterns`, `must hold at most ${RULE_DISTILL_MAX_TYPE_PATTERNS} patterns`);
+    }
+    const patterns = rawPatterns.map((rawPattern, patternIndex) => {
+      const patternPath = `${path}.patterns[${patternIndex}]`;
+      const pattern = requireString(rawPattern, patternPath);
+      if (pattern.length === 0) fail(patternPath, 'must not be empty');
+      if (pattern.length > RULE_DISTILL_MAX_PATTERN_CHARS) {
+        fail(patternPath, `must be at most ${RULE_DISTILL_MAX_PATTERN_CHARS} characters`);
+      }
+      try {
+        new RegExp(pattern, 'u');
+      } catch {
+        fail(patternPath, 'must be a valid Unicode regular expression');
+      }
+      return pattern;
+    });
+    return { name, patterns };
+  });
 }
 
 /**
@@ -791,7 +920,16 @@ export function parseRulePolicy(raw: unknown): DistilledRulePolicy {
     0.5,
     1,
   );
-  return { identityCard, rules, defaultVerdict, defaultConfidence };
+  const blockingKeys = parseBlockingKeys(raw.blockingKeys);
+  const entityTypes = parseEntityTypes(raw.entityTypes);
+  return {
+    identityCard,
+    rules,
+    defaultVerdict,
+    defaultConfidence,
+    ...(blockingKeys === undefined ? {} : { blockingKeys }),
+    ...(entityTypes === undefined ? {} : { entityTypes }),
+  };
 }
 
 /** Extract the first JSON object from a completion and validate it as a policy. */
@@ -818,6 +956,110 @@ export function parseRulePolicyResponse(content: string): DistilledRulePolicy {
     });
   }
   return parseRulePolicy(parsed);
+}
+
+/**
+ * Read one scalar field of a record as a trimmed, non-empty string. Objects,
+ * booleans and null yield undefined so a blocking key never depends on JSON
+ * serialization details.
+ */
+function fieldText(record: RawRecord, field: string): string | undefined {
+  const value = record[field];
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed.length === 0 ? undefined : trimmed;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+/**
+ * Derive the blocking key of one record under one key spec. Returns undefined
+ * when the field is missing, empty, non-scalar or carries no key material
+ * (for example `digits` on a value without a digit).
+ */
+export function blockingKeyFor(record: RawRecord, spec: BlockingKeySpec): string | undefined {
+  const text = fieldText(record, spec.field);
+  if (text === undefined) return undefined;
+  switch (spec.mode) {
+    case 'value':
+      return text.toLowerCase();
+    case 'digits': {
+      const runs = /\p{N}+/gu;
+      const found = runs.exec(text);
+      if (found === null) return undefined;
+      const parts = [found[0]];
+      for (let next = runs.exec(text); next !== null; next = runs.exec(text)) parts.push(next[0]);
+      return parts.join('-').toLowerCase();
+    }
+    case 'token': {
+      const token = /[\p{L}\p{N}]+/u.exec(text)?.[0];
+      return token === undefined ? undefined : token.toLowerCase();
+    }
+    case 'prefix':
+    case 'suffix': {
+      const points = Array.from(text);
+      const width = spec.width ?? 0;
+      const slice =
+        spec.mode === 'prefix' ? points.slice(0, width) : points.slice(points.length - width);
+      return slice.length === 0 ? undefined : slice.join('').toLowerCase();
+    }
+  }
+}
+
+/**
+ * Derive every blocking key of a record under a policy. Keys are prefixed
+ * with their field and mode so two specs cannot collide in one index.
+ */
+export function blockingKeysFor(
+  record: RawRecord,
+  policy: { readonly blockingKeys?: readonly BlockingKeySpec[] | undefined },
+): string[] {
+  const keys: string[] = [];
+  for (const spec of policy.blockingKeys ?? []) {
+    const key = blockingKeyFor(record, spec);
+    if (key !== undefined) keys.push(`${spec.field}:${spec.mode}:${key}`);
+  }
+  return keys;
+}
+
+function recordTextValues(record: RawRecord): string[] {
+  const values: string[] = [];
+  for (const value of Object.values(record)) {
+    if (typeof value === 'string') values.push(value);
+    else if (typeof value === 'number' && Number.isFinite(value)) values.push(String(value));
+  }
+  return values;
+}
+
+/**
+ * Names of the entity types whose patterns match any string value of a
+ * record. Patterns were validated at parse time, so compilation cannot throw.
+ */
+export function classifyRecord(
+  record: RawRecord,
+  policy: { readonly entityTypes?: readonly EntityTypeSpec[] | undefined },
+): string[] {
+  const values = recordTextValues(record);
+  const matched: string[] = [];
+  for (const type of policy.entityTypes ?? []) {
+    const hit = type.patterns.some((pattern) => {
+      const regex = new RegExp(pattern, 'u');
+      return values.some((value) => regex.test(value));
+    });
+    if (hit) matched.push(type.name);
+  }
+  return matched;
+}
+
+/**
+ * Whether two classified record types can still be the same entity: an
+ * unclassified side never blocks a merge, and two classified sides are
+ * compatible when they share at least one type name.
+ */
+export function typesCompatible(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length === 0 || right.length === 0) return true;
+  return left.some((name) => right.includes(name));
 }
 
 function metadataFor(field: string): FieldMetadata {
