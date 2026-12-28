@@ -5949,8 +5949,14 @@ payload is pseudonymized, the prompt asks for shape-only patterns (character
 classes, lengths, digit runs, separators), which survive substitution.
 
 `benchmarks/blueprint-blocking.ts` (`--blueprint-blocking=1`, board
-`wdc-block-s` in the `Rule-Distillation Arm` workflow) spends one design call
-on a deterministic stride sample of 200 records per table and executes the
+`wdc-block-s` in the `Rule-Distillation Arm` workflow) In the paper DesignKeys is a separate second hosted call that reads the record
+round's evidence (the most divergent pair of every merged cluster, 40
+kept-apart pairs and 200 random records) and returns 3–4 executable blocking
+key functions whose key strings are held by at most about 500 records. This
+arm differs on purpose: it asks for the blocking keys in the first call from
+records alone, so it measures shape-key blocking without record-round
+feedback or a selectivity ceiling. It spends one design call on a
+deterministic stride sample of 200 records per table and executes the
 returned keys over the 5,000 × 5,000 pair universe:
 
 | WDC Block small run (`deepseek-chat`) | Design tokens | Cost | Candidates | Reduction ratio | Pair completeness | Blocking |
