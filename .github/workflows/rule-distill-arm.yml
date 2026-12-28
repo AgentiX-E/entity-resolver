@@ -1,0 +1,212 @@
+name: Rule-Distillation Arm
+
+# Blueprint-style rule distillation on the pair-wise boards, on a GitHub runner.
+# One hosted design call sees form-preserving pseudonymized records and
+# unlabeled lexically close pairs (never real values); the returned identity
+# rules are executed locally with zero further tokens. Dispatch-only: the
+# normal push workflows stay token-free. The arm spends one design call per
+# board (a few thousand tokens), never a per-pair call.
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: 'Board: tgtm, opensanctions-analyst, opensanctions-script_eval or all'
+        type: choice
+        options: ['tgtm', 'opensanctions-analyst', 'opensanctions-script_eval', 'all']
+        default: 'tgtm'
+      rule_distill_provider:
+        description: 'Provider of the design call: deepseek or zhipu'
+        default: 'deepseek'
+      rule_distill_model:
+        description: 'Model id of the design call'
+        default: 'deepseek-chat'
+      rule_distill_records:
+        description: 'Pseudonymized records sent to the design call (positive integer)'
+        default: '400'
+      rule_distill_pairs:
+        description: 'Near-duplicate evidence pairs sent to the design call (positive integer)'
+        default: '100'
+      rule_distill_max_tokens:
+        description: 'Completion token cap of the design call (positive integer)'
+        default: '2000'
+      rule_distill_seed:
+        description: 'Sampling seed of the design sample (non-negative integer)'
+        default: '20261228'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rule-distill-arm-${{ github.ref }}-${{ github.event.inputs.board }}
+  cancel-in-progress: false
+
+jobs:
+  tgtm-rule-distill:
+    if: github.event.inputs.board == 'tgtm' || github.event.inputs.board == 'all'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+      RULE_DISTILL_PROVIDER: ${{ github.event.inputs.rule_distill_provider || 'deepseek' }}
+      RULE_DISTILL_MODEL: ${{ github.event.inputs.rule_distill_model || 'deepseek-chat' }}
+      RULE_DISTILL_RECORDS: ${{ github.event.inputs.rule_distill_records || '400' }}
+      RULE_DISTILL_PAIRS: ${{ github.event.inputs.rule_distill_pairs || '100' }}
+      RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
+      RULE_DISTILL_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Download the pinned TGTM company-matching pairs
+        run: python3 benchmarks/datasets/tgtm-company/prepare.py
+
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run the TGTM board with the rule-distillation arm
+        run: |
+          set -euo pipefail
+          if [ "${RULE_DISTILL_PROVIDER}" = "zhipu" ]; then test -n "${ZHIPU_API_KEY}"; else test -n "${DEEPSEEK_API_KEY}"; fi
+          node --import tsx benchmarks/tgtm-company.ts \
+            --rule-distill=1 --rule-distill-provider="${RULE_DISTILL_PROVIDER}" \
+            --rule-distill-model="${RULE_DISTILL_MODEL}" \
+            --rule-distill-records="${RULE_DISTILL_RECORDS}" \
+            --rule-distill-pairs="${RULE_DISTILL_PAIRS}" \
+            --rule-distill-max-tokens="${RULE_DISTILL_MAX_TOKENS}" \
+            --rule-distill-seed="${RULE_DISTILL_SEED}"
+
+      - name: Upload the TGTM rule-distillation report
+        uses: actions/upload-artifact@v7
+        with:
+          name: rule-distill-tgtm-report
+          path: |
+            benchmarks/output/tgtm-company-report.json
+            benchmarks/output/tgtm-company-report.md
+          retention-days: 7
+
+  opensanctions-rule-distill:
+    if: github.event.inputs.board == 'opensanctions-analyst' || github.event.inputs.board == 'opensanctions-script_eval' || github.event.inputs.board == 'all'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OSINT_REPO_COMMIT: c72e721e2110c7b7bb539730faebf9ab43bb5e37
+      CORPUS_SHA256: 4044cf5f6edb0d2cdccf11326063f905408224c3b2fe261baa0d779d80a0edd1
+      BOARD: ${{ github.event.inputs.board }}
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+      RULE_DISTILL_PROVIDER: ${{ github.event.inputs.rule_distill_provider || 'deepseek' }}
+      RULE_DISTILL_MODEL: ${{ github.event.inputs.rule_distill_model || 'deepseek-chat' }}
+      RULE_DISTILL_RECORDS: ${{ github.event.inputs.rule_distill_records || '400' }}
+      RULE_DISTILL_PAIRS: ${{ github.event.inputs.rule_distill_pairs || '100' }}
+      RULE_DISTILL_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '2000' }}
+      RULE_DISTILL_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install split builder dependency
+        run: pip install --quiet pyyaml
+
+      - name: Fetch the authors' evaluation repository at a pinned commit
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/chansmi/OSINT_entity_resolution/archive/${OSINT_REPO_COMMIT}.tar.gz" -o /tmp/osint.tar.gz
+          mkdir -p /tmp/osint
+          tar -xzf /tmp/osint.tar.gz --strip-components=1 -C /tmp/osint
+          test -f /tmp/osint/eval/build_splits.py
+          test -f /tmp/osint/data/splits/manifest.json
+
+      - name: Download the corpus and verify its checksum
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/osint/data/raw
+          curl -fL --retry 3 --connect-timeout 30 --max-time 900 \
+            "https://data.opensanctions.org/contrib/training/pairs-20251209.json.gz" \
+            -o /tmp/osint/data/raw/pairs-20251209.json.gz
+          got="$(sha256sum /tmp/osint/data/raw/pairs-20251209.json.gz | cut -d' ' -f1)"
+          if [ "$got" != "${CORPUS_SHA256}" ]; then
+            echo "corpus checksum mismatch: $got" >&2
+            exit 1
+          fi
+          echo "verified corpus sha256 ${got}"
+
+      - name: Rebuild the frozen splits and verify published checksums
+        run: |
+          set -euo pipefail
+          cd /tmp/osint
+          python3 eval/build_splits.py --config eval/config.yaml | tee /tmp/splits.log
+          grep -q "all splits match data/splits/manifest.json" /tmp/splits.log
+
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run the selected official split with the rule-distillation arm
+        run: |
+          set -euo pipefail
+          if [ "${RULE_DISTILL_PROVIDER}" = "zhipu" ]; then test -n "${ZHIPU_API_KEY}"; else test -n "${DEEPSEEK_API_KEY}"; fi
+          case "${BOARD}" in
+            opensanctions-analyst) SPLITS="analyst" ;;
+            opensanctions-script_eval) SPLITS="script_eval" ;;
+            all) SPLITS="analyst script_eval" ;;
+            *) echo "unknown board: ${BOARD}" >&2; exit 1 ;;
+          esac
+          for SPLIT in ${SPLITS}; do
+            if [ "${SPLIT}" = "analyst" ]; then
+              SPLIT_FILE=/tmp/osint/data/splits/common_analyst_judged.jsonl
+              LABEL=common_analyst_judged
+            else
+              SPLIT_FILE=/tmp/osint/data/splits/script_eval.jsonl
+              LABEL=script_eval
+            fi
+            DATA="/tmp/os-rule-distill-${SPLIT}.jsonl"
+            OUT="benchmarks/output/opensanctions-${SPLIT}-rule-distill-report"
+            python3 benchmarks/datasets/opensanctions-pairs/prepare.py \
+              --file="${SPLIT_FILE}" --out="${DATA}" | tee "/tmp/prep-${SPLIT}.log"
+            node --import tsx benchmarks/suites/opensanctions.ts \
+              --data="${DATA}" \
+              --sample="OpenSanctions Pairs official ${LABEL} split (n from the manifest-checked split; rule distillation at the fixed 0.5 cut, split=${SPLIT}, records=${RULE_DISTILL_RECORDS}, pairs=${RULE_DISTILL_PAIRS}; $(grep '^prepared ' "/tmp/prep-${SPLIT}.log" | tail -1))" \
+              --rule-distill=1 --rule-distill-provider="${RULE_DISTILL_PROVIDER}" \
+              --rule-distill-model="${RULE_DISTILL_MODEL}" \
+              --rule-distill-records="${RULE_DISTILL_RECORDS}" \
+              --rule-distill-pairs="${RULE_DISTILL_PAIRS}" \
+              --rule-distill-max-tokens="${RULE_DISTILL_MAX_TOKENS}" \
+              --rule-distill-seed="${RULE_DISTILL_SEED}" \
+              --out="${OUT}"
+          done
+
+      - name: Upload the OpenSanctions rule-distillation reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: rule-distill-opensanctions-reports
+          path: |
+            benchmarks/output/opensanctions-analyst-rule-distill-report.json
+            benchmarks/output/opensanctions-analyst-rule-distill-report.md
+            benchmarks/output/opensanctions-script_eval-rule-distill-report.json
+            benchmarks/output/opensanctions-script_eval-rule-distill-report.md
+          if-no-files-found: ignore
+          retention-days: 7
