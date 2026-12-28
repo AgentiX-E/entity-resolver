@@ -350,8 +350,16 @@ and the switch stays available for boards whose identifiers are not mixed
 letter-digit codes. Rendering 48 instead of 80 characters saves 15.5% of the
 prompt tokens but loses 4.66 F1 points. Scoring the record-round partition
 alone reads 0.7972 F1 against 0.7385 after the entity round, so the entity
-round's merges are the largest single F1 loss on that board. Selected edges
-merge transitively. A second design call, `prepareBlockingKeyDesign` plus
+round's merges are the largest single F1 loss on that board. A zero-token gate
+sweep over every entity merge (shared selective keys, record-round blocker
+score order statistics, title token Jaccard) confirms it: the strongest gate
+(title Jaccard >= 0.5) reaches 0.7856 F1 against 0.8008 for the record round
+alone, so the measured recommendation is to stop after the record round
+(disable the entity round) until its decisions are fixed. Two seeds read
+0.8008 and 0.8043 F1 for $2.94 against $3.24 with the entity round on; the
+same sweep over record merges finds no gate that beats the unfiltered LLM
+selection (all accepted edges 0.8043, best alternative 0.7572). Selected
+edges merge transitively. A second design call, `prepareBlockingKeyDesign` plus
 `designBlockingKeys`, reads pseudonymized evidence from the record round (the
 most divergent pair of each merged cluster, kept-apart pairs and random
 records) and returns 3–4 `blockingKeys`. The entity round groups records into

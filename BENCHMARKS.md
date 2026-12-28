@@ -6239,6 +6239,59 @@ the three splits and the two extra WDC seeds:
 `benchmarks/output/wdc-block-blueprint-rounds-seed-{20261228,20261229,20261230}-report.{json,md}`,
 `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`.
 
+### Entity-merge gate sweep and the record-only optimum (i147)
+
+The entity round was the standing suspect after i146 (record round alone 0.7972
+against 0.7385 after both rounds). i147 scores every entity-merge decision
+under eight label-free gates computed from the same decisions (shared selective
+keys, record-round blocker score order statistics, title token Jaccard), so the
+whole trade-off costs zero extra tokens. On seed 20261228 the record round
+alone reads **0.8008** F1 (P 0.7976 / R 0.8040; TP 402 / FP 102 / FN 98) and
+the two-round partition reads 0.7353: the entity round's 257 merges add 48 TP
+and 172 FP for $0.2967.
+
+| Entity-merge gate | Accepted edges | Clusters | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| all accepted edges | 480 | 1,766 | 0.6215 | 0.9000 | 0.7353 |
+| shared keys >= 2 | 331 | 1,848 | 0.6507 | 0.8680 | 0.7438 |
+| shared keys >= 3 | 118 | 1,955 | 0.7173 | 0.8220 | 0.7661 |
+| blocker score >= 42.78 (accepted median) | 240 | 1,870 | 0.6549 | 0.8540 | 0.7413 |
+| blocker score >= 64.55 (accepted upper quartile) | 121 | 1,943 | 0.6678 | 0.8200 | 0.7361 |
+| title Jaccard >= 0.5 | 104 | 1,960 | 0.7473 | 0.8280 | 0.7856 |
+| shared keys >= 2 or title Jaccard >= 0.5 | 352 | 1,838 | 0.6408 | 0.8740 | 0.7394 |
+| shared keys >= 2 and title Jaccard >= 0.5 | 83 | 1,974 | 0.7509 | 0.8200 | 0.7839 |
+
+- **No gate rescues the entity round.** The strongest gate (title Jaccard >=
+  0.5, 104 edges) reaches 0.7856 F1, still 1.52 points below the record round
+  alone (0.8008); every other gate stays between 0.7353 and 0.7661. The
+  entity round's decisions, not just the weakest edges, are net negative on
+  this board: it adds recall (+9.6) at a precision cost (-17.6) that the
+  gates only partially recover.
+
+A single record-only run on a second seed confirms the reading at lower cost:
+
+| Run | F1 | Precision | Recall | Cost | Entity tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| seed 20261228, record round only (same decisions as `default`) | **0.8008** | 0.7976 | 0.8040 | — | 1,184,264 |
+| seed 20261229, `record-only` variant (entity round off) | **0.8043** | 0.7801 | 0.8300 | **$2.942185** | 0 |
+
+- **The record-only configuration is the measured optimum.** Two seeds read
+  0.8008 and 0.8043 (mean 0.80255), both at or above the paper's 0.800
+  (`gpt-oss-120b`), and disabling the entity round cuts the run cost from
+  $3.2434 to $2.9422 (-9.3%) by removing 1.18M entity prompt tokens. The
+  workflow's `blueprint_rounds_variant` now includes `record-only` and defaults
+  to it; `default` remains the paper-faithful two-round ablation.
+- **Record-merge gates are also rejected.** Scoring nine label-free gates over
+  the 89,829 selected record-round entries on seed 20261229: all accepted edges
+  0.8043, title Jaccard >= 0.3 0.7477, >= 0.5 0.6238, >= 0.7 0.3734, BM25 >=
+  median 0.6115, >= upper quartile 0.3456, rank <= 5 0.7572, Jaccard-or-score
+  0.6780, Jaccard-and-score 0.4735. Every fixed gate loses recall faster than
+  it gains precision, so the LLM's selected subset stays unfiltered.
+
+The gate sweeps ship as `recordMergeGates` and `entityMergeGates` in the arm
+report (`benchmarks/lib/blueprint-rounds-arm.ts`), rendered as two Markdown
+tables; both are computed from the existing decisions at zero extra tokens.
+
 ### Model-code prompt, value-cap arm, record-round ablation and the all-positive split (i146)
 
 The i145 position — anchored precision on model-code titles is the gap — was
