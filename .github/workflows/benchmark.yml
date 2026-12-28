@@ -331,7 +331,7 @@ jobs:
       # release asset and every file is checked against the sha256 descriptor.
       # The cache key is the descriptor digest, so a model refresh misses.
       - name: Cache verified embedding model
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/entity-resolver/embedding
           key: er-embedding-${{ hashFiles('models/embedding-model-descriptor.json') }}
