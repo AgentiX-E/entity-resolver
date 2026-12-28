@@ -1160,6 +1160,21 @@ function conditionHolds(
   }
 }
 
+/** How a rule verdict combines with the base probability. */
+export type RuleBlend = 'override' | 'monotone';
+
+/** Options of {@link evaluateRulePolicy}. */
+export interface RulePolicyEvaluationOptions {
+  /**
+   * `override` (default) replaces the base probability with the rule
+   * confidence; `monotone` only moves the base probability in the direction
+   * of the verdict (a match rule can raise it, a no_match rule can lower it,
+   * never the reverse), so a calibrated base score stronger than the rule
+   * confidence survives.
+   */
+  readonly blend?: RuleBlend;
+}
+
 /**
  * Evaluate a distilled policy on one pair. Rules run in order; the first rule
  * whose conditions all hold decides. A missing or empty field fails its
@@ -1170,13 +1185,20 @@ export function evaluateRulePolicy(
   left: RawRecord,
   right: RawRecord,
   baseProbability = 0.5,
+  options: RulePolicyEvaluationOptions = {},
 ): RulePolicyEvaluation {
   const base = Math.min(1, Math.max(0, baseProbability));
+  const monotone = options.blend === 'monotone';
+  const resolveVerdict = (verdict: 'match' | 'no_match', confidence: number): number => {
+    const probability = verdict === 'match' ? confidence : 1 - confidence;
+    if (!monotone) return probability;
+    return verdict === 'match' ? Math.max(base, probability) : Math.min(base, probability);
+  };
   for (let index = 0; index < policy.rules.length; index++) {
     const rule = policy.rules[index]!;
     if (rule.when.every((condition) => conditionHolds(condition, left, right, base))) {
       return {
-        probability: rule.verdict === 'match' ? rule.confidence : 1 - rule.confidence,
+        probability: resolveVerdict(rule.verdict, rule.confidence),
         firedRule: index,
         verdict: rule.verdict,
       };
@@ -1186,10 +1208,14 @@ export function evaluateRulePolicy(
     case 'pass':
       return { probability: base, firedRule: null, verdict: 'pass' };
     case 'match':
-      return { probability: policy.defaultConfidence, firedRule: null, verdict: 'match' };
+      return {
+        probability: resolveVerdict('match', policy.defaultConfidence),
+        firedRule: null,
+        verdict: 'match',
+      };
     default:
       return {
-        probability: 1 - policy.defaultConfidence,
+        probability: resolveVerdict('no_match', policy.defaultConfidence),
         firedRule: null,
         verdict: 'no_match',
       };

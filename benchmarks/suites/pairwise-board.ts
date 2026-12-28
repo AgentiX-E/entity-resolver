@@ -63,6 +63,18 @@ export interface PairwiseRuleDistillReading extends RuleDistillArmReading {
   readonly f1AtHalf: number;
   readonly precisionAtHalf: number;
   readonly recallAtHalf: number;
+  /**
+   * The same design policy scored with the override blend (rule confidence
+   * replaces the base score), computed from the same call at zero extra cost.
+   */
+  readonly override: {
+    readonly bestF1: number;
+    readonly bestPrecision: number;
+    readonly bestRecall: number;
+    readonly f1AtHalf: number;
+    readonly precisionAtHalf: number;
+    readonly recallAtHalf: number;
+  };
 }
 
 /** The identity-card anchored semantic execution reading on the pair scores. */
@@ -563,6 +575,9 @@ export async function scorePairwisePairs(
     const ruleScored = rewriteScores(scored, outcome.probabilities);
     const ruleBest = bestOperatingPoint(ruleScored, positives, ids, ids, 0.5);
     const ruleHalf = computeMetrics(ruleScored, positives, ids, ids, 0.5);
+    const overrideScored = rewriteScores(scored, outcome.override.probabilities);
+    const overrideBest = bestOperatingPoint(overrideScored, positives, ids, ids, 0.5);
+    const overrideHalf = computeMetrics(overrideScored, positives, ids, ids, 0.5);
     ruleDistill = {
       ...outcome.reading,
       bestF1: ruleBest.metrics.f1,
@@ -571,6 +586,14 @@ export async function scorePairwisePairs(
       f1AtHalf: ruleHalf.f1,
       precisionAtHalf: ruleHalf.precision,
       recallAtHalf: ruleHalf.recall,
+      override: {
+        bestF1: overrideBest.metrics.f1,
+        bestPrecision: overrideBest.metrics.precision,
+        bestRecall: overrideBest.metrics.recall,
+        f1AtHalf: overrideHalf.f1,
+        precisionAtHalf: overrideHalf.precision,
+        recallAtHalf: overrideHalf.recall,
+      },
     };
   }
   let blueprintSemantic: PairwiseBlueprintSemanticReading | undefined;
@@ -919,6 +942,10 @@ export function renderPairwiseMarkdown(
       '| --- | ---: | ---: | ---: |',
       `| Best operating point | ${arm.bestF1.toFixed(4)} | ${arm.bestPrecision.toFixed(4)} | ${arm.bestRecall.toFixed(4)} |`,
       `| Fixed 0.5 probability cut | ${arm.f1AtHalf.toFixed(4)} | ${arm.precisionAtHalf.toFixed(4)} | ${arm.recallAtHalf.toFixed(4)} |`,
+      `| Override blend, best operating point | ${arm.override.bestF1.toFixed(4)} | ${arm.override.bestPrecision.toFixed(4)} | ${arm.override.bestRecall.toFixed(4)} |`,
+      `| Override blend, fixed 0.5 cut | ${arm.override.f1AtHalf.toFixed(4)} | ${arm.override.precisionAtHalf.toFixed(4)} | ${arm.override.recallAtHalf.toFixed(4)} |`,
+      '',
+      `Reported blend: ${arm.blend}.`,
       '',
       ...arm.ruleLines.map((line, index) => `- ${line} — ${arm.ruleHits[index] ?? 0} pair(s)`),
       '',

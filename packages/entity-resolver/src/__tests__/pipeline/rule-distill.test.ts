@@ -828,6 +828,65 @@ describe('evaluateRulePolicy', () => {
     expect(noMatch.probability).toBeCloseTo(0.3, 12);
   });
 
+  it('monotone blending only moves the base probability in the verdict direction', () => {
+    const policyMonotone = policy([
+      {
+        when: [{ field: 'domain', comparator: 'exact', operator: '>=', threshold: 1 }],
+        verdict: 'match',
+        confidence: 0.9,
+      },
+      {
+        when: [{ field: 'name', comparator: 'exact', operator: '>=', threshold: 1 }],
+        verdict: 'no_match',
+        confidence: 0.8,
+      },
+    ]);
+    const options = { blend: 'monotone' as const };
+    // A match rule promotes a low base to its confidence and never lowers a
+    // base that is already stronger than the rule.
+    expect(
+      evaluateRulePolicy(policyMonotone, { domain: 'a.com' }, { domain: 'a.com' }, 0.2, options)
+        .probability,
+    ).toBe(0.9);
+    expect(
+      evaluateRulePolicy(policyMonotone, { domain: 'a.com' }, { domain: 'a.com' }, 0.99, options)
+        .probability,
+    ).toBe(0.99);
+    // A no_match rule caps the base at 1 - confidence and never raises it.
+    expect(
+      evaluateRulePolicy(policyMonotone, { name: 'x' }, { name: 'x' }, 0.7, options).probability,
+    ).toBeCloseTo(0.2, 12);
+    expect(
+      evaluateRulePolicy(policyMonotone, { name: 'x' }, { name: 'x' }, 0.1, options).probability,
+    ).toBe(0.1);
+    // Default non-pass verdicts combine the same way; a pass leaves base intact.
+    const matchDefault = policy([], { defaultVerdict: 'match', defaultConfidence: 0.8 });
+    const noMatchDefault = policy([], { defaultVerdict: 'no_match', defaultConfidence: 0.7 });
+    expect(evaluateRulePolicy(matchDefault, {}, {}, 0.1, options).probability).toBe(0.8);
+    expect(evaluateRulePolicy(matchDefault, {}, {}, 0.95, options).probability).toBe(0.95);
+    expect(evaluateRulePolicy(noMatchDefault, {}, {}, 0.9, options).probability).toBeCloseTo(
+      0.3,
+      12,
+    );
+    expect(evaluateRulePolicy(noMatchDefault, {}, {}, 0.1, options).probability).toBe(0.1);
+    expect(evaluateRulePolicy(policy([]), {}, {}, 0.42, options).probability).toBe(0.42);
+  });
+
+  it('override blending keeps the rule confidence verbatim, even below a stronger base', () => {
+    const matchPolicy = policy([
+      {
+        when: [{ field: 'domain', comparator: 'exact', operator: '>=', threshold: 1 }],
+        verdict: 'match',
+        confidence: 0.9,
+      },
+    ]);
+    expect(
+      evaluateRulePolicy(matchPolicy, { domain: 'a' }, { domain: 'a' }, 0.99, {
+        blend: 'override',
+      }).probability,
+    ).toBe(0.9);
+  });
+
   it('fails a condition when the field is missing, null or empty on either side', () => {
     const rule = policy([
       {

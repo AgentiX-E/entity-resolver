@@ -644,6 +644,8 @@ export type {
   RuleDistillationResult,
   RuleDistillationPrompt,
   RulePolicyEvaluation,
+  RuleBlend,
+  RulePolicyEvaluationOptions,
 } from './pipeline/rule-distill.js';
 export {
   SEMANTIC_ROUNDS_DEFAULT_K,

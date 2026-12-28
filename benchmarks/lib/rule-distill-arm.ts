@@ -10,6 +10,9 @@ import { withDesignRetry } from './design-retry.js';
  * so a board can place the reading next to the base and gated readings.
  */
 
+/** How a fired rule combines its verdict with the base probability. */
+export type RuleBlend = 'override' | 'monotone';
+
 export interface RuleDistillArmOptions {
   readonly apiKey: string;
   readonly provider?: 'deepseek' | 'zhipu';
@@ -25,6 +28,13 @@ export interface RuleDistillArmOptions {
   readonly maxValueChars?: number;
   /** Serialized payload budget of the design call, in characters. */
   readonly maxPayloadChars?: number;
+  /**
+   * Blend of the reported reading: `override` replaces the base probability
+   * with the rule confidence, `monotone` only moves it in the verdict
+   * direction. The other blend is always evaluated too and returned as
+   * `outcome.override` so a report can compare both from one design call.
+   */
+  readonly blend?: RuleBlend;
 }
 
 /** Everything the design call spent and did, independent of the board metric. */
@@ -49,6 +59,8 @@ export interface RuleDistillArmReading {
   readonly promptTokens: number;
   readonly completionTokens: number;
   readonly costUSD: number;
+  /** Blend that produced this reading's probabilities. */
+  readonly blend: RuleBlend;
   /** Serialized payload characters sent to the design call (when reported). */
   readonly payloadCharacters?: number;
   /** Records dropped to respect the payload budget (when reported). */
@@ -67,6 +79,11 @@ export interface RuleDistillArmOutcome {
   readonly reading: RuleDistillArmReading;
   readonly probabilities: readonly number[];
   readonly evaluations: readonly RuleDistillArmEvaluation[];
+  /** The always-override blend, for an in-run comparison with the primary. */
+  readonly override: {
+    readonly probabilities: readonly number[];
+    readonly evaluations: readonly RuleDistillArmEvaluation[];
+  };
   readonly policy: {
     readonly identityCard: string;
     readonly rules: readonly {
@@ -143,6 +160,15 @@ export function ruleDistillOptionsFromFlags(
       throw new Error(`--rule-distill-fields must list at least one field, got "${fieldsRaw}"`);
     }
   }
+  const blendRaw = readFlag('rule-distill-blend');
+  let blend: RuleBlend | undefined;
+  if (blendRaw !== undefined) {
+    const normalizedBlend = blendRaw.trim().toLowerCase();
+    if (normalizedBlend !== 'override' && normalizedBlend !== 'monotone') {
+      throw new Error(`--rule-distill-blend must be override or monotone, got "${blendRaw}"`);
+    }
+    blend = normalizedBlend;
+  }
   const seedRaw = readFlag('rule-distill-seed');
   const seed = (() => {
     if (seedRaw === undefined) return undefined;
@@ -164,6 +190,7 @@ export function ruleDistillOptionsFromFlags(
     ...(fields === undefined ? {} : { fields }),
     ...(maxValueChars === undefined ? {} : { maxValueChars }),
     ...(maxPayloadChars === undefined ? {} : { maxPayloadChars }),
+    ...(blend === undefined ? {} : { blend }),
   };
 }
 
@@ -290,9 +317,12 @@ export async function applyRuleDistillation(
     }),
   )) as any;
   const policy = result.policy as RuleDistillArmOutcome['policy'];
+  const blend: RuleBlend = options.blend ?? 'monotone';
   const ruleHits = policy.rules.map(() => 0);
   const probabilities: number[] = [];
   const evaluations: RuleDistillArmEvaluation[] = [];
+  const overrideProbabilities: number[] = [];
+  const overrideEvaluations: RuleDistillArmEvaluation[] = [];
   let firedPairs = 0;
   let firedMatch = 0;
   let firedNoMatch = 0;
@@ -303,9 +333,18 @@ export async function applyRuleDistillation(
       left[index],
       right[index],
       baseProbabilities[index],
+      { blend },
     ) as RuleDistillArmEvaluation;
+    const overridden =
+      blend === 'override'
+        ? evaluated
+        : (core.evaluateRulePolicy(policy, left[index], right[index], baseProbabilities[index], {
+            blend: 'override',
+          }) as RuleDistillArmEvaluation);
     probabilities.push(evaluated.probability);
     evaluations.push(evaluated);
+    overrideProbabilities.push(overridden.probability);
+    overrideEvaluations.push(overridden);
     if (evaluated.verdict === 'pass') {
       passedPairs++;
     } else if (evaluated.firedRule === null) {
@@ -340,9 +379,16 @@ export async function applyRuleDistillation(
     promptTokens: result.usage.promptTokens,
     completionTokens: result.usage.completionTokens,
     costUSD: core.estimateCostUsd(result.usage, pricing) as number,
+    blend,
     payloadCharacters: result.projection.payloadCharacters as number,
     droppedDesignRecords: result.projection.droppedRecords as number,
     droppedDesignPairs: result.projection.droppedPairs as number,
   };
-  return { reading, probabilities, evaluations, policy };
+  return {
+    reading,
+    probabilities,
+    evaluations,
+    override: { probabilities: overrideProbabilities, evaluations: overrideEvaluations },
+    policy,
+  };
 }

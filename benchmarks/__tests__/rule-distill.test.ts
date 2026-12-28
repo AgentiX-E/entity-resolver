@@ -109,6 +109,27 @@ describe('ruleDistillOptionsFromFlags', () => {
     });
   });
 
+  it('reads the rule blend flag and rejects unknown blends', () => {
+    expect(
+      ruleDistillOptionsFromFlags(
+        reader({ 'rule-distill': '1', 'rule-distill-blend': 'monotone' }),
+        { DEEPSEEK_API_KEY: 'ds' },
+      )?.blend,
+    ).toBe('monotone');
+    expect(
+      ruleDistillOptionsFromFlags(
+        reader({ 'rule-distill': '1', 'rule-distill-blend': ' override ' }),
+        { DEEPSEEK_API_KEY: 'ds' },
+      )?.blend,
+    ).toBe('override');
+    expect(() =>
+      ruleDistillOptionsFromFlags(
+        reader({ 'rule-distill': '1', 'rule-distill-blend': 'softmax' }),
+        { DEEPSEEK_API_KEY: 'ds' },
+      ),
+    ).toThrow(/override or monotone/);
+  });
+
   it('reads projection flags and rejects an empty field allowlist', () => {
     expect(
       ruleDistillOptionsFromFlags(
@@ -249,12 +270,14 @@ describe('applyRuleDistillation', () => {
     expect(calls).toHaveLength(1);
     const request = calls[0]!.body as { messages: { content: string }[] };
     expect(request.messages[0]!.content).not.toContain('Alpha');
+    expect(outcome.reading.blend).toBe('monotone');
     expect(outcome.probabilities).toEqual([0.97, 0.09999999999999998, 0.5]);
     expect(outcome.evaluations.map((entry) => entry.verdict)).toEqual([
       'match',
       'no_match',
       'pass',
     ]);
+    expect(outcome.override.probabilities).toEqual([0.97, 0.09999999999999998, 0.5]);
     expect(outcome.reading.provider).toBe('deepseek');
     expect(outcome.reading.model).toBe('deepseek-chat');
     expect(outcome.reading.rules).toBe(2);
@@ -318,6 +341,65 @@ describe('applyRuleDistillation', () => {
     expect(outcome.reading.passedPairs).toBe(0);
     expect(outcome.reading.ruleHits).toEqual([0]);
   });
+
+  it('keeps a stronger base score under monotone blending and reports override alongside', async () => {
+    vi.stubGlobal('fetch', () => {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            model: 'deepseek-chat',
+            choices: [{ message: { content: JSON.stringify(POLICY) } }],
+            usage: { prompt_tokens: 20, completion_tokens: 10 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    });
+    const left = [
+      { name: 'Alpha Corp', domain: 'alpha.example' },
+      { name: 'Alpha Corp', domain: 'alpha.example' },
+    ];
+    const right = [
+      { name: 'Alpha Corp', domain: 'alpha.example' },
+      { name: 'Alpha Corp', domain: 'beta.example' },
+    ];
+    // base 0.999 already exceeds the match rule's 0.97 confidence; base 0.7
+    // sits below the no_match rule's 0.9 confidence on @base >= 0.8? 0.7 < 0.8
+    // passes to the base. A base of 0.85 hits the no_match rule and drops.
+    const outcome = await applyRuleDistillation(left, right, [0.999, 0.85], {
+      apiKey: 'test-key',
+      maxRecords: 4,
+      maxPairs: 2,
+      seed: 1,
+    });
+    expect(outcome.probabilities).toEqual([0.999, 0.09999999999999998]);
+    expect(outcome.override.probabilities).toEqual([0.97, 0.09999999999999998]);
+    expect(outcome.override.evaluations[0]!.firedRule).toBe(0);
+  });
+
+  it('honours an explicit override blend as the reported reading', async () => {
+    vi.stubGlobal('fetch', () => {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            model: 'deepseek-chat',
+            choices: [{ message: { content: JSON.stringify(POLICY) } }],
+            usage: { prompt_tokens: 20, completion_tokens: 10 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    });
+    const outcome = await applyRuleDistillation(
+      [{ name: 'Alpha Corp', domain: 'alpha.example' }],
+      [{ name: 'Alpha Corp', domain: 'alpha.example' }],
+      [0.999],
+      { apiKey: 'test-key', maxRecords: 2, maxPairs: 1, seed: 1, blend: 'override' },
+    );
+    expect(outcome.probabilities).toEqual([0.97]);
+    expect(outcome.reading.blend).toBe('override');
+    expect(outcome.override.probabilities).toEqual([0.97]);
+  });
 });
 
 describe('rule-distillation rendering', () => {
@@ -357,6 +439,15 @@ describe('rule-distillation rendering', () => {
           promptTokens: 100,
           completionTokens: 20,
           costUSD: 0.0001,
+          blend: 'monotone',
+          override: {
+            bestF1: 0.8,
+            bestPrecision: 1,
+            bestRecall: 0.8,
+            f1AtHalf: 0.7,
+            precisionAtHalf: 0.7,
+            recallAtHalf: 0.7,
+          },
           bestF1: 0.9,
           bestPrecision: 1,
           bestRecall: 0.9,
@@ -411,6 +502,7 @@ describe('rule-distillation rendering', () => {
         promptTokens: 100,
         completionTokens: 20,
         costUSD: 0.0001,
+        blend: 'monotone',
         bestAccuracy: summary.bestAccuracy,
         bestPrecision: summary.bestPrecision,
         bestRecall: summary.bestRecall,
