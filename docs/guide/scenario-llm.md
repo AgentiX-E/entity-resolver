@@ -306,6 +306,20 @@ at token level per record (or both sides of a pair) — a substring inside a
 longer synthetic token is not a leak — and the sample retries a derived seed
 if a synthetic token collides with an original token.
 
+The same design call can also return the blocking part of the policy tuple:
+`blockingKeys` (shape-preserving key functions over one field: `value`,
+`digits`, `token`, `prefix`, `suffix`) and `entityTypes` (Unicode regex
+classifiers over shape). Both are optional and validated strictly;
+`blockingKeyFor`, `blockingKeysFor`, `classifyRecord` and `typesCompatible`
+execute them with zero tokens. On WDC Block small one design call ($0.0099)
+returns five keys that block 25,000,000 pairs to 270,507 candidates (reduction
+0.9892) at pair completeness 0.6580 — below BM25 (k=50) 0.9686 at 250,000
+candidates, so the arm is a measured negative result for shape-key blocking on
+reworded titles. Annotation columns such as `cluster_id` are excluded from the
+design payload and from execution, because a key on them would read the
+dataset's cluster labels. See `BENCHMARKS.md` for the tables and the per-key
+ablation.
+
 The design payload is projected before pseudonymization: an optional `fields`
 allowlist, a code-point `maxValueChars`, `maxArrayItems`, and a serialized
 `maxPayloadChars` budget that drops trailing pairs then trailing records.

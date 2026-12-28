@@ -1,0 +1,60 @@
+{
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "designFields": [
+    "brand",
+    "description",
+    "page_url",
+    "price",
+    "pricecurrency",
+    "title"
+  ],
+  "ignoredBlockingKeys": [],
+  "identityCard": "Two records describe the same product when their titles and/or descriptions agree on the same distinctive model codes, brand tokens and numeric identifiers, with price and currency consistent rather than contradictory.",
+  "rules": 14,
+  "entityTypes": 5,
+  "blockingKeys": [
+    {
+      "field": "title",
+      "mode": "prefix",
+      "width": 6
+    },
+    {
+      "field": "title",
+      "mode": "token"
+    },
+    {
+      "field": "brand",
+      "mode": "prefix",
+      "width": 4
+    },
+    {
+      "field": "description",
+      "mode": "prefix",
+      "width": 8
+    },
+    {
+      "field": "price",
+      "mode": "digits"
+    }
+  ],
+  "designRecords": 400,
+  "designPairs": 0,
+  "replacedValues": 1281,
+  "leakFree": true,
+  "promptTokens": 34369,
+  "completionTokens": 1082,
+  "costUSD": 0.00994874,
+  "payloadCharacters": 80893,
+  "droppedDesignRecords": 0,
+  "droppedDesignPairs": 0,
+  "leftRecords": 5000,
+  "rightRecords": 5000,
+  "universePairs": 25000000,
+  "candidates": 270507,
+  "reductionRatio": 0.98917972,
+  "positivePairs": 500,
+  "positiveHits": 329,
+  "pairCompleteness": 0.658,
+  "blockingMs": 86.72620800000004
+}

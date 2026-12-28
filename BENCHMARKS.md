@@ -5935,12 +5935,75 @@ the run is bounded by `tokenBudget` (default 200,000).
   in advance, so our arm measures the decision accuracy of the anchor, not
   the candidate-generation/merge machinery; that machinery is the next arm.
 
+### Design-side blocking keys and entity types on WDC Block small (i143)
+
+Blueprint's policy is the tuple `(K, kappa, iota)`: entity types, classifier
+code and the identity card. `parseRulePolicy` now accepts two optional parts
+of that tuple next to the identity rules: `blockingKeys` (up to 8 keys, each a
+field plus one of `value`, `digits`, `token`, `prefix`, `suffix`, with an
+integer `width` in [1, 32] for prefix/suffix) and `entityTypes` (up to 12
+types of up to 8 Unicode regex patterns of at most 200 characters, validated
+by compilation). `blockingKeyFor`, `blockingKeysFor`, `classifyRecord` and
+`typesCompatible` execute them locally with zero tokens. Because the design
+payload is pseudonymized, the prompt asks for shape-only patterns (character
+classes, lengths, digit runs, separators), which survive substitution.
+
+`benchmarks/blueprint-blocking.ts` (`--blueprint-blocking=1`, board
+`wdc-block-s` in the `Rule-Distillation Arm` workflow) spends one design call
+on a deterministic stride sample of 200 records per table and executes the
+returned keys over the 5,000 × 5,000 pair universe:
+
+| WDC Block small run (`deepseek-chat`) | Design tokens | Cost | Candidates | Reduction ratio | Pair completeness | Blocking |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Leaked `cluster_id` key (before the fix, run `52252507470`) | 38,709 + 937 | $0.011168 | 565,093 | 0.9774 | 0.8600 (430/500) | 55.6 ms |
+| Honest content fields only (run `52252931207`) | 34,369 + 1,082 | **$0.009949** | **270,507** | **0.9892** | **0.6580** (329/500) | 86.7 ms |
+
+Published rows for context (Table 4 of the SC-Block paper, nearest-neighbour
+blockers with k tuned for 99.5% recall on the validation split, not
+recomputed): BM25 (k=50) recall 0.9686 at 250,000 candidates; BM25-3 (k=50)
+0.9417 at 250,000; SC-Block (large dev, k=14) 0.9350 at 70,000; SC-Block
+(medium dev, k=50) 0.9260 at 250,000; SC-Block (small dev, k=50) 0.7175 at
+250,000. The honest design lands 31 points below BM25 at the same candidate
+count and 5.9 points below SC-Block (small dev): deterministic key equality
+on shape-cut strings is brittle when titles are reworded.
+
+**Evaluation-methodology bug found by the first run.** WDC Block small ships
+`cluster_id` and `id`; every labelled positive of the test set shares
+`cluster_id`, so a key on it reads the ground truth (alone: pair completeness
+0.622 at 313,088 candidates). The arm now excludes `id`, `cluster_id`,
+`label`, `ltable_id`, `rtable_id` and `pair_id` from the design payload, drops
+any key the model still returns on them, and reports `designFields` and
+`ignoredBlockingKeys` in the reading.
+
+**Per-key ablation (honest design, offline over the saved keys, zero tokens).**
+
+| Key | Candidates alone | PC alone | Without it: candidates | Without it: PC | PC delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `title:prefix:6` | 198,383 | 0.548 | 269,412 | 0.658 | 0.000 (subsumed by `title:token`) |
+| `title:token` | 239,437 | 0.604 | 232,837 | 0.612 | −0.046 (−23 hits) |
+| `brand:prefix:4` | 42,764 | 0.106 | 258,581 | 0.634 | −0.024 (−12 hits) |
+| `description:prefix:8` | 24,893 | 0.080 | 261,628 | 0.640 | −0.018 (−9 hits) |
+| `price:digits` | 13,744 | 0.034 | 261,861 | 0.648 | −0.010 (−5 hits) |
+
+Two more product bugs were found by the runner and fixed: design completions
+write raw regex backslashes (`\p{L}`) inside JSON strings, so
+`parseRulePolicyResponse` now escapes any backslash that does not start a
+valid JSON escape before failing (valid escapes and `\uXXXX` unchanged); a
+redundant `width` on a `value`/`digits`/`token` key is dropped instead of
+rejecting the whole design.
+
+Artifact: `benchmarks/output/wdc-block-blueprint-blocking-report.{json,md}`.
+Tests: `packages/entity-resolver/src/__tests__/pipeline/rule-distill.test.ts`
+(46 tests, 100/100/100/100) and `benchmarks/__tests__/blueprint-blocking.test.ts`
+(14 tests).
+
 Artifacts: `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`,
 `benchmarks/output/tgtm-company-semantic-160-report.{json,md}`,
 `benchmarks/output/opensanctions-analyst-rule-distill-report.{json,md}`,
 `benchmarks/output/opensanctions-script_eval-rule-distill-report.{json,md}`.
 Tests: `packages/entity-resolver/src/__tests__/pipeline/rule-distill.test.ts`
-(34 tests; `rule-distill.ts` 100/100/100/100 coverage),
+(46 tests; `rule-distill.ts` 100/100/100/100 coverage),
+`benchmarks/__tests__/blueprint-blocking.test.ts` (14 tests),
 `packages/entity-resolver/src/__tests__/llm/prompt-style.test.ts` (8 tests),
 `packages/entity-resolver/src/__tests__/pipeline/boundary-gate.test.ts`
 (106 tests), `benchmarks/__tests__/rule-distill.test.ts` (12 tests) and
