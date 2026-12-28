@@ -645,6 +645,33 @@ export type {
   RuleDistillationPrompt,
   RulePolicyEvaluation,
 } from './pipeline/rule-distill.js';
+export {
+  SEMANTIC_ROUNDS_DEFAULT_K,
+  SEMANTIC_ROUNDS_DEFAULT_CAP,
+  SEMANTIC_ROUNDS_DEFAULT_SELECTIVITY,
+  SEMANTIC_ROUNDS_DEFAULT_MAX_TOKENS,
+  BLOCKING_KEY_DESIGN_DEFAULT_RECORDS,
+  tokenizeForBlocking,
+  buildNeighbourLists,
+  mutualNeighbourLists,
+  mergeRepresentative,
+  buildAnchoredDecisionPrompt,
+  resolveAnchoredCandidates,
+  prepareBlockingKeyDesign,
+  parseBlockingKeyResponse,
+  designBlockingKeys,
+} from './pipeline/semantic-rounds.js';
+export type {
+  NeighbourListOptions,
+  NeighbourLists,
+  AnchoredDecisionPrompt,
+  AnchoredDecisionOptions,
+  AnchoredDecisionResult,
+  BlockingKeyDesignOptions,
+  BlockingKeyDesignResult,
+  BlockingKeyDesignPrompt,
+  PreparedBlockingKeyDesign,
+} from './pipeline/semantic-rounds.js';
 export { toCanonicalResult } from './pipeline/canonical.js';
 export type {
   CanonicalCluster,

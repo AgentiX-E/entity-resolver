@@ -1,0 +1,1108 @@
+/**
+ * Blueprint-style two-round execution arm on WDC Block small.
+ *
+ * Implements Algorithm 1 of Tang & Kejriwal (arXiv:2612.38044) over the
+ * 5,000 x 5,000 pair corpus:
+ *
+ * 1. DesignRules: one hosted call over pseudonymized records yields the
+ *    identity card.
+ * 2. Record round: BM25 k=20 mutual-neighbour candidate lists (cap 59), one
+ *    anchored decision per list, merges never undone, clusters by transitive
+ *    closure, merged representative per cluster.
+ * 3. DesignKeys: one hosted call over the record-round evidence (most
+ *    divergent pair per merged cluster stratified by differing fields,
+ *    20 most-similar + 20 random kept-apart pairs, 200 random records)
+ *    yields 3-4 blocking-key functions.
+ * 4. Entity round: units are clusters with representatives; non-selective key
+ *    strings (held by more than s=50 units) are dropped; candidate lists are
+ *    capped at 59 and decided by anchored calls; final partition is the
+ *    transitive closure of both rounds.
+ * 5. Scoring: precision, recall and F1 on the official 4,500 labelled pairs
+ *    (500 positives) and reach (candidate-list pair completeness), next to the
+ *    zero-token Fellegi-Sunter base on the same pairs.
+ *
+ * A strict token budget bounds every call; a call is only launched when its
+ * estimated prompt plus completion reserve fits in the remaining budget.
+ */
+
+import { performance } from 'node:perf_hooks';
+import { scorePairwisePairs, type PairwiseBoardReading } from '../suites/pairwise-board.js';
+import { BLOCKING_EXCLUDED_FIELDS, strideSample } from './blueprint-blocking-arm.js';
+
+/** Content fields of the WDC Block tables that may reach prompts and keys. */
+export const ROUNDS_CONTENT_FIELDS: readonly string[] = ['brand', 'description', 'title'];
+/** BM25 fields of the record round (Table 4 of the Blueprint paper). */
+export const ROUNDS_BM25_FIELDS: readonly string[] = ['title', 'brand', 'description'];
+/** Maximum description characters the BM25 index and prompts read. */
+export const ROUNDS_DESCRIPTION_CHARS = 200;
+
+export interface BlueprintRoundsArmOptions {
+  readonly apiKey: string;
+  readonly provider?: 'deepseek' | 'zhipu';
+  readonly model?: string;
+  readonly baseUrl?: string;
+  /** Records kept per side (default: every record of both tables). */
+  readonly recordsPerSide?: number;
+  /** BM25 neighbours per record in the record round (default 20). */
+  readonly neighbourK?: number;
+  /** Candidate-list cap of both rounds (default 59). */
+  readonly candidateCap?: number;
+  /** Key strings held by more than this many units are dropped (default 50). */
+  readonly selectivity?: number;
+  readonly recordRound?: boolean;
+  readonly entityRound?: boolean;
+  /** Hard ceiling on prompt + completion tokens of every call (default 30M). */
+  readonly tokenBudget?: number;
+  /** In-flight anchored decisions (default 12). */
+  readonly concurrency?: number;
+  /** Completion token cap per anchored decision (default 200). */
+  readonly decisionMaxTokens?: number;
+  /** Per-value code-point cap of anchored decision prompts (default 80). */
+  readonly decisionMaxValueChars?: number;
+  /** Random records shown in the blocking-key evidence (default 200). */
+  readonly designRecords?: number;
+  /** Cap on the merged-cluster pairs of the blocking-key evidence (default 1000). */
+  readonly designMergedPairCap?: number;
+  /** Design call completion cap (default 1200). */
+  readonly designMaxTokens?: number;
+  /** Design payload value cap (default 80). */
+  readonly designMaxValueChars?: number;
+  readonly designSeed?: number;
+  readonly seed?: number;
+}
+
+export interface RoundUsage {
+  readonly calls: number;
+  readonly parsed: number;
+  readonly failed: number;
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+  readonly cacheHitTokens: number;
+  readonly costUSD: number;
+  readonly stoppedForBudget: boolean;
+}
+
+export interface RoundClusterReading extends RoundUsage {
+  readonly lists: number;
+  readonly candidatePairs: number;
+  readonly merges: number;
+  readonly units: number;
+}
+
+export interface BlockingKeyDesignReading {
+  readonly blockingKeys: readonly {
+    readonly field: string;
+    readonly mode: string;
+    readonly width?: number;
+  }[];
+  readonly ignoredBlockingKeys: readonly {
+    readonly field: string;
+    readonly mode: string;
+    readonly width?: number;
+  }[];
+  readonly selectedKeys: number;
+  readonly mergedPairs: number;
+  readonly keptApartPairs: number;
+  readonly randomRecords: number;
+  readonly strata: number;
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+  readonly cacheHitTokens: number;
+  readonly costUSD: number;
+  readonly payloadCharacters: number;
+  readonly replacedValues: number;
+  readonly droppedDesignPairs: number;
+  readonly droppedDesignRecords: number;
+  readonly leakFree: true;
+}
+
+export interface EntityRoundReading extends RoundClusterReading {
+  readonly selectiveKeys: number;
+  readonly droppedKeys: number;
+  readonly mergedUnits: number;
+}
+
+export interface RoundsEvaluationReading {
+  readonly pairs: number;
+  readonly skippedPairs: number;
+  readonly positives: number;
+  readonly tp: number;
+  readonly fp: number;
+  readonly fn: number;
+  readonly tn: number;
+  readonly precision: number;
+  readonly recall: number;
+  readonly f1: number;
+  readonly accuracy: number;
+  readonly reach: number;
+  readonly reachHits: number;
+  readonly reachRecordRound: number;
+  readonly reachRecordRoundHits: number;
+  readonly reachEntityRound: number;
+  readonly reachEntityRoundHits: number;
+}
+
+export interface BlueprintRoundsReading {
+  readonly provider: string;
+  readonly model: string;
+  readonly identityCard: string;
+  readonly corpusRecords: number;
+  readonly leftRecords: number;
+  readonly rightRecords: number;
+  readonly recordsPerSide: number;
+  readonly neighbourK: number;
+  readonly candidateCap: number;
+  readonly selectivity: number;
+  readonly recordRound: RoundClusterReading;
+  readonly design: BlockingKeyDesignReading;
+  readonly entityRound: EntityRoundReading;
+  readonly clustersAfterRecordRound: number;
+  readonly clustersAfterEntityRound: number;
+  readonly evaluation: RoundsEvaluationReading;
+  readonly base: {
+    readonly bestF1: number;
+    readonly bestPrecision: number;
+    readonly bestRecall: number;
+    readonly f1AtHalf: number;
+    readonly precisionAtHalf: number;
+    readonly recallAtHalf: number;
+    readonly comparisons: readonly string[];
+  };
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+  readonly cacheHitTokens: number;
+  readonly costUSD: number;
+  readonly design1CostUSD: number;
+  readonly stoppedForBudget: boolean;
+  readonly wallMs: number;
+}
+
+export interface BlueprintRoundsOutcome {
+  readonly reading: BlueprintRoundsReading;
+  /** Final cluster id of every corpus record, in corpus order. */
+  readonly clusterOf: readonly number[];
+}
+
+let cachedCore: Promise<any> | undefined;
+
+/** Load the built product once; benchmark arms call the shipped functions. */
+function loadCore(): Promise<any> {
+  cachedCore ??= import(
+    new URL('../../packages/entity-resolver/dist/index.js', import.meta.url).href
+  ) as Promise<any>;
+  return cachedCore;
+}
+
+interface CorpusRecord {
+  readonly index: number;
+  readonly side: 'A' | 'B';
+  readonly id: string;
+  readonly content: Record<string, string>;
+}
+
+function truncateCodePoints(value: string, maxChars: number): string {
+  if (value.length <= maxChars) return value;
+  return Array.from(value).slice(0, maxChars).join('');
+}
+
+/** Clean content record of one raw row: annotation and id columns excluded. */
+export function contentRecord(row: Record<string, unknown>): Record<string, string> {
+  const content: Record<string, string> = {};
+  for (const field of ROUNDS_CONTENT_FIELDS) {
+    if (BLOCKING_EXCLUDED_FIELDS.includes(field)) continue;
+    const value = row[field];
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed.length > 0) {
+        content[field] =
+          field === 'description' ? truncateCodePoints(trimmed, ROUNDS_DESCRIPTION_CHARS) : trimmed;
+      }
+    } else if (typeof value === 'number' && Number.isFinite(value)) {
+      content[field] = String(value);
+    }
+  }
+  return content;
+}
+
+/** Evenly spaced record positions, or every position when the table fits. */
+export function strideIndices(length: number, limit: number): number[] {
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new Error('strideIndices: limit must be a positive integer');
+  }
+  if (length <= limit) return Array.from({ length }, (_, index) => index);
+  const stride = length / limit;
+  return Array.from({ length: limit }, (_, index) => Math.floor(index * stride));
+}
+
+/** Union-find over integer ids with path compression and union by size. */
+export class DisjointSet {
+  private readonly parent: Int32Array;
+  private readonly size: Int32Array;
+
+  constructor(count: number) {
+    this.parent = new Int32Array(count);
+    this.size = new Int32Array(count).fill(1);
+    for (let index = 0; index < count; index++) this.parent[index] = index;
+  }
+
+  find(value: number): number {
+    let root = value;
+    while (this.parent[root] !== root) root = this.parent[root]!;
+    let current = value;
+    while (this.parent[current] !== root) {
+      const next = this.parent[current]!;
+      this.parent[current] = root;
+      current = next;
+    }
+    return root;
+  }
+
+  union(left: number, right: number): boolean {
+    let a = this.find(left);
+    let b = this.find(right);
+    if (a === b) return false;
+    if (this.size[a]! < this.size[b]!) {
+      const swap = a;
+      a = b;
+      b = swap;
+    }
+    this.parent[b] = a;
+    this.size[a] = this.size[a]! + this.size[b]!;
+    return true;
+  }
+}
+
+/** Clusters of a partition, each sorted ascending, in ascending root order. */
+export function partitionClusters(
+  count: number,
+  pairs: readonly (readonly [number, number])[],
+): number[][] {
+  const set = new DisjointSet(count);
+  for (const [left, right] of pairs) set.union(left, right);
+  const groups = new Map<number, number[]>();
+  for (let index = 0; index < count; index++) {
+    const root = set.find(index);
+    const bucket = groups.get(root);
+    if (bucket === undefined) groups.set(root, [index]);
+    else bucket.push(index);
+  }
+  return [...groups.values()];
+}
+
+function jaccard(left: ReadonlySet<string>, right: ReadonlySet<string>): number {
+  if (left.size === 0 || right.size === 0) return 0;
+  let shared = 0;
+  for (const token of left) if (right.has(token)) shared++;
+  return shared / (left.size + right.size - shared);
+}
+
+function tokenSetOf(record: Record<string, string>): Set<string> {
+  const tokens = new Set<string>();
+  for (const value of Object.values(record)) {
+    for (const match of value.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) tokens.add(match[0]);
+  }
+  return tokens;
+}
+
+function differingFields(
+  left: Record<string, string>,
+  right: Record<string, string>,
+  fields: readonly string[],
+): string[] {
+  const differing: string[] = [];
+  for (const field of fields) {
+    const a = (left[field] ?? '').trim().toLowerCase();
+    const b = (right[field] ?? '').trim().toLowerCase();
+    if (a.length > 0 && b.length > 0 && a !== b) differing.push(field);
+  }
+  return differing;
+}
+
+export interface BlockingEvidence {
+  readonly randomRecords: readonly Record<string, string>[];
+  readonly mergedPairs: readonly {
+    readonly left: Record<string, string>;
+    readonly right: Record<string, string>;
+    readonly differingFields: readonly string[];
+  }[];
+  readonly keptApartPairs: readonly {
+    readonly left: Record<string, string>;
+    readonly right: Record<string, string>;
+  }[];
+  readonly strata: number;
+  readonly mergedClusters: number;
+}
+
+/**
+ * Build the DesignKeys evidence from the record-round result: the most
+ * divergent pair of each merged cluster (stratified by differing fields with
+ * at least 8 per stratum where available, capped at `mergedPairCap`), 20 most
+ * similar and 20 random kept-apart candidate pairs, and a stride sample of
+ * random records.
+ */
+export function buildBlockingEvidence(
+  records: readonly Record<string, string>[],
+  clusters: readonly (readonly number[])[],
+  candidatePairs: ReadonlyMap<string, number>,
+  options: {
+    readonly fields: readonly string[];
+    readonly designRecords: number;
+    readonly mergedPairCap: number;
+    readonly seed?: number;
+  },
+): BlockingEvidence {
+  const clusterOf = new Int32Array(records.length).fill(-1);
+  clusters.forEach((cluster, clusterIndex) => {
+    for (const member of cluster) clusterOf[member] = clusterIndex;
+  });
+  const strata = new Map<string, { left: number; right: number; differingFields: string[] }[]>();
+  let mergedClusters = 0;
+  for (const cluster of clusters) {
+    if (cluster.length < 2) continue;
+    mergedClusters++;
+    let best: { left: number; right: number; differingFields: string[] } | undefined;
+    for (let a = 0; a < cluster.length; a++) {
+      for (let b = a + 1; b < cluster.length; b++) {
+        const left = cluster[a]!;
+        const right = cluster[b]!;
+        const differing = differingFields(records[left]!, records[right]!, options.fields);
+        if (best === undefined || differing.length > best.differingFields.length) {
+          best = { left, right, differingFields: differing };
+        }
+      }
+    }
+    if (best === undefined) continue;
+    const key = best.differingFields.length === 0 ? '(identical)' : best.differingFields.join('+');
+    const bucket = strata.get(key);
+    if (bucket === undefined) strata.set(key, [best]);
+    else bucket.push(best);
+  }
+  const mergedPairs: { left: number; right: number; differingFields: string[] }[] = [];
+  for (const key of [...strata.keys()].sort()) {
+    const bucket = strata.get(key)!;
+    mergedPairs.push(...(bucket.length <= 8 ? bucket : strideSample(bucket, 8)));
+  }
+  const cappedMerged =
+    mergedPairs.length <= options.mergedPairCap
+      ? mergedPairs
+      : strideSample(mergedPairs, options.mergedPairCap);
+
+  const keptApartCandidates: { left: number; right: number; score: number }[] = [];
+  for (const [key, score] of candidatePairs) {
+    const [leftRaw, rightRaw] = key.split(':');
+    const left = Number(leftRaw);
+    const right = Number(rightRaw);
+    if (clusterOf[left] === clusterOf[right]) continue;
+    keptApartCandidates.push({ left, right, score });
+  }
+  keptApartCandidates.sort((a, b) => b.score - a.score || a.left - b.left || a.right - b.right);
+  const mostSimilar = keptApartCandidates.slice(0, 20);
+  const rest = keptApartCandidates.slice(20);
+  const randomKept = rest.length === 0 ? [] : strideSample(rest, Math.min(20, rest.length));
+  const keptApart = [...mostSimilar, ...randomKept];
+
+  return {
+    randomRecords: strideSample(records, options.designRecords),
+    mergedPairs: cappedMerged.map((pair) => ({
+      left: records[pair.left]!,
+      right: records[pair.right]!,
+      differingFields: pair.differingFields,
+    })),
+    keptApartPairs: keptApart.map((pair) => ({
+      left: records[pair.left]!,
+      right: records[pair.right]!,
+    })),
+    strata: strata.size,
+    mergedClusters,
+  };
+}
+
+interface CallUsageTotals {
+  calls: number;
+  parsed: number;
+  failed: number;
+  promptTokens: number;
+  completionTokens: number;
+  cacheHitTokens: number;
+  stoppedForBudget: boolean;
+}
+
+function emptyUsage(): CallUsageTotals {
+  return {
+    calls: 0,
+    parsed: 0,
+    failed: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    cacheHitTokens: 0,
+    stoppedForBudget: false,
+  };
+}
+
+function addUsage(
+  target: CallUsageTotals,
+  usage: { promptTokens?: number; completionTokens?: number; cacheHitTokens?: number },
+): void {
+  target.promptTokens += usage.promptTokens ?? 0;
+  target.completionTokens += usage.completionTokens ?? 0;
+  target.cacheHitTokens += usage.cacheHitTokens ?? 0;
+}
+
+interface DecisionTask {
+  readonly target: Record<string, string>;
+  readonly candidates: readonly Record<string, string>[];
+  readonly onSelected: (selected: readonly number[]) => void;
+}
+
+/**
+ * Run anchored decision calls with bounded concurrency and a strict token
+ * budget. A task is launched only when its estimated prompt plus the
+ * completion cap fits the budget; the first task that does not fit stops all
+ * later launches and records `stoppedForBudget`.
+ */
+async function resolveTasks(
+  core: any,
+  provider: any,
+  identityCard: string,
+  tasks: readonly DecisionTask[],
+  options: {
+    readonly tokenBudget: number;
+    readonly concurrency: number;
+    readonly maxTokens: number;
+    readonly maxValueChars: number;
+  },
+): Promise<{ usage: CallUsageTotals; fatalError?: unknown }> {
+  const usage = emptyUsage();
+  if (tasks.length === 0) return { usage };
+  const budget = options.tokenBudget;
+  let spent = usage.promptTokens + usage.completionTokens;
+  let reserved = 0;
+  let next = 0;
+  let stop = false;
+  let fatalError: unknown;
+  const concurrency = Math.max(1, Math.min(options.concurrency, tasks.length));
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      if (fatalError !== undefined) return;
+      if (stop || next >= tasks.length) return;
+      const task = tasks[next++]!;
+      const prompt = core.buildAnchoredDecisionPrompt({
+        identityCard,
+        target: task.target,
+        candidates: task.candidates,
+        maxValueChars: options.maxValueChars,
+      });
+      const estimate =
+        core.estimateTokens(prompt.system) + core.estimateTokens(prompt.user) + options.maxTokens;
+      if (spent + reserved + estimate > budget) {
+        stop = true;
+        usage.stoppedForBudget = true;
+        return;
+      }
+      reserved += estimate;
+      usage.calls += 1;
+      try {
+        const result = await core.resolveAnchoredCandidates(provider, {
+          identityCard,
+          target: task.target,
+          candidates: task.candidates,
+          maxValueChars: options.maxValueChars,
+          maxTokens: options.maxTokens,
+        });
+        addUsage(usage, result.usage);
+        spent += (result.usage.promptTokens ?? 0) + (result.usage.completionTokens ?? 0);
+        if (result.parsed) usage.parsed += 1;
+        task.onSelected(result.selected);
+      } catch (error) {
+        usage.failed += 1;
+        if (usage.failed >= 20 && usage.parsed === 0) {
+          fatalError = error;
+          return;
+        }
+      } finally {
+        reserved -= estimate;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  return { usage, ...(fatalError === undefined ? {} : { fatalError }) };
+}
+
+function addUsageCost(
+  core: any,
+  providerKind: string,
+  usage: CallUsageTotals,
+): { costUSD: number; reading: RoundUsage } {
+  const pricing = core.PROVIDER_PRESETS[providerKind].pricing;
+  const costUSD = core.estimateCostUsd(
+    {
+      promptTokens: usage.promptTokens,
+      completionTokens: usage.completionTokens,
+      ...(usage.cacheHitTokens > 0 ? { cacheHitTokens: usage.cacheHitTokens } : {}),
+    },
+    pricing,
+  ) as number;
+  return {
+    costUSD,
+    reading: {
+      calls: usage.calls,
+      parsed: usage.parsed,
+      failed: usage.failed,
+      promptTokens: usage.promptTokens,
+      completionTokens: usage.completionTokens,
+      cacheHitTokens: usage.cacheHitTokens,
+      costUSD,
+      stoppedForBudget: usage.stoppedForBudget,
+    },
+  };
+}
+
+/**
+ * Run the two-round Blueprint execution arm on the WDC Block plain tables.
+ * Only the labelled pairs are read for scoring; no label drives selection.
+ */
+export async function runBlueprintRoundsArm(
+  left: readonly Record<string, unknown>[],
+  right: readonly Record<string, unknown>[],
+  labelledPairs: readonly {
+    readonly leftId: string;
+    readonly rightId: string;
+    readonly positive: boolean;
+  }[],
+  options: BlueprintRoundsArmOptions,
+): Promise<BlueprintRoundsOutcome> {
+  if (options.apiKey.length === 0) throw new Error('blueprint rounds arm: apiKey is required');
+  const core = await loadCore();
+  const providerKind = options.provider ?? 'deepseek';
+  const model = options.model ?? (providerKind === 'deepseek' ? 'deepseek-chat' : 'glm-4.7-flash');
+  const neighbourK = options.neighbourK ?? 20;
+  const candidateCap = options.candidateCap ?? 59;
+  const selectivity = options.selectivity ?? 50;
+  const tokenBudget = options.tokenBudget ?? 30_000_000;
+  const concurrency = options.concurrency ?? 12;
+  const decisionMaxTokens = options.decisionMaxTokens ?? 200;
+  const decisionMaxValueChars = options.decisionMaxValueChars ?? 80;
+  const designRecords = options.designRecords ?? 200;
+  const designMergedPairCap = options.designMergedPairCap ?? 1000;
+  const designMaxTokens = options.designMaxTokens ?? 1200;
+  const designMaxValueChars = options.designMaxValueChars ?? 80;
+  const seed = options.seed ?? 20261228;
+  const recordRoundEnabled = options.recordRound !== false;
+  const entityRoundEnabled = options.entityRound !== false;
+  for (const [name, value] of [
+    ['neighbourK', neighbourK],
+    ['candidateCap', candidateCap],
+    ['selectivity', selectivity],
+    ['tokenBudget', tokenBudget],
+    ['concurrency', concurrency],
+    ['decisionMaxTokens', decisionMaxTokens],
+    ['decisionMaxValueChars', decisionMaxValueChars],
+    ['designRecords', designRecords],
+    ['designMergedPairCap', designMergedPairCap],
+    ['designMaxTokens', designMaxTokens],
+    ['designMaxValueChars', designMaxValueChars],
+  ] as const) {
+    if (!Number.isInteger(value) || value < 1) {
+      throw new Error(`blueprint rounds arm: ${name} must be a positive integer`);
+    }
+  }
+  const started = performance.now();
+  const provider = core.createLLMProvider({
+    kind: providerKind,
+    model,
+    apiKey: options.apiKey,
+    ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
+  });
+
+  // 1. Corpus: clean content records only, ids namespaced per side.
+  const leftPositions = strideIndices(left.length, options.recordsPerSide ?? left.length);
+  const rightPositions = strideIndices(right.length, options.recordsPerSide ?? right.length);
+  const corpus: CorpusRecord[] = [];
+  const corpusByKey = new Map<string, number>();
+  for (const position of leftPositions) {
+    const row = left[position]!;
+    const id = String(row.id ?? position);
+    const index = corpus.length;
+    corpus.push({ index, side: 'A', id, content: contentRecord(row) });
+    corpusByKey.set(`A:${id}`, index);
+  }
+  for (const position of rightPositions) {
+    const row = right[position]!;
+    const id = String(row.id ?? position);
+    const index = corpus.length;
+    corpus.push({ index, side: 'B', id, content: contentRecord(row) });
+    corpusByKey.set(`B:${id}`, index);
+  }
+  const contentRecords = corpus.map((record) => record.content);
+  const designFields = [...ROUNDS_BM25_FIELDS];
+
+  // 2. DesignRules: one hosted call over pseudonymized records -> identity card.
+  const designSample = strideSample(contentRecords, Math.min(contentRecords.length, 400));
+  const rulePolicy = await core.distillRulePolicy(provider, {
+    records: designSample,
+    fields: designFields,
+    seed,
+    maxTokens: designMaxTokens,
+    maxValueChars: designMaxValueChars,
+  });
+  const identityCard = rulePolicy.policy.identityCard as string;
+  const pricing = core.PROVIDER_PRESETS[providerKind].pricing;
+  const design1CostUSD = core.estimateCostUsd(rulePolicy.usage, pricing) as number;
+
+  // 3. Record round: BM25 mutual-neighbour candidate lists and anchored decisions.
+  const total = corpus.length;
+  const neighbourLists = core.buildNeighbourLists(contentRecords, {
+    fields: ROUNDS_BM25_FIELDS,
+    maxValueChars: ROUNDS_DESCRIPTION_CHARS,
+    k: neighbourK,
+  }) as {
+    neighbours: readonly (readonly number[])[];
+    scores: readonly (readonly number[])[];
+  };
+  const edgeScore = new Map<string, number>();
+  for (let index = 0; index < total; index++) {
+    const neighbours = neighbourLists.neighbours[index]!;
+    const scores = neighbourLists.scores[index]!;
+    for (let position = 0; position < neighbours.length; position++) {
+      const other = neighbours[position]!;
+      const key = index < other ? `${index}:${other}` : `${other}:${index}`;
+      edgeScore.set(key, Math.max(edgeScore.get(key) ?? 0, scores[position]!));
+    }
+  }
+  const recordCandidates = recordRoundEnabled
+    ? (core.mutualNeighbourLists(neighbourLists, { cap: candidateCap }) as number[][])
+    : Array.from({ length: total }, () => [] as number[]);
+  const recordEdges: [number, number][] = [];
+  const recordTasks: DecisionTask[] = [];
+  for (let index = 0; index < total; index++) {
+    const candidates = recordCandidates[index]!;
+    if (candidates.length === 0) continue;
+    recordTasks.push({
+      target: contentRecords[index]!,
+      candidates: candidates.map((candidate) => contentRecords[candidate]!),
+      onSelected: (selected) => {
+        for (const position of selected) {
+          const other = candidates[position];
+          if (other !== undefined) recordEdges.push([index, other]);
+        }
+      },
+    });
+  }
+  const recordUsageRun = await resolveTasks(core, provider, identityCard, recordTasks, {
+    tokenBudget,
+    concurrency,
+    maxTokens: decisionMaxTokens,
+    maxValueChars: decisionMaxValueChars,
+  });
+  if (recordUsageRun.fatalError !== undefined) throw recordUsageRun.fatalError;
+  const recordRound = addUsageCost(core, providerKind, recordUsageRun.usage);
+  const recordClusterList = partitionClusters(total, recordEdges);
+  const clusterOfRecord = new Int32Array(total);
+  recordClusterList.forEach((cluster, clusterIndex) => {
+    for (const member of cluster) clusterOfRecord[member] = clusterIndex;
+  });
+
+  // 4. DesignKeys: second hosted call over the record-round evidence.
+  const evidence = buildBlockingEvidence(contentRecords, recordClusterList, edgeScore, {
+    fields: designFields,
+    designRecords,
+    mergedPairCap: designMergedPairCap,
+    seed,
+  });
+  const designResult = await core.designBlockingKeys(provider, {
+    records: evidence.randomRecords,
+    mergedPairs: evidence.mergedPairs,
+    keptApartPairs: evidence.keptApartPairs,
+    seed: options.designSeed ?? seed,
+    fields: designFields,
+    maxTokens: designMaxTokens,
+    maxValueChars: designMaxValueChars,
+  });
+  const designUsage: CallUsageTotals = emptyUsage();
+  designUsage.calls = 1;
+  addUsage(designUsage, designResult.usage);
+  const designCost = addUsageCost(core, providerKind, designUsage);
+  const returnedKeys = (
+    designResult.blockingKeys as readonly {
+      readonly field: string;
+      readonly mode: string;
+      readonly width?: number;
+    }[]
+  ).map((key) => ({
+    field: key.field,
+    mode: key.mode,
+    ...(key.width === undefined ? {} : { width: key.width }),
+  }));
+  const blockingKeys = returnedKeys.filter((key) => !BLOCKING_EXCLUDED_FIELDS.includes(key.field));
+  const ignoredBlockingKeys = returnedKeys.filter((key) =>
+    BLOCKING_EXCLUDED_FIELDS.includes(key.field),
+  );
+  const design: BlockingKeyDesignReading = {
+    blockingKeys,
+    ignoredBlockingKeys,
+    selectedKeys: blockingKeys.length,
+    mergedPairs: evidence.mergedPairs.length,
+    keptApartPairs: evidence.keptApartPairs.length,
+    randomRecords: evidence.randomRecords.length,
+    strata: evidence.strata,
+    promptTokens: designUsage.promptTokens,
+    completionTokens: designUsage.completionTokens,
+    cacheHitTokens: designUsage.cacheHitTokens,
+    costUSD: designCost.costUSD,
+    payloadCharacters: designResult.projection.payloadCharacters as number,
+    replacedValues: designResult.pseudonymization.replacedValues as number,
+    droppedDesignPairs: designResult.projection.droppedPairs as number,
+    droppedDesignRecords: designResult.projection.droppedRecords as number,
+    leakFree: true,
+  };
+
+  // 5. Entity round: representatives, selective keys, anchored decisions.
+  const units = recordClusterList;
+  const unitOf = clusterOfRecord;
+  const representatives = units.map(
+    (cluster) =>
+      core.mergeRepresentative(cluster.map((member) => contentRecords[member]!)) as Record<
+        string,
+        string
+      >,
+  );
+  const unitTokens = representatives.map((record) => tokenSetOf(record));
+  const policyForKeys = { blockingKeys };
+  const unitKeys = representatives.map(
+    (record) => core.blockingKeysFor(record, policyForKeys) as string[],
+  );
+  const keyHolders = new Map<string, number[]>();
+  unitKeys.forEach((keys, unit) => {
+    for (const key of new Set(keys)) {
+      const holders = keyHolders.get(key);
+      if (holders === undefined) keyHolders.set(key, [unit]);
+      else holders.push(unit);
+    }
+  });
+  let selectiveKeys = 0;
+  let droppedKeys = 0;
+  for (const holders of keyHolders.values()) {
+    if (holders.length <= selectivity) selectiveKeys++;
+    else droppedKeys++;
+  }
+  const unitCandidateLists = new Map<number, number[]>();
+  const entityEdges: [number, number][] = [];
+  const entityTasks: DecisionTask[] = [];
+  if (entityRoundEnabled) {
+    for (let unit = 0; unit < units.length; unit++) {
+      const shared = new Map<number, number>();
+      for (const key of new Set(unitKeys[unit]!)) {
+        const holders = keyHolders.get(key);
+        if (holders === undefined || holders.length > selectivity) continue;
+        for (const other of holders) {
+          if (other === unit) continue;
+          shared.set(other, (shared.get(other) ?? 0) + 1);
+        }
+      }
+      if (shared.size === 0) continue;
+      const ranked = [...shared.entries()]
+        .map(([other, sharedCount]) => ({
+          other,
+          sharedCount,
+          similarity: jaccard(unitTokens[unit]!, unitTokens[other]!),
+        }))
+        .sort(
+          (a, b) =>
+            b.sharedCount - a.sharedCount || b.similarity - a.similarity || a.other - b.other,
+        )
+        .slice(0, candidateCap)
+        .map((entry) => entry.other);
+      unitCandidateLists.set(unit, ranked);
+      entityTasks.push({
+        target: representatives[unit]!,
+        candidates: ranked.map((other) => representatives[other]!),
+        onSelected: (selected) => {
+          for (const position of selected) {
+            const other = ranked[position];
+            if (other !== undefined) entityEdges.push([unit, other]);
+          }
+        },
+      });
+    }
+  }
+  const entityUsageRun = await resolveTasks(core, provider, identityCard, entityTasks, {
+    tokenBudget: Math.max(
+      0,
+      tokenBudget -
+        recordUsageRun.usage.promptTokens -
+        recordUsageRun.usage.completionTokens -
+        designUsage.promptTokens -
+        designUsage.completionTokens,
+    ),
+    concurrency,
+    maxTokens: decisionMaxTokens,
+    maxValueChars: decisionMaxValueChars,
+  });
+  if (entityUsageRun.fatalError !== undefined) throw entityUsageRun.fatalError;
+  const entityRound = addUsageCost(core, providerKind, entityUsageRun.usage);
+  const finalUnitSet = new DisjointSet(units.length);
+  for (const [leftUnit, rightUnit] of entityEdges) finalUnitSet.union(leftUnit, rightUnit);
+  const finalOfRecord = new Int32Array(total);
+  for (let index = 0; index < total; index++) {
+    finalOfRecord[index] = finalUnitSet.find(unitOf[index]!);
+  }
+  const clustersAfterRecordRound = recordClusterList.length;
+  const clustersAfterEntityRound = new Set(finalOfRecord).size;
+
+  // 6. Evaluation on the official labelled pairs + reach.
+  const evaluatedPairs: { left: number; right: number; positive: boolean }[] = [];
+  let skippedPairs = 0;
+  for (const pair of labelledPairs) {
+    const leftIndex = corpusByKey.get(`A:${pair.leftId}`);
+    const rightIndex = corpusByKey.get(`B:${pair.rightId}`);
+    if (leftIndex === undefined || rightIndex === undefined) {
+      skippedPairs++;
+      continue;
+    }
+    evaluatedPairs.push({ left: leftIndex, right: rightIndex, positive: pair.positive });
+  }
+  let tp = 0;
+  let fp = 0;
+  let fn = 0;
+  let tn = 0;
+  let reachRecordRoundHits = 0;
+  let reachEntityRoundHits = 0;
+  let reachHits = 0;
+  let positives = 0;
+  for (const pair of evaluatedPairs) {
+    const predicted = finalOfRecord[pair.left] === finalOfRecord[pair.right];
+    if (pair.positive) {
+      positives++;
+      if (predicted) tp++;
+      else fn++;
+    } else if (predicted) fp++;
+    else tn++;
+    if (!pair.positive) continue;
+    const recordReach =
+      recordCandidates[pair.left]!.includes(pair.right) ||
+      recordCandidates[pair.right]!.includes(pair.left);
+    const leftUnit = unitOf[pair.left]!;
+    const rightUnit = unitOf[pair.right]!;
+    const entityReach =
+      leftUnit === rightUnit ||
+      (unitCandidateLists.get(leftUnit)?.includes(rightUnit) ?? false) ||
+      (unitCandidateLists.get(rightUnit)?.includes(leftUnit) ?? false);
+    if (recordReach) reachRecordRoundHits++;
+    if (entityReach) reachEntityRoundHits++;
+    if (recordReach || entityReach) reachHits++;
+  }
+  const precision = tp + fp === 0 ? 0 : tp / (tp + fp);
+  const recall = positives === 0 ? 0 : tp / positives;
+  const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
+  const accuracy = evaluatedPairs.length === 0 ? 0 : (tp + tn) / evaluatedPairs.length;
+  const evaluation: RoundsEvaluationReading = {
+    pairs: evaluatedPairs.length,
+    skippedPairs,
+    positives,
+    tp,
+    fp,
+    fn,
+    tn,
+    precision,
+    recall,
+    f1,
+    accuracy,
+    reach: positives === 0 ? 0 : reachHits / positives,
+    reachHits,
+    reachRecordRound: positives === 0 ? 0 : reachRecordRoundHits / positives,
+    reachRecordRoundHits,
+    reachEntityRound: positives === 0 ? 0 : reachEntityRoundHits / positives,
+    reachEntityRoundHits,
+  };
+  let base: PairwiseBoardReading | undefined;
+  if (evaluatedPairs.length > 0) {
+    base = await scorePairwisePairs(
+      evaluatedPairs.map((pair) => ({
+        left: contentRecords[pair.left]!,
+        right: contentRecords[pair.right]!,
+        positive: pair.positive,
+      })),
+      { randomPairs: Math.min(5000, evaluatedPairs.length * left.length) },
+    );
+  }
+  const totalUsage = emptyUsage();
+  for (const usage of [
+    {
+      promptTokens: rulePolicy.usage.promptTokens,
+      completionTokens: rulePolicy.usage.completionTokens,
+      cacheHitTokens: rulePolicy.usage.cacheHitTokens,
+    },
+    {
+      promptTokens: recordUsageRun.usage.promptTokens,
+      completionTokens: recordUsageRun.usage.completionTokens,
+      cacheHitTokens: recordUsageRun.usage.cacheHitTokens,
+    },
+    {
+      promptTokens: designUsage.promptTokens,
+      completionTokens: designUsage.completionTokens,
+      cacheHitTokens: designUsage.cacheHitTokens,
+    },
+    {
+      promptTokens: entityUsageRun.usage.promptTokens,
+      completionTokens: entityUsageRun.usage.completionTokens,
+      cacheHitTokens: entityUsageRun.usage.cacheHitTokens,
+    },
+  ]) {
+    addUsage(totalUsage, usage);
+  }
+  const totalCost = design1CostUSD + recordRound.costUSD + design.costUSD + entityRound.costUSD;
+  const recordPairs = edgeScore.size;
+  const reading: BlueprintRoundsReading = {
+    provider: providerKind,
+    model,
+    identityCard,
+    corpusRecords: total,
+    leftRecords: leftPositions.length,
+    rightRecords: rightPositions.length,
+    recordsPerSide: options.recordsPerSide ?? Math.max(left.length, right.length),
+    neighbourK,
+    candidateCap,
+    selectivity,
+    recordRound: {
+      ...recordRound.reading,
+      lists: recordTasks.length,
+      candidatePairs: recordPairs,
+      merges: total - clustersAfterRecordRound,
+      units: clustersAfterRecordRound,
+    },
+    design,
+    entityRound: {
+      ...entityRound.reading,
+      lists: entityTasks.length,
+      candidatePairs: [...unitCandidateLists.values()].reduce((sum, list) => sum + list.length, 0),
+      merges: units.length - clustersAfterEntityRound,
+      units: units.length,
+      selectiveKeys,
+      droppedKeys,
+      mergedUnits: units.length - clustersAfterEntityRound,
+    },
+    clustersAfterRecordRound,
+    clustersAfterEntityRound,
+    evaluation,
+    base: {
+      bestF1: base?.bestF1 ?? 0,
+      bestPrecision: base?.bestPrecision ?? 0,
+      bestRecall: base?.bestRecall ?? 0,
+      f1AtHalf: base?.f1AtHalf ?? 0,
+      precisionAtHalf: base?.precisionAtHalf ?? 0,
+      recallAtHalf: base?.recallAtHalf ?? 0,
+      comparisons: base?.comparisons ?? [],
+    },
+    promptTokens: totalUsage.promptTokens,
+    completionTokens: totalUsage.completionTokens,
+    cacheHitTokens: totalUsage.cacheHitTokens,
+    costUSD: totalCost,
+    design1CostUSD,
+    stoppedForBudget:
+      recordUsageRun.usage.stoppedForBudget || entityUsageRun.usage.stoppedForBudget,
+    wallMs: performance.now() - started,
+  };
+  return { reading, clusterOf: Array.from(finalOfRecord) };
+}
+
+/** Render the two-round execution reading as Markdown. */
+export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): string {
+  const lines: string[] = [];
+  lines.push('# Blueprint execution rounds — WDC Block small');
+  lines.push('');
+  lines.push(
+    `Identity card (DesignRules, one hosted call over ${Math.min(reading.corpusRecords, 400)} pseudonymized records, $${reading.design1CostUSD.toFixed(6)}): ${reading.identityCard}`,
+  );
+  lines.push('');
+  lines.push(
+    `Corpus: ${reading.corpusRecords.toLocaleString('en-US')} records (${reading.leftRecords.toLocaleString('en-US')} left × ${reading.rightRecords.toLocaleString('en-US')} right, annotation columns excluded); ` +
+      `BM25 k=${reading.neighbourK} mutual-neighbour lists, candidate cap ${reading.candidateCap}, selectivity s=${reading.selectivity}; ` +
+      `provider ${reading.provider}/${reading.model}.`,
+  );
+  lines.push('');
+  lines.push(
+    '| Round | Calls | Parsed | Failed | Prompt tok | Completion tok | Cached tok | Cost |',
+  );
+  lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
+  lines.push(
+    `| Record round | ${reading.recordRound.calls.toLocaleString('en-US')} | ${reading.recordRound.parsed.toLocaleString('en-US')} | ${reading.recordRound.failed} | ${reading.recordRound.promptTokens.toLocaleString('en-US')} | ${reading.recordRound.completionTokens.toLocaleString('en-US')} | ${reading.recordRound.cacheHitTokens.toLocaleString('en-US')} | $${reading.recordRound.costUSD.toFixed(6)} |`,
+  );
+  lines.push(
+    `| DesignKeys | 1 | — | — | ${reading.design.promptTokens.toLocaleString('en-US')} | ${reading.design.completionTokens.toLocaleString('en-US')} | ${reading.design.cacheHitTokens.toLocaleString('en-US')} | $${reading.design.costUSD.toFixed(6)} |`,
+  );
+  lines.push(
+    `| Entity round | ${reading.entityRound.calls.toLocaleString('en-US')} | ${reading.entityRound.parsed.toLocaleString('en-US')} | ${reading.entityRound.failed} | ${reading.entityRound.promptTokens.toLocaleString('en-US')} | ${reading.entityRound.completionTokens.toLocaleString('en-US')} | ${reading.entityRound.cacheHitTokens.toLocaleString('en-US')} | $${reading.entityRound.costUSD.toFixed(6)} |`,
+  );
+  lines.push(
+    `| **Total** | ${(reading.recordRound.calls + reading.entityRound.calls + 2).toLocaleString('en-US')} | — | — | ${reading.promptTokens.toLocaleString('en-US')} | ${reading.completionTokens.toLocaleString('en-US')} | ${reading.cacheHitTokens.toLocaleString('en-US')} | **$${reading.costUSD.toFixed(6)}** |`,
+  );
+  lines.push('');
+  lines.push(
+    `Record round: ${reading.recordRound.lists.toLocaleString('en-US')} non-empty lists over ${reading.recordRound.candidatePairs.toLocaleString('en-US')} distinct BM25 pairs; ` +
+      `${reading.recordRound.merges.toLocaleString('en-US')} merge(s) → ${reading.clustersAfterRecordRound.toLocaleString('en-US')} clusters.`,
+  );
+  lines.push('');
+  const evidenceLine =
+    `DesignKeys evidence: ${reading.design.mergedPairs} merged-cluster pair(s) across ${reading.design.strata} differing-field strata, ` +
+    `${reading.design.keptApartPairs} kept-apart pair(s), ${reading.design.randomRecords} random record(s); ` +
+    `${reading.design.replacedValues.toLocaleString('en-US')} values replaced, payload ${reading.design.payloadCharacters.toLocaleString('en-US')} characters, ` +
+    `dropped ${reading.design.droppedDesignPairs} pair(s) / ${reading.design.droppedDesignRecords} record(s) for the budget.`;
+  lines.push(evidenceLine);
+  lines.push('');
+  if (reading.design.blockingKeys.length === 0) {
+    lines.push('DesignKeys returned no blocking keys; the entity round yields no candidates.');
+  } else {
+    lines.push('| # | Field | Mode | Width |');
+    lines.push('| ---: | --- | --- | ---: |');
+    reading.design.blockingKeys.forEach((key, index) => {
+      lines.push(
+        `| ${index + 1} | \`${key.field}\` | ${key.mode} | ${key.width === undefined ? '—' : String(key.width)} |`,
+      );
+    });
+  }
+  if (reading.design.ignoredBlockingKeys.length > 0) {
+    lines.push('');
+    lines.push(
+      `Ignored keys on excluded annotation fields (never executed): ${reading.design.ignoredBlockingKeys
+        .map((key) => `${key.field}:${key.mode}`)
+        .join(', ')}.`,
+    );
+  }
+  lines.push('');
+  lines.push(
+    `Entity round: ${reading.entityRound.units.toLocaleString('en-US')} units, ${reading.entityRound.selectiveKeys} selective key(s) ` +
+      `(dropped ${reading.entityRound.droppedKeys} above s=${reading.selectivity}), ${reading.entityRound.lists.toLocaleString('en-US')} non-empty candidate lists over ` +
+      `${reading.entityRound.candidatePairs.toLocaleString('en-US')} unit pairs; ${reading.entityRound.mergedUnits.toLocaleString('en-US')} unit merge(s) → ` +
+      `${reading.clustersAfterEntityRound.toLocaleString('en-US')} final clusters.`,
+  );
+  lines.push('');
+  lines.push(
+    '| Reading | Pairs evaluated | Precision | Recall | F1 | Accuracy | Reach | Cost |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+  );
+  lines.push(
+    `| Zero-token Fellegi–Sunter base (best cut) | ${reading.evaluation.pairs.toLocaleString('en-US')} | ${reading.base.bestPrecision.toFixed(4)} | ${reading.base.bestRecall.toFixed(4)} | ${reading.base.bestF1.toFixed(4)} | — | — | $0 |`,
+  );
+  lines.push(
+    `| Zero-token base at fixed 0.5 cut | ${reading.evaluation.pairs.toLocaleString('en-US')} | ${reading.base.precisionAtHalf.toFixed(4)} | ${reading.base.recallAtHalf.toFixed(4)} | ${reading.base.f1AtHalf.toFixed(4)} | — | — | $0 |`,
+  );
+  lines.push(
+    `| **Blueprint two-round execution** | ${reading.evaluation.pairs.toLocaleString('en-US')} | **${reading.evaluation.precision.toFixed(4)}** | **${reading.evaluation.recall.toFixed(4)}** | **${reading.evaluation.f1.toFixed(4)}** | ${reading.evaluation.accuracy.toFixed(4)} | ${reading.evaluation.reach.toFixed(4)} (${reading.evaluation.reachHits}/${reading.evaluation.positives}) | $${reading.costUSD.toFixed(6)} |`,
+  );
+  lines.push('');
+  lines.push(
+    `Evaluation: ${reading.evaluation.pairs.toLocaleString('en-US')} official labelled pairs (${reading.evaluation.positives} positives; ${reading.evaluation.skippedPairs} skipped outside the corpus); ` +
+      `TP ${reading.evaluation.tp}, FP ${reading.evaluation.fp}, FN ${reading.evaluation.fn}, TN ${reading.evaluation.tn}. ` +
+      `Reach: record round ${reading.evaluation.reachRecordRound.toFixed(4)} (${reading.evaluation.reachRecordRoundHits}/${reading.evaluation.positives}), ` +
+      `entity round ${reading.evaluation.reachEntityRound.toFixed(4)} (${reading.evaluation.reachEntityRoundHits}/${reading.evaluation.positives}), ` +
+      `combined ${reading.evaluation.reach.toFixed(4)}.`,
+  );
+  lines.push('');
+  lines.push(
+    `Protocol notes: anchored decisions return a candidate subset applied locally; representatives are the deterministic longest-value merge of each cluster; ` +
+      `the entity-round tie-break substitutes token Jaccard for the record-round blocker score; the token budget stopped early: ${reading.stoppedForBudget ? 'yes' : 'no'}; ` +
+      `wall time ${(reading.wallMs / 1000).toFixed(1)} s.`,
+  );
+  lines.push('');
+  return lines.join('\n');
+}

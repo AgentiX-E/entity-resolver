@@ -65,6 +65,29 @@ on:
       blueprint_blocking_records_per_side:
         description: 'Record sample per table sent to the design call (positive integer)'
         default: '200'
+      blueprint_rounds:
+        description: 'Run the two-round Blueprint execution arm on WDC Block small (0/1)'
+        type: choice
+        options: ['0', '1']
+        default: '0'
+      blueprint_rounds_records_per_side:
+        description: 'Records per table in the Blueprint runs (empty keeps every record)'
+        default: ''
+      blueprint_rounds_k:
+        description: 'BM25 neighbours per record in the record round'
+        default: '20'
+      blueprint_rounds_cap:
+        description: 'Candidate-list cap of both rounds'
+        default: '59'
+      blueprint_rounds_selectivity:
+        description: 'Key strings held by more units than this are dropped'
+        default: '50'
+      blueprint_rounds_token_budget:
+        description: 'Hard token budget (prompt + completion) of the two-round arm'
+        default: '20000000'
+      blueprint_rounds_concurrency:
+        description: 'In-flight anchored decisions of the two-round arm'
+        default: '12'
 
 permissions:
   contents: read
@@ -332,5 +355,60 @@ jobs:
           path: |
             benchmarks/output/wdc-block-blueprint-blocking-report.json
             benchmarks/output/wdc-block-blueprint-blocking-report.md
+          if-no-files-found: error
+          retention-days: 7
+
+  wdc-block-blueprint-rounds:
+    if: github.event.inputs.board == 'wdc-block-s' && github.event.inputs.blueprint_rounds == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+      BLUEPRINT_ROUNDS_PROVIDER: ${{ github.event.inputs.rule_distill_provider || 'deepseek' }}
+      BLUEPRINT_ROUNDS_MODEL: ${{ github.event.inputs.rule_distill_model || 'deepseek-chat' }}
+      BLUEPRINT_ROUNDS_RECORDS_PER_SIDE: ${{ github.event.inputs.blueprint_rounds_records_per_side }}
+      BLUEPRINT_ROUNDS_K: ${{ github.event.inputs.blueprint_rounds_k || '20' }}
+      BLUEPRINT_ROUNDS_CAP: ${{ github.event.inputs.blueprint_rounds_cap || '59' }}
+      BLUEPRINT_ROUNDS_SELECTIVITY: ${{ github.event.inputs.blueprint_rounds_selectivity || '50' }}
+      BLUEPRINT_ROUNDS_TOKEN_BUDGET: ${{ github.event.inputs.blueprint_rounds_token_budget || '20000000' }}
+      BLUEPRINT_ROUNDS_CONCURRENCY: ${{ github.event.inputs.blueprint_rounds_concurrency || '12' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install the shared CSV reader dependency
+        run: pip install --quiet pandas
+
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run the two-round Blueprint execution arm on WDC Block small
+        run: |
+          set -euo pipefail
+          if [ "${BLUEPRINT_ROUNDS_PROVIDER}" = "zhipu" ]; then test -n "${ZHIPU_API_KEY}"; else test -n "${DEEPSEEK_API_KEY}"; fi
+          EXTRA=()
+          if [ -n "${BLUEPRINT_ROUNDS_RECORDS_PER_SIDE}" ]; then EXTRA+=(--blueprint-rounds-records-per-side="${BLUEPRINT_ROUNDS_RECORDS_PER_SIDE}"); fi
+          node --import tsx benchmarks/blueprint-rounds.ts             --blueprint-rounds=1             --blueprint-rounds-provider="${BLUEPRINT_ROUNDS_PROVIDER}"             --blueprint-rounds-model="${BLUEPRINT_ROUNDS_MODEL}"             --blueprint-rounds-k="${BLUEPRINT_ROUNDS_K}"             --blueprint-rounds-cap="${BLUEPRINT_ROUNDS_CAP}"             --blueprint-rounds-selectivity="${BLUEPRINT_ROUNDS_SELECTIVITY}"             --blueprint-rounds-token-budget="${BLUEPRINT_ROUNDS_TOKEN_BUDGET}"             --blueprint-rounds-concurrency="${BLUEPRINT_ROUNDS_CONCURRENCY}"             "${EXTRA[@]}"
+
+      - name: Upload the two-round execution report
+        uses: actions/upload-artifact@v7
+        with:
+          name: blueprint-rounds-report
+          path: |
+            benchmarks/output/wdc-block-blueprint-rounds-report.json
+            benchmarks/output/wdc-block-blueprint-rounds-report.md
           if-no-files-found: error
           retention-days: 7

@@ -777,7 +777,7 @@ const BLOCKING_KEY_MODES: readonly BlockingKeyMode[] = [
   'suffix',
 ];
 
-function parseBlockingKeys(raw: unknown): BlockingKeySpec[] | undefined {
+export function parseBlockingKeys(raw: unknown): BlockingKeySpec[] | undefined {
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw)) fail('blockingKeys', 'must be an array');
   if (raw.length > RULE_DISTILL_MAX_BLOCKING_KEYS) {
@@ -941,7 +941,7 @@ const VALID_JSON_ESCAPES = new Set(['"', '\\', '/', 'b', 'f', 'n', 'r', 't']);
  * JSON escape is doubled so the parsed string keeps the intended character.
  * Valid escapes (`\n`, `\"`, `\\`, `\uXXXX`) are copied unchanged.
  */
-function repairJsonBackslashes(text: string): string {
+export function repairJsonBackslashes(text: string): string {
   let repaired = '';
   let inString = false;
   for (let index = 0; index < text.length; index++) {

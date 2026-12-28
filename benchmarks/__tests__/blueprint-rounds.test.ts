@@ -1,0 +1,411 @@
+// Tests for the Blueprint two-round execution arm and its CLI flag reader:
+// stub-model decisions over BM25 mutual-neighbour lists, DesignKeys evidence,
+// selective-key entity round, token budget and labelled-pair evaluation.
+
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import {
+  buildBlockingEvidence,
+  contentRecord,
+  DisjointSet,
+  partitionClusters,
+  renderBlueprintRoundsMarkdown,
+  runBlueprintRoundsArm,
+  strideIndices,
+  type BlueprintRoundsArmOptions,
+} from '../lib/blueprint-rounds-arm.js';
+import { blueprintRoundsOptionsFromFlags } from '../blueprint-rounds.js';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const LEFT = [
+  { id: '0', title: 'Alpha Widget', brand: 'Acme', description: 'A widget', cluster_id: '1' },
+  { id: '1', title: 'Beta Gadget', brand: 'Beta', description: 'A gadget', cluster_id: '2' },
+  { id: '2', title: 'Alpha Gadget', brand: 'Acme', description: 'Another gadget', cluster_id: '3' },
+];
+
+const RIGHT = [
+  { id: '0', title: 'Alpha Widget', brand: 'Acme', description: 'A widget', cluster_id: '1' },
+  { id: '1', title: 'Beta Gadget Pro', brand: 'Beta', description: 'Pro gadget', cluster_id: '2' },
+  { id: '2', title: 'Alpha Gadget', brand: 'Acme', description: 'Another gadget', cluster_id: '3' },
+];
+
+const LABELLED = [
+  { leftId: '0', rightId: '0', positive: true },
+  { leftId: '1', rightId: '1', positive: true },
+  { leftId: '2', rightId: '1', positive: true },
+  { leftId: '0', rightId: '1', positive: false },
+  { leftId: '2', rightId: '2', positive: false },
+];
+
+interface StubRequest {
+  readonly kind: 'rules' | 'keys' | 'decision';
+  readonly system: string;
+  readonly user: string;
+}
+
+function anchorSelects(user: string): number[] {
+  const lines = user.split('\n');
+  const targetLine = lines.find((line) => line.startsWith('Target: ')) ?? '';
+  const target = JSON.parse(targetLine.slice('Target: '.length)) as { title?: string };
+  const targetTitle = (target.title ?? '').toLowerCase();
+  const selected: number[] = [];
+  for (const line of lines) {
+    const match = /^\[(\d+)\] (.*)$/.exec(line);
+    if (match === null) continue;
+    const candidate = JSON.parse(match[2]!) as { title?: string };
+    const title = (candidate.title ?? '').toLowerCase();
+    if (
+      title.length > 0 &&
+      targetTitle.length > 0 &&
+      (title === targetTitle || title.startsWith(targetTitle) || targetTitle.startsWith(title))
+    ) {
+      selected.push(Number(match[1]));
+    }
+  }
+  return selected;
+}
+
+function stubRounds(): { requests: StubRequest[] } {
+  const requests: StubRequest[] = [];
+  vi.stubGlobal('fetch', (_url: unknown, init?: { body?: string }) => {
+    const body = JSON.parse(init?.body ?? '{}') as {
+      messages: { role: string; content: string }[];
+    };
+    const system = body.messages[0]?.content ?? '';
+    const user = body.messages[1]?.content ?? '';
+    let content: string;
+    let kind: StubRequest['kind'];
+    if (system.includes('You design deterministic entity-resolution rules')) {
+      kind = 'rules';
+      content = JSON.stringify({
+        identityCard: 'Two products match when their titles agree.',
+        rules: [],
+        defaultVerdict: 'pass',
+        defaultConfidence: 0.5,
+      });
+    } else if (system.includes('You design deterministic blocking-key functions')) {
+      kind = 'keys';
+      content = JSON.stringify({
+        blockingKeys: [
+          { field: 'cluster_id', mode: 'value' },
+          { field: 'title', mode: 'token' },
+        ],
+      });
+    } else {
+      kind = 'decision';
+      content = JSON.stringify({ selected: anchorSelects(user) });
+    }
+    requests.push({ kind, system, user });
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content } }],
+          usage: { prompt_tokens: 50, completion_tokens: 10 },
+        }),
+        { status: 200 },
+      ),
+    );
+  });
+  return { requests };
+}
+
+const OPTIONS: BlueprintRoundsArmOptions = {
+  apiKey: 'test-key',
+  provider: 'deepseek',
+  model: 'deepseek-chat',
+  designRecords: 3,
+  concurrency: 2,
+};
+
+describe('contentRecord and strideIndices', () => {
+  it('drops annotation and id columns, truncates descriptions and keeps numbers', () => {
+    const content = contentRecord({
+      id: '7',
+      cluster_id: '9',
+      title: ' Alpha ',
+      description: `${'x'.repeat(210)}`,
+      price: 12,
+      empty: '  ',
+      list: ['a'],
+    });
+    expect(content).toEqual({
+      description: 'x'.repeat(200),
+      title: 'Alpha',
+    });
+    expect(contentRecord({ description: `${'é'.repeat(205)}` }).description).toHaveLength(200);
+    expect(contentRecord({ price: 12, page_url: 'https://x' })).toEqual({});
+  });
+
+  it('samples evenly spaced positions and rejects a non-positive limit', () => {
+    expect(strideIndices(4, 4)).toEqual([0, 1, 2, 3]);
+    expect(strideIndices(10, 4)).toEqual([0, 2, 5, 7]);
+    expect(() => strideIndices(4, 0)).toThrow(/positive integer/);
+  });
+});
+
+describe('DisjointSet and partitionClusters', () => {
+  it('unions components and orders clusters by ascending root', () => {
+    const set = new DisjointSet(4);
+    expect(set.union(0, 1)).toBe(true);
+    expect(set.union(1, 0)).toBe(false);
+    set.union(2, 3);
+    expect(set.find(3)).toBe(2);
+    expect(
+      partitionClusters(4, [
+        [0, 1],
+        [2, 3],
+      ]),
+    ).toEqual([
+      [0, 1],
+      [2, 3],
+    ]);
+    expect(partitionClusters(2, [])).toEqual([[0], [1]]);
+  });
+});
+
+describe('buildBlockingEvidence', () => {
+  it('picks the most divergent pair per cluster, stratifies and splits kept-apart pairs', () => {
+    const records = [
+      { title: 'alpha widget', brand: 'acme' },
+      { title: 'alpha widget pro', brand: 'acme' },
+      { title: 'beta gadget', brand: 'beta' },
+      { title: 'beta gadget', brand: 'other' },
+      { title: 'gamma item', brand: 'gamma' },
+    ];
+    const clusters = [[0, 1], [2, 3], [4]];
+    const pairs = new Map<string, number>([
+      ['1:2', 5],
+      ['0:4', 3],
+    ]);
+    const evidence = buildBlockingEvidence(records, clusters, pairs, {
+      fields: ['title', 'brand'],
+      designRecords: 2,
+      mergedPairCap: 10,
+    });
+    expect(evidence.mergedClusters).toBe(2);
+    expect(evidence.strata).toBe(2);
+    expect(evidence.mergedPairs).toHaveLength(2);
+    expect(evidence.mergedPairs[0]).toMatchObject({ differingFields: ['brand'] });
+    expect(evidence.mergedPairs[1]).toMatchObject({ differingFields: ['title'] });
+    expect(evidence.keptApartPairs).toHaveLength(2);
+    expect(evidence.keptApartPairs[0]!.left).toEqual(records[1]);
+    expect(evidence.randomRecords).toHaveLength(2);
+  });
+
+  it('caps merged pairs and treats identical pairs as one stratum', () => {
+    const records = [
+      { title: 'same', brand: 'same' },
+      { title: 'same', brand: 'same' },
+    ];
+    const evidence = buildBlockingEvidence(records, [[0, 1]], new Map(), {
+      fields: ['title', 'brand'],
+      designRecords: 2,
+      mergedPairCap: 1,
+    });
+    expect(evidence.mergedPairs).toHaveLength(1);
+    expect(evidence.mergedPairs[0]!.differingFields).toEqual([]);
+    expect(evidence.keptApartPairs).toEqual([]);
+  });
+});
+
+describe('runBlueprintRoundsArm', () => {
+  it('runs both rounds with a stub model and scores the labelled pairs', async () => {
+    const stub = stubRounds();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, OPTIONS);
+    const reading = outcome.reading;
+    expect(stub.requests[0]!.kind).toBe('rules');
+    expect(stub.requests[0]!.user).not.toContain('Alpha');
+    expect(stub.requests.some((request) => request.kind === 'keys')).toBe(true);
+    expect(stub.requests.some((request) => request.kind === 'decision')).toBe(true);
+    const keysRequest = stub.requests.find((request) => request.kind === 'keys')!;
+    expect(keysRequest.user).toContain('mergedPairs');
+    expect(keysRequest.user).toContain('keptApartPairs');
+    expect(keysRequest.user).not.toContain('Alpha');
+    expect(reading.identityCard).toBe('Two products match when their titles agree.');
+    expect(reading.corpusRecords).toBe(6);
+    expect(reading.design.blockingKeys).toEqual([{ field: 'title', mode: 'token' }]);
+    expect(reading.design.ignoredBlockingKeys).toEqual([{ field: 'cluster_id', mode: 'value' }]);
+    expect(reading.design.leakFree).toBe(true);
+    expect(reading.clustersAfterRecordRound).toBe(3);
+    expect(reading.clustersAfterEntityRound).toBe(3);
+    expect(reading.entityRound.calls).toBe(2);
+    expect(reading.entityRound.selectiveKeys).toBeGreaterThan(0);
+    expect(reading.evaluation).toMatchObject({
+      pairs: 5,
+      skippedPairs: 0,
+      positives: 3,
+      tp: 2,
+      fp: 1,
+      fn: 1,
+      tn: 1,
+    });
+    expect(reading.evaluation.precision).toBeCloseTo(2 / 3, 10);
+    expect(reading.evaluation.recall).toBeCloseTo(2 / 3, 10);
+    expect(reading.evaluation.f1).toBeCloseTo(2 / 3, 10);
+    expect(reading.evaluation.accuracy).toBeCloseTo(3 / 5, 10);
+    expect(reading.evaluation.reachHits).toBe(3);
+    expect(reading.evaluation.reachRecordRoundHits).toBe(3);
+    expect(reading.evaluation.reachEntityRoundHits).toBe(2);
+    expect(reading.base.bestF1).toBeGreaterThan(0);
+    expect(reading.base.comparisons.length).toBeGreaterThan(0);
+    expect(reading.costUSD).toBeGreaterThan(0);
+    expect(reading.promptTokens).toBeGreaterThan(0);
+    expect(reading.completionTokens).toBeGreaterThan(0);
+    expect(reading.stoppedForBudget).toBe(false);
+    expect(outcome.clusterOf).toHaveLength(6);
+  });
+
+  it('stops before the first call when the token budget cannot fit a prompt', async () => {
+    stubRounds();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      ...OPTIONS,
+      tokenBudget: 10,
+    });
+    expect(outcome.reading.recordRound.calls).toBe(0);
+    expect(outcome.reading.stoppedForBudget).toBe(true);
+    expect(outcome.reading.evaluation.tp).toBe(0);
+    expect(outcome.reading.evaluation.fn).toBe(3);
+  });
+
+  it('skips labelled pairs outside a sampled corpus and handles an empty evaluation', async () => {
+    stubRounds();
+    const outcome = await runBlueprintRoundsArm(
+      LEFT,
+      RIGHT,
+      [{ leftId: '2', rightId: '2', positive: false }],
+      {
+        ...OPTIONS,
+        recordsPerSide: 1,
+        entityRound: false,
+        recordRound: false,
+      },
+    );
+    expect(outcome.reading.corpusRecords).toBe(2);
+    expect(outcome.reading.evaluation.pairs).toBe(0);
+    expect(outcome.reading.evaluation.skippedPairs).toBe(1);
+    expect(outcome.reading.base.bestF1).toBe(0);
+    expect(outcome.reading.entityRound.calls).toBe(0);
+  });
+
+  it('validates its inputs', async () => {
+    await expect(runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, { apiKey: '' })).rejects.toThrow(
+      /apiKey is required/,
+    );
+    await expect(
+      runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, { ...OPTIONS, neighbourK: 0 }),
+    ).rejects.toThrow(/neighbourK/);
+    await expect(
+      runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, { ...OPTIONS, concurrency: -1 }),
+    ).rejects.toThrow(/concurrency/);
+  });
+});
+
+describe('renderBlueprintRoundsMarkdown', () => {
+  it('renders the protocol, cost table, keys and evaluation', async () => {
+    stubRounds();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, OPTIONS);
+    const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
+    expect(markdown).toContain('# Blueprint execution rounds — WDC Block small');
+    expect(markdown).toContain('Identity card (DesignRules');
+    expect(markdown).toContain('| **Blueprint two-round execution** |');
+    expect(markdown).toContain('| 1 | `title` | token | — |');
+    expect(markdown).toContain('Ignored keys on excluded annotation fields');
+    expect(markdown).toContain('cluster_id:value');
+    expect(markdown).toContain('Reach: record round');
+  });
+});
+
+describe('blueprintRoundsOptionsFromFlags', () => {
+  it('parses every flag and defaults the provider key from the environment', () => {
+    const values: Record<string, string> = {
+      'blueprint-rounds': '1',
+      'blueprint-rounds-provider': 'zhipu',
+      'blueprint-rounds-model': 'glm-test',
+      'blueprint-rounds-base-url': 'http://localhost:1',
+      'blueprint-rounds-records-per-side': '5000',
+      'blueprint-rounds-k': '20',
+      'blueprint-rounds-cap': '59',
+      'blueprint-rounds-selectivity': '50',
+      'blueprint-rounds-token-budget': '1000',
+      'blueprint-rounds-concurrency': '8',
+      'blueprint-rounds-decision-max-tokens': '150',
+      'blueprint-rounds-design-records': '200',
+      'blueprint-rounds-design-max-tokens': '900',
+      'blueprint-rounds-seed': '7',
+      'blueprint-rounds-record-round': '0',
+      'blueprint-rounds-entity-round': 'no',
+    };
+    const options = blueprintRoundsOptionsFromFlags((name) => values[name], {
+      ZHIPU_API_KEY: 'z-key',
+    });
+    expect(options).toMatchObject({
+      apiKey: 'z-key',
+      provider: 'zhipu',
+      model: 'glm-test',
+      baseUrl: 'http://localhost:1',
+      recordsPerSide: 5000,
+      neighbourK: 20,
+      candidateCap: 59,
+      selectivity: 50,
+      tokenBudget: 1000,
+      concurrency: 8,
+      decisionMaxTokens: 150,
+      designRecords: 200,
+      designMaxTokens: 900,
+      seed: 7,
+      recordRound: false,
+      entityRound: false,
+    });
+  });
+
+  it('defaults the model per provider and validates required flags', () => {
+    expect(
+      blueprintRoundsOptionsFromFlags((name) => (name === 'blueprint-rounds' ? '1' : undefined), {
+        DEEPSEEK_API_KEY: 'd-key',
+      }),
+    ).toMatchObject({ provider: 'deepseek', model: 'deepseek-chat', recordRound: true });
+    expect(blueprintRoundsOptionsFromFlags(() => undefined)).toBeUndefined();
+    expect(() =>
+      blueprintRoundsOptionsFromFlags((name) => (name === 'blueprint-rounds' ? '0' : undefined)),
+    ).toThrow(/--blueprint-rounds=1 is required/);
+    expect(() =>
+      blueprintRoundsOptionsFromFlags(
+        (name) =>
+          ({
+            'blueprint-rounds': '1',
+            'blueprint-rounds-provider': 'openai',
+          })[name],
+        { DEEPSEEK_API_KEY: 'k' },
+      ),
+    ).toThrow(/deepseek or zhipu/);
+    expect(() =>
+      blueprintRoundsOptionsFromFlags(
+        (name) => (name === 'blueprint-rounds' ? '1' : undefined),
+        {},
+      ),
+    ).toThrow(/DEEPSEEK_API_KEY is required/);
+    expect(() =>
+      blueprintRoundsOptionsFromFlags(
+        (name) =>
+          ({
+            'blueprint-rounds': '1',
+            'blueprint-rounds-k': '0',
+          })[name],
+        { DEEPSEEK_API_KEY: 'k' },
+      ),
+    ).toThrow(/positive integer/);
+    expect(() =>
+      blueprintRoundsOptionsFromFlags(
+        (name) =>
+          ({
+            'blueprint-rounds': '1',
+            'blueprint-rounds-record-round': 'maybe',
+          })[name],
+        { DEEPSEEK_API_KEY: 'k' },
+      ),
+    ).toThrow(/must be 0 or 1/);
+  });
+});
