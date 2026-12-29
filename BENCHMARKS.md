@@ -6471,6 +6471,83 @@ skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
 arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 `8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
 
+### The seen validation split does not calibrate the cut for unseen boards; a prevalence-matched cut does (i157)
+
+i157 spends $1.670 on six cells and turns the per-pair scores into a stored
+artefact, so every cut can be re-derived offline at zero API cost. The study
+it enables is a negative one about the obvious move — choosing the threshold
+on the official validation split — and a positive one about an unsupervised
+replacement.
+
+| Cell | Board | Style | Pairs | P | R | F1 | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| V1 | Billiger.de de validation 80cc/000un (seen) | anchored | 2,470 | 84.15 | 74.43 | 78.99 | $0.202857 |
+| V2 | Billiger.de de validation 80cc/000un (seen) | similarity | 2,470 | 66.27 | 91.55 | 76.88 | $0.125831 |
+| T1 | Billiger.de de 80cc/100un (rerun) | anchored | 4,447 | 52.10 | 89.08 | 65.75 | $0.343576 |
+| T2 | Billiger.de en 80cc/100un | anchored | 4,447 | 55.81 | 85.63 | **67.57** | $0.322235 |
+| T3 | Billiger.de de 50cc/050un | anchored | 4,418 | 56.34 | 85.89 | **68.04** | $0.342019 |
+| T4 | WDC Products 50cc/unseen | anchored | 4,500 | 87.99 | 85.00 | **86.47** | $0.333979 |
+
+- **The validation F1-max cut is 0.1 and does not transfer.** On the official
+  Seen validation split the anchored sweep falls from 0.8191 at 0.1 to 0.7306
+  at 0.9 (0.7899 at 0.5); the F1-maximising cut over the 0.01..0.99 grid is
+  0.1. Applied unchanged to the unseen boards it reads 61.42 (−4.33 vs 0.5) on
+  de 100un, 64.67 (−2.90) on en 100un, 66.89 (−1.15) on de 50cc and 86.53
+  (+0.06) on WDC 50cc/unseen. Reweighting the validation scores to each
+  board's positive share (7.4–11.1%) before maximising F1 leaves the cut at
+  0.1 on every Billiger board — the prior is not what drifted.
+- **What drifted is the reliability of the mid score bands.** On the Billiger
+  boards the 0.5–0.7, 0.7–0.9 and 0.9–1.0 bands hold 14–39% precision (78+102+
+  61 pairs on de 100un, 14.1/24.5/29.5) while the 1.0 band holds 70–72%
+  (354 pairs, 72.3). On WDC 50cc/unseen every band holds 67–70% and 1.0 holds
+  91.1%. The 0.5 cut pays for the whole mid band on the German board; the seen
+  validation's 19.6% positive share pushes the F1-max cut the other way.
+- **A prevalence-matched cut needs no labels and no call.** Predict the top
+  `prevalence` share of scores as matches (k = round(π·N), threshold = the
+  k-th highest score, ties kept; π is the board's public base rate). On the
+  three Billiger boards this reads 72.93 / 71.47 / 71.54, i.e. +11.51 / +6.80
+  / +4.64 over 0.5, equal to each board's oracle cut; on WDC 50cc/unseen it
+  reads 86.11 (−0.42) because the cut lands at 0.4 inside a band that is
+  already precise. The product default therefore stays at 0.5: the
+  prevalence cut is a benchmark-side analysis (`benchmarks/calibrate-pairwise.ts`),
+  and neither labels nor base rates are wired into the shipped scorer.
+- **Board matrix.** Anchored per-pair at 0.5: Billiger de 80cc/100un 65.75
+  (i156 66.88), en 80cc/100un 67.57, de 50cc/050un 68.04, WDC 50cc/unseen
+  86.47. English reads +1.8 over German on identical pair ids; 50cc +2.3 over
+  80cc; WDC 50cc/unseen +1.1 over 80cc/unseen and +0.4 over 80cc/half-seen.
+  Against the published GPT-5.2 rows of arXiv:2609.37713 the anchored cut is
+  level with simple prompting (66.25 de 100un, 67.51 en 100un, 73.13 de
+  50cc) and below rule-guided prompting (80.90 / 81.42 / 81.35).
+- **The design card is sampled.** Re-running the same board, seed and
+  configuration drew a different identity card and read 65.75 on de 100un vs
+  66.88 in i156 (1.1 F1 for one card); single-cell differences below that
+  should not be read as effects.
+- **Per-pair scores are stored.** Each pair report now carries `scores[]`
+  (`score`, `positive`, `neutral`), ~350 KB per 4,500-pair board, so a cut or
+  a reweighting can be computed from a finished report without another LLM
+  call. `benchmarks/lib/pairwise-calibration.ts` holds the grid search
+  (F1-maximising over 0.01..0.99, ties to the higher cut, a neutral verdict
+  counted as no match), the prior-reweighted chooser, the prevalence-matched
+  chooser and a report parser that rejects pre-`scores` reports; the CLI
+  `benchmarks/calibrate-pairwise.ts` writes `pairwise-calibration-*.{json,md}`.
+- **Boards added.** `wdc-products-50cc-unseen` (4,500 pairs, committed CSVs),
+  `billiger-de-50cc` (50cc/050un, 4,418 pairs), `billiger-de-en-unseen`
+  (solute_en 80cc/100un, 4,447 pairs, same pair ids) and `billiger-de-valid`
+  (validation 80cc/000un small, 2,470 pairs). Three new splits are pinned by
+  SHA-256 in `benchmarks/datasets/billiger-de/prepare.py`; the workflow still
+  declares 25 inputs.
+
+Reports:
+`benchmarks/output/billiger-de-valid-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-valid-pairwise-decision-similarity-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-unseen-pairwise-decision-anchored-seed-20261228-rerun-report.{json,md}`,
+`benchmarks/output/billiger-de-en-unseen-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-50cc-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-products-50cc-unseen-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/pairwise-calibration-billiger-de-anchored-report.{json,md}`.
+Tests: bench 50 files / 618 tests. Commits: `93e467e`, `cc56e74` (also
+carries the two validation-split reports), plus this report commit.
+
 ### The identity card transfers to unseen and half-seen products, and the anchored cut stays calibrated (i156)
 
 i156 spends $2.564 on ten cells and tests whether the i155 per-pair result is
