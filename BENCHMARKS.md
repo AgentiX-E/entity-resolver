@@ -6471,6 +6471,93 @@ skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
 arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 `8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
 
+### Rate-limited providers, a multi-class board and the first counterexample to the coverage gate (i154)
+
+i154 spends $2.456 on four deepseek-chat cells — the third seed of the
+full-prompt structured-card cell, the first WDC Products multi-class cell, and
+a 1,000-per-side WDC Block medium slice under `always` and under the coverage
+gate — and fixes four defects that the new boards exposed: the provider retry
+path, Zhipu's default thinking budget, the CSV stdout cap, and a stride slice
+that missed almost every labelled pair. No cell was stopped by the $3.5
+ceiling or the 16M token budget.
+
+| Cell | Board | Variant | Seed | Precision | Recall | F1 | Reach | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| N1 | WDC Products (80cc/Small/Seen) | full prompt + structured card + model reps, two rounds | 20261230 | 0.7074 | 0.8220 | 0.7604 | 0.9680 | $0.727289 |
+| N2 | WDC Products multi-class | two-round + model reps, sentence card | 20261228 | 0.9977 | 0.8840 | **0.9374** | 0.9840 | $0.539936 |
+| N3 | WDC Block medium (1,000/side, anchored) | two-round + model reps, gate `always` | 20261228 | 0.7704 | 0.8120 | **0.7907** | 0.9900 | $0.633596 |
+| N3g | WDC Block medium (1,000/side, anchored) | two-round + model reps, gate `auto` (skipped) | 20261228 | 0.9173 | 0.6880 | 0.7863 | 0.9900 | $0.555624 |
+
+- **The full-card cell's third seed is its first negative entity round.** Seed
+  20261230 reads record round 0.7638 (P 0.8522 / R 0.6920) and final 0.7604
+  (P 0.7074 / R 0.8220), **−0.34 F1**, with 626 → 526 clusters over 567 entity
+  calls. The three-seed mean is **0.7702** (record 0.7539, mean delta +1.63),
+  **−0.46** below supervised R-SupCon 0.7748, so the i153 "level with the
+  supervised ceiling" claim narrows to "within 0.5 points on three seeds". Its
+  coverage reading is **0.9058** — above the 0.85 gate threshold — so the gate
+  would have kept the entity round and lost the 0.34 points: **the first
+  counterexample to the gate's 18/18 sign match**.
+- **WDC Products multi-class enters at 0.9374.** The board is the 500-cluster
+  `positive_mapping.csv` split rebuilt as a pair-wise board with 500 positives
+  and 4,000 deterministically sampled negatives (1:8, mulberry32 seed
+  20261228): record round 0.9132 (P 0.9976 / R 0.8420) → final **0.9374**
+  (P 0.9977 / R 0.8840, **+2.42**), reach 0.9840, coverage 0.9293, 523 → 491
+  clusters, 1,486 calls. The zero-token Fellegi–Sunter base reads 0.8436 best
+  and 0.7211 at 0.5, so the LLM record round adds +7.0 and the entity round
+  another +2.4 points at 0.998 precision.
+- **WDC Block medium enters at 0.7907, and the gate's trade is now measurable.**
+  The medium board is 5,000 × 200,000 with 4,500 labelled test pairs; a
+  stride slice of 1,000 per side touched only **4** of those pairs, so the
+  arm now anchors the slice on labelled-pair endpoints (`anchoredIndices`,
+  `--blueprint-rounds-include-labelled-records=1`) and all 4,500 pairs are
+  evaluated. Under `always` the entity round adds **+0.69** (0.7838 → 0.7907,
+  TP 406 / FP 121 / FN 94, 736 → 647 clusters, 2,578 calls, coverage 0.8057);
+  under `auto` the gate reads coverage 0.7938 < 0.85 and skips (0 calls, 742 →
+  742 clusters), reading 0.7863 and saving $0.078 — a 0.44-point loss for a
+  12% saving on the entity round. The zero-token base reads 0.5081.
+- **Provider rate limiting is now handled in code.** `RetryPolicy`
+  (`maxRetries`, `retryBaseMs`, `maxRetryDelayMs`, `minIntervalMs`) with
+  `providerRetryPolicy(kind)` — Zhipu preset 10 retries / 2 s base / 120 s cap
+  / 400 ms inter-request pacing, others 2 / 300 ms / 60 s / 0 — a shared
+  `nextStartAt` pacer across concurrent workers, `parseRetryAfterMs` for
+  seconds and HTTP-date hints, and exponential backoff capped at
+  `maxRetryDelayMs`; 429 and 5xx retry, other 4xx do not, and both the LLM
+  and embedding providers use it. Zhipu's `glm-4.7` also ships with thinking
+  enabled by default, which consumed `max_tokens` and returned empty content
+  (`finish_reason: length`); the Zhipu provider now sends
+  `thinking: {type: 'disabled'}` unless configured otherwise, and only Zhipu
+  sends that field.
+- **Two data-path defects fixed.** The CSV loader's `execSync` stdout cap
+  (100 MB) aborted on the 200,000-row Block medium table with `ENOBUFS`; the
+  cap is now 1 GiB (`CSV_MAX_BUFFER_BYTES`), measured at 10.5 s / 1.07 GB peak
+  for 200k rows. `wdc-block-m` was also missing from `ROUNDS_DATASET_KINDS`
+  after the arm type was widened, which the first dispatch caught.
+- **Competitor watch.** arXiv:2610.34626 (*Entity Matching using Decision
+  Models*, Steiner, Peeters, Bizer; v2 2026-11-20) evaluates WDC Products on
+  the 80cc / 100% unseen variant: decision models 72.17–87.01 (PPLX v1.2
+  87.01 ± 0.13 best) and generative LLMs 70.86–91.58 (GPT-6.1 Sol 91.58 ±
+  0.16, Gemini 4 Argon 90.59, Claude Opus 5.5 90.38, GPT-6 Luna Gen. 88.22),
+  with a PPLX + Sol cascade at 91.58 and cost over 8 boards / 30,225 pairs of
+  $0.21 (PPLX), $22.76 (Sol), $38.15 (Argon) and $82.07 (Opus 5.5). The best
+  supervised trained model there is Qwen3-8B at 83.9. arXiv:2609.37713
+  (*Billiger.de Products*, BTW 2026) adds a bilingual 13,568-offer board where
+  GPT-5.2 rule-guided reads 81.6 and XLM-R 63.7; WizWand's WDC Products
+  leaderboard lists GPT-4 zero-shot 89.61 and Ditto fine-tuned 84.9 (per-pair
+  prompting, a different protocol from our two-round budgeted arm).
+
+Reports:
+`benchmarks/output/wdc-products-blueprint-rounds-full-card-two-round-rep-seed-20261230-report.{json,md}`,
+`benchmarks/output/wdc-products-multi-blueprint-rounds-two-round-rep-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-block-m-blueprint-rounds-two-round-rep-slice1000-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-block-m-blueprint-rounds-two-round-rep-slice1000-gate-seed-20261228-report.{json,md}`.
+Tests: bench 46 files / 571 tests; `blueprint-rounds.test.ts` 69 (multi-class
+board builder, anchored slice, board labels), `workflow-inputs.test.ts` 6
+(medium/multi board choices, download guard, anchoring flag, 25-input limit),
+`csv.test.ts` 3 (stubbed child process), `providers.test.ts` 53 (pacing,
+Zhipu preset, Retry-After, thinking); `providers.ts` 99.57% statements /
+97.25% branches / 100% functions / 100% lines. Commits: `53cec90`, `d1a52f2`,
+`7001796`, `b6436d4`, `b24b8b6`.
+
 ### A second board, a guarded default and the entity round's sign flip (i152)
 
 i152 spends $4.857 on four dispatched cells — WDC Products record-only, the
