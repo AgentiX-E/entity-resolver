@@ -6386,6 +6386,91 @@ measured result.
   99.84% statements / 99.19% branches / 100% functions / 100% lines (the only
   uncovered branch is the pre-existing `fatalError` early return).
 
+### The full prompt card reaches the supervised ceiling and the entity-round gate moves to key coverage (i153)
+
+i153 spends $5.288 on seven dispatched cells — three WDC Products boards
+(80cc, 50cc, 20cc), the full-prompt structured-card variant, a 1,000-per-side
+WDC Block slice twice (first under the density gate, then under the corrected
+coverage gate) and a third 80cc seed — and replaces the entity-round gate
+statistic after its own validation cell refuted the density rule. All runs are
+deepseek-chat on GitHub-hosted runners and none was stopped by the $3.5 ceiling
+or the 16M token budget.
+
+| Cell | Board | Variant | Seed | Precision | Recall | F1 | Reach | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | WDC Products (80cc/Small/Seen) | two-round + model reps, sentence card | 20261230 | 0.7068 | 0.7860 | 0.7443 | 0.9680 | $0.686483 |
+| E | WDC Products (80cc/Small/Seen) | full prompt + structured card + model reps, two rounds | 20261228 | 0.7816 | 0.7800 | **0.7808** | 0.9700 | $0.728855 |
+| F | WDC Products (80cc/Small/Seen) | full prompt + structured card + model reps, two rounds | 20261229 | 0.7345 | 0.8080 | **0.7695** | 0.9700 | $0.729796 |
+| B | WDC Products 50cc (Small/Seen) | two-round + model reps, sentence card | 20261228 | 0.7981 | 0.8220 | **0.8099** | 0.9780 | $0.725844 |
+| C | WDC Products 20cc (Small/Seen) | two-round + model reps, sentence card | 20261228 | 0.8408 | 0.7920 | **0.8157** | 0.9780 | $0.740396 |
+| D | WDC Block small slice (1,000/side) | two-round, density gate (kept) | 20261228 | 0.7143 | 1.0000 | 0.8333 | 1.0000 | $0.888916 |
+| G | WDC Block small slice (1,000/side) | two-round, coverage gate (skipped) | 20261228 | 0.8696 | 1.0000 | **0.9302** | 1.0000 | $0.787978 |
+
+- **The full prompt and the structured card lift WDC Products to the supervised
+  ceiling.** On the 80cc/Small/Seen split (Table 3 of Peeters et al., EDBT
+  2024) the full-prompt structured-card two-round cell reads **0.7808** (seed
+  20261228, record round 0.7445) and **0.7695** (seed 20261229, record round
+  0.7534, +1.61 same-run), a two-seed mean of **0.7752** against supervised
+  R-SupCon's **0.7748** — level, with the two seeds straddling it by ±0.6
+  points, the run-to-run spread already measured on this board. The plain
+  sentence-card two-round arm reads 0.7331 / 0.7279 / 0.7443 (three-seed mean
+  0.7351, record round mean 0.7004), so the prompt/card pair alone adds +4.9
+  points to the record round and +4.0 points to the final partition with zero
+  labels. Record-round precision is 0.8822 / 0.8672 and the entity round still
+  recovers withheld pairs (+3.63 / +1.61) at 0.7816 / 0.7345 final precision.
+- **The entity round is positive on every WDC Products run recorded so far
+  (7/7).** Across 80cc, 50cc and 20cc the same-run delta is +4.00, +2.20,
+  +4.22, +2.49, +3.73, +3.63 and +1.61 F1; the two other Products splits enter
+  the record at **0.8099** (50cc, record 0.7850, 91 merges over 571 lists,
+  806 selective keys) and **0.8157** (20cc, record 0.7784, 87 merges, 855
+  selective keys), both with reach 0.9780 and full model-written
+  representatives. On WDC Block small the identical protocol stays negative on
+  every one of ten recorded runs (-1.6 to -8.2).
+- **The density gate failed its own validation cell; the gate now reads
+  key-candidate coverage.** The density rule (`clusters / records <= 0.25`)
+  kept the entity round on a 1,000-per-side WDC Block slice (density 0.4085)
+  and lost 9.7 F1 points (cell D: 0.9302 record round → 0.8333, +5 FP on 20
+  positives), because density also falls when a sample simply holds fewer
+  duplicates. The gate statistic is now the share of record-round units that
+  share a selective blocking key with another unit (candidate coverage, zero
+  tokens beyond the DesignKeys call that produced the keys): WDC Block small
+  ten runs 0.63–0.80, Block slice 0.71–0.73, WDC Products 80cc/50cc/20cc seven
+  runs 0.90–0.91, so a 0.85 threshold reproduces the sign of every recorded
+  delta (18/18). Cell G re-runs the slice under `entityRoundGate: 'auto'`:
+  coverage 0.7311 < 0.85, entity round skipped (0 calls, `design.skipped:false`
+  since DesignKeys ran), F1 0.9302 and cost $0.787978 against $0.888916 for
+  the un-gated cell. Density stays in the report as a diagnostic.
+- **Dispatch limit found and guarded.** Adding the gate input pushed
+  `rule-distill-arm.yml` to 26 `workflow_dispatch` inputs; GitHub rejected the
+  dispatch with HTTP 422 ("you may only define up to 25 `inputs`"). The
+  two-round concurrency is now fixed at 12 in the job environment and
+  `workflow-inputs.test.ts` asserts the input count stays within 25, that every
+  board choice is accepted by the job condition, and that each board maps to
+  its dataset flag. The board list gains `wdc-products-50cc` and
+  `wdc-products-20cc`.
+- **Competitor watch.** A new zero-shot product-ER evaluation
+  (arXiv:2611.19418, Nov 2026) reports WDC-Products best F1 **0.186** with a
+  cross-encoder and deliberately omits LLM matchers at that scale; its
+  blocking recall (0.68–0.72) is what our BM25 reach (0.954–0.978) already
+  clears. CohesER (arXiv:2612.06806) adds a pre-matching core-clique layer for
+  4.9–6.6× speedups, SGER (ACL 2026, arXiv:2605.23597) fine-tunes Llama 3 8B to
+  0.994 F1 on Indian KYC names, and CELMA (JCST 2026) orders document-level
+  mention disambiguation by confidence. The WDC Products paper's own Table 3
+  still has no generative-LLM row; this project's zero-shot 0.7752 mean now
+  defines that column at the supervised ceiling.
+
+Reports:
+`benchmarks/output/wdc-products-blueprint-rounds-two-round-rep-seed-20261230-report.{json,md}`,
+`benchmarks/output/wdc-products-blueprint-rounds-full-card-two-round-rep-seed-{20261228,20261229}-report.{json,md}`,
+`benchmarks/output/wdc-products-{50cc,20cc}-blueprint-rounds-two-round-rep-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-block-blueprint-rounds-two-round-rep-slice1000-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-block-blueprint-rounds-two-round-rep-slice1000-gate-seed-20261228-report.{json,md}`.
+Tests: bench 45 files / 561 tests; `blueprint-rounds.test.ts` 63 (coverage gate
+skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
+(board choices, job condition, dataset mapping, gate input, 25-input limit);
+arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
+`8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
+
 ### A second board, a guarded default and the entity round's sign flip (i152)
 
 i152 spends $4.857 on four dispatched cells — WDC Products record-only, the
