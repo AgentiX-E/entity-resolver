@@ -27,6 +27,13 @@ function boardOptions(text: string): string[] {
   return Array.from(match[1]!.matchAll(/-\s+'([^']+)'/g), (entry) => entry[1]!);
 }
 
+/** Top-level `workflow_dispatch` input names (six-space indented keys). */
+function dispatchInputs(text: string): string[] {
+  const block = /^\s{2}workflow_dispatch:\s*\n\s{4}inputs:\s*\n((?:.*\n)*?)\S/m.exec(text);
+  if (block === null) return [];
+  return Array.from(block[1]!.matchAll(/^\s{6}([a-z_]+):\s*$/gm), (entry) => entry[1]!);
+}
+
 describe('rule-distill-arm dispatch inputs', () => {
   it('offers every board the two-round job accepts', () => {
     const options = boardOptions(workflow);
@@ -56,5 +63,15 @@ describe('rule-distill-arm dispatch inputs', () => {
     expect(workflow).toContain(
       '--blueprint-rounds-entity-round-gate="${BLUEPRINT_ROUNDS_ENTITY_GATE}"',
     );
+  });
+
+  it('stays within the 25-input workflow_dispatch limit', () => {
+    // GitHub rejects the whole workflow once a dispatch declares more than 25
+    // inputs; the arm keeps concurrency fixed in the environment instead.
+    const inputs = dispatchInputs(workflow);
+    expect(inputs.length).toBeGreaterThan(20);
+    expect(inputs.length).toBeLessThanOrEqual(25);
+    expect(inputs).not.toContain('blueprint_rounds_concurrency');
+    expect(workflow).toContain("BLUEPRINT_ROUNDS_CONCURRENCY: '12'");
   });
 });
