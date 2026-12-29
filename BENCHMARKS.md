@@ -6388,10 +6388,10 @@ measured result.
 
 ### A second board, a guarded default and the entity round's sign flip (i152)
 
-i152 spends $4.172 on three dispatched cells — WDC Products record-only, the
-WDC Block default regression under the new ceilings, and a WDC Products
-two-round cell with model-written representatives — and adds one zero-token
-cost fix. All three runs are deepseek-chat on GitHub-hosted runners, and none
+i152 spends $4.857 on four dispatched cells — WDC Products record-only, the
+WDC Block default regression under the new ceilings, and two WDC Products
+two-round cells with model-written representatives (seeds 20261228 and
+20261229) — and adds one zero-token cost fix. All three runs are deepseek-chat on GitHub-hosted runners, and none
 was stopped by the $3.5 ceiling or the 16M token budget.
 
 | Cell | Board | Variant | Seed | Precision | Recall | F1 | Reach | Prompt + completion tok | Cost |
@@ -6399,6 +6399,7 @@ was stopped by the $3.5 ceiling or the 16M token budget.
 | R1 | WDC Products (80cc/Small/Seen) | record-only, sentence card | 20261228 | 0.8508 | 0.6160 | 0.7146 | 0.9560 | 2,902,321 + 15,395 | $0.538027 |
 | R2 | WDC Block small | record-only, sentence card | 20270103 | 0.7988 | 0.7940 | 0.7964 | 0.9460 | 14,886,018 + 208,450 | $2.956012 |
 | R4 | WDC Products (80cc/Small/Seen) | two-round + model reps, sentence card | 20261228 | 0.6980 | 0.7720 | **0.7331** | 0.9660 | 3,522,000 + 115,700 | $0.678057 |
+| R5 | WDC Products (80cc/Small/Seen) | two-round + model reps, sentence card | 20261229 | 0.6678 | 0.8000 | **0.7279** | 0.9680 | 3,505,281 + 119,691 | $0.684714 |
 
 - **WDC Products is readable by the same arm at 0.7146 F1 for $0.54.** The
   record-only cell reads 0.7146 (TP 308 / FP 54 / FN 192 of 4,500 pairs; 667
@@ -6421,8 +6422,12 @@ was stopped by the $3.5 ceiling or the 16M token budget.
   entity round recovers the pairs it withheld. The retrieval gate that preserves
   the gain is `shared keys >= 2` (0.7333); every stricter gate loses F1. The
   sign flip makes the entity-round default a data-regime decision, not a global
-  one — replication and a record-round precision/recall regime gate are the next
-  cells (N1/N2 in the roadmap).
+  one. Seed 20261229 replicates it: record round 0.7059 (P 0.8338 / R 0.6120)
+  → entity round 0.7279 (P 0.6678 / R 0.8000), **+2.20 same-run** (666 units,
+  605 candidate lists over 6,682 unit pairs, 147 merges, 666 model-written
+  reps, reach 0.9680) at $0.684714; the two two-round cells average 0.7305
+  against 0.7059/0.6931 record-with-rep and 0.7146 record-only. A record-round
+  precision/recall regime gate is the next cell (N2 in the roadmap).
 - **The $3.5 ceiling and 16M token budget admit a full default cell.** Seed
   20270103 reads 0.7964 (TP 397 / FP 100 / FN 103; P 0.7988 / R 0.7940, 2,039
   clusters, 9,886 calls) in 536 s at 14,886,018 prompt + 208,450 completion
@@ -6443,7 +6448,7 @@ was stopped by the $3.5 ceiling or the 16M token budget.
   choice list against the boards the two-round job accepts (the missing
   `wdc-products` option was fixed in `a8e9620`).
 
-Reports: `benchmarks/output/wdc-products-blueprint-rounds-{record-only-seed-20261228,two-round-rep-seed-20261228}-report.{json,md}`,
+Reports: `benchmarks/output/wdc-products-blueprint-rounds-{record-only-seed-20261228,two-round-rep-seed-20261228,two-round-rep-seed-20261229}-report.{json,md}`,
 `benchmarks/output/wdc-block-blueprint-rounds-record-only-seed-20270103-report.{json,md}`.
 Tests: `blueprint-rounds.test.ts` 58 (new design-skip test), `workflow-inputs.test.ts`
 3; bench 45 files / 554 tests; arm 99.84% statements / 99.22% branches / 100%
