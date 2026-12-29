@@ -167,6 +167,60 @@ describe('runPairwiseDecisionArm', () => {
     expect(outcome.reading.calls).toBeLessThan(6);
   });
 
+  it('scores both record orders and stores the two components when bidirectional', async () => {
+    const scores = [0.9, 0.1, 0.5, 0.3];
+    let call = 0;
+    vi.stubGlobal('fetch', async () => OK(scores[Math.min(call++, scores.length - 1)]!));
+    const outcome = await runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, {
+      apiKey: 'k',
+      dataset: 'wdc-products',
+      concurrency: 1,
+      bidirectional: true,
+      maxTokens: 4000,
+    });
+    const reading = outcome.reading;
+    expect(reading.bidirectional).toBe(true);
+    expect(reading.calls).toBe(4);
+    expect(reading.confusion).toMatchObject({ tp: 1, fp: 0, fn: 0, tn: 1 });
+    expect(reading.scores[0]).toMatchObject({
+      score: 0.7,
+      positive: true,
+      neutral: false,
+      forwardScore: 0.9,
+      swappedScore: 0.5,
+    });
+    expect(reading.scores[1]).toMatchObject({
+      score: 0.2,
+      positive: false,
+      neutral: false,
+      forwardScore: 0.1,
+      swappedScore: 0.3,
+    });
+    expect(renderPairwiseDecisionMarkdown(reading)).toContain(
+      '- Bidirectional: both record orders',
+    );
+  });
+
+  it('forwards the thinking switch and the decision token cap to the endpoint', async () => {
+    const bodies: { thinking?: { type: string }; max_tokens?: number; model?: string }[] = [];
+    vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: string }) => {
+      bodies.push(JSON.parse(init?.body ?? '{}') as (typeof bodies)[number]);
+      return OK(0.9);
+    });
+    const outcome = await runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, {
+      apiKey: 'k',
+      dataset: 'wdc-products',
+      model: 'deepseek-flash',
+      thinking: 'enabled',
+      maxTokens: 4000,
+    });
+    expect(bodies[0]?.thinking).toEqual({ type: 'enabled' });
+    expect(bodies[0]?.max_tokens).toBe(4000);
+    expect(bodies[0]?.model).toBe('deepseek-flash');
+    expect(outcome.reading.thinking).toBe('enabled');
+    expect(outcome.reading.maxTokens).toBe(4000);
+  });
+
   it('renders a Markdown report with the reading and the sweep', async () => {
     vi.stubGlobal('fetch', async () => OK(0.9));
     const outcome = await runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, {
@@ -219,5 +273,34 @@ describe('the protocol flag', () => {
 
   it('lists both protocols', () => {
     expect(ROUNDS_PROTOCOLS).toEqual(['two-round', 'pairwise']);
+  });
+
+  it('parses the bidirectional and thinking switches', () => {
+    const flags: Record<string, string> = {
+      'blueprint-rounds': '1',
+      'blueprint-rounds-pairwise-bidirectional': '1',
+      'blueprint-rounds-pairwise-thinking': 'enabled',
+      'blueprint-rounds-decision-max-tokens': '4000',
+    };
+    const options = blueprintRoundsOptionsFromFlags((name) => flags[name], env);
+    expect(options?.pairwiseBidirectional).toBe(true);
+    expect(options?.pairwiseThinking).toBe('enabled');
+    expect(options?.decisionMaxTokens).toBe(4000);
+    const defaults = blueprintRoundsOptionsFromFlags(
+      (name) => (name === 'blueprint-rounds' ? '1' : undefined),
+      env,
+    );
+    expect(defaults?.pairwiseBidirectional).toBe(false);
+    expect(defaults?.pairwiseThinking).toBeUndefined();
+  });
+
+  it('rejects an unknown thinking switch', () => {
+    const flags = {
+      'blueprint-rounds': '1',
+      'blueprint-rounds-pairwise-thinking': 'maybe',
+    };
+    expect(() =>
+      blueprintRoundsOptionsFromFlags((name) => flags[name as keyof typeof flags], env),
+    ).toThrow(/--blueprint-rounds-pairwise-thinking must be enabled or disabled/);
   });
 });

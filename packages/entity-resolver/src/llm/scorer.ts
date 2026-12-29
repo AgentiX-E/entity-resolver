@@ -42,11 +42,15 @@ interface ProviderDefaults {
 const PROVIDER_DEFAULTS: Readonly<Record<LLMProviderKind, ProviderDefaults>> = {
   deepseek: {
     baseUrl: 'https://api.deepseek.com/v1',
-    // The documented chat model. `deepseek-v4-pro` was here and is not a model
-    // the API accepts — every caller that relied on the default got a 400.
+    // The legacy chat alias; DeepSeek routes it to deepseek-flash (non-thinking)
+    // and bills it at the Flash price. `deepseek-v4-pro` is a different, more
+    // expensive model and is priced per model id below.
     model: 'deepseek-chat',
-    inputPricePer1M: 0.14,
-    outputPricePer1M: 0.28,
+    // DeepSeek's 2026-12 rate card, off-peak: $0.15 input / $0.60 output per
+    // 1M tokens, cache hits at $0.003. Peak hours (01:00-04:00 and 06:00-10:00
+    // UTC, Mon-Fri) double every rate, so a peak-hour run costs twice this.
+    inputPricePer1M: 0.15,
+    outputPricePer1M: 0.6,
   },
   openai: {
     baseUrl: 'https://api.openai.com/v1',
@@ -91,11 +95,20 @@ const PROVIDER_DEFAULTS: Readonly<Record<LLMProviderKind, ProviderDefaults>> = {
  * paid variants run from $0.07/$0.40 (flashx) to $0.60/$2.24 (glm-4.7). A
  * provider-level table would report a paid reviewer as $0 — a cost claim that
  * is wrong is worse than no claim, so the model id decides the price when it
- * is known and the provider default applies otherwise.
+ * is known and the provider default applies otherwise. DeepSeek publishes one
+ * off-peak rate for the Flash family — `deepseek-flash` and the legacy
+ * `deepseek-chat` / `deepseek-reasoner` aliases DeepSeek routes to it — and a
+ * separate, 4.4x input / 3.3x output rate for `deepseek-v4-pro`; peak hours
+ * double each row.
  */
 const MODEL_PRICES: Readonly<
   Record<string, { readonly inputPricePer1M: number; readonly outputPricePer1M: number }>
 > = {
+  'deepseek-chat': { inputPricePer1M: 0.15, outputPricePer1M: 0.6 },
+  'deepseek-flash': { inputPricePer1M: 0.15, outputPricePer1M: 0.6 },
+  'deepseek-reasoner': { inputPricePer1M: 0.15, outputPricePer1M: 0.6 },
+  'deepseek-v4-flash': { inputPricePer1M: 0.15, outputPricePer1M: 0.6 },
+  'deepseek-v4-pro': { inputPricePer1M: 0.66, outputPricePer1M: 1.98 },
   'glm-4.7-flash': { inputPricePer1M: 0, outputPricePer1M: 0 },
   'glm-4.7-flashx': { inputPricePer1M: 0.07, outputPricePer1M: 0.4 },
   'glm-4.7': { inputPricePer1M: 0.6, outputPricePer1M: 2.2 },
@@ -183,9 +196,28 @@ export interface LLMScorerProviderConfig {
    * not a reasoning task: a thinking turn spends the completion cap before it
    * writes the verdict. The scorer therefore sends
    * `thinking: { type: 'disabled' }` to Zhipu unless the caller asks for
-   * reasoning explicitly; other providers never see the field.
+   * reasoning explicitly. DeepSeek's V4 Flash / reasoner models also think by
+   * default, so a caller that selects them passes `'enabled'` or `'disabled'`
+   * here; the field travels only when it is set or when Zhipu defaults it.
    */
   readonly thinking?: ThinkingMode;
+  /**
+   * Score every pair in both record orders and average the two verdicts.
+   *
+   * A sequential pair prompt is order-sensitive: the left record is read as
+   * the query and the right as the candidate, and both the language direction
+   * of a cross-lingual pair (i161 en→de) and the position bias of pairwise
+   * judging (WSDM winner solutions swap the two orders as test-time
+   * augmentation) move the answer without the underlying evidence changing.
+   * With `bidirectional` on, the pair is scored once as (A, B) and once as
+   * (B, A); the reported `llmScore` is the mean, the two components travel as
+   * `forwardScore`/`swappedScore`, and a neutral verdict on one side is
+   * ignored when the other side answered (the same rule as the offline style
+   * fusion). Costs are the sum of both calls. Only the single-pair protocol
+   * (`pairsPerPrompt: 1`) is supported: a batched prompt carries several
+   * pairs in one request, where a per-pair swap is not defined.
+   */
+  readonly bidirectional?: boolean;
   /** Maximum retry attempts on transient failures. Default: 3. */
   readonly maxRetries?: number;
   /** Base delay for exponential backoff (ms). Default: 1000. */
@@ -261,6 +293,10 @@ export interface LLMScorerResult {
   readonly neutralCause?: NeutralCause;
   /** Cost breakdown for this specific pair (if token usage was reported). */
   readonly cost?: LLMCostBreakdown;
+  /** Verdict of the original record order, present only when `bidirectional` is on. */
+  readonly forwardScore?: number;
+  /** Verdict of the swapped record order, present only when `bidirectional` is on. */
+  readonly swappedScore?: number;
 }
 
 /** Raw completion: the text plus the usage the provider billed. */
@@ -550,7 +586,73 @@ export async function scoreWithLLM(
     ...(logger !== undefined ? { logger } : {}),
   };
 
+  if (config.bidirectional === true) {
+    if (pairsPerPrompt !== 1) {
+      throw new LLMError('LLMScorerConfig.bidirectional requires pairsPerPrompt 1');
+    }
+    const forward = await processBatches(boundaryPairs, records, sharedState);
+    const swapped = await processBatches(
+      boundaryPairs.map((pair) => ({ ...pair, leftId: pair.rightId, rightId: pair.leftId })),
+      records,
+      sharedState,
+    );
+    return forward.map((result, index) => mergeBidirectional(result, swapped[index]!));
+  }
   return processBatches(boundaryPairs, records, sharedState);
+}
+
+/** Sum the usage of two answered directions; absent on both stays absent. */
+function mergeCost(
+  forward: LLMCostBreakdown | undefined,
+  swapped: LLMCostBreakdown | undefined,
+): LLMCostBreakdown | undefined {
+  if (forward === undefined && swapped === undefined) return undefined;
+  return {
+    promptTokens: (forward?.promptTokens ?? 0) + (swapped?.promptTokens ?? 0),
+    completionTokens: (forward?.completionTokens ?? 0) + (swapped?.completionTokens ?? 0),
+    costUSD: Math.round(((forward?.costUSD ?? 0) + (swapped?.costUSD ?? 0)) * 1e6) / 1e6,
+  };
+}
+
+/**
+ * Merge the two record orders of one pair into a single verdict.
+ *
+ * Both answered: the mean, with the two components kept for analysis. One
+ * answered: that verdict wins, because a neutral reply is a missing
+ * measurement rather than evidence of a non-match. Neither answered: neutral
+ * with the forward cause, so a caller gating on `neutralCause` still sees one.
+ */
+function mergeBidirectional(forward: LLMScorerResult, swapped: LLMScorerResult): LLMScorerResult {
+  const forwardNeutral = forward.neutralCause !== undefined;
+  const swappedNeutral = swapped.neutralCause !== undefined;
+  const bothAnswered = !forwardNeutral && !swappedNeutral;
+  const onlySwappedAnswered = forwardNeutral && !swappedNeutral;
+  const onlyForwardAnswered = !forwardNeutral && swappedNeutral;
+  const neitherAnswered = forwardNeutral && swappedNeutral;
+  const survivor = onlySwappedAnswered ? swapped : onlyForwardAnswered ? forward : undefined;
+  const llmScore = bothAnswered
+    ? (forward.llmScore + swapped.llmScore) / 2
+    : survivor === undefined
+      ? 0.5
+      : survivor.llmScore;
+  const reasoning = bothAnswered
+    ? `${forward.reasoning} | swapped: ${swapped.reasoning}`
+    : survivor === undefined
+      ? forward.reasoning
+      : survivor.reasoning;
+  const neutralCause = neitherAnswered ? forward.neutralCause : undefined;
+  const cost = mergeCost(forward.cost, swapped.cost);
+  return {
+    leftId: forward.leftId,
+    rightId: forward.rightId,
+    originalScore: forward.originalScore,
+    llmScore,
+    reasoning,
+    ...(neutralCause === undefined ? {} : { neutralCause }),
+    ...(cost === undefined ? {} : { cost }),
+    forwardScore: forward.llmScore,
+    swappedScore: swapped.llmScore,
+  };
 }
 
 // ═══════════════════════════════════════════════════════════════

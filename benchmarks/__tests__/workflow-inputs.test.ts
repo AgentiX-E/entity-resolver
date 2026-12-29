@@ -141,6 +141,8 @@ describe('rule-distill-arm dispatch inputs', () => {
       'pairwise-anchored',
       'pairwise-rule-guided',
       'pairwise-rule-card',
+      'pairwise-rule-guided-swap',
+      'pairwise-rule-guided-think',
     ]) {
       expect(workflow).toContain(`- '${variant}'`);
       expect(workflow).toContain(`${variant}) PROMPT_STYLE=plain`);
@@ -148,6 +150,21 @@ describe('rule-distill-arm dispatch inputs', () => {
     expect(workflow).toContain('PROTOCOL=two-round');
     expect(workflow).toContain('--blueprint-rounds-protocol="${PROTOCOL}"');
     expect(workflow).toContain('--blueprint-rounds-pairwise-prompt-style="${PAIRWISE_STYLE}"');
+    expect(workflow).toContain(
+      'pairwise-rule-guided-swap) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_BIDIRECTIONAL=1 ;;',
+    );
+    expect(workflow).toContain(
+      'pairwise-rule-guided-think) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_THINKING=enabled; DECISION_MAX_TOKENS=4000 ;;',
+    );
+    expect(workflow).toContain(
+      'if [ "${PAIRWISE_BIDIRECTIONAL}" = "1" ]; then EXTRA+=(--blueprint-rounds-pairwise-bidirectional=1); fi',
+    );
+    expect(workflow).toContain(
+      'if [ -n "${PAIRWISE_THINKING}" ]; then EXTRA+=(--blueprint-rounds-pairwise-thinking="${PAIRWISE_THINKING}"); fi',
+    );
+    expect(workflow).toContain(
+      'if [ -n "${DECISION_MAX_TOKENS}" ]; then EXTRA+=(--blueprint-rounds-decision-max-tokens="${DECISION_MAX_TOKENS}"); fi',
+    );
     expect(workflow).toContain('benchmarks/output/*-pairwise-decision-report.json');
   });
 

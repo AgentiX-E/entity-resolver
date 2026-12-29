@@ -1701,11 +1701,12 @@ describe('runBoundaryGate — the independent reviewer', () => {
       return result;
     })();
     // 11 + 3 (first pass) + 11 + 3 (review) tokens. The only bill is the
-    // first pass's DeepSeek call: 11 prompt + 3 completion = $0.000002; the
-    // free flash review adds its tokens at zero cost.
+    // first pass's DeepSeek call: 11 prompt + 3 completion at the 2026-12
+    // off-peak Flash rate ($0.15 / $0.60 per 1M) = $0.000003; the free flash
+    // review adds its tokens at zero cost.
     expect(outcome.report.promptTokens).toBe(22);
     expect(outcome.report.completionTokens).toBe(6);
-    expect(outcome.report.costUSD).toBe(0.000002);
+    expect(outcome.report.costUSD).toBe(0.000003);
   });
 
   it('carries the reviewer model, gateway and batching into its own request', async () => {

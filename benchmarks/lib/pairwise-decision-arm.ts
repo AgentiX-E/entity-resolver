@@ -63,6 +63,10 @@ export interface PairwiseDecisionArmOptions {
   readonly seed?: number;
   readonly designMaxTokens?: number;
   readonly designMaxValueChars?: number;
+  /** Score both record orders and average them (see `LLMScorerConfig.bidirectional`). */
+  readonly bidirectional?: boolean;
+  /** Chain-of-thought switch forwarded to the scorer (DeepSeek reasoning models). */
+  readonly thinking?: 'enabled' | 'disabled';
 }
 
 export interface PairwiseConfusion {
@@ -97,6 +101,10 @@ export interface PairwiseScoreRow {
   readonly score: number;
   readonly positive: boolean;
   readonly neutral: boolean;
+  /** Verdict of the original record order, present only when both orders were scored. */
+  readonly forwardScore?: number;
+  /** Verdict of the swapped record order, present only when both orders were scored. */
+  readonly swappedScore?: number;
 }
 
 export interface PairwiseDecisionReading {
@@ -106,6 +114,8 @@ export interface PairwiseDecisionReading {
   readonly dataset: RoundsDatasetKind;
   readonly promptStyle: PairwisePromptStyle;
   readonly identityCard?: string;
+  readonly bidirectional: boolean;
+  readonly thinking?: 'enabled' | 'disabled';
   readonly maxTokens: number;
   readonly labelledPairs: number;
   readonly evaluatedPairs: number;
@@ -336,7 +346,13 @@ export async function runPairwiseDecisionArm(
 
   // 5. Score the pairs through the product's per-pair path, in budget-checked chunks.
   core.resetCircuitBreaker();
-  const scored: (PairwiseScoredPair & { readonly score: number; readonly neutral: boolean })[] = [];
+  const bidirectional = options.bidirectional === true;
+  const scored: (PairwiseScoredPair & {
+    readonly score: number;
+    readonly neutral: boolean;
+    readonly forwardScore?: number;
+    readonly swappedScore?: number;
+  })[] = [];
   const neutral = { unparseable: 0, circuitOpen: 0, requestFailed: 0, declined: 0 };
   let calls = 0;
   let promptTokens = 0;
@@ -365,6 +381,8 @@ export async function runPairwiseDecisionArm(
         ...(options.baseUrl === undefined ? {} : { apiBaseUrl: options.baseUrl }),
         promptStyle,
         ...(identityCard === undefined ? {} : { identityCard }),
+        ...(bidirectional ? { bidirectional: true } : {}),
+        ...(options.thinking === undefined ? {} : { thinking: options.thinking }),
         maxTokens,
         batchSize: concurrency,
         pairsPerPrompt: 1,
@@ -380,10 +398,13 @@ export async function runPairwiseDecisionArm(
       llmScore: number;
       neutralCause?: 'unparseable' | 'circuitOpen' | 'requestFailed' | 'declined';
       cost?: { promptTokens: number; completionTokens: number; costUSD: number };
+      forwardScore?: number;
+      swappedScore?: number;
     }[];
     const byKey = new Map(chunk.map((pair) => [`${pair.left}:${pair.right}`, pair] as const));
     for (const result of results) {
-      calls++;
+      // A bidirectional verdict is two HTTP requests (forward and swapped).
+      calls += bidirectional ? 2 : 1;
       if (result.cost !== undefined) {
         promptTokens += result.cost.promptTokens;
         completionTokens += result.cost.completionTokens;
@@ -398,6 +419,8 @@ export async function runPairwiseDecisionArm(
         positive: pair.positive,
         score: result.llmScore,
         neutral: result.neutralCause !== undefined,
+        ...(result.forwardScore === undefined ? {} : { forwardScore: result.forwardScore }),
+        ...(result.swappedScore === undefined ? {} : { swappedScore: result.swappedScore }),
       });
     }
   }
@@ -415,6 +438,8 @@ export async function runPairwiseDecisionArm(
     dataset,
     promptStyle,
     ...(identityCard === undefined ? {} : { identityCard }),
+    bidirectional,
+    ...(options.thinking === undefined ? {} : { thinking: options.thinking }),
     maxTokens,
     labelledPairs: labelledPairs.length,
     evaluatedPairs: inSlice.length,
@@ -438,6 +463,8 @@ export async function runPairwiseDecisionArm(
       score: pair.score,
       positive: pair.positive,
       neutral: pair.neutral,
+      ...(pair.forwardScore === undefined ? {} : { forwardScore: pair.forwardScore }),
+      ...(pair.swappedScore === undefined ? {} : { swappedScore: pair.swappedScore }),
     })),
     costPerThousandPairs:
       scored.length === 0 ? 0 : ((costUSD + designCostUSD) / scored.length) * 1000,
@@ -455,6 +482,11 @@ export function renderPairwiseDecisionMarkdown(reading: PairwiseDecisionReading)
     '',
     `- Protocol: one prompt per labelled pair, \`{"score": 0..1}\`, threshold ${reading.threshold}, a neutral answer counted as no match`,
     `- Prompt style: ${reading.promptStyle}${reading.identityCard === undefined ? '' : ' (identity card from the design call)'}`,
+    ...(reading.bidirectional
+      ? [
+          '- Bidirectional: both record orders scored and averaged; the per-pair rows keep `forwardScore` and `swappedScore`',
+        ]
+      : []),
     `- Labelled pairs: ${reading.labelledPairs} (in slice ${reading.evaluatedPairs}, scored ${reading.sampledPairs}${reading.truncated ? ', sampled' : ''}, skipped ${reading.skippedPairs}); positives ${reading.positives}, negatives ${reading.negatives}`,
     `- Calls: ${reading.calls}; neutral: unparseable ${reading.neutral.unparseable}, circuit-open ${reading.neutral.circuitOpen}, request-failed ${reading.neutral.requestFailed}, declined ${reading.neutral.declined}`,
     `- Tokens: ${reading.promptTokens} prompt + ${reading.completionTokens} completion; cost $${reading.costUSD.toFixed(6)} + design $${reading.designCostUSD.toFixed(6)}; $${reading.costPerThousandPairs.toFixed(4)} per 1,000 pairs`,

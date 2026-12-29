@@ -363,6 +363,16 @@ describe('cost estimation', () => {
     expect(estimateLLMCost(1000, 8, 'ollama').estimatedCostUSD).toBe(0);
     expect(estimate.estimatedCostUSD).toBeGreaterThan(0);
   });
+
+  it('prices a DeepSeek model id off the current rate card, not the vendor fallback', () => {
+    // deepseek-v4-pro is 4.4x input / 3.3x output of the Flash family; a
+    // provider-level table would price both as Flash and understate a Pro run.
+    const flash = estimateLLMCost(1000, 8, 'deepseek', 'deepseek-flash');
+    const pro = estimateLLMCost(1000, 8, 'deepseek', 'deepseek-v4-pro');
+    const legacy = estimateLLMCost(1000, 8, 'deepseek', 'deepseek-chat');
+    expect(legacy.estimatedCostUSD).toBe(flash.estimatedCostUSD);
+    expect(pro.estimatedCostUSD).toBeGreaterThan(flash.estimatedCostUSD * 3);
+  });
 });
 
 describe('pairs without a probability', () => {

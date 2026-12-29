@@ -42,6 +42,10 @@ export type RoundsProtocol = (typeof ROUNDS_PROTOCOLS)[number];
 export type BlueprintRoundsCliOptions = BlueprintRoundsArmOptions & {
   readonly protocol: RoundsProtocol;
   readonly pairwisePromptStyle: PairwisePromptStyle;
+  /** Score both record orders and average (pairwise protocol only). */
+  readonly pairwiseBidirectional: boolean;
+  /** Chain-of-thought switch for the pairwise scorer (DeepSeek reasoning models). */
+  readonly pairwiseThinking?: 'enabled' | 'disabled';
 };
 
 /** Every board the two-round arm reads, in dispatch order. */
@@ -393,6 +397,17 @@ export function blueprintRoundsOptionsFromFlags(
     );
   }
   const pairwisePromptStyle = pairwiseStyleRaw as PairwisePromptStyle;
+  const pairwiseBidirectional = toggle(readFlag, 'blueprint-rounds-pairwise-bidirectional', false);
+  const pairwiseThinkingRaw = readFlag('blueprint-rounds-pairwise-thinking');
+  if (
+    pairwiseThinkingRaw !== undefined &&
+    pairwiseThinkingRaw !== 'enabled' &&
+    pairwiseThinkingRaw !== 'disabled'
+  ) {
+    throw new Error(
+      `--blueprint-rounds-pairwise-thinking must be enabled or disabled, got "${pairwiseThinkingRaw}"`,
+    );
+  }
   const gateRaw = readFlag('blueprint-rounds-entity-round-gate') ?? 'always';
   if (gateRaw !== 'always' && gateRaw !== 'auto') {
     throw new Error(
@@ -434,6 +449,8 @@ export function blueprintRoundsOptionsFromFlags(
     entityRoundGate: gateRaw,
     protocol,
     pairwisePromptStyle,
+    pairwiseBidirectional,
+    ...(pairwiseThinkingRaw === undefined ? {} : { pairwiseThinking: pairwiseThinkingRaw }),
   };
 }
 
@@ -494,9 +511,12 @@ async function main(): Promise<void> {
       promptStyle: options.pairwisePromptStyle,
       ...(options.recordsPerSide === undefined ? {} : { recordsPerSide: options.recordsPerSide }),
       includeLabelledRecords: options.includeLabelledRecords === true,
+      ...(options.decisionMaxTokens === undefined ? {} : { maxTokens: options.decisionMaxTokens }),
       ...(options.maxCostUSD === undefined ? {} : { maxCostUSD: options.maxCostUSD }),
       ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
       ...(options.seed === undefined ? {} : { seed: options.seed }),
+      bidirectional: options.pairwiseBidirectional,
+      ...(options.pairwiseThinking === undefined ? {} : { thinking: options.pairwiseThinking }),
     });
     const out = flag('out') ?? resolve(OUTPUT_DIR, `${stem}-pairwise-decision-report`);
     mkdirSync(resolve(out, '..'), { recursive: true });

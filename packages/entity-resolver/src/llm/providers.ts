@@ -227,10 +227,14 @@ export const PROVIDER_PRESETS: Readonly<Record<Exclude<ProviderKind, 'custom'>, 
     jsonMode: true,
     // Cache reads are a tenth of the input rate on this provider, which is why
     // the contract is put in a prefix rather than in every user turn.
+    // DeepSeek's 2026-12 rate card, off-peak: deepseek-flash (and the legacy
+    // chat/reasoner aliases it serves) is $0.15 input / $0.60 output per 1M
+    // tokens and $0.003 for a cache hit. Peak hours (01:00-04:00 and
+    // 06:00-10:00 UTC, Mon-Fri) double every rate.
     pricing: {
-      inputPerMillionUsd: 0.28,
-      outputPerMillionUsd: 0.42,
-      cacheInputPerMillionUsd: 0.028,
+      inputPerMillionUsd: 0.15,
+      outputPerMillionUsd: 0.6,
+      cacheInputPerMillionUsd: 0.003,
     },
   },
   zhipu: {
