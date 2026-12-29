@@ -1,0 +1,93 @@
+{
+  "protocol": "pairwise",
+  "provider": "zhipu",
+  "model": "glm-4.7-flashx",
+  "dataset": "wdc-block-s",
+  "promptStyle": "similarity",
+  "maxTokens": 200,
+  "labelledPairs": 4500,
+  "evaluatedPairs": 167,
+  "sampledPairs": 167,
+  "skippedPairs": 4333,
+  "truncated": false,
+  "positives": 20,
+  "negatives": 147,
+  "calls": 167,
+  "neutral": {
+    "unparseable": 0,
+    "circuitOpen": 0,
+    "requestFailed": 0,
+    "declined": 0
+  },
+  "promptTokens": 30697,
+  "completionTokens": 10538,
+  "costUSD": 0.006357999999999998,
+  "designCostUSD": 0,
+  "estimatedCostUSD": 0.002308,
+  "stoppedForBudget": false,
+  "threshold": 0.5,
+  "confusion": {
+    "tp": 20,
+    "fp": 25,
+    "fn": 0,
+    "tn": 122,
+    "precision": 0.4444444444444444,
+    "recall": 1,
+    "f1": 0.6153846153846153
+  },
+  "sweep": [
+    {
+      "threshold": 0.1,
+      "tp": 20,
+      "fp": 27,
+      "fn": 0,
+      "tn": 120,
+      "precision": 0.425531914893617,
+      "recall": 1,
+      "f1": 0.5970149253731344
+    },
+    {
+      "threshold": 0.3,
+      "tp": 20,
+      "fp": 25,
+      "fn": 0,
+      "tn": 122,
+      "precision": 0.4444444444444444,
+      "recall": 1,
+      "f1": 0.6153846153846153
+    },
+    {
+      "threshold": 0.5,
+      "tp": 20,
+      "fp": 25,
+      "fn": 0,
+      "tn": 122,
+      "precision": 0.4444444444444444,
+      "recall": 1,
+      "f1": 0.6153846153846153
+    },
+    {
+      "threshold": 0.7,
+      "tp": 20,
+      "fp": 25,
+      "fn": 0,
+      "tn": 122,
+      "precision": 0.4444444444444444,
+      "recall": 1,
+      "f1": 0.6153846153846153
+    },
+    {
+      "threshold": 0.9,
+      "tp": 20,
+      "fp": 24,
+      "fn": 0,
+      "tn": 123,
+      "precision": 0.45454545454545453,
+      "recall": 1,
+      "f1": 0.625
+    }
+  ],
+  "costPerThousandPairs": 0.03807185628742513,
+  "generatedAt": "2026-12-29T07:03:26.905Z",
+  "wallMs": 94875
+}

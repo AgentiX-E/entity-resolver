@@ -6471,6 +6471,116 @@ skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
 arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 `8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
 
+### The per-pair protocol with a distilled identity card beats the two-round arm on WDC Products (i155)
+
+i155 spends $2.507 on nine cells and changes the arm rather than the prompt: a
+per-pair protocol (`--blueprint-rounds-protocol=pairwise`) runs every labelled
+pair through the product's own `scoreWithLLM`, a Billiger.de Products board
+enters the suite, the entity-gate threshold gets a reproducible sweep, and the
+per-pair scorer adopts the provider retry policy that i154 gave the provider
+clients. No cell was stopped by a ceiling.
+
+| Cell | Board | Protocol / style | Pairs | P | R | F1 | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| E1 | WDC Products 80cc/Seen | per-pair, similarity (zero-shot) | 4,500 | 0.6561 | 0.9500 | 0.7761 | $0.186323 |
+| E2 | WDC Products 80cc/Seen | per-pair, anchored (design card) | 4,500 | 0.8320 | 0.8520 | **0.8419** | $0.296034 |
+| E3 | WDC Block medium (1,000/side) | per-pair, similarity | 4,500 | 0.6571 | 0.9580 | 0.7795 | $0.176380 |
+| E4 | WDC Block small (1,000/side) | per-pair, similarity, Zhipu `glm-4.7-flashx` | 167 | 0.4444 | 1.0000 | 0.6154 | $0.006358 |
+| E5 | WDC Block small (1,000/side) | per-pair, similarity, DeepSeek | 167 | 0.6667 | 1.0000 | 0.8000 | $0.006531 |
+| E6 | WDC Block small (1,000/side) | two-round, full + structured card, Zhipu | 1,973 lists | 0.2410 | 1.0000 | 0.3883 | $0.360276 |
+| E7 | Billiger.de de (80cc/050un) | per-pair, similarity | 4,427 | 0.3057 | 0.9587 | 0.4636 | $0.231322 |
+| E8 | Billiger.de de (80cc/050un) | per-pair, anchored (design card) | 4,427 | 0.5358 | 0.8378 | **0.6536** | $0.352686 |
+| E9 | Billiger.de de (80cc/050un) | two-round-rep | 4,427 | 0.3520 | 0.7788 | 0.4848 | $0.891187 |
+
+- **On WDC Products the per-pair protocol wins on both axes.** E2 reads 0.8419
+  (P 0.8320 / R 0.8520) for $0.296 over 4,500 calls (1.62M prompt + 0.25M
+  completion tokens, $65.8 per 1,000 pairs), against the two-round arm's
+  three-seed mean of 0.7702 at $0.727. The zero-shot similarity prompt is 6.6
+  points behind (0.7761) at 2/3 the price: without the card the model gives
+  near-misses high scores (sweep: 0.6182 at 0.1, 0.7761 at 0.5, 0.8423 at
+  0.9), while the anchored score is flat over 0.1-0.5 (0.8434 / 0.8417 /
+  0.8419) and only falls to 0.8147 at 0.9. The card therefore does two things
+  at once: it raises F1 and it calibrates the 0.5 cut, so the shipped
+  threshold is within 0.15 points of the best point on the sweep instead of
+  6.6 points away. Against the WizWand per-pair leaderboard this puts
+  `deepseek-chat` + card at 84.19, above GPT-4o-mini 81.15 and RoBERTa 77.53,
+  just below Ditto fine-tuned 84.9 and GPT-5.2 84.47, and below GPT-4
+  zero-shot 89.61; above the supervised R-SupCon ceiling (77.48) the two-round
+  arm had approached but not passed.
+- **The two protocols split by board.** On WDC Block medium the per-pair
+  similarity cell reads 0.7795 for $0.176 against the two-round `always` cell's
+  0.7907 for $0.634 (a 0.011 F1 gap for 3.6x the cost); on the Block small
+  slice the two-round record round reads 0.9302 at $0.788 while per-pair
+  similarity reads 0.8000 at $0.0065 (0.8718 at a 0.9 cut). Where a full
+  table must be blocked so that unlabelled matches can be found, the list
+  protocol pays once per list and wins; where the published protocol is
+  pair-wise and a distilled card exists, the per-pair protocol wins. Neither
+  protocol is a drop-in replacement for the other.
+- **The Zhipu collapse is list selection, not the model.** On the same Block
+  small slice `glm-4.7-flashx` reads 0.6154 (P 0.4444 / R 1.0000) as a
+  per-pair judge, above the 0.5333 zero-token base, while as a list judge it
+  read 0.2235 (plain card) and 0.3883 (E6: full rule set + codes + structured
+  card, 1,713 merges over 1,973 lists, 287 clusters from 2,000 records). Both
+  list prompts collapse the same way, so the failure is the candidate-list
+  decision task at this budget, not the prompt wording; the pairwise cell
+  proves the account and the transport is reachable.
+- **Billiger.de Products enters at 0.6536.** The board is 13,568 offers /
+  2,168 products in 13 categories; the German `products80cc20rnd050un_gs`
+  split holds 4,427 labelled pairs (339 positives) over 994 left and 987 right
+  offers. Per-pair anchored reads 0.6536 at $0.353 (2.22M tokens), per-pair
+  similarity 0.4636 at $0.231 (sweep 0.6495 at 0.9), two-round-rep 0.4848 at
+  $0.891. On the same test set the benchmark paper reports, for German, GPT-5.2
+  zero-shot 67.11 (simple) and 77.99 (rule-guided), and the six supervised
+  matchers at 33.76-58.01 (XLM-R large 58.01, Ditto large 57.24, RoBERTa
+  54.47, HierGAT 51.69, R-SupCon 47.24, WordCooc 36.25, Magellan 33.76). The
+  anchored cell therefore beats every supervised matcher in the paper and
+  lands 1.75 points below GPT-5.2's simple prompt at the 0.5 cut (0.6997 at a
+  0.7 cut against 67.11); the rule-guided prompt (77.99) still leads by 12.6.
+- **The gate threshold has a reproducible sweep.** `benchmarks/studies/entity-gate-sweep.ts`
+  replays the four committed reports that carry both a coverage reading and an
+  observed entity-round delta: 0.8057 (+0.69), 0.9058 (-0.34), 0.9111 (+1.61),
+  0.9293 (+2.42). A threshold of 0.85 keeps three of four and captures +3.69
+  of the +4.38 available; anything at or below 0.8057 keeps all four (+4.38),
+  and 0.9058 keeps two (+4.03). No threshold is monotone-optimal because the
+  sign is not monotone in coverage: the default sits on the plateau that skips
+  the Block family (twin -9.69 at 0.7311) and keeps the Products family, and
+  the 0.9058 seed costs it 0.34. The gate is a cost guard whose default is
+  justified by the family gap, not a sign predictor.
+- **The per-pair scorer now shares the provider retry policy.** `scoreWithLLM`
+  kept its own retry loop: it retried any status that was not 401/403
+  (including 400), ignored `Retry-After`, and started every worker at once.
+  It now uses `providerRetryPolicy(provider)` — 429 and 5xx only, `Retry-After`
+  parsed as seconds or HTTP date and clamped to `maxRetryDelayMs`, request
+  starts paced per endpoint (`minIntervalMs`, Zhipu 400 ms) through a map
+  cleared by `resetCircuitBreaker`, and network errors retried. `scorer.ts`
+  reads 100% statements / 100% branches / 100% functions / 100% lines;
+  `scorer-rate-limit.test.ts` adds seven cases (Retry-After wait, clamp, 400
+  no-retry, network retry, pacing, Zhipu 10-retry and default 2-retry presets).
+- **Board plumbing.** `benchmarks/lib/billiger-board.ts` parses the gzipped
+  JSON-lines split into two offer tables and labelled pairs (`name` -> `title`,
+  `desc` -> `description`); `benchmarks/datasets/billiger-de/prepare.py` pins
+  the 2,587,687-byte file by SHA-256; the workflow gains the `billiger-de`
+  board and offers the per-pair protocol as three variants of the existing
+  `blueprint_rounds_variant` choice (`pairwise-similarity`, `pairwise-conflict`,
+  `pairwise-anchored`), so the 25-input dispatch limit still holds (26 inputs
+  would be rejected). The per-pair arm refuses a run whose pre-run estimate
+  exceeds `--blueprint-rounds-max-cost-usd` before the first call and stops
+  between chunks when the measured spend reaches it.
+
+Reports:
+`benchmarks/output/wdc-products-pairwise-decision-similarity-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-products-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-block-m-pairwise-decision-similarity-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-block-pairwise-decision-similarity-zhipu-glm-4.7-flashx-slice1000-report.{json,md}`,
+`benchmarks/output/wdc-block-pairwise-decision-similarity-deepseek-slice1000-report.{json,md}`,
+`benchmarks/output/wdc-block-blueprint-rounds-full-card-zhipu-glm-4.7-flashx-slice1000-report.{json,md}`,
+`benchmarks/output/billiger-de-pairwise-decision-similarity-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-blueprint-rounds-two-round-rep-seed-20261228-report.{json,md}`.
+Tests: bench 49 files / 595 tests (`pairwise-decision.test.ts` 13, `billiger-board.test.ts`
+6, `gate-sweep.test.ts` 3, `workflow-inputs.test.ts` 8); product llm suite 143
+passed / 2 skipped. Commits: `89a7739`, `082d495`.
+
 ### Rate-limited providers, a multi-class board and the first counterexample to the coverage gate (i154)
 
 i154 spends $2.778 on four deepseek-chat cells and one Zhipu slice — the third

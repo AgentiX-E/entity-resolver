@@ -1,0 +1,93 @@
+{
+  "protocol": "pairwise",
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "dataset": "wdc-block-m",
+  "promptStyle": "similarity",
+  "maxTokens": 200,
+  "labelledPairs": 4500,
+  "evaluatedPairs": 4500,
+  "sampledPairs": 4500,
+  "skippedPairs": 0,
+  "truncated": false,
+  "positives": 500,
+  "negatives": 4000,
+  "calls": 4500,
+  "neutral": {
+    "unparseable": 0,
+    "circuitOpen": 0,
+    "requestFailed": 0,
+    "declined": 0
+  },
+  "promptTokens": 832706,
+  "completionTokens": 213535,
+  "costUSD": 0.17638000000000298,
+  "designCostUSD": 0,
+  "estimatedCostUSD": 0.077581,
+  "stoppedForBudget": false,
+  "threshold": 0.5,
+  "confusion": {
+    "tp": 479,
+    "fp": 250,
+    "fn": 21,
+    "tn": 3750,
+    "precision": 0.6570644718792867,
+    "recall": 0.958,
+    "f1": 0.7794955248169244
+  },
+  "sweep": [
+    {
+      "threshold": 0.1,
+      "tp": 498,
+      "fp": 499,
+      "fn": 2,
+      "tn": 3501,
+      "precision": 0.49949849548645936,
+      "recall": 0.996,
+      "f1": 0.6653306613226453
+    },
+    {
+      "threshold": 0.3,
+      "tp": 491,
+      "fp": 278,
+      "fn": 9,
+      "tn": 3722,
+      "precision": 0.6384915474642393,
+      "recall": 0.982,
+      "f1": 0.7738376674546887
+    },
+    {
+      "threshold": 0.5,
+      "tp": 479,
+      "fp": 250,
+      "fn": 21,
+      "tn": 3750,
+      "precision": 0.6570644718792867,
+      "recall": 0.958,
+      "f1": 0.7794955248169244
+    },
+    {
+      "threshold": 0.7,
+      "tp": 469,
+      "fp": 222,
+      "fn": 31,
+      "tn": 3778,
+      "precision": 0.678726483357453,
+      "recall": 0.938,
+      "f1": 0.7875734676742233
+    },
+    {
+      "threshold": 0.9,
+      "tp": 426,
+      "fp": 88,
+      "fn": 74,
+      "tn": 3912,
+      "precision": 0.8287937743190662,
+      "recall": 0.852,
+      "f1": 0.8402366863905325
+    }
+  ],
+  "costPerThousandPairs": 0.03919555555555622,
+  "generatedAt": "2026-12-29T07:03:45.336Z",
+  "wallMs": 443804
+}

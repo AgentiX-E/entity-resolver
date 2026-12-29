@@ -1,0 +1,93 @@
+{
+  "protocol": "pairwise",
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "dataset": "billiger-de",
+  "promptStyle": "similarity",
+  "maxTokens": 200,
+  "labelledPairs": 4427,
+  "evaluatedPairs": 4427,
+  "sampledPairs": 4427,
+  "skippedPairs": 0,
+  "truncated": false,
+  "positives": 339,
+  "negatives": 4088,
+  "calls": 4427,
+  "neutral": {
+    "unparseable": 0,
+    "circuitOpen": 0,
+    "requestFailed": 0,
+    "declined": 0
+  },
+  "promptTokens": 1186415,
+  "completionTokens": 232825,
+  "costUSD": 0.2313219999999942,
+  "designCostUSD": 0,
+  "estimatedCostUSD": 0.085239,
+  "stoppedForBudget": false,
+  "threshold": 0.5,
+  "confusion": {
+    "tp": 325,
+    "fp": 738,
+    "fn": 14,
+    "tn": 3350,
+    "precision": 0.3057384760112888,
+    "recall": 0.9587020648967551,
+    "f1": 0.46362339514978596
+  },
+  "sweep": [
+    {
+      "threshold": 0.1,
+      "tp": 337,
+      "fp": 1215,
+      "fn": 2,
+      "tn": 2873,
+      "precision": 0.21713917525773196,
+      "recall": 0.9941002949852508,
+      "f1": 0.3564251718667372
+    },
+    {
+      "threshold": 0.3,
+      "tp": 332,
+      "fp": 837,
+      "fn": 7,
+      "tn": 3251,
+      "precision": 0.2840034217279726,
+      "recall": 0.9793510324483776,
+      "f1": 0.44031830238726793
+    },
+    {
+      "threshold": 0.5,
+      "tp": 325,
+      "fp": 738,
+      "fn": 14,
+      "tn": 3350,
+      "precision": 0.3057384760112888,
+      "recall": 0.9587020648967551,
+      "f1": 0.46362339514978596
+    },
+    {
+      "threshold": 0.7,
+      "tp": 315,
+      "fp": 645,
+      "fn": 24,
+      "tn": 3443,
+      "precision": 0.328125,
+      "recall": 0.9292035398230089,
+      "f1": 0.4849884526558892
+    },
+    {
+      "threshold": 0.9,
+      "tp": 278,
+      "fp": 239,
+      "fn": 61,
+      "tn": 3849,
+      "precision": 0.5377176015473888,
+      "recall": 0.8200589970501475,
+      "f1": 0.6495327102803738
+    }
+  ],
+  "costPerThousandPairs": 0.05225254122430409,
+  "generatedAt": "2026-12-29T07:07:13.383Z",
+  "wallMs": 468597
+}
