@@ -46,7 +46,24 @@ export type BlueprintRoundsCliOptions = BlueprintRoundsArmOptions & {
   readonly pairwiseBidirectional: boolean;
   /** Chain-of-thought switch for the pairwise scorer (DeepSeek reasoning models). */
   readonly pairwiseThinking?: 'enabled' | 'disabled';
+  /** Path to a frozen identity card file (pairwise anchored styles; skips the design call). */
+  readonly pairwiseCardFile?: string;
 };
+
+/**
+ * Read a frozen identity card file for the pairwise arm.
+ *
+ * The card is prompt configuration, so it is stored as a file and read back
+ * verbatim; an empty or whitespace-only file is a configuration error rather
+ * than a silent fallback to a fresh design call.
+ */
+export function readPairwiseCardFile(path: string): string {
+  const text = readFileSync(path, 'utf8').trim();
+  if (text.length === 0) {
+    throw new Error(`--blueprint-rounds-pairwise-card-file is empty: ${path}`);
+  }
+  return text;
+}
 
 /** Every board the two-round arm reads, in dispatch order. */
 export const ROUNDS_DATASET_KINDS: readonly RoundsDatasetKind[] = [
@@ -398,6 +415,7 @@ export function blueprintRoundsOptionsFromFlags(
   }
   const pairwisePromptStyle = pairwiseStyleRaw as PairwisePromptStyle;
   const pairwiseBidirectional = toggle(readFlag, 'blueprint-rounds-pairwise-bidirectional', false);
+  const pairwiseCardFile = readFlag('blueprint-rounds-pairwise-card-file');
   const pairwiseThinkingRaw = readFlag('blueprint-rounds-pairwise-thinking');
   if (
     pairwiseThinkingRaw !== undefined &&
@@ -451,6 +469,7 @@ export function blueprintRoundsOptionsFromFlags(
     pairwisePromptStyle,
     pairwiseBidirectional,
     ...(pairwiseThinkingRaw === undefined ? {} : { pairwiseThinking: pairwiseThinkingRaw }),
+    ...(pairwiseCardFile === undefined ? {} : { pairwiseCardFile }),
   };
 }
 
@@ -517,6 +536,9 @@ async function main(): Promise<void> {
       ...(options.seed === undefined ? {} : { seed: options.seed }),
       bidirectional: options.pairwiseBidirectional,
       ...(options.pairwiseThinking === undefined ? {} : { thinking: options.pairwiseThinking }),
+      ...(options.pairwiseCardFile === undefined
+        ? {}
+        : { identityCard: readPairwiseCardFile(options.pairwiseCardFile) }),
     });
     const out = flag('out') ?? resolve(OUTPUT_DIR, `${stem}-pairwise-decision-report`);
     mkdirSync(resolve(out, '..'), { recursive: true });

@@ -67,6 +67,14 @@ export interface PairwiseDecisionArmOptions {
   readonly bidirectional?: boolean;
   /** Chain-of-thought switch forwarded to the scorer (DeepSeek reasoning models). */
   readonly thinking?: 'enabled' | 'disabled';
+  /**
+   * Frozen identity card for the `anchored` and `rule-guided-card` styles.
+   *
+   * When present the arm skips the design call and reuses this exact card, so
+   * two cells differ only by board, not by a card draw (the i160 finding that
+   * anchored's variance is card sampling). `designCostUSD` is then zero.
+   */
+  readonly identityCard?: string;
 }
 
 export interface PairwiseConfusion {
@@ -114,6 +122,8 @@ export interface PairwiseDecisionReading {
   readonly dataset: RoundsDatasetKind;
   readonly promptStyle: PairwisePromptStyle;
   readonly identityCard?: string;
+  /** Whether the card was drawn by a design call or supplied frozen. */
+  readonly identityCardSource?: 'design' | 'frozen';
   readonly bidirectional: boolean;
   readonly thinking?: 'enabled' | 'disabled';
   readonly maxTokens: number;
@@ -299,33 +309,44 @@ export async function runPairwiseDecisionArm(
   const sampled = stratifiedPairSample(inSlice, maxPairs);
   const positives = sampled.filter((pair) => pair.positive).length;
 
-  // 3. Optional design call for the anchored style: the product's identity card.
+  // 3. Identity card: a frozen card replaces the design call; otherwise the
+  // anchored style pays one design call for a fresh card.
   let identityCard: string | undefined;
+  let identityCardSource: 'design' | 'frozen' | undefined;
   let designCostUSD = 0;
   if (promptStyle === 'anchored' || promptStyle === 'rule-guided-card') {
-    const provider = core.createLLMProvider({
-      kind: providerKind,
-      model,
-      apiKey: options.apiKey,
-      ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
-    });
-    const designSample = strideSample(records, Math.min(records.length, 400));
-    const rulePolicy = (await withDesignRetry((attempt) =>
-      core.distillRulePolicy(provider, {
-        temperature: designRetryTemperature(attempt),
-        records: designSample,
-        fields: [...ROUNDS_BM25_FIELDS],
-        seed: options.seed ?? 20261228,
-        maxTokens: options.designMaxTokens ?? 3000,
-        maxValueChars: options.designMaxValueChars ?? 80,
-        cardStyle: 'structured',
-      }),
-    )) as any;
-    identityCard = rulePolicy.policy.identityCard as string;
-    designCostUSD = core.estimateCostUsd(
-      rulePolicy.usage,
-      core.PROVIDER_PRESETS[providerKind].pricing,
-    ) as number;
+    if (options.identityCard !== undefined) {
+      if (options.identityCard.trim().length === 0) {
+        throw new Error('pairwise arm: identityCard must be a non-empty string');
+      }
+      identityCard = options.identityCard;
+      identityCardSource = 'frozen';
+    } else {
+      identityCardSource = 'design';
+      const provider = core.createLLMProvider({
+        kind: providerKind,
+        model,
+        apiKey: options.apiKey,
+        ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
+      });
+      const designSample = strideSample(records, Math.min(records.length, 400));
+      const rulePolicy = (await withDesignRetry((attempt) =>
+        core.distillRulePolicy(provider, {
+          temperature: designRetryTemperature(attempt),
+          records: designSample,
+          fields: [...ROUNDS_BM25_FIELDS],
+          seed: options.seed ?? 20261228,
+          maxTokens: options.designMaxTokens ?? 3000,
+          maxValueChars: options.designMaxValueChars ?? 80,
+          cardStyle: 'structured',
+        }),
+      )) as any;
+      identityCard = rulePolicy.policy.identityCard as string;
+      designCostUSD = core.estimateCostUsd(
+        rulePolicy.usage,
+        core.PROVIDER_PRESETS[providerKind].pricing,
+      ) as number;
+    }
   }
 
   // 4. Pre-run estimate: refuse a dispatch that could not fit its own cap.
@@ -438,6 +459,7 @@ export async function runPairwiseDecisionArm(
     dataset,
     promptStyle,
     ...(identityCard === undefined ? {} : { identityCard }),
+    ...(identityCardSource === undefined ? {} : { identityCardSource }),
     bidirectional,
     ...(options.thinking === undefined ? {} : { thinking: options.thinking }),
     maxTokens,
@@ -481,7 +503,7 @@ export function renderPairwiseDecisionMarkdown(reading: PairwiseDecisionReading)
     `# Per-pair LLM decision — ${reading.dataset} (${reading.provider} / ${reading.model})`,
     '',
     `- Protocol: one prompt per labelled pair, \`{"score": 0..1}\`, threshold ${reading.threshold}, a neutral answer counted as no match`,
-    `- Prompt style: ${reading.promptStyle}${reading.identityCard === undefined ? '' : ' (identity card from the design call)'}`,
+    `- Prompt style: ${reading.promptStyle}${reading.identityCard === undefined ? '' : reading.identityCardSource === 'frozen' ? ' (frozen identity card, no design call)' : ' (identity card from the design call)'}`,
     ...(reading.bidirectional
       ? [
           '- Bidirectional: both record orders scored and averaged; the per-pair rows keep `forwardScore` and `swappedScore`',

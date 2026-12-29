@@ -143,6 +143,7 @@ describe('rule-distill-arm dispatch inputs', () => {
       'pairwise-rule-card',
       'pairwise-rule-guided-swap',
       'pairwise-rule-guided-think',
+      'pairwise-anchored-frozen',
     ]) {
       expect(workflow).toContain(`- '${variant}'`);
       expect(workflow).toContain(`${variant}) PROMPT_STYLE=plain`);
@@ -164,6 +165,12 @@ describe('rule-distill-arm dispatch inputs', () => {
     );
     expect(workflow).toContain(
       'if [ -n "${DECISION_MAX_TOKENS}" ]; then EXTRA+=(--blueprint-rounds-decision-max-tokens="${DECISION_MAX_TOKENS}"); fi',
+    );
+    expect(workflow).toContain(
+      'pairwise-anchored-frozen) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=anchored; PAIRWISE_CARD_FILE=benchmarks/cards/billiger-de-identity-card.txt ;;',
+    );
+    expect(workflow).toContain(
+      'if [ -n "${PAIRWISE_CARD_FILE}" ]; then EXTRA+=(--blueprint-rounds-pairwise-card-file="${PAIRWISE_CARD_FILE}"); fi',
     );
     expect(workflow).toContain('benchmarks/output/*-pairwise-decision-report.json');
   });

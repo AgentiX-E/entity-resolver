@@ -1,6 +1,9 @@
 // Tests for the per-pair LLM decision protocol arm: stratified pair sampling,
 // confusion arithmetic (neutral counted as no match), the product-path run
 // against a stubbed endpoint, the budget guard and the CLI flags.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   confusionAt,
@@ -8,7 +11,11 @@ import {
   runPairwiseDecisionArm,
   stratifiedPairSample,
 } from '../lib/pairwise-decision-arm.js';
-import { blueprintRoundsOptionsFromFlags, ROUNDS_PROTOCOLS } from '../blueprint-rounds.js';
+import {
+  blueprintRoundsOptionsFromFlags,
+  readPairwiseCardFile,
+  ROUNDS_PROTOCOLS,
+} from '../blueprint-rounds.js';
 
 const LEFT = [
   { id: 'l1', title: 'Acme Widget 5d', brand: 'Acme', description: 'widget' },
@@ -302,5 +309,65 @@ describe('the protocol flag', () => {
     expect(() =>
       blueprintRoundsOptionsFromFlags((name) => flags[name as keyof typeof flags], env),
     ).toThrow(/--blueprint-rounds-pairwise-thinking must be enabled or disabled/);
+  });
+});
+
+describe('frozen identity card', () => {
+  const env = { DEEPSEEK_API_KEY: 'k' };
+
+  it('uses the supplied card and skips the design call', async () => {
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: string }) => {
+      const body = JSON.parse(init?.body ?? '{}') as { messages: { content: string }[] };
+      prompts.push(body.messages.map((message) => message.content).join('\n'));
+      return OK(0.9);
+    });
+    const outcome = await runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, {
+      apiKey: 'k',
+      dataset: 'billiger-de',
+      promptStyle: 'anchored',
+      identityCard: 'FROZEN CARD SENTINEL',
+      concurrency: 2,
+    });
+    // Two pairs, two calls: no design call was made.
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).toContain('FROZEN CARD SENTINEL');
+    expect(outcome.reading.identityCard).toBe('FROZEN CARD SENTINEL');
+    expect(outcome.reading.identityCardSource).toBe('frozen');
+    expect(outcome.reading.designCostUSD).toBe(0);
+  });
+
+  it('rejects an empty frozen card instead of falling back to a design call', async () => {
+    await expect(
+      runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, {
+        apiKey: 'k',
+        dataset: 'billiger-de',
+        promptStyle: 'anchored',
+        identityCard: '   ',
+      }),
+    ).rejects.toThrow(/identityCard must be a non-empty string/);
+  });
+
+  it('parses the card-file flag and reads the card verbatim', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'card-'));
+    const path = join(dir, 'card.txt');
+    writeFileSync(path, '  CARD BODY  \n', 'utf8');
+    try {
+      const flags: Record<string, string> = {
+        'blueprint-rounds': '1',
+        'blueprint-rounds-protocol': 'pairwise',
+        'blueprint-rounds-pairwise-prompt-style': 'anchored',
+        'blueprint-rounds-pairwise-card-file': path,
+      };
+      const options = blueprintRoundsOptionsFromFlags((name) => flags[name], env);
+      expect(options?.pairwiseCardFile).toBe(path);
+      expect(readPairwiseCardFile(path)).toBe('CARD BODY');
+      const empty = join(dir, 'empty.txt');
+      writeFileSync(empty, '   \n', 'utf8');
+      expect(() => readPairwiseCardFile(empty)).toThrow(/is empty/);
+      expect(() => readPairwiseCardFile(join(dir, 'missing.txt'))).toThrow(/ENOENT/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
