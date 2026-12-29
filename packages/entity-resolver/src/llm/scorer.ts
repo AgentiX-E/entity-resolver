@@ -115,6 +115,12 @@ const MODEL_PRICES: Readonly<
   'glm-5.3-flash': { inputPricePer1M: 0.15, outputPricePer1M: 0.5 },
 };
 
+/** DeepSeek model ids that think unless told otherwise (2026-12 V4 family). */
+const DEEPSEEK_THINKING_MODELS: ReadonlySet<string> = new Set([
+  'deepseek-flash',
+  'deepseek-v4-pro',
+]);
+
 /** The price actually charged for one provider/model pair. */
 function priceFor(
   provider: LLMProviderKind,
@@ -561,7 +567,15 @@ export async function scoreWithLLM(
     }));
   }
 
-  const thinking = config.thinking ?? (provider === 'zhipu' ? 'disabled' : undefined);
+  // Thinking defaults on for GLM-4.7 and for DeepSeek's V4 Flash/Pro models; a
+  // JSON verdict is not a reasoning task, so the scorer pins them off unless
+  // the caller asks for reasoning explicitly (i161 measured thinking at -9.1
+  // F1 and 2.0x cost on the per-pair protocol).
+  const thinking =
+    config.thinking ??
+    (provider === 'zhipu' || (provider === 'deepseek' && DEEPSEEK_THINKING_MODELS.has(model))
+      ? 'disabled'
+      : undefined);
   const sharedState: SharedState = {
     apiBase,
     apiKey: config.apiKey,

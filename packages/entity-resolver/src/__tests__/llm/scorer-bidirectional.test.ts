@@ -154,6 +154,17 @@ describe('scoreWithLLM bidirectional', () => {
     expect(results[0]!.cost?.completionTokens).toBe(10);
   });
 
+  it('pins thinking off for a DeepSeek Flash model when the caller does not ask for it', async () => {
+    const bodies = stubSequence([() => reply(0.9)]);
+    await scoreWithLLM(pair, records, {
+      apiKey: 'k',
+      provider: 'deepseek',
+      model: 'deepseek-flash',
+    });
+    const sent = JSON.parse(bodies[0]!) as { thinking?: { type: string } };
+    expect(sent.thinking).toEqual({ type: 'disabled' });
+  });
+
   it('sends the thinking switch to a DeepSeek reasoning model when asked', async () => {
     const bodies = stubSequence([() => reply(0.9)]);
     const results = await scoreWithLLM(pair, records, {

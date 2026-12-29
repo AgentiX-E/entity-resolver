@@ -387,6 +387,12 @@ function readUsage(payload: unknown, prompt: string, content: string): LLMUsage 
   };
 }
 
+/** DeepSeek model ids that think unless told otherwise (2026-12 V4 family). */
+const DEEPSEEK_THINKING_MODELS: ReadonlySet<string> = new Set([
+  'deepseek-flash',
+  'deepseek-v4-pro',
+]);
+
 /**
  * Create an OpenAI-chat-compatible provider.
  *
@@ -443,6 +449,12 @@ export function createLLMProvider(config: LLMProviderConfig): LLMProvider {
       if (useJsonMode) body.response_format = { type: 'json_object' };
       if (request.jsonSchema) body.json_schema = request.jsonSchema;
       if (config.kind === 'zhipu') body.thinking = { type: config.thinking ?? 'disabled' };
+      else if (
+        config.kind === 'deepseek' &&
+        (config.thinking !== undefined || DEEPSEEK_THINKING_MODELS.has(config.model))
+      ) {
+        body.thinking = { type: config.thinking ?? 'disabled' };
+      }
 
       // Every iteration either returns a response or throws, so the loop needs
       // no trailing "unreachable" error path.

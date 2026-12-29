@@ -415,6 +415,29 @@ describe('createLLMProvider', () => {
     const other = createLLMProvider({ kind: 'deepseek', model: 'deepseek-chat' });
     await other.complete({ system: 's', user: 'u' });
     expect(deepseek[0]!.body.thinking).toBeUndefined();
+
+    // DeepSeek's V4 Flash and Pro think unless told otherwise; the provider
+    // pins them off for structured calls and forwards an explicit switch.
+    const flash = stubFetch(() => jsonResponse({ choices: [{ message: { content: '{}' } }] }));
+    const flashProvider = createLLMProvider({
+      kind: 'deepseek',
+      model: 'deepseek-flash',
+      minIntervalMs: 0,
+    });
+    await flashProvider.complete({ system: 's', user: 'u' });
+    expect(flash[0]!.body.thinking).toEqual({ type: 'disabled' });
+
+    const enabledDeepseek = stubFetch(() =>
+      jsonResponse({ choices: [{ message: { content: '{}' } }] }),
+    );
+    const enabledProvider = createLLMProvider({
+      kind: 'deepseek',
+      model: 'deepseek-flash',
+      thinking: 'enabled',
+      minIntervalMs: 0,
+    });
+    await enabledProvider.complete({ system: 's', user: 'u' });
+    expect(enabledDeepseek[0]!.body.thinking).toEqual({ type: 'enabled' });
   });
 
   it('caps a Retry-After hint at maxRetryDelayMs', async () => {
