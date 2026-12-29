@@ -1,0 +1,208 @@
+{
+  "validation": {
+    "name": "billiger-de-valid-pairwise-decision-rule-guided-swap-escalate-seed-20261230-report.json",
+    "dataset": "billiger-de-valid",
+    "promptStyle": "rule-guided",
+    "pairs": 2470,
+    "positives": 485,
+    "escalated": 2191,
+    "threshold": 0.9,
+    "confusion": {
+      "tp": 349,
+      "fp": 66,
+      "fn": 136,
+      "tn": 1919,
+      "precision": 0.8409638554216867,
+      "recall": 0.7195876288659794,
+      "f1": 0.7755555555555556
+    },
+    "primary": {
+      "tp": 263,
+      "fp": 16,
+      "fn": 222,
+      "tn": 1969,
+      "precision": 0.942652329749104,
+      "recall": 0.5422680412371134,
+      "f1": 0.6884816753926701
+    }
+  },
+  "boards": [
+    {
+      "name": "billiger-de-pairwise-decision-rule-guided-swap-escalate-seed-20261230-report",
+      "dataset": "billiger-de",
+      "promptStyle": "rule-guided",
+      "pairs": 4427,
+      "positives": 339,
+      "escalated": 4150,
+      "promotions": {
+        "promoted": 240,
+        "promotedTruePositive": 48,
+        "promotedFalsePositive": 192
+      },
+      "primary": {
+        "tp": 243,
+        "fp": 34,
+        "fn": 96,
+        "tn": 4054,
+        "precision": 0.8772563176895307,
+        "recall": 0.7168141592920354,
+        "f1": 0.788961038961039
+      },
+      "atCut": {
+        "tp": 291,
+        "fp": 226,
+        "fn": 48,
+        "tn": 3862,
+        "precision": 0.562862669245648,
+        "recall": 0.8584070796460177,
+        "f1": 0.6799065420560748
+      },
+      "deltaF1": -0.10905449690496416,
+      "oracle": {
+        "threshold": 1.01,
+        "confusion": {
+          "tp": 243,
+          "fp": 34,
+          "fn": 96,
+          "tn": 4054,
+          "precision": 0.8772563176895307,
+          "recall": 0.7168141592920354,
+          "f1": 0.788961038961039
+        }
+      }
+    },
+    {
+      "name": "billiger-de-cross-ende-pairwise-decision-rule-guided-swap-escalate-seed-20261230-report",
+      "dataset": "billiger-de-cross-ende",
+      "promptStyle": "rule-guided",
+      "pairs": 4427,
+      "positives": 339,
+      "escalated": 4145,
+      "promotions": {
+        "promoted": 306,
+        "promotedTruePositive": 57,
+        "promotedFalsePositive": 249
+      },
+      "primary": {
+        "tp": 241,
+        "fp": 41,
+        "fn": 98,
+        "tn": 4047,
+        "precision": 0.8546099290780141,
+        "recall": 0.7109144542772862,
+        "f1": 0.7761674718196457
+      },
+      "atCut": {
+        "tp": 298,
+        "fp": 290,
+        "fn": 41,
+        "tn": 3798,
+        "precision": 0.5068027210884354,
+        "recall": 0.8790560471976401,
+        "f1": 0.6429341963322546
+      },
+      "deltaF1": -0.13323327548739117,
+      "oracle": {
+        "threshold": 1.01,
+        "confusion": {
+          "tp": 241,
+          "fp": 41,
+          "fn": 98,
+          "tn": 4047,
+          "precision": 0.8546099290780141,
+          "recall": 0.7109144542772862,
+          "f1": 0.7761674718196457
+        }
+      }
+    },
+    {
+      "name": "billiger-de-pairwise-decision-rule-guided-escalate-seed-20261230-report",
+      "dataset": "billiger-de",
+      "promptStyle": "rule-guided",
+      "pairs": 4427,
+      "positives": 339,
+      "escalated": 4184,
+      "promotions": {
+        "promoted": 259,
+        "promotedTruePositive": 66,
+        "promotedFalsePositive": 193
+      },
+      "primary": {
+        "tp": 219,
+        "fp": 24,
+        "fn": 120,
+        "tn": 4064,
+        "precision": 0.9012345679012346,
+        "recall": 0.6460176991150443,
+        "f1": 0.7525773195876289
+      },
+      "atCut": {
+        "tp": 285,
+        "fp": 217,
+        "fn": 54,
+        "tn": 3871,
+        "precision": 0.5677290836653387,
+        "recall": 0.8407079646017699,
+        "f1": 0.6777645659928656
+      },
+      "deltaF1": -0.07481275359476325,
+      "oracle": {
+        "threshold": 1.01,
+        "confusion": {
+          "tp": 219,
+          "fp": 24,
+          "fn": 120,
+          "tn": 4064,
+          "precision": 0.9012345679012346,
+          "recall": 0.6460176991150443,
+          "f1": 0.7525773195876289
+        }
+      }
+    },
+    {
+      "name": "billiger-de-cross-ende-pairwise-decision-rule-guided-escalate-seed-20261230-report",
+      "dataset": "billiger-de-cross-ende",
+      "promptStyle": "rule-guided",
+      "pairs": 4427,
+      "positives": 339,
+      "escalated": 4174,
+      "promotions": {
+        "promoted": 312,
+        "promotedTruePositive": 71,
+        "promotedFalsePositive": 241
+      },
+      "primary": {
+        "tp": 218,
+        "fp": 35,
+        "fn": 121,
+        "tn": 4053,
+        "precision": 0.8616600790513834,
+        "recall": 0.6430678466076696,
+        "f1": 0.7364864864864864
+      },
+      "atCut": {
+        "tp": 289,
+        "fp": 276,
+        "fn": 50,
+        "tn": 3812,
+        "precision": 0.511504424778761,
+        "recall": 0.8525073746312685,
+        "f1": 0.6393805309734513
+      },
+      "deltaF1": -0.09710595551303514,
+      "oracle": {
+        "threshold": 1.01,
+        "confusion": {
+          "tp": 218,
+          "fp": 35,
+          "fn": 121,
+          "tn": 4053,
+          "precision": 0.8616600790513834,
+          "recall": 0.6430678466076696,
+          "f1": 0.7364864864864864
+        }
+      }
+    }
+  ],
+  "generatedAt": "2026-12-29T23:35:15.707Z"
+}

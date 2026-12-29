@@ -6471,6 +6471,102 @@ skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
 arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 `8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
 
+### A second opinion on the primary-negative pairs helps the seen validation split and fails the transfer; four reruns of one cell spread 0.9 F1 (i164)
+
+i164 spends $7.750848 on nine cells: five that test a second-opinion
+escalation of the per-pair protocol (the conflict-framed prompt asked only of
+the pairs the first pass reads as "no match", the same idea the OpenSanctions
+Pairs protocol uses for its recall pass) and four reruns of the rule-guided
+bidirectional cell at the same configuration. Two new pieces ship: the arm's
+`escalation` option with the per-row `secondOpinionScore`, and
+`benchmarks/lib/pairwise-escalation.ts` with `benchmarks/escalate-pairwise.ts`
+which choose the promotion cut on a separate validation split and apply it
+unchanged.
+
+| Cell | Board | Setting | Pairs | P | R | F1 | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| VAL-ESC | Billiger.de valid 80cc/000un | rule-guided swap + conflict escalation | 2,470 | 94.27 | 54.23 | 68.85 | $0.645566 |
+| DE-SWAP-ESC | Billiger.de de 80cc/050un | rule-guided swap + escalation | 4,427 | 87.73 | 71.68 | 78.90 | $1.195500 |
+| ENDE-SWAP-ESC | Billiger.de cross en→de | rule-guided swap + escalation | 4,427 | 85.46 | 71.09 | 77.62 | $1.156044 |
+| DE-ESC | Billiger.de de 80cc/050un | rule-guided single + escalation | 4,427 | 90.12 | 64.60 | 75.26 | $0.792769 |
+| ENDE-ESC | Billiger.de cross en→de | rule-guided single + escalation | 4,427 | 86.17 | 64.31 | 73.65 | $0.767627 |
+| DE-R2 | Billiger.de de 80cc/050un | rule-guided swap (rerun) | 4,427 | 88.32 | 71.39 | 78.96 | $0.811918 |
+| DE-R3 | Billiger.de de 80cc/050un | rule-guided swap (rerun) | 4,427 | 87.68 | 71.39 | 78.70 | $0.812275 |
+| ENDE-R2 | Billiger.de cross en→de | rule-guided swap (rerun) | 4,427 | 84.81 | 70.80 | 77.17 | $0.784455 |
+| ENDE-R3 | Billiger.de cross en→de | rule-guided swap (rerun) | 4,427 | 84.62 | 71.39 | 77.44 | $0.784694 |
+
+- **The escalation gains on the validation split and loses on the test
+  boards.** On the Seen validation split (`valid-80cc000un`, 19.64% positives)
+  the second opinion at the validation-chosen cut 0.90 lifts F1 **68.85 →
+  77.56 (+8.71, CI [5.91, 11.60])**. The same fixed cut on the test boards
+  lowers it: de swap 78.90 → 67.99 (**−10.91 [−14.07, −7.24]**), en→de swap
+  77.62 → 64.29 (**−13.32 [−16.84, −9.67]**), de single 75.26 → 67.78
+  (−7.48 [−11.11, −3.42]), en→de single 73.65 → 63.94 (−9.71 [−13.68, −5.86]).
+  The escalation report (`pairwise-escalation-billiger-de-report`) also shows
+  the oracle: the best cut on each test board's own labels is **"off"** on
+  all four, so no placement of the second opinion would have helped.
+- **Why: the second opinion has a fixed positive rate, not a calibrated
+  posterior.** Pairs promoted at cut 0.90 are 5.51% of the valid board and
+  5.42% / 6.91% of the two test boards (6.19% / 7.47% single) — near-constant
+  — while the share of positives among the escalated rows falls from 10.13%
+  to 2.31% / 2.36% (2.87% / 2.90% single) as the board prevalence falls from
+  19.64% to 7.66%. So the precision of a promotion tracks the base rate:
+  63.2% on valid, **20.0%** (de) and **18.6%** (en→de) on test, 25.5% / 22.8%
+  single. To add F1 by promoting primary negatives, precision would have to
+  exceed `tp/(fp+fn)` of the primary reading, i.e. **>65.1%** on de and
+  >63.4% on en→de; the conflict framing defaults to a match unless it finds
+  an explicit contradiction, so it says "no conflict" for variants and lands
+  far below that line. This is the same weakness measured for the conflict
+  prompt as a primary in i158, seen here from the other side.
+- **The threshold calibration on swap does not move the cut either.** With
+  the validation split's swap scores the F1-maximising cut is 0.25 (valid
+  68.85 → 70.60); applied unchanged it reads de 78.90 → 78.79 (−0.11
+  [−1.12, 0.95]) and en→de 77.62 → 78.48 (+0.86 [−0.19, 2.16]); the per-board
+  oracles are 0.45 (79.16) and 0.25 (78.48), so 0.5 stays the shipped cut.
+  The label-free prevalence cut degenerates on the swap mean: the mean score
+  is coarse (93.5% of pairs at exactly 0, 4.6% at exactly 1), so the k-th
+  highest score ties into the whole 0 mass and the cut falls to 0 (F1 14.23,
+  −64.56).
+- **One cell rerun four times at temperature 0 spreads 0.9 F1.** The same
+  rule-guided bidirectional configuration, same board, same prompt, same
+  seed (`seed-20261230`): de 78.03 / 78.90 / 78.96 / 78.70 (mean **78.65**,
+  sd 0.43, range 0.93), en→de 78.08 / 77.62 / 77.17 / 77.44 (mean **77.58**,
+  sd 0.38, range 0.91). Between any two runs 0.14–0.43% of the 4,427 pair
+  decisions differ (6–19 pairs) at temperature 0, so the spread is provider
+  nondeterminism, not sampling. Consequences: single-run differences below
+  ~0.9 F1 are inside two standard deviations, and the residual gap to the
+  published GPT-5.2 rule-guided rows (79.59 de / 78.87 en→de, 3 seeds) is
+  0.94 / 1.29 F1 against our four-run means — about 2–3 sd, i.e. real but
+  small, at $0.184 per 1,000 pairs for the swap pass against Batch-API
+  pricing for a frontier model. Any future single-run improvement must clear
+  this floor before it is believed.
+
+**Product.** No product change this round: the escalation lives in the
+benchmark arm and is refuted on the test boards. The guide now carries the
+measured per-pair settings (`docs/guide/scenario-llm.md`, "Measured settings
+for one-pair matching"): rule-guided +29.5 F1 over the default similarity
+prompt, bidirectional +2.18 / +6.19, cross-lingual note +3.32 at 1x cost,
+thinking −9.12, and the escalation null result, with every flag off by
+default because each was measured, not assumed. Arm and tooling: `escalation`
+/ `escalationOn` options, `escalationCostUSD` / `escalatedPairs` reading
+fields, CLI `--blueprint-rounds-pairwise-escalation[-on]`, workflow variants
+`pairwise-rule-guided-escalate` and `pairwise-rule-guided-swap-escalate` (25
+inputs). Tests: bench 52 files / 659 tests, product 254 files / 5,412 passed /
+3 skipped; coverage all files 98.76% statements / 96.55% branches / 98.93%
+functions; lint 0 errors (39 warnings); typecheck, bench typecheck and
+prettier clean.
+
+Reports:
+`benchmarks/output/billiger-de{,-cross-ende-}-pairwise-decision-rule-guided-swap-escalate-seed-20261230-report.{json,md}`,
+`benchmarks/output/billiger-de-valid-pairwise-decision-rule-guided-swap-escalate-seed-20261230-report.{json,md}`,
+`benchmarks/output/billiger-de{,-cross-ende-}-pairwise-decision-rule-guided-escalate-seed-20261230-report.{json,md}`,
+`benchmarks/output/billiger-de{,-cross-ende-}-pairwise-decision-rule-guided-swap-seed-20261230-r{2,3}-report.{json,md}`,
+`benchmarks/output/pairwise-escalation-billiger-de-report.{json,md}`,
+`benchmarks/output/pairwise-calibration-billiger-de-swap-report.{json,md}`.
+Commits: `c876d94` (escalation arm), `5872787` (the i161–i163 report
+artifacts), plus this report commit. Costs: this round $7.750848, today
+GMT+8 $17.288889, ledger 132 reports / $131.517663.
+
 ### The cross-lingual prompt note recovers 3.32 F1 on en→de; swap generalizes to four boards but does not stack with the note (i163)
 
 i163 spends $5.864634 on thirteen cells: three full-board swap cells that
