@@ -38,6 +38,10 @@ on:
           - 'billiger-de-unseen'
           - 'billiger-de-en-unseen'
           - 'billiger-de-valid'
+          - 'billiger-de-cross-deen'
+          - 'billiger-de-cross-ende'
+          - 'billiger-de-cross-enen'
+          - 'billiger-de-cross-random'
           - 'all'
         default: 'tgtm'
       rule_distill_provider:
@@ -486,7 +490,7 @@ jobs:
           retention-days: 7
 
   wdc-block-blueprint-rounds:
-    if: (github.event.inputs.board == 'wdc-block-s' || github.event.inputs.board == 'wdc-products' || github.event.inputs.board == 'wdc-products-50cc' || github.event.inputs.board == 'wdc-products-20cc' || github.event.inputs.board == 'wdc-products-multi' || github.event.inputs.board == 'wdc-products-80cc-unseen' || github.event.inputs.board == 'wdc-products-80cc-halfseen' || github.event.inputs.board == 'wdc-products-50cc-halfseen' || github.event.inputs.board == 'wdc-products-20cc-halfseen' || github.event.inputs.board == 'wdc-products-50cc-unseen' || github.event.inputs.board == 'wdc-products-20cc-unseen' || github.event.inputs.board == 'wdc-block-m' || github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-50cc' || github.event.inputs.board == 'billiger-de-unseen' || github.event.inputs.board == 'billiger-de-en-unseen' || github.event.inputs.board == 'billiger-de-valid') && github.event.inputs.blueprint_rounds == '1'
+    if: (github.event.inputs.board == 'wdc-block-s' || github.event.inputs.board == 'wdc-products' || github.event.inputs.board == 'wdc-products-50cc' || github.event.inputs.board == 'wdc-products-20cc' || github.event.inputs.board == 'wdc-products-multi' || github.event.inputs.board == 'wdc-products-80cc-unseen' || github.event.inputs.board == 'wdc-products-80cc-halfseen' || github.event.inputs.board == 'wdc-products-50cc-halfseen' || github.event.inputs.board == 'wdc-products-20cc-halfseen' || github.event.inputs.board == 'wdc-products-50cc-unseen' || github.event.inputs.board == 'wdc-products-20cc-unseen' || github.event.inputs.board == 'wdc-block-m' || github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-50cc' || github.event.inputs.board == 'billiger-de-unseen' || github.event.inputs.board == 'billiger-de-en-unseen' || github.event.inputs.board == 'billiger-de-valid' || github.event.inputs.board == 'billiger-de-cross-deen' || github.event.inputs.board == 'billiger-de-cross-ende' || github.event.inputs.board == 'billiger-de-cross-enen' || github.event.inputs.board == 'billiger-de-cross-random') && github.event.inputs.blueprint_rounds == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -533,7 +537,7 @@ jobs:
         run: python3 benchmarks/datasets/wdc-block-m/prepare.py
 
       - name: Download the pinned Billiger.de Products split
-        if: github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-50cc' || github.event.inputs.board == 'billiger-de-unseen' || github.event.inputs.board == 'billiger-de-en-unseen' || github.event.inputs.board == 'billiger-de-valid'
+        if: github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-50cc' || github.event.inputs.board == 'billiger-de-unseen' || github.event.inputs.board == 'billiger-de-en-unseen' || github.event.inputs.board == 'billiger-de-valid' || github.event.inputs.board == 'billiger-de-cross-deen' || github.event.inputs.board == 'billiger-de-cross-ende' || github.event.inputs.board == 'billiger-de-cross-enen' || github.event.inputs.board == 'billiger-de-cross-random'
         run: |
           case "${BLUEPRINT_ROUNDS_BOARD}" in
             billiger-de) SPLIT=80cc050un ;;
@@ -542,6 +546,10 @@ jobs:
             billiger-de-unseen) SPLIT=80cc100un ;;
             billiger-de-en-unseen) SPLIT=en-80cc100un ;;
             billiger-de-valid) SPLIT=valid-80cc000un ;;
+            billiger-de-cross-deen) SPLIT=cross-de-en ;;
+            billiger-de-cross-ende) SPLIT=cross-en-de ;;
+            billiger-de-cross-enen) SPLIT=cross-en-en ;;
+            billiger-de-cross-random) SPLIT=cross-random ;;
           esac
           python3 benchmarks/datasets/billiger-de/prepare.py "${SPLIT}"
 
@@ -567,6 +575,10 @@ jobs:
             billiger-de-unseen) DATASET=billiger-de-unseen ;;
             billiger-de-en-unseen) DATASET=billiger-de-en-unseen ;;
             billiger-de-valid) DATASET=billiger-de-valid ;;
+            billiger-de-cross-deen) DATASET=billiger-de-cross-deen ;;
+            billiger-de-cross-ende) DATASET=billiger-de-cross-ende ;;
+            billiger-de-cross-enen) DATASET=billiger-de-cross-enen ;;
+            billiger-de-cross-random) DATASET=billiger-de-cross-random ;;
             *) DATASET=wdc-block-s ;;
           esac
           ENTITY_ROUND=1

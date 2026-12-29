@@ -2,6 +2,8 @@
 // stub-model decisions over BM25 mutual-neighbour lists, DesignKeys evidence,
 // selective-key entity round, token budget and labelled-pair evaluation.
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   anchoredIndices,
@@ -1497,6 +1499,14 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       split: 'valid-80cc000un',
       file: 'products80cc20rnd000un_valid_small.json.gz',
     });
+    for (const [board, split, file] of [
+      ['billiger-de-cross-deen', 'cross-de-en', 'products80cc20rnd050un_gs_de_en.json.gz'],
+      ['billiger-de-cross-ende', 'cross-en-de', 'products80cc20rnd050un_gs_en_de.json.gz'],
+      ['billiger-de-cross-enen', 'cross-en-en', 'products80cc20rnd050un_gs_en_en.json.gz'],
+      ['billiger-de-cross-random', 'cross-random', 'products80cc20rnd050un_gs_random.json.gz'],
+    ] as const) {
+      expect(BILLIGER_BOARDS[board]).toEqual({ split, file });
+    }
     for (const board of [
       'billiger-de',
       'billiger-de-20cc',
@@ -1504,11 +1514,56 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       'billiger-de-unseen',
       'billiger-de-en-unseen',
       'billiger-de-valid',
+      'billiger-de-cross-deen',
+      'billiger-de-cross-ende',
+      'billiger-de-cross-enen',
+      'billiger-de-cross-random',
     ] as const) {
       expect(roundsDatasetDir(board)).toBe('billiger-de');
     }
     expect(roundsDatasetDir('wdc-products-80cc-unseen')).toBe('wdc-products-80cc-unseen');
     expect(roundsDatasetDir('wdc-products-50cc-unseen')).toBe('wdc-products-50cc-unseen');
+  });
+
+  it('pins every Billiger board split in the download script', () => {
+    const script = readFileSync(
+      fileURLToPath(new URL('../datasets/billiger-de/prepare.py', import.meta.url)),
+      'utf8',
+    );
+    const block = /^SPLITS = \{\n([\s\S]*?)^\}/m.exec(script);
+    expect(block).not.toBeNull();
+    const keys = new Set(
+      Array.from(block![1]!.matchAll(/^ {4}"([^"]+)": \{/gm), (entry) => entry[1]!),
+    );
+    for (const board of Object.values(BILLIGER_BOARDS)) {
+      expect(keys.has(board.split), `prepare.py pins ${board.split}`).toBe(true);
+    }
+    // The cross-language split lives in a Git LFS zip; the script must fetch it
+    // through the media host and pin both the archive and each member.
+    expect(script).toContain('https://media.githubusercontent.com/media/');
+    expect(script).toContain(
+      '"sha256": "dbda2f2fc245c52386a72727bbabef36edbdfa0aec52539cd3003226a5fb35a6"',
+    );
+    expect(script).toContain('"bytes": 13332103,');
+    for (const board of [
+      'billiger-de-cross-deen',
+      'billiger-de-cross-ende',
+      'billiger-de-cross-enen',
+      'billiger-de-cross-random',
+    ] as const) {
+      expect(script).toContain(`"member": "solute_cross_language/${BILLIGER_BOARDS[board].file}"`);
+    }
+  });
+
+  it('maps each Billiger board to the split the workflow downloads', () => {
+    const workflow = readFileSync(
+      fileURLToPath(new URL('../../.github/workflows/rule-distill-arm.yml', import.meta.url)),
+      'utf8',
+    );
+    for (const [board, spec] of Object.entries(BILLIGER_BOARDS)) {
+      expect(workflow, board).toContain(`${board}) SPLIT=${spec.split} ;;`);
+      expect(workflow, board).toContain(`${board}) DATASET=${board} ;;`);
+    }
   });
 
   it('labels every board in the report title', async () => {
@@ -1531,6 +1586,10 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       ['billiger-de-unseen', 'Billiger.de Products (de, 80cc/100un)'],
       ['billiger-de-en-unseen', 'Billiger.de Products (en, 80cc/100un)'],
       ['billiger-de-valid', 'Billiger.de Products (de, validation 80cc/000un)'],
+      ['billiger-de-cross-deen', 'Billiger.de Products (cross de-en, 80cc/050un)'],
+      ['billiger-de-cross-ende', 'Billiger.de Products (cross en-de, 80cc/050un)'],
+      ['billiger-de-cross-enen', 'Billiger.de Products (cross en-en, 80cc/050un)'],
+      ['billiger-de-cross-random', 'Billiger.de Products (cross random, 80cc/050un)'],
     ] as const) {
       stubRoundsVariant();
       const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {

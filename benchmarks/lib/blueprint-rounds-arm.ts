@@ -72,7 +72,11 @@ export type RoundsDatasetKind =
   | 'billiger-de-50cc'
   | 'billiger-de-unseen'
   | 'billiger-de-en-unseen'
-  | 'billiger-de-valid';
+  | 'billiger-de-valid'
+  | 'billiger-de-cross-deen'
+  | 'billiger-de-cross-ende'
+  | 'billiger-de-cross-enen'
+  | 'billiger-de-cross-random';
 
 export interface BlueprintRoundsArmOptions {
   readonly apiKey: string;
@@ -1753,6 +1757,14 @@ export function roundsDatasetLabel(dataset: RoundsDatasetKind): string {
       return 'Billiger.de Products (en, 80cc/100un)';
     case 'billiger-de-valid':
       return 'Billiger.de Products (de, validation 80cc/000un)';
+    case 'billiger-de-cross-deen':
+      return 'Billiger.de Products (cross de-en, 80cc/050un)';
+    case 'billiger-de-cross-ende':
+      return 'Billiger.de Products (cross en-de, 80cc/050un)';
+    case 'billiger-de-cross-enen':
+      return 'Billiger.de Products (cross en-en, 80cc/050un)';
+    case 'billiger-de-cross-random':
+      return 'Billiger.de Products (cross random, 80cc/050un)';
     default:
       return 'WDC Block small';
   }

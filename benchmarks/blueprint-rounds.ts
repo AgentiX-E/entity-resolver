@@ -64,14 +64,22 @@ export const ROUNDS_DATASET_KINDS: readonly RoundsDatasetKind[] = [
   'billiger-de-unseen',
   'billiger-de-en-unseen',
   'billiger-de-valid',
+  'billiger-de-cross-deen',
+  'billiger-de-cross-ende',
+  'billiger-de-cross-enen',
+  'billiger-de-cross-random',
 ];
 
 /**
  * Billiger.de splits the arm reads, keyed by board kind.
  *
  * The benchmark (v1.1) publishes nine splits of corner-case ratio x unseen
- * ratio; `split` is the key the download script pins, `file` is the gzipped
- * JSON-lines file it writes under `benchmarks/datasets/billiger-de`. Every
+ * ratio plus the cross-language release of the 80cc/050un split in five
+ * language combinations (DE-DE, DE-EN, EN-DE, EN-EN and Mixed); `split` is
+ * the key the download script pins, `file` is the gzipped JSON-lines file it
+ * writes under `benchmarks/datasets/billiger-de`. The DE-DE file of the
+ * cross-language release is the existing `80cc050un` split, so only the four
+ * other combinations get a board. Every
  * split shares that directory, so the board kind selects the file rather
  * than the directory.
  */
@@ -82,7 +90,11 @@ export const BILLIGER_BOARDS: Readonly<
     | 'billiger-de-50cc'
     | 'billiger-de-unseen'
     | 'billiger-de-en-unseen'
-    | 'billiger-de-valid',
+    | 'billiger-de-valid'
+    | 'billiger-de-cross-deen'
+    | 'billiger-de-cross-ende'
+    | 'billiger-de-cross-enen'
+    | 'billiger-de-cross-random',
     { split: string; file: string }
   >
 > = {
@@ -97,6 +109,22 @@ export const BILLIGER_BOARDS: Readonly<
   'billiger-de-valid': {
     split: 'valid-80cc000un',
     file: 'products80cc20rnd000un_valid_small.json.gz',
+  },
+  'billiger-de-cross-deen': {
+    split: 'cross-de-en',
+    file: 'products80cc20rnd050un_gs_de_en.json.gz',
+  },
+  'billiger-de-cross-ende': {
+    split: 'cross-en-de',
+    file: 'products80cc20rnd050un_gs_en_de.json.gz',
+  },
+  'billiger-de-cross-enen': {
+    split: 'cross-en-en',
+    file: 'products80cc20rnd050un_gs_en_en.json.gz',
+  },
+  'billiger-de-cross-random': {
+    split: 'cross-random',
+    file: 'products80cc20rnd050un_gs_random.json.gz',
   },
 };
 

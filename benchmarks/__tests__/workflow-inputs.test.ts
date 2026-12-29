@@ -33,6 +33,10 @@ const ROUNDS_BOARDS = [
   'billiger-de-unseen',
   'billiger-de-en-unseen',
   'billiger-de-valid',
+  'billiger-de-cross-deen',
+  'billiger-de-cross-ende',
+  'billiger-de-cross-enen',
+  'billiger-de-cross-random',
 ] as const;
 
 function boardOptions(text: string): string[] {
@@ -79,6 +83,10 @@ describe('rule-distill-arm dispatch inputs', () => {
       'billiger-de-unseen',
       'billiger-de-en-unseen',
       'billiger-de-valid',
+      'billiger-de-cross-deen',
+      'billiger-de-cross-ende',
+      'billiger-de-cross-enen',
+      'billiger-de-cross-random',
     ] as const) {
       expect(workflow).toContain(`${board}) DATASET=${board} ;;`);
     }
@@ -98,7 +106,7 @@ describe('rule-distill-arm dispatch inputs', () => {
 
   it('downloads the Billiger.de split only for the Billiger boards', () => {
     expect(workflow).toContain(
-      "if: github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-50cc' || github.event.inputs.board == 'billiger-de-unseen' || github.event.inputs.board == 'billiger-de-en-unseen' || github.event.inputs.board == 'billiger-de-valid'",
+      "if: github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-50cc' || github.event.inputs.board == 'billiger-de-unseen' || github.event.inputs.board == 'billiger-de-en-unseen' || github.event.inputs.board == 'billiger-de-valid' || github.event.inputs.board == 'billiger-de-cross-deen' || github.event.inputs.board == 'billiger-de-cross-ende' || github.event.inputs.board == 'billiger-de-cross-enen' || github.event.inputs.board == 'billiger-de-cross-random'",
     );
     expect(workflow).toContain('python3 benchmarks/datasets/billiger-de/prepare.py "${SPLIT}"');
     expect(workflow).toContain('billiger-de-20cc) SPLIT=20cc050un ;;');
@@ -106,6 +114,10 @@ describe('rule-distill-arm dispatch inputs', () => {
     expect(workflow).toContain('billiger-de-unseen) SPLIT=80cc100un ;;');
     expect(workflow).toContain('billiger-de-en-unseen) SPLIT=en-80cc100un ;;');
     expect(workflow).toContain('billiger-de-valid) SPLIT=valid-80cc000un ;;');
+    expect(workflow).toContain('billiger-de-cross-deen) SPLIT=cross-de-en ;;');
+    expect(workflow).toContain('billiger-de-cross-ende) SPLIT=cross-en-de ;;');
+    expect(workflow).toContain('billiger-de-cross-enen) SPLIT=cross-en-en ;;');
+    expect(workflow).toContain('billiger-de-cross-random) SPLIT=cross-random ;;');
   });
 
   it('exposes the entity-round gate input and forwards it to the arm', () => {
