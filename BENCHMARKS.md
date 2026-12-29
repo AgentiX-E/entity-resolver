@@ -6541,9 +6541,9 @@ card reads below the similarity prompt.
   ran 62-66 min per cell (against 8 min for a lone cell): 72 concurrent
   provider requests saturate DeepSeek and inflate each request's latency about
   8x. Three cells at once finished in 7-9 min. Parallel dispatch still wins
-  over serial (6 x 8 = 48 min vs 64 min wall), and the four `requestFailed` /
-  `unparseable` replies out of 27,000 calls (0.015%) were scored neutral as
-  designed.
+  over serial (6 x 8 = 48 min vs 64 min wall), and the 15 neutral replies
+  (12 unparseable, 3 requestFailed) out of 40,419 calls (0.037%) were scored
+  neutral as designed.
 
 Reports:
 `benchmarks/output/wdc-products-pairwise-decision-anchored-seed-20261229-report.{json,md}`,
