@@ -67,6 +67,9 @@ describe('rule-distill-arm dispatch inputs', () => {
     // behind a board guard instead of paying the download on every dispatch.
     expect(workflow).toContain("if: github.event.inputs.board == 'wdc-block-m'");
     expect(workflow).toContain('python3 benchmarks/datasets/wdc-block-m/prepare.py');
+    expect(workflow).toContain(
+      'if [ "${BLUEPRINT_ROUNDS_BOARD}" = "wdc-block-m" ]; then EXTRA+=(--blueprint-rounds-include-labelled-records=1); fi',
+    );
   });
 
   it('exposes the entity-round gate input and forwards it to the arm', () => {

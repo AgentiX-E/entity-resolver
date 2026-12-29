@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
+  anchoredIndices,
   buildBlockingEvidence,
   contentRecord,
   dedupeCandidateLists,
@@ -1539,6 +1540,40 @@ describe('blueprintRoundsOptionsFromFlags', () => {
     }
     const again = buildMultiClassBoard(offers, positives, { negatives: 6, seed: 7 });
     expect(again.pairs).toEqual(board.pairs);
+  });
+
+  it('anchors a slice on the records the labelled pairs name', () => {
+    const rows = Array.from({ length: 10 }, (_, index) => ({ id: String(index) }));
+    const positions = anchoredIndices(rows, 4, new Set(['7', '9']));
+    expect(positions).toHaveLength(4);
+    const ids = positions.map((position) => rows[position]!.id);
+    expect(ids).toContain('7');
+    expect(ids).toContain('9');
+    expect(ids).toEqual([...new Set(ids)].sort((a, b) => Number(a) - Number(b)));
+    expect(() => anchoredIndices(rows, 0, new Set())).toThrow(/positive integer/);
+  });
+
+  it('keeps every record when the table fits in the slice', () => {
+    const rows = [{ id: 'a' }, { id: 'b' }];
+    expect(anchoredIndices(rows, 5, new Set(['b']))).toEqual([0, 1]);
+  });
+
+  it('parses the labelled-record anchor flag and defaults it off', () => {
+    expect(
+      blueprintRoundsOptionsFromFlags(
+        (name) =>
+          ({
+            'blueprint-rounds': '1',
+            'blueprint-rounds-include-labelled-records': '1',
+          })[name],
+        { DEEPSEEK_API_KEY: 'k' },
+      ),
+    ).toMatchObject({ includeLabelledRecords: true });
+    expect(
+      blueprintRoundsOptionsFromFlags((name) => (name === 'blueprint-rounds' ? '1' : undefined), {
+        DEEPSEEK_API_KEY: 'k',
+      }),
+    ).toMatchObject({ includeLabelledRecords: false });
   });
 
   it('rejects a multi-class mapping that names an unknown offer', () => {

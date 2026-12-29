@@ -314,6 +314,7 @@ export function blueprintRoundsOptionsFromFlags(
     ...(designRecords === undefined ? {} : { designRecords }),
     ...(designMaxTokens === undefined ? {} : { designMaxTokens }),
     ...(seed === undefined ? {} : { seed }),
+    includeLabelledRecords: toggle(readFlag, 'blueprint-rounds-include-labelled-records', false),
     recordRound: toggle(readFlag, 'blueprint-rounds-record-round', true),
     entityRound: toggle(readFlag, 'blueprint-rounds-entity-round', true),
     entityRoundGate: gateRaw,

@@ -71,6 +71,11 @@ export interface BlueprintRoundsArmOptions {
   readonly baseUrl?: string;
   /** Records kept per side (default: every record of both tables). */
   readonly recordsPerSide?: number;
+  /**
+   * Keep every record a labelled pair names in the corpus, then fill the
+   * slice with evenly spaced records (default off).
+   */
+  readonly includeLabelledRecords?: boolean;
   /** BM25 neighbours per record in the record round (default 20). */
   readonly neighbourK?: number;
   /** Candidate-list cap of both rounds (default 59). */
@@ -391,6 +396,36 @@ export function strideIndices(length: number, limit: number): number[] {
   if (length <= limit) return Array.from({ length }, (_, index) => index);
   const stride = length / limit;
   return Array.from({ length: limit }, (_, index) => Math.floor(index * stride));
+}
+
+/**
+ * Corpus positions of one table: every record a labelled pair names, then
+ * evenly spaced records until the slice is full.
+ *
+ * A plain stride slice of a very large table (Block medium: 5,000 x 200,000)
+ * misses almost every labelled pair — a 1,000-per-side slice held 4 of 4,500
+ * pairs. Anchoring the slice on the labelled endpoints keeps the whole test
+ * set in the corpus while the background still comes from the same stride.
+ */
+export function anchoredIndices(
+  rows: readonly Record<string, unknown>[],
+  limit: number,
+  requiredIds: ReadonlySet<string>,
+): number[] {
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new Error('anchoredIndices: limit must be a positive integer');
+  }
+  if (rows.length <= limit) return Array.from({ length: rows.length }, (_, index) => index);
+  const chosen = new Set<number>();
+  for (let index = 0; index < rows.length && chosen.size < limit; index++) {
+    const id = String(rows[index]!.id ?? index);
+    if (requiredIds.has(id)) chosen.add(index);
+  }
+  for (const position of strideIndices(rows.length, limit)) {
+    if (chosen.size >= limit) break;
+    chosen.add(position);
+  }
+  return [...chosen].sort((a, b) => a - b);
 }
 
 /** Union-find over integer ids with path compression and union by size. */
@@ -1061,8 +1096,14 @@ export async function runBlueprintRoundsArm(
   });
 
   // 1. Corpus: clean content records only, ids namespaced per side.
-  const leftPositions = strideIndices(left.length, options.recordsPerSide ?? left.length);
-  const rightPositions = strideIndices(right.length, options.recordsPerSide ?? right.length);
+  const leftLimit = options.recordsPerSide ?? left.length;
+  const rightLimit = options.recordsPerSide ?? right.length;
+  const leftPositions = options.includeLabelledRecords
+    ? anchoredIndices(left, leftLimit, new Set(labelledPairs.map((pair) => pair.leftId)))
+    : strideIndices(left.length, leftLimit);
+  const rightPositions = options.includeLabelledRecords
+    ? anchoredIndices(right, rightLimit, new Set(labelledPairs.map((pair) => pair.rightId)))
+    : strideIndices(right.length, rightLimit);
   const corpus: CorpusRecord[] = [];
   const corpusByKey = new Map<string, number>();
   for (const position of leftPositions) {
