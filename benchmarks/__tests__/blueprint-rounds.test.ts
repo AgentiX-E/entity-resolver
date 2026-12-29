@@ -650,6 +650,56 @@ describe('runBlueprintRoundsArm', () => {
     );
   });
 
+  it('stops before the first decision when the cost ceiling is already spent', async () => {
+    stubRounds();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      ...OPTIONS,
+      maxCostUSD: 0.0001,
+    });
+    expect(outcome.reading.recordRound.calls).toBe(0);
+    expect(outcome.reading.entityRound.calls).toBe(0);
+    expect(outcome.reading.stoppedForBudget).toBe(true);
+    expect(renderBlueprintRoundsMarkdown(outcome.reading)).toContain('stopped early: yes');
+  });
+
+  it('stops launching decisions once the estimated spend reaches the cost ceiling', async () => {
+    stubRounds();
+    const full = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, { ...OPTIONS });
+    expect(full.reading.recordRound.calls).toBeGreaterThan(1);
+    stubRounds();
+    const capped = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      ...OPTIONS,
+      maxCostUSD: 0.0003,
+    });
+    expect(capped.reading.recordRound.calls).toBe(1);
+    expect(capped.reading.recordRound.calls).toBeLessThan(full.reading.recordRound.calls);
+    expect(capped.reading.entityRound.calls).toBeLessThan(full.reading.entityRound.calls);
+    expect(capped.reading.stoppedForBudget).toBe(true);
+    expect(capped.reading.costUSD).toBeLessThan(full.reading.costUSD);
+  });
+
+  it('stops after a call whose reported usage overshoots the cost ceiling', async () => {
+    stubRoundsVariant({ usage: { prompt_tokens: 50000, completion_tokens: 50000 } });
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      ...OPTIONS,
+      maxCostUSD: 0.06,
+      concurrency: 1,
+    });
+    expect(outcome.reading.recordRound.calls).toBe(1);
+    expect(outcome.reading.entityRound.calls).toBe(0);
+    expect(outcome.reading.stoppedForBudget).toBe(true);
+    expect(outcome.reading.costUSD).toBeGreaterThan(0.06);
+  });
+
+  it('rejects a non-positive or non-finite cost ceiling', async () => {
+    stubRounds();
+    for (const maxCostUSD of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(
+        runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, { ...OPTIONS, maxCostUSD }),
+      ).rejects.toThrow(/maxCostUSD must be a positive number/);
+    }
+  });
+
   it('stops before the first call when the token budget cannot fit a prompt', async () => {
     stubRounds();
     const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
@@ -1144,6 +1194,31 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       { DEEPSEEK_API_KEY: 'k' },
     );
     expect(options).toMatchObject({ promptStyle: 'full', structuredCard: true });
+  });
+
+  it('parses the cost ceiling flag and rejects invalid values', () => {
+    expect(
+      blueprintRoundsOptionsFromFlags(
+        (name) =>
+          ({
+            'blueprint-rounds': '1',
+            'blueprint-rounds-max-cost-usd': '3.5',
+          })[name],
+        { DEEPSEEK_API_KEY: 'k' },
+      ),
+    ).toMatchObject({ maxCostUSD: 3.5 });
+    for (const raw of ['0', '-2', 'abc', 'Infinity']) {
+      expect(() =>
+        blueprintRoundsOptionsFromFlags(
+          (name) =>
+            ({
+              'blueprint-rounds': '1',
+              'blueprint-rounds-max-cost-usd': raw,
+            })[name],
+          { DEEPSEEK_API_KEY: 'k' },
+        ),
+      ).toThrow(/must be a positive number/);
+    }
   });
 
   it('parses the write-representative flag', () => {

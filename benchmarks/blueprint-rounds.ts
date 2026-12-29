@@ -44,6 +44,19 @@ function positiveInt(
   return value;
 }
 
+function positiveNumber(
+  readFlag: (name: string) => string | undefined,
+  name: string,
+): number | undefined {
+  const raw = readFlag(name);
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`--${name} must be a positive number, got "${raw}"`);
+  }
+  return value;
+}
+
 function toggle(
   readFlag: (name: string) => string | undefined,
   name: string,
@@ -81,6 +94,7 @@ export function blueprintRoundsOptionsFromFlags(
   const candidateCap = positiveInt(readFlag, 'blueprint-rounds-cap', undefined);
   const selectivity = positiveInt(readFlag, 'blueprint-rounds-selectivity', undefined);
   const tokenBudget = positiveInt(readFlag, 'blueprint-rounds-token-budget', undefined);
+  const maxCostUSD = positiveNumber(readFlag, 'blueprint-rounds-max-cost-usd');
   const concurrency = positiveInt(readFlag, 'blueprint-rounds-concurrency', undefined);
   const decisionMaxTokens = positiveInt(
     readFlag,
@@ -119,6 +133,7 @@ export function blueprintRoundsOptionsFromFlags(
     ...(candidateCap === undefined ? {} : { candidateCap }),
     ...(selectivity === undefined ? {} : { selectivity }),
     ...(tokenBudget === undefined ? {} : { tokenBudget }),
+    ...(maxCostUSD === undefined ? {} : { maxCostUSD }),
     ...(concurrency === undefined ? {} : { concurrency }),
     ...(decisionMaxTokens === undefined ? {} : { decisionMaxTokens }),
     ...(decisionMaxValueChars === undefined ? {} : { decisionMaxValueChars }),

@@ -89,6 +89,8 @@ on:
       blueprint_rounds_selectivity:
         description: 'Key strings held by more units than this are dropped'
         default: '50'
+      blueprint_rounds_max_cost_usd:
+        description: 'Hard USD spend ceiling of the two-round arm (estimated from the provider price list)'
       blueprint_rounds_token_budget:
         description: 'Hard token budget (prompt + completion) of the two-round arm'
         default: '40000000'
@@ -469,7 +471,8 @@ jobs:
       BLUEPRINT_ROUNDS_K: ${{ github.event.inputs.blueprint_rounds_k || '20' }}
       BLUEPRINT_ROUNDS_CAP: ${{ github.event.inputs.blueprint_rounds_cap || '59' }}
       BLUEPRINT_ROUNDS_SELECTIVITY: ${{ github.event.inputs.blueprint_rounds_selectivity || '50' }}
-      BLUEPRINT_ROUNDS_TOKEN_BUDGET: ${{ github.event.inputs.blueprint_rounds_token_budget || '40000000' }}
+      BLUEPRINT_ROUNDS_TOKEN_BUDGET: ${{ github.event.inputs.blueprint_rounds_token_budget || '16000000' }}
+      BLUEPRINT_ROUNDS_MAX_COST_USD: ${{ github.event.inputs.blueprint_rounds_max_cost_usd || '3.5' }}
       BLUEPRINT_ROUNDS_CONCURRENCY: ${{ github.event.inputs.blueprint_rounds_concurrency || '12' }}
       BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS: ${{ github.event.inputs.rule_distill_max_tokens || '3000' }}
       BLUEPRINT_ROUNDS_SEED: ${{ github.event.inputs.rule_distill_seed || '20261228' }}
@@ -524,7 +527,7 @@ jobs:
           esac
           EXTRA=()
           if [ -n "${BLUEPRINT_ROUNDS_RECORDS_PER_SIDE}" ]; then EXTRA+=(--blueprint-rounds-records-per-side="${BLUEPRINT_ROUNDS_RECORDS_PER_SIDE}"); fi
-          node --import tsx benchmarks/blueprint-rounds.ts             --blueprint-rounds=1             --blueprint-rounds-provider="${BLUEPRINT_ROUNDS_PROVIDER}"             --blueprint-rounds-model="${BLUEPRINT_ROUNDS_MODEL}"             --blueprint-rounds-k="${BLUEPRINT_ROUNDS_K}"             --blueprint-rounds-cap="${BLUEPRINT_ROUNDS_CAP}"             --blueprint-rounds-selectivity="${BLUEPRINT_ROUNDS_SELECTIVITY}"             --blueprint-rounds-token-budget="${BLUEPRINT_ROUNDS_TOKEN_BUDGET}"             --blueprint-rounds-concurrency="${BLUEPRINT_ROUNDS_CONCURRENCY}"             --blueprint-rounds-decision-max-value-chars="${VALUE_CHARS}"             --blueprint-rounds-prompt-style="${PROMPT_STYLE}"             --blueprint-rounds-code-hints="${CODE_HINTS}"             --blueprint-rounds-structured-card="${STRUCTURED_CARD}"             --blueprint-rounds-write-representative="${WRITE_REP}"             --blueprint-rounds-design-max-tokens="${BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS}"             --blueprint-rounds-seed="${BLUEPRINT_ROUNDS_SEED}"             --blueprint-rounds-entity-round="${ENTITY_ROUND}"             --blueprint-rounds-pair-dedupe="${PAIR_DEDUPE}"             "${EXTRA[@]}"
+          node --import tsx benchmarks/blueprint-rounds.ts             --blueprint-rounds=1             --blueprint-rounds-provider="${BLUEPRINT_ROUNDS_PROVIDER}"             --blueprint-rounds-model="${BLUEPRINT_ROUNDS_MODEL}"             --blueprint-rounds-k="${BLUEPRINT_ROUNDS_K}"             --blueprint-rounds-cap="${BLUEPRINT_ROUNDS_CAP}"             --blueprint-rounds-selectivity="${BLUEPRINT_ROUNDS_SELECTIVITY}"             --blueprint-rounds-token-budget="${BLUEPRINT_ROUNDS_TOKEN_BUDGET}"             --blueprint-rounds-max-cost-usd="${BLUEPRINT_ROUNDS_MAX_COST_USD}"             --blueprint-rounds-concurrency="${BLUEPRINT_ROUNDS_CONCURRENCY}"             --blueprint-rounds-decision-max-value-chars="${VALUE_CHARS}"             --blueprint-rounds-prompt-style="${PROMPT_STYLE}"             --blueprint-rounds-code-hints="${CODE_HINTS}"             --blueprint-rounds-structured-card="${STRUCTURED_CARD}"             --blueprint-rounds-write-representative="${WRITE_REP}"             --blueprint-rounds-design-max-tokens="${BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS}"             --blueprint-rounds-seed="${BLUEPRINT_ROUNDS_SEED}"             --blueprint-rounds-entity-round="${ENTITY_ROUND}"             --blueprint-rounds-pair-dedupe="${PAIR_DEDUPE}"             "${EXTRA[@]}"
 
       - name: Upload the two-round execution report
         uses: actions/upload-artifact@v7

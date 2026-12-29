@@ -54,6 +54,16 @@ export interface BlueprintRoundsArmOptions {
   readonly entityRound?: boolean;
   /** Hard ceiling on prompt + completion tokens of every call (default 30M). */
   readonly tokenBudget?: number;
+  /**
+   * Hard ceiling on the estimated USD spend of the whole run (default none).
+   *
+   * The token ceiling is blind to price: 30M tokens of a cached prompt and
+   * 30M tokens of an uncached one differ by an order of magnitude, and a
+   * multi-round arm multiplies the bill by the writes it asks for. This cap
+   * gates every launch on the provider's own price list, so a dispatch can
+   * never cost more than the operator named.
+   */
+  readonly maxCostUSD?: number;
   /** In-flight anchored decisions (default 12). */
   readonly concurrency?: number;
   /** Completion token cap per anchored decision (default 200). */
@@ -580,6 +590,12 @@ async function resolveTasks(
   tasks: readonly DecisionTask[],
   options: {
     readonly tokenBudget: number;
+    readonly maxCostUSD?: number;
+    readonly pricing: {
+      readonly inputPerMillionUsd: number;
+      readonly outputPerMillionUsd: number;
+      readonly cacheInputPerMillionUsd?: number;
+    };
     readonly concurrency: number;
     readonly maxTokens: number;
     readonly maxValueChars: number;
@@ -591,8 +607,22 @@ async function resolveTasks(
   const usage = emptyUsage();
   if (tasks.length === 0) return { usage };
   const budget = options.tokenBudget;
+  const maxCostUSD = options.maxCostUSD;
+  const pricing = options.pricing;
+  const accruedCost = (): number =>
+    maxCostUSD === undefined
+      ? 0
+      : (core.estimateCostUsd(
+          {
+            promptTokens: usage.promptTokens,
+            completionTokens: usage.completionTokens,
+            ...(usage.cacheHitTokens > 0 ? { cacheHitTokens: usage.cacheHitTokens } : {}),
+          },
+          pricing,
+        ) as number);
   let spent = usage.promptTokens + usage.completionTokens;
   let reserved = 0;
+  let reservedCost = 0;
   let next = 0;
   let stop = false;
   let fatalError: unknown;
@@ -611,14 +641,27 @@ async function resolveTasks(
         codeHints: options.codeHints,
         writeRepresentative: options.writeRepresentative === true,
       });
-      const estimate =
-        core.estimateTokens(prompt.system) + core.estimateTokens(prompt.user) + options.maxTokens;
+      const promptTokens = core.estimateTokens(prompt.system) + core.estimateTokens(prompt.user);
+      const estimate = promptTokens + options.maxTokens;
       if (spent + reserved + estimate > budget) {
         stop = true;
         usage.stoppedForBudget = true;
         return;
       }
+      // Price the projected call at the full input rate (no cache discount):
+      // a gate that assumes a discount can overspend when the prefix misses.
+      const projectedCost =
+        maxCostUSD === undefined
+          ? 0
+          : (promptTokens / 1_000_000) * pricing.inputPerMillionUsd +
+            (options.maxTokens / 1_000_000) * pricing.outputPerMillionUsd;
+      if (maxCostUSD !== undefined && accruedCost() + reservedCost + projectedCost > maxCostUSD) {
+        stop = true;
+        usage.stoppedForBudget = true;
+        return;
+      }
       reserved += estimate;
+      reservedCost += projectedCost;
       usage.calls += 1;
       try {
         const result = await core.resolveAnchoredCandidates(provider, {
@@ -635,6 +678,10 @@ async function resolveTasks(
         spent += result.usage.promptTokens + result.usage.completionTokens;
         if (result.parsed) usage.parsed += 1;
         task.onSelected(result.selected, result.representative);
+        if (maxCostUSD !== undefined && accruedCost() >= maxCostUSD) {
+          stop = true;
+          usage.stoppedForBudget = true;
+        }
       } catch (error) {
         usage.failed += 1;
         if (usage.failed >= 20 && usage.parsed === 0) {
@@ -643,6 +690,7 @@ async function resolveTasks(
         }
       } finally {
         reserved -= estimate;
+        reservedCost -= projectedCost;
       }
     }
   };
@@ -898,6 +946,10 @@ export async function runBlueprintRoundsArm(
   const candidateCap = options.candidateCap ?? 59;
   const selectivity = options.selectivity ?? 50;
   const tokenBudget = options.tokenBudget ?? 30_000_000;
+  const maxCostUSD = options.maxCostUSD;
+  if (maxCostUSD !== undefined && (!Number.isFinite(maxCostUSD) || maxCostUSD <= 0)) {
+    throw new Error('blueprint rounds arm: maxCostUSD must be a positive number');
+  }
   const concurrency = options.concurrency ?? 12;
   const writeRepresentative = options.writeRepresentative === true;
   const decisionMaxTokens = options.decisionMaxTokens ?? (writeRepresentative ? 400 : 200);
@@ -1040,6 +1092,8 @@ export async function runBlueprintRoundsArm(
   }
   const recordUsageRun = await resolveTasks(core, provider, identityCard, recordTasks, {
     tokenBudget,
+    ...(maxCostUSD === undefined ? {} : { maxCostUSD: Math.max(0, maxCostUSD - design1CostUSD) }),
+    pricing,
     concurrency,
     maxTokens: decisionMaxTokens,
     maxValueChars: decisionMaxValueChars,
@@ -1264,6 +1318,7 @@ export async function runBlueprintRoundsArm(
       });
     }
   }
+  const spentBeforeEntity = design1CostUSD + recordRound.costUSD + designCost.costUSD;
   const entityUsageRun = await resolveTasks(core, provider, identityCard, entityTasks, {
     tokenBudget: Math.max(
       0,
@@ -1273,6 +1328,10 @@ export async function runBlueprintRoundsArm(
         designUsage.promptTokens -
         designUsage.completionTokens,
     ),
+    ...(maxCostUSD === undefined
+      ? {}
+      : { maxCostUSD: Math.max(0, maxCostUSD - spentBeforeEntity) }),
+    pricing,
     concurrency,
     maxTokens: decisionMaxTokens,
     maxValueChars: decisionMaxValueChars,
@@ -1584,7 +1643,7 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
       `anchored prompt ${reading.anchoredPrompt.style} style with ${reading.anchoredPrompt.codeHints ? 'code signatures' : 'no code signatures'} and a ${reading.anchoredPrompt.maxValueChars}-character value cap; ` +
       `identity card ${reading.anchoredPrompt.cardStyle} style; ` +
       `record-round pair dedupe ${reading.pairDedupe ? 'on (each unordered pair decided once)' : 'off (each list decided independently)'}; ` +
-      `entity-round candidate lists rank by shared selective keys then by the maximum record-round BM25 score over member pairs (the paper's blocker-score tie-break); the token budget stopped early: ${reading.stoppedForBudget ? 'yes' : 'no'}; ` +
+      `entity-round candidate lists rank by shared selective keys then by the maximum record-round BM25 score over member pairs (the paper's blocker-score tie-break); the token or cost budget stopped early: ${reading.stoppedForBudget ? 'yes' : 'no'}; ` +
       `wall time ${(reading.wallMs / 1000).toFixed(1)} s.`,
   );
   lines.push('');

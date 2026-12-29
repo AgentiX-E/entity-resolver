@@ -6322,6 +6322,46 @@ and `...-card-seed-{20261231,20270101,20270102}-report.{json,md}`.
 Tests: `semantic-rounds.test.ts` (34 tests), `rule-distill.test.ts` (51),
 `blueprint-rounds.test.ts` (47); bench 43 files / 532 tests.
 
+### Cost ceilings for the two-round arm and the day's ledger (i151)
+
+The three iterations run on 2026-12-29 (GMT+8) — i148, i149 and i150 — spent
+$50.11 across 17 full WDC Block cells (283M prompt + 4.7M completion tokens,
+each cell 9,886 anchored decisions), a figure only visible after summing the
+per-report `costUSD` fields because every iteration reported its own cell and
+none reported the running total. The arm's only hard stop was a token budget
+whose default (40M) was ~2.5 cells wide, and which is blind to price: the same
+token count costs different amounts across providers and between cached and
+uncached prefixes. i151 adds the missing guardrail, with no change to any
+measured result.
+
+- **A spend ceiling priced from the provider's own rate card.**
+  `runBlueprintRoundsArm` takes `maxCostUSD` (CLI
+  `--blueprint-rounds-max-cost-usd`, workflow input
+  `blueprint_rounds_max_cost_usd`, default $3.5 in the workflow — one full cell
+  at deepseek-chat prices; the workflow's default token budget drops 40M → 16M).
+  Every launch is gated on the identity-card cost already spent plus the
+  in-flight reservations plus the projected cost of the next call, priced at
+  the full input rate — assuming a cache discount is how a gate overspends when
+  the prefix misses. After each completed call the accrued cost is recomputed
+  from reported usage and the round stops as soon as it reaches the ceiling; a
+  provider that bills more than the projection permits therefore cannot run
+  away. The stop is reported as `stoppedForBudget` (the same flag the token
+  ceiling sets) and the markdown protocol note now reads "token or cost budget
+  stopped early".
+- **Design calls are inside the ceiling.** The DesignRules cost is subtracted
+  before the record round, and the DesignKeys cost plus the record-round cost
+  before the entity round, so the ceiling bounds the whole run rather than one
+  round; a run whose ceiling is already spent at the identity card launches no
+  decision at all.
+- **Tests.** `blueprint-rounds.test.ts` (52 tests) covers a ceiling spent
+  before the first decision (0 record calls, 0 entity calls), a ceiling that
+  admits one record decision and stops the rest, a stub whose reported usage
+  overshoots the ceiling (stop taken after the call), and rejection of
+  non-positive or non-finite ceilings; the CLI reader parses the flag and
+  rejects `0`, `-2`, `abc` and `Infinity`. `blueprint-rounds-arm.ts` reads
+  99.84% statements / 99.18% branches / 100% functions / 100% lines (the only
+  uncovered branch is the pre-existing `fatalError` early return).
+
 ### Paper-protocol prompt parity: full anchored rules and the structured identity card (i149)
 
 The Blueprint paper's anchored-decision prompt (Appendix A.2) and identity card
