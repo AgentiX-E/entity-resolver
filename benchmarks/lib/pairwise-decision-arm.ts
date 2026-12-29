@@ -598,7 +598,9 @@ export async function runPairwiseDecisionArm(
         : { secondOpinionScore: pair.secondOpinionScore }),
     })),
     costPerThousandPairs:
-      scored.length === 0 ? 0 : ((costUSD + designCostUSD) / scored.length) * 1000,
+      scored.length === 0
+        ? 0
+        : ((costUSD + designCostUSD + escalationLedger.costUSD) / scored.length) * 1000,
     generatedAt,
     wallMs: Math.round(performance.now() - started),
   };
@@ -630,7 +632,7 @@ export function renderPairwiseDecisionMarkdown(reading: PairwiseDecisionReading)
         ]),
     `- Labelled pairs: ${reading.labelledPairs} (in slice ${reading.evaluatedPairs}, scored ${reading.sampledPairs}${reading.truncated ? ', sampled' : ''}, skipped ${reading.skippedPairs}); positives ${reading.positives}, negatives ${reading.negatives}`,
     `- Calls: ${reading.calls}; neutral: unparseable ${reading.neutral.unparseable}, circuit-open ${reading.neutral.circuitOpen}, request-failed ${reading.neutral.requestFailed}, declined ${reading.neutral.declined}`,
-    `- Tokens: ${reading.promptTokens} prompt + ${reading.completionTokens} completion; cost $${reading.costUSD.toFixed(6)} + design $${reading.designCostUSD.toFixed(6)}; $${reading.costPerThousandPairs.toFixed(4)} per 1,000 pairs`,
+    `- Tokens: ${reading.promptTokens} prompt + ${reading.completionTokens} completion; cost $${reading.costUSD.toFixed(6)} + design $${reading.designCostUSD.toFixed(6)}${reading.escalation === undefined ? '' : ` + escalation $${reading.escalationCostUSD.toFixed(6)}`}; $${reading.costPerThousandPairs.toFixed(4)} per 1,000 pairs`,
     `- Budget: estimated $${reading.estimatedCostUSD.toFixed(6)}; stopped for budget: ${reading.stoppedForBudget}`,
     `- Per-pair scores stored for threshold calibration: ${reading.scores.length}`,
     '',

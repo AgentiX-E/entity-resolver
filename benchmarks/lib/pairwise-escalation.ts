@@ -37,6 +37,15 @@ export interface EscalationStoredReading {
   readonly scores: readonly EscalatedScoreRow[];
 }
 
+/**
+ * Cut above every possible score: the "no escalation" candidate.
+ *
+ * The grid search includes it so the procedure can decide to drop the second
+ * opinion entirely; with ties resolved toward the higher cut, a board where
+ * escalation does not beat the primary reading keeps this candidate.
+ */
+export const ESCALATION_OFF_CUT = 1.01;
+
 /** A named escalation report, as loaded for calibration or as a test board. */
 export interface NamedEscalationReading {
   readonly name: string;
@@ -100,10 +109,12 @@ export function escalationPromotions(
 /**
  * The F1-maximising cut of the second-opinion grid on `rows`.
  *
- * The grid is scanned from the highest cut down and a point replaces the
- * incumbent only on a strict improvement, so a flat optimum resolves to the
- * conservative high cut. A row set without any second score has nothing to
- * cut and is a configuration error rather than an empty reading.
+ * Candidates are the 0.99..0.01 grid plus `ESCALATION_OFF_CUT`, scanned from
+ * the highest down, and a point replaces the incumbent only on a strict
+ * improvement, so a flat optimum resolves to the conservative high cut and an
+ * unhelpful second opinion resolves to "off". A row set without any second
+ * score has nothing to cut and is a configuration error rather than an empty
+ * reading.
  */
 export function bestEscalationThreshold(rows: readonly EscalatedScoreRow[]): EscalationChoice {
   if (rows.length === 0) {
@@ -115,13 +126,18 @@ export function bestEscalationThreshold(rows: readonly EscalatedScoreRow[]): Esc
     );
   }
   let best: EscalationChoice | undefined;
-  for (const threshold of [...CALIBRATION_THRESHOLD_GRID].reverse()) {
+  for (const threshold of [ESCALATION_OFF_CUT, ...[...CALIBRATION_THRESHOLD_GRID].reverse()]) {
     const confusion = escalationConfusion(rows, threshold);
     if (best === undefined || confusion.f1 > best.confusion.f1 + 1e-12) {
       best = { threshold, confusion };
     }
   }
   return best!;
+}
+
+/** The primary reading of `rows`: threshold 0.5, no second opinion. */
+export function primaryConfusion(rows: readonly EscalatedScoreRow[]): PairwiseConfusion {
+  return confusionAt(rows, 0.5);
 }
 
 /** One test board read at the fixed 0.5 cut and at the validation cut. */
@@ -133,8 +149,10 @@ export interface EscalationBoardRow {
   readonly positives: number;
   readonly escalated: number;
   readonly promotions: EscalationPromotions;
-  readonly atHalf: PairwiseConfusion;
+  /** The primary reading with no second opinion. */
+  readonly primary: PairwiseConfusion;
   readonly atCut: PairwiseConfusion;
+  /** F1 of the escalated reading minus the primary reading. */
   readonly deltaF1: number;
   /** Best cut on this board's own labels; reference upper bound, not shipped. */
   readonly oracle: EscalationChoice;
@@ -149,7 +167,8 @@ export interface PairwiseEscalationReport {
     readonly pairs: number;
     readonly positives: number;
     readonly escalated: number;
-    readonly atHalf: PairwiseConfusion;
+    /** The primary reading with no second opinion. */
+    readonly primary: PairwiseConfusion;
   };
   readonly boards: readonly EscalationBoardRow[];
   readonly generatedAt: string;
@@ -175,10 +194,10 @@ export function escalateFromValidation(
       escalated: escalatedIn(scores),
       threshold: chosen.threshold,
       confusion: chosen.confusion,
-      atHalf: escalationConfusion(scores, 0.5),
+      primary: primaryConfusion(scores),
     },
     boards: boards.map(({ name, reading }) => {
-      const atHalf = escalationConfusion(reading.scores, 0.5);
+      const primary = primaryConfusion(reading.scores);
       const atCut = escalationConfusion(reading.scores, chosen.threshold);
       return {
         name,
@@ -188,9 +207,9 @@ export function escalateFromValidation(
         positives: reading.scores.filter((row) => row.positive).length,
         escalated: escalatedIn(reading.scores),
         promotions: escalationPromotions(reading.scores, chosen.threshold),
-        atHalf,
+        primary,
         atCut,
-        deltaF1: atCut.f1 - atHalf.f1,
+        deltaF1: atCut.f1 - primary.f1,
         oracle: bestEscalationThreshold(reading.scores),
       };
     }),
@@ -257,14 +276,14 @@ export function renderPairwiseEscalationMarkdown(report: PairwiseEscalationRepor
     '',
     `- Validation split: ${v.name} (${v.dataset}, ${v.promptStyle}), ${v.pairs} pairs, ${v.positives} positives, ${v.escalated} escalated`,
     `- Rule: a pair whose second score clears the cut joins the escalated verdict; maximise F1 over the 0.01..0.99 grid; ties go to the higher cut`,
-    `- Chosen cut: ${v.threshold} (validation F1 ${pct(v.confusion.f1)} at the cut vs ${pct(v.atHalf.f1)} at 0.5)`,
+    `- Chosen cut: ${v.threshold === ESCALATION_OFF_CUT ? 'none (escalation off)' : v.threshold} (validation F1 ${pct(v.confusion.f1)} at the cut vs ${pct(v.primary.f1)} for the primary reading; the grid includes an "off" candidate)`,
     `- The chosen cut is applied unchanged to every test board; the oracle column is that board's own best cut, shown as an upper bound only`,
     '',
-    '| Test board | Style | Pairs | Escalated | P @0.5 | R @0.5 | F1 @0.5 | P @cut | R @cut | F1 @cut | Delta F1 | Promoted TP/FP | Oracle cut | Oracle F1 |',
+    '| Test board | Style | Pairs | Escalated | P @primary | R @primary | F1 @primary | P @cut | R @cut | F1 @cut | Delta F1 | Promoted TP/FP | Oracle cut | Oracle F1 |',
     '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |',
     ...report.boards.map(
       (board) =>
-        `| ${board.name} (${board.dataset}) | ${board.promptStyle} | ${board.pairs} | ${board.escalated} | ${pct(board.atHalf.precision)} | ${pct(board.atHalf.recall)} | ${pct(board.atHalf.f1)} | ${pct(board.atCut.precision)} | ${pct(board.atCut.recall)} | ${pct(board.atCut.f1)} | ${board.deltaF1 >= 0 ? '+' : ''}${pct(board.deltaF1)} | ${board.promotions.promotedTruePositive}/${board.promotions.promotedFalsePositive} | ${board.oracle.threshold} | ${pct(board.oracle.confusion.f1)} |`,
+        `| ${board.name} (${board.dataset}) | ${board.promptStyle} | ${board.pairs} | ${board.escalated} | ${pct(board.primary.precision)} | ${pct(board.primary.recall)} | ${pct(board.primary.f1)} | ${pct(board.atCut.precision)} | ${pct(board.atCut.recall)} | ${pct(board.atCut.f1)} | ${board.deltaF1 >= 0 ? '+' : ''}${pct(board.deltaF1)} | ${board.promotions.promotedTruePositive}/${board.promotions.promotedFalsePositive} | ${board.oracle.threshold === ESCALATION_OFF_CUT ? 'off' : board.oracle.threshold} | ${pct(board.oracle.confusion.f1)} |`,
     ),
     '',
     `Generated ${report.generatedAt}.`,

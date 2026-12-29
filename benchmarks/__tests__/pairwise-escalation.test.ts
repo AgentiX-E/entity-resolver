@@ -4,10 +4,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   bestEscalationThreshold,
+  ESCALATION_OFF_CUT,
   escalateFromValidation,
   escalationConfusion,
   escalationPromotions,
   parseEscalationReport,
+  primaryConfusion,
   renderPairwiseEscalationMarkdown,
   type EscalatedScoreRow,
 } from '../lib/pairwise-escalation.js';
@@ -103,13 +105,14 @@ describe('bestEscalationThreshold', () => {
     expect(best.confusion.f1).toBe(1);
   });
 
-  it('leaves the cut at the grid top when no second score helps', () => {
-    // The second opinion adds only false positives, so the best cut is the
-    // highest one, which nobody clears.
-    const scores = [row(0, false, false, 0.5), row(0, true, false, undefined)];
+  it('turns escalation off when no second score helps', () => {
+    // The primary reading is already perfect; the second opinion adds only
+    // false positives, so every cut ties at F1 0 and the off candidate wins.
+    const scores = [row(1, true, false, 0.5), row(0, false, false, 0.5)];
+    expect(primaryConfusion(scores).f1).toBe(1);
     const best = bestEscalationThreshold(scores);
-    expect(best.threshold).toBe(0.99);
-    expect(best.confusion.f1).toBe(0);
+    expect(best.threshold).toBe(ESCALATION_OFF_CUT);
+    expect(best.confusion.f1).toBe(1);
   });
 
   it('rejects an empty list and a report with no second-opinion scores', () => {
@@ -149,9 +152,9 @@ describe('escalateFromValidation', () => {
     const report = escalateFromValidation(validation, [testBoard], '2026-12-30T00:00:00.000Z');
     expect(report.validation.threshold).toBe(0.99);
     expect(report.validation.escalated).toBe(4);
-    expect(report.validation.atHalf.f1).toBeCloseTo(1);
+    expect(report.validation.primary.f1).toBeCloseTo(2 / 3);
     expect(report.boards[0]!.atCut).toMatchObject({ tp: 1, fp: 0, fn: 0, tn: 2 });
-    expect(report.boards[0]!.atHalf).toMatchObject({ tp: 1, fp: 1 });
+    expect(report.boards[0]!.primary).toMatchObject({ tp: 0, fp: 0, fn: 1, tn: 2 });
     expect(report.boards[0]!.atCut.f1).toBe(1);
     expect(report.boards[0]!.deltaF1).toBeGreaterThan(0);
     expect(report.boards[0]!.escalated).toBe(3);
