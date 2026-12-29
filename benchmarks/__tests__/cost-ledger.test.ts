@@ -6,6 +6,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import {
   readLedgerEntries,
   renderLedger,
+  runLedgerCli,
   summariseLedger,
   type LedgerEntry,
 } from '../cost-ledger.js';
@@ -152,5 +153,38 @@ describe('renderLedger', () => {
       },
     ]);
     expect(renderLedger(ledger, '2027-01-01')).toContain('total         0    0.000000');
+  });
+});
+
+describe('runLedgerCli', () => {
+  it('renders a directory given on the command line and filters from --since', () => {
+    const directory = tempDir();
+    writeFileSync(
+      join(directory, 'a.json'),
+      JSON.stringify({
+        costUSD: 2,
+        promptTokens: 10,
+        completionTokens: 2,
+        generatedAt: '2026-12-29T01:00:00.000Z',
+      }),
+    );
+    writeFileSync(
+      join(directory, 'b.json'),
+      JSON.stringify({
+        costUSD: 3,
+        promptTokens: 20,
+        completionTokens: 4,
+        generatedAt: '2026-12-30T01:00:00.000Z',
+      }),
+    );
+    const full = runLedgerCli([`--dir=${directory}`]);
+    expect(full).toContain('total         2    5.000000');
+    const filtered = runLedgerCli([`--dir=${directory}`, '--since=2026-12-30']);
+    expect(filtered).not.toContain('2026-12-29');
+    expect(filtered).toContain('total         1    3.000000');
+  });
+
+  it('reads the default output directory when --dir is absent', () => {
+    expect(runLedgerCli([])).toContain('total');
   });
 });

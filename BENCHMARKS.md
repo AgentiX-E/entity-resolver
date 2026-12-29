@@ -6353,6 +6353,17 @@ measured result.
   before the entity round, so the ceiling bounds the whole run rather than one
   round; a run whose ceiling is already spent at the identity card launches no
   decision at all.
+- **The next paid cell is one flag away: WDC Products.** The arm read WDC
+  Block's file layout only (`tableA.csv` / `tableB.csv` / `test.csv`, pair
+  columns `ltable_id` / `rtable_id`). `--blueprint-rounds-dataset=wdc-products`
+  (workflow: `board=wdc-products`) reads `left.csv` / `right.csv` /
+  `labeled_pairs.csv` keyed `id_left` / `id_right` through the same arm; the
+  reading records `dataset`, the title reads "WDC Products" and the default
+  report path is `wdc-products-blueprint-rounds-report`. Both boards carry
+  `brand`, `title` and `description`, so no field mapping is involved. A
+  Products run is ~1,990 records rather than 5,000 × 5,000 — roughly a third
+  of a Block cell — so the second-board check can be dispatched under the same
+  $3.5 ceiling.
 - **A ledger, so a day's total is one command.** Each run stamps
   `generatedAt` (UTC) into its reading and its markdown now prints
   `generated at ...`; `benchmarks/cost-ledger.ts` scans every report in
@@ -6361,16 +6372,18 @@ measured result.
   $69.46 on 2026-12-28 UTC and 5 runs / $15.85 on 2026-12-29 UTC — the same
   shift that made the i148–i150 spend look like three small per-iteration
   numbers until summed.
-- **Tests.** `blueprint-rounds.test.ts` (53 tests) covers a ceiling spent
+- **Tests.** `blueprint-rounds.test.ts` (57 tests) covers a ceiling spent
   before the first decision (0 record calls, 0 entity calls), a ceiling that
   admits one record decision and stops the rest, a stub whose reported usage
   overshoots the ceiling (stop taken after the call), and rejection of
   non-positive or non-finite ceilings; the CLI reader parses the flag and
-  rejects `0`, `-2`, `abc` and `Infinity`. `cost-ledger.test.ts` (6 tests)
+  rejects `0`, `-2`, `abc` and `Infinity`, and the WDC Products layout (pair
+  parsing for both boards, dataset flag validation, the Products title).
+  `cost-ledger.test.ts` (8 tests)
   covers day grouping, empty ledgers, report scanning (a missing timestamp
   falls back to the file mtime, non-report JSON and broken JSON are skipped),
   token defaults and the `--since` filter. `blueprint-rounds-arm.ts` reads
-  99.84% statements / 99.18% branches / 100% functions / 100% lines (the only
+  99.84% statements / 99.19% branches / 100% functions / 100% lines (the only
   uncovered branch is the pre-existing `fatalError` early return).
 
 ### Paper-protocol prompt parity: full anchored rules and the structured identity card (i149)

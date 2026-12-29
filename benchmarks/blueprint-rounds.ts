@@ -22,7 +22,59 @@ import {
 
 const HERE = new URL('.', import.meta.url).pathname;
 const OUTPUT_DIR = resolve(HERE, 'output');
-const DEFAULT_DATASET_DIR = resolve(HERE, 'datasets', 'wdc-block-s');
+
+export type RoundsDatasetKind = 'wdc-block-s' | 'wdc-products';
+
+export interface RoundsDatasetLayout {
+  readonly leftFile: string;
+  readonly rightFile: string;
+  readonly pairsFile: string;
+  readonly leftIdField: string;
+  readonly rightIdField: string;
+}
+
+/**
+ * File names and pair columns of each board the two-round arm reads.
+ *
+ * WDC Block publishes two whole tables (`tableA.csv` / `tableB.csv`) and a
+ * pair split (`test.csv`) keyed `ltable_id` / `rtable_id`; WDC Products
+ * publishes `left.csv` / `right.csv` and `labeled_pairs.csv` keyed `id_left` /
+ * `id_right`. Both carry `brand`, `title` and `description`, so the arm runs
+ * on either without a field mapping.
+ */
+export function roundsDatasetLayout(kind: RoundsDatasetKind): RoundsDatasetLayout {
+  if (kind === 'wdc-products') {
+    return {
+      leftFile: 'left.csv',
+      rightFile: 'right.csv',
+      pairsFile: 'labeled_pairs.csv',
+      leftIdField: 'id_left',
+      rightIdField: 'id_right',
+    };
+  }
+  return {
+    leftFile: 'tableA.csv',
+    rightFile: 'tableB.csv',
+    pairsFile: 'test.csv',
+    leftIdField: 'ltable_id',
+    rightIdField: 'rtable_id',
+  };
+}
+
+/** Labelled pairs of a board, dropping unlabelled rows. */
+export function parseRoundsLabelledPairs(
+  kind: RoundsDatasetKind,
+  rows: readonly Record<string, string>[],
+): { leftId: string; rightId: string; positive: boolean }[] {
+  const layout = roundsDatasetLayout(kind);
+  return rows
+    .filter((row) => row.label === '0' || row.label === '1')
+    .map((row) => ({
+      leftId: String(row[layout.leftIdField]),
+      rightId: String(row[layout.rightIdField]),
+      positive: row.label === '1',
+    }));
+}
 
 function flag(name: string): string | undefined {
   const prefix = `--${name}=`;
@@ -117,6 +169,12 @@ export function blueprintRoundsOptionsFromFlags(
       `--blueprint-rounds-prompt-style must be plain, codes or full, got "${promptStyleRaw}"`,
     );
   }
+  const datasetRaw = readFlag('blueprint-rounds-dataset') ?? 'wdc-block-s';
+  if (datasetRaw !== 'wdc-block-s' && datasetRaw !== 'wdc-products') {
+    throw new Error(
+      `--blueprint-rounds-dataset must be wdc-block-s or wdc-products, got "${datasetRaw}"`,
+    );
+  }
   const designRecords = positiveInt(readFlag, 'blueprint-rounds-design-records', undefined);
   const designMaxTokens = positiveInt(readFlag, 'blueprint-rounds-design-max-tokens', undefined);
   const seed = positiveInt(readFlag, 'blueprint-rounds-seed', undefined);
@@ -128,6 +186,7 @@ export function blueprintRoundsOptionsFromFlags(
     provider,
     model,
     ...(baseUrl === undefined ? {} : { baseUrl }),
+    dataset: datasetRaw,
     ...(recordsPerSide === undefined ? {} : { recordsPerSide }),
     ...(neighbourK === undefined ? {} : { neighbourK }),
     ...(candidateCap === undefined ? {} : { candidateCap }),
@@ -153,25 +212,30 @@ export function blueprintRoundsOptionsFromFlags(
 async function main(): Promise<void> {
   const options = blueprintRoundsOptionsFromFlags();
   if (options === undefined) throw new Error('--blueprint-rounds=1 is required');
+  const dataset = options.dataset ?? 'wdc-block-s';
+  const layout = roundsDatasetLayout(dataset);
   const datasetDir =
-    flag('data-dir') === undefined ? DEFAULT_DATASET_DIR : resolve(flag('data-dir')!);
-  const left = loadCsvViaPython(resolve(datasetDir, 'tableA.csv'), 'utf-8');
-  const right = loadCsvViaPython(resolve(datasetDir, 'tableB.csv'), 'utf-8');
-  const test = loadCsvViaPython(resolve(datasetDir, 'test.csv'), 'utf-8') as Array<
+    flag('data-dir') === undefined
+      ? resolve(HERE, 'datasets', dataset)
+      : resolve(flag('data-dir')!);
+  const left = loadCsvViaPython(resolve(datasetDir, layout.leftFile), 'utf-8');
+  const right = loadCsvViaPython(resolve(datasetDir, layout.rightFile), 'utf-8');
+  const rows = loadCsvViaPython(resolve(datasetDir, layout.pairsFile), 'utf-8') as Array<
     Record<string, string>
   >;
-  const labelledPairs = test
-    .filter((row) => row.label === '0' || row.label === '1')
-    .map((row) => ({
-      leftId: String(row.ltable_id),
-      rightId: String(row.rtable_id),
-      positive: row.label === '1',
-    }));
+  const labelledPairs = parseRoundsLabelledPairs(dataset, rows);
   if (!labelledPairs.some((pair) => pair.positive)) {
-    throw new Error(`no labelled positives in ${datasetDir}/test.csv`);
+    throw new Error(`no labelled positives in ${datasetDir}/${layout.pairsFile}`);
   }
   const outcome = await runBlueprintRoundsArm(left, right, labelledPairs, options);
-  const out = flag('out') ?? resolve(OUTPUT_DIR, 'wdc-block-blueprint-rounds-report');
+  const out =
+    flag('out') ??
+    resolve(
+      OUTPUT_DIR,
+      dataset === 'wdc-products'
+        ? 'wdc-products-blueprint-rounds-report'
+        : 'wdc-block-blueprint-rounds-report',
+    );
   mkdirSync(resolve(out, '..'), { recursive: true });
   writeFileSync(`${out}.json`, `${JSON.stringify(outcome.reading, null, 2)}\n`, 'utf8');
   const markdown = renderBlueprintRoundsMarkdown(outcome.reading);

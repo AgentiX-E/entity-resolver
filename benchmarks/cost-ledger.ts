@@ -126,12 +126,18 @@ export function renderLedger(ledger: Ledger, since?: string): string {
   return lines.join('\n');
 }
 
-function flag(name: string): string | undefined {
+function flag(argv: readonly string[], name: string): string | undefined {
   const prefix = `--${name}=`;
-  return process.argv.find((arg) => arg.startsWith(prefix))?.slice(prefix.length);
+  return argv.find((arg) => arg.startsWith(prefix))?.slice(prefix.length);
+}
+
+/** Read a directory (default `benchmarks/output`) and render its ledger. */
+export function runLedgerCli(argv: readonly string[] = []): string {
+  const dirFlag = flag(argv, 'dir');
+  const directory = dirFlag === undefined ? OUTPUT_DIR : resolve(dirFlag);
+  return renderLedger(summariseLedger(readLedgerEntries(directory)), flag(argv, 'since'));
 }
 
 if (process.argv[1]?.endsWith('cost-ledger.ts')) {
-  const directory = flag('dir') === undefined ? OUTPUT_DIR : resolve(flag('dir')!);
-  console.log(renderLedger(summariseLedger(readLedgerEntries(directory)), flag('since')));
+  console.log(runLedgerCli(process.argv.slice(2)));
 }

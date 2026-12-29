@@ -39,6 +39,8 @@ export const ROUNDS_DESCRIPTION_CHARS = 200;
 
 export interface BlueprintRoundsArmOptions {
   readonly apiKey: string;
+  /** Board the run reads, used for the report title only (default `wdc-block-s`). */
+  readonly dataset?: 'wdc-block-s' | 'wdc-products';
   readonly provider?: 'deepseek' | 'zhipu';
   readonly model?: string;
   readonly baseUrl?: string;
@@ -277,6 +279,8 @@ export interface BlueprintRoundsReading {
   readonly costUSD: number;
   readonly design1CostUSD: number;
   readonly stoppedForBudget: boolean;
+  /** Board this run read (`wdc-block-s` or `wdc-products`). */
+  readonly dataset: 'wdc-block-s' | 'wdc-products';
   /** UTC start time of this run, so a ledger can place the cost on a day. */
   readonly generatedAt: string;
   readonly wallMs: number;
@@ -948,6 +952,7 @@ export async function runBlueprintRoundsArm(
   const candidateCap = options.candidateCap ?? 59;
   const selectivity = options.selectivity ?? 50;
   const tokenBudget = options.tokenBudget ?? 30_000_000;
+  const dataset = options.dataset ?? 'wdc-block-s';
   const maxCostUSD = options.maxCostUSD;
   if (maxCostUSD !== undefined && (!Number.isFinite(maxCostUSD) || maxCostUSD <= 0)) {
     throw new Error('blueprint rounds arm: maxCostUSD must be a positive number');
@@ -1537,6 +1542,7 @@ export async function runBlueprintRoundsArm(
     design1CostUSD,
     stoppedForBudget:
       recordUsageRun.usage.stoppedForBudget || entityUsageRun.usage.stoppedForBudget,
+    dataset,
     generatedAt,
     wallMs: performance.now() - started,
   };
@@ -1546,7 +1552,9 @@ export async function runBlueprintRoundsArm(
 /** Render the two-round execution reading as Markdown. */
 export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): string {
   const lines: string[] = [];
-  lines.push('# Blueprint execution rounds — WDC Block small');
+  lines.push(
+    `# Blueprint execution rounds — ${reading.dataset === 'wdc-products' ? 'WDC Products' : 'WDC Block small'}`,
+  );
   lines.push('');
   lines.push(
     `Identity card (DesignRules, one hosted call over ${Math.min(reading.corpusRecords, 400)} pseudonymized records, $${reading.design1CostUSD.toFixed(6)}): ${reading.identityCard}`,

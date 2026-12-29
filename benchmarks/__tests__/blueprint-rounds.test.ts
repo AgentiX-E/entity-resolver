@@ -22,7 +22,11 @@ import {
   type EntityMergeEdge,
   type RecordMergeEdge,
 } from '../lib/blueprint-rounds-arm.js';
-import { blueprintRoundsOptionsFromFlags } from '../blueprint-rounds.js';
+import {
+  blueprintRoundsOptionsFromFlags,
+  parseRoundsLabelledPairs,
+  roundsDatasetLayout,
+} from '../blueprint-rounds.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -691,6 +695,18 @@ describe('runBlueprintRoundsArm', () => {
     expect(outcome.reading.costUSD).toBeGreaterThan(0.06);
   });
 
+  it('titles a WDC Products run as WDC Products', async () => {
+    stubRounds();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      ...OPTIONS,
+      dataset: 'wdc-products',
+    });
+    expect(outcome.reading.dataset).toBe('wdc-products');
+    const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
+    expect(markdown).toContain('# Blueprint execution rounds — WDC Products');
+    expect(markdown).not.toContain('WDC Block small');
+  });
+
   it('stamps the run with a UTC start time and prints it in the report', async () => {
     stubRounds();
     const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, { ...OPTIONS });
@@ -1204,6 +1220,76 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       { DEEPSEEK_API_KEY: 'k' },
     );
     expect(options).toMatchObject({ promptStyle: 'full', structuredCard: true });
+  });
+
+  it('parses the dataset flag and rejects unknown boards', () => {
+    expect(
+      blueprintRoundsOptionsFromFlags(
+        (name) =>
+          name === 'blueprint-rounds'
+            ? '1'
+            : name === 'blueprint-rounds-dataset'
+              ? 'wdc-products'
+              : undefined,
+        { DEEPSEEK_API_KEY: 'k' },
+      ),
+    ).toMatchObject({ dataset: 'wdc-products' });
+    expect(
+      blueprintRoundsOptionsFromFlags((name) => (name === 'blueprint-rounds' ? '1' : undefined), {
+        DEEPSEEK_API_KEY: 'k',
+      }),
+    ).toMatchObject({ dataset: 'wdc-block-s' });
+    expect(() =>
+      blueprintRoundsOptionsFromFlags(
+        (name) =>
+          name === 'blueprint-rounds'
+            ? '1'
+            : name === 'blueprint-rounds-dataset'
+              ? 'wdc-block-m'
+              : undefined,
+        { DEEPSEEK_API_KEY: 'k' },
+      ),
+    ).toThrow(/wdc-block-s or wdc-products/);
+  });
+
+  it('maps each board to its files and pair columns', () => {
+    expect(roundsDatasetLayout('wdc-block-s')).toEqual({
+      leftFile: 'tableA.csv',
+      rightFile: 'tableB.csv',
+      pairsFile: 'test.csv',
+      leftIdField: 'ltable_id',
+      rightIdField: 'rtable_id',
+    });
+    expect(roundsDatasetLayout('wdc-products')).toEqual({
+      leftFile: 'left.csv',
+      rightFile: 'right.csv',
+      pairsFile: 'labeled_pairs.csv',
+      leftIdField: 'id_left',
+      rightIdField: 'id_right',
+    });
+  });
+
+  it('reads labelled pairs for both boards and drops unlabelled rows', () => {
+    expect(
+      parseRoundsLabelledPairs('wdc-block-s', [
+        { ltable_id: '7', rtable_id: '9', label: '1' },
+        { ltable_id: '7', rtable_id: '8', label: '0' },
+        { ltable_id: '7', rtable_id: '10', label: '' },
+      ]),
+    ).toEqual([
+      { leftId: '7', rightId: '9', positive: true },
+      { leftId: '7', rightId: '8', positive: false },
+    ]);
+    expect(
+      parseRoundsLabelledPairs('wdc-products', [
+        { id_left: 'L1', id_right: 'R2', label: '0' },
+        { id_left: 'L1', id_right: 'R3', label: '1' },
+        { id_left: 'L1', id_right: 'R4', label: 'unknown' },
+      ]),
+    ).toEqual([
+      { leftId: 'L1', rightId: 'R2', positive: false },
+      { leftId: 'L1', rightId: 'R3', positive: true },
+    ]);
   });
 
   it('parses the cost ceiling flag and rejects invalid values', () => {
