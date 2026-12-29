@@ -430,3 +430,151 @@ describe('cross-lingual prompt note', () => {
     expect(blueprintRoundsOptionsFromFlags((n) => on[n], env)?.pairwiseCrossLingual).toBe(true);
   });
 });
+
+describe('second-opinion escalation', () => {
+  const env = { DEEPSEEK_API_KEY: 'k' };
+
+  it('asks the second framing only about the primary-negative pairs', async () => {
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: string }) => {
+      const body = JSON.parse(init?.body ?? '{}') as { messages: { content: string }[] };
+      const prompt = body.messages.map((message) => message.content).join('\n');
+      prompts.push(prompt);
+      if (prompt.includes('CONFLICTS')) return OK(0.2);
+      return OK(prompt.includes('Zenith') ? 0.1 : 0.9);
+    });
+    const outcome = await runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, {
+      apiKey: 'k',
+      dataset: 'billiger-de',
+      promptStyle: 'rule-guided',
+      escalation: 'conflict',
+      concurrency: 2,
+    });
+    const reading = outcome.reading;
+    // Two primary prompts plus one escalation prompt, for the one negative pair.
+    expect(prompts).toHaveLength(3);
+    expect(prompts.filter((prompt) => prompt.includes('CONFLICTS'))).toHaveLength(1);
+    expect(reading.escalation).toBe('conflict');
+    expect(reading.escalationOn).toBe('negative');
+    expect(reading.escalatedPairs).toBe(1);
+    expect(reading.escalationCalls).toBe(1);
+    expect(reading.calls).toBe(2);
+    expect(reading.escalationCostUSD).toBeGreaterThan(0);
+    expect(reading.costUSD).toBeGreaterThan(0);
+    expect(reading.scores[0]!.secondOpinionScore).toBeUndefined();
+    expect(reading.scores[1]!.secondOpinionScore).toBeCloseTo(0.2);
+    expect(reading.escalationNeutral).toEqual({
+      unparseable: 0,
+      circuitOpen: 0,
+      requestFailed: 0,
+      declined: 0,
+    });
+    expect(renderPairwiseDecisionMarkdown(reading)).toContain(
+      'Escalation: `conflict` asked of the primary `negative` pairs only — 1 pairs, 1 calls',
+    );
+  });
+
+  it('escalates only the pairs whose two record orders disagree', async () => {
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: string }) => {
+      const body = JSON.parse(init?.body ?? '{}') as { messages: { content: string }[] };
+      const prompt = body.messages.map((message) => message.content).join('\n');
+      prompts.push(prompt);
+      if (prompt.includes('CONFLICTS')) return OK(1);
+      // Forward order of the l1/r2 pair reads Acme first, swapped reads Zenith first.
+      const acme = prompt.indexOf('Acme');
+      const zenith = prompt.indexOf('Zenith');
+      return OK(acme < zenith ? 0.9 : 0.1);
+    });
+    const outcome = await runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, {
+      apiKey: 'k',
+      dataset: 'billiger-de',
+      promptStyle: 'rule-guided',
+      bidirectional: true,
+      escalation: 'conflict',
+      escalationOn: 'disagreement',
+      concurrency: 1,
+      maxPairs: 2,
+    });
+    const reading = outcome.reading;
+    // The identical-record pair agrees in both orders; the cross pair disagrees.
+    expect(reading.escalatedPairs).toBe(1);
+    expect(reading.escalationCalls).toBe(1);
+    const second = reading.scores.filter((row) => row.secondOpinionScore !== undefined);
+    expect(second).toHaveLength(1);
+    expect(second[0]!.secondOpinionScore).toBe(1);
+    expect(reading.scores.find((row) => row.score === 0.5)!.secondOpinionScore).toBe(1);
+  });
+
+  it('records a neutral second answer without replacing the primary verdict', async () => {
+    vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: string }) => {
+      const body = JSON.parse(init?.body ?? '{}') as { messages: { content: string }[] };
+      const prompt = body.messages.map((message) => message.content).join('\n');
+      if (!prompt.includes('CONFLICTS')) return OK(prompt.includes('Zenith') ? 0.1 : 0.9);
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'no json' } }] }), {
+        status: 200,
+      });
+    });
+    const outcome = await runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, {
+      apiKey: 'k',
+      dataset: 'billiger-de',
+      promptStyle: 'rule-guided',
+      escalation: 'conflict',
+      concurrency: 2,
+    });
+    const reading = outcome.reading;
+    expect(reading.escalationNeutral.unparseable).toBe(1);
+    expect(reading.scores[1]!.secondOpinionScore).toBeUndefined();
+    expect(reading.confusion).toMatchObject({ tp: 1, tn: 1 });
+  });
+
+  it('rejects an unknown framing, an unknown policy and disagreement without bidirectional', async () => {
+    const base = { apiKey: 'k', dataset: 'billiger-de' as const };
+    await expect(
+      runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, { ...base, escalation: 'bogus' as never }),
+    ).rejects.toThrow(/escalation must be/);
+    await expect(
+      runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, { ...base, escalationOn: 'bogus' as never }),
+    ).rejects.toThrow(/escalationOn must be/);
+    await expect(
+      runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, { ...base, escalationOn: 'disagreement' }),
+    ).rejects.toThrow(/requires bidirectional/);
+  });
+
+  it('parses the escalation flags and rejects a bad framing or policy', () => {
+    const base: Record<string, string> = {
+      'blueprint-rounds': '1',
+      'blueprint-rounds-protocol': 'pairwise',
+    };
+    expect(
+      blueprintRoundsOptionsFromFlags((n) => base[n], env)?.pairwiseEscalation,
+    ).toBeUndefined();
+    const on: Record<string, string> = {
+      ...base,
+      'blueprint-rounds-pairwise-escalation': 'conflict',
+      'blueprint-rounds-pairwise-escalation-on': 'disagreement',
+    };
+    const options = blueprintRoundsOptionsFromFlags((n) => on[n], env);
+    expect(options?.pairwiseEscalation).toBe('conflict');
+    expect(options?.pairwiseEscalationOn).toBe('disagreement');
+    const defaults: Record<string, string> = {
+      ...base,
+      'blueprint-rounds-pairwise-escalation': 'conflict',
+    };
+    expect(blueprintRoundsOptionsFromFlags((n) => defaults[n], env)?.pairwiseEscalationOn).toBe(
+      'negative',
+    );
+    expect(() =>
+      blueprintRoundsOptionsFromFlags(
+        (n) => ({ ...base, 'blueprint-rounds-pairwise-escalation': 'bogus' })[n],
+        env,
+      ),
+    ).toThrow(/--blueprint-rounds-pairwise-escalation must be/);
+    expect(() =>
+      blueprintRoundsOptionsFromFlags(
+        (n) => ({ ...base, 'blueprint-rounds-pairwise-escalation-on': 'bogus' })[n],
+        env,
+      ),
+    ).toThrow(/--blueprint-rounds-pairwise-escalation-on must be/);
+  });
+});

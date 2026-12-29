@@ -70,6 +70,16 @@ export interface PairwiseDecisionArmOptions {
   /** Append the cross-lingual note to the pair prompt (see `LLMScorerConfig.crossLingual`). */
   readonly crossLingual?: boolean;
   /**
+   * Second-opinion framing scored only on the pairs the first pass marks
+   * negative (or, with `escalationOn: 'disagreement'`, on the pairs whose two
+   * record orders disagree). One extra prompt per escalated pair; the primary
+   * verdict stays the report's reading, the second score is stored per row so
+   * a cut can be chosen on a validation split (`pairwise-escalation.ts`).
+   */
+  readonly escalation?: PairwisePromptStyle;
+  /** Which primary rows get the second opinion (default `negative`). */
+  readonly escalationOn?: 'negative' | 'disagreement';
+  /**
    * Frozen identity card for the `anchored` and `rule-guided-card` styles.
    *
    * When present the arm skips the design call and reuses this exact card, so
@@ -115,6 +125,8 @@ export interface PairwiseScoreRow {
   readonly forwardScore?: number;
   /** Verdict of the swapped record order, present only when both orders were scored. */
   readonly swappedScore?: number;
+  /** Verdict of the second-opinion framing, present only on escalated pairs. */
+  readonly secondOpinionScore?: number;
 }
 
 export interface PairwiseDecisionReading {
@@ -129,6 +141,21 @@ export interface PairwiseDecisionReading {
   readonly bidirectional: boolean;
   readonly crossLingual: boolean;
   readonly thinking?: 'enabled' | 'disabled';
+  /** Second-opinion framing, present only when escalation ran. */
+  readonly escalation?: PairwisePromptStyle;
+  /** Which primary rows were escalated (present with `escalation`). */
+  readonly escalationOn?: 'negative' | 'disagreement';
+  readonly escalatedPairs: number;
+  readonly escalationCalls: number;
+  readonly escalationPromptTokens: number;
+  readonly escalationCompletionTokens: number;
+  readonly escalationCostUSD: number;
+  readonly escalationNeutral: {
+    readonly unparseable: number;
+    readonly circuitOpen: number;
+    readonly requestFailed: number;
+    readonly declined: number;
+  };
   readonly maxTokens: number;
   readonly labelledPairs: number;
   readonly evaluatedPairs: number;
@@ -254,6 +281,17 @@ export async function runPairwiseDecisionArm(
     throw new Error(`pairwise arm: promptStyle must be ${PAIRWISE_PROMPT_STYLES.join(', ')}`);
   }
   const dataset = options.dataset ?? 'wdc-block-s';
+  const escalationStyle = options.escalation;
+  const escalationOn = options.escalationOn ?? 'negative';
+  if (escalationStyle !== undefined && !PAIRWISE_PROMPT_STYLES.includes(escalationStyle)) {
+    throw new Error(`pairwise arm: escalation must be ${PAIRWISE_PROMPT_STYLES.join(', ')}`);
+  }
+  if (escalationOn !== 'negative' && escalationOn !== 'disagreement') {
+    throw new Error('pairwise arm: escalationOn must be negative or disagreement');
+  }
+  if (escalationOn === 'disagreement' && options.bidirectional !== true) {
+    throw new Error('pairwise arm: escalationOn=disagreement requires bidirectional');
+  }
   const maxPairs = options.maxPairs ?? PAIRWISE_DEFAULT_MAX_PAIRS;
   const concurrency = options.concurrency ?? 12;
   const maxTokens = options.maxTokens ?? 200;
@@ -372,84 +410,139 @@ export async function runPairwiseDecisionArm(
   core.resetCircuitBreaker();
   const bidirectional = options.bidirectional === true;
   const crossLingual = options.crossLingual === true;
-  const scored: (PairwiseScoredPair & {
+  interface ScoredRow extends PairwiseScoredPair {
     readonly score: number;
     readonly neutral: boolean;
     readonly forwardScore?: number;
     readonly swappedScore?: number;
-  })[] = [];
-  const neutral = { unparseable: 0, circuitOpen: 0, requestFailed: 0, declined: 0 };
-  let calls = 0;
-  let promptTokens = 0;
-  let completionTokens = 0;
-  let costUSD = 0;
-  let stoppedForBudget = false;
-  const chunkSize = Math.max(1, concurrency) * 5;
-  for (let offset = 0; offset < sampled.length; offset += chunkSize) {
-    if (maxCostUSD !== undefined && costUSD + designCostUSD >= maxCostUSD) {
-      stoppedForBudget = true;
-      break;
-    }
-    const chunk = sampled.slice(offset, offset + chunkSize);
-    const results = (await core.scoreWithLLM(
-      chunk.map((pair) => ({
-        leftId: pair.left,
-        rightId: pair.right,
-        score: 0.5,
-        probability: 0.5,
-      })),
-      records,
-      {
-        apiKey: options.apiKey,
-        provider: providerKind,
-        model,
-        ...(options.baseUrl === undefined ? {} : { apiBaseUrl: options.baseUrl }),
-        promptStyle,
-        ...(identityCard === undefined ? {} : { identityCard }),
-        ...(bidirectional ? { bidirectional: true } : {}),
-        ...(crossLingual ? { crossLingual: true } : {}),
-        ...(options.thinking === undefined ? {} : { thinking: options.thinking }),
-        maxTokens,
-        batchSize: concurrency,
-        pairsPerPrompt: 1,
-        maxRetries: core.providerRetryPolicy(providerKind).maxRetries,
-        retryBaseMs: core.providerRetryPolicy(providerKind).retryBaseMs,
-        maxRetryDelayMs: core.providerRetryPolicy(providerKind).maxRetryDelayMs,
-        minIntervalMs: core.providerRetryPolicy(providerKind).minIntervalMs,
-        circuitBreakerThreshold: Number.MAX_SAFE_INTEGER,
-      },
-    )) as {
-      leftId: number;
-      rightId: number;
-      llmScore: number;
-      neutralCause?: 'unparseable' | 'circuitOpen' | 'requestFailed' | 'declined';
-      cost?: { promptTokens: number; completionTokens: number; costUSD: number };
-      forwardScore?: number;
-      swappedScore?: number;
-    }[];
-    const byKey = new Map(chunk.map((pair) => [`${pair.left}:${pair.right}`, pair] as const));
-    for (const result of results) {
-      // A bidirectional verdict is two HTTP requests (forward and swapped).
-      calls += bidirectional ? 2 : 1;
-      if (result.cost !== undefined) {
-        promptTokens += result.cost.promptTokens;
-        completionTokens += result.cost.completionTokens;
-        costUSD += result.cost.costUSD;
-      }
-      if (result.neutralCause !== undefined) neutral[result.neutralCause]++;
-      const pair = byKey.get(`${result.leftId}:${result.rightId}`);
-      if (pair === undefined) continue;
-      scored.push({
-        left: pair.left,
-        right: pair.right,
-        positive: pair.positive,
-        score: result.llmScore,
-        neutral: result.neutralCause !== undefined,
-        ...(result.forwardScore === undefined ? {} : { forwardScore: result.forwardScore }),
-        ...(result.swappedScore === undefined ? {} : { swappedScore: result.swappedScore }),
-      });
-    }
   }
+  interface SecondOpinionRow extends ScoredRow {
+    readonly secondOpinionScore?: number;
+  }
+  interface ScoreLedger {
+    calls: number;
+    promptTokens: number;
+    completionTokens: number;
+    costUSD: number;
+    neutral: { unparseable: number; circuitOpen: number; requestFailed: number; declined: number };
+    stopped: boolean;
+  }
+  const newLedger = (): ScoreLedger => ({
+    calls: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    costUSD: 0,
+    neutral: { unparseable: 0, circuitOpen: 0, requestFailed: 0, declined: 0 },
+    stopped: false,
+  });
+  const primaryLedger = newLedger();
+  const escalationLedger = newLedger();
+  // Spend of both passes, so the hard cap covers a run that escalates too.
+  let spentUSD = 0;
+  const chunkSize = Math.max(1, concurrency) * 5;
+  const scoreChunked = async (
+    subset: readonly PairwiseScoredPair[],
+    style: PairwisePromptStyle,
+    bothOrders: boolean,
+    ledger: ScoreLedger,
+  ): Promise<ScoredRow[]> => {
+    const out: ScoredRow[] = [];
+    for (let offset = 0; offset < subset.length; offset += chunkSize) {
+      if (maxCostUSD !== undefined && spentUSD + designCostUSD >= maxCostUSD) {
+        ledger.stopped = true;
+        break;
+      }
+      const chunk = subset.slice(offset, offset + chunkSize);
+      const results = (await core.scoreWithLLM(
+        chunk.map((pair) => ({
+          leftId: pair.left,
+          rightId: pair.right,
+          score: 0.5,
+          probability: 0.5,
+        })),
+        records,
+        {
+          apiKey: options.apiKey,
+          provider: providerKind,
+          model,
+          ...(options.baseUrl === undefined ? {} : { apiBaseUrl: options.baseUrl }),
+          promptStyle: style,
+          ...(identityCard === undefined ? {} : { identityCard }),
+          ...(bothOrders ? { bidirectional: true } : {}),
+          ...(crossLingual ? { crossLingual: true } : {}),
+          ...(options.thinking === undefined ? {} : { thinking: options.thinking }),
+          maxTokens,
+          batchSize: concurrency,
+          pairsPerPrompt: 1,
+          maxRetries: core.providerRetryPolicy(providerKind).maxRetries,
+          retryBaseMs: core.providerRetryPolicy(providerKind).retryBaseMs,
+          maxRetryDelayMs: core.providerRetryPolicy(providerKind).maxRetryDelayMs,
+          minIntervalMs: core.providerRetryPolicy(providerKind).minIntervalMs,
+          circuitBreakerThreshold: Number.MAX_SAFE_INTEGER,
+        },
+      )) as {
+        leftId: number;
+        rightId: number;
+        llmScore: number;
+        neutralCause?: 'unparseable' | 'circuitOpen' | 'requestFailed' | 'declined';
+        cost?: { promptTokens: number; completionTokens: number; costUSD: number };
+        forwardScore?: number;
+        swappedScore?: number;
+      }[];
+      const byKey = new Map(chunk.map((pair) => [`${pair.left}:${pair.right}`, pair] as const));
+      for (const result of results) {
+        // A bidirectional verdict is two HTTP requests (forward and swapped).
+        ledger.calls += bothOrders ? 2 : 1;
+        if (result.cost !== undefined) {
+          ledger.promptTokens += result.cost.promptTokens;
+          ledger.completionTokens += result.cost.completionTokens;
+          ledger.costUSD += result.cost.costUSD;
+          spentUSD += result.cost.costUSD;
+        }
+        if (result.neutralCause !== undefined) ledger.neutral[result.neutralCause]++;
+        const pair = byKey.get(`${result.leftId}:${result.rightId}`);
+        if (pair === undefined) continue;
+        out.push({
+          left: pair.left,
+          right: pair.right,
+          positive: pair.positive,
+          score: result.llmScore,
+          neutral: result.neutralCause !== undefined,
+          ...(result.forwardScore === undefined ? {} : { forwardScore: result.forwardScore }),
+          ...(result.swappedScore === undefined ? {} : { swappedScore: result.swappedScore }),
+        });
+      }
+    }
+    return out;
+  };
+
+  const primaryRows = await scoreChunked(sampled, promptStyle, bidirectional, primaryLedger);
+  let scored: SecondOpinionRow[] = primaryRows;
+  let escalatedPairs = 0;
+  if (escalationStyle !== undefined) {
+    const targets = primaryRows.filter((row) =>
+      escalationOn === 'negative'
+        ? row.score < 0.5
+        : (row.forwardScore ?? row.score) >= 0.5 !== (row.swappedScore ?? row.score) >= 0.5,
+    );
+    escalatedPairs = targets.length;
+    const secondRows = await scoreChunked(targets, escalationStyle, false, escalationLedger);
+    const secondByKey = new Map(
+      secondRows
+        .filter((row) => !row.neutral)
+        .map((row) => [`${row.left}:${row.right}`, row.score] as const),
+    );
+    scored = primaryRows.map((row) => {
+      const secondOpinionScore = secondByKey.get(`${row.left}:${row.right}`);
+      return secondOpinionScore === undefined ? row : { ...row, secondOpinionScore };
+    });
+  }
+  const neutral = primaryLedger.neutral;
+  const calls = primaryLedger.calls;
+  const promptTokens = primaryLedger.promptTokens;
+  const completionTokens = primaryLedger.completionTokens;
+  const costUSD = primaryLedger.costUSD;
+  const stoppedForBudget = primaryLedger.stopped || escalationLedger.stopped;
 
   const threshold = 0.5;
   const confusion = confusionAt(scored, threshold);
@@ -468,6 +561,13 @@ export async function runPairwiseDecisionArm(
     bidirectional,
     crossLingual,
     ...(options.thinking === undefined ? {} : { thinking: options.thinking }),
+    ...(escalationStyle === undefined ? {} : { escalation: escalationStyle, escalationOn }),
+    escalatedPairs,
+    escalationCalls: escalationLedger.calls,
+    escalationPromptTokens: escalationLedger.promptTokens,
+    escalationCompletionTokens: escalationLedger.completionTokens,
+    escalationCostUSD: escalationLedger.costUSD,
+    escalationNeutral: escalationLedger.neutral,
     maxTokens,
     labelledPairs: labelledPairs.length,
     evaluatedPairs: inSlice.length,
@@ -493,6 +593,9 @@ export async function runPairwiseDecisionArm(
       neutral: pair.neutral,
       ...(pair.forwardScore === undefined ? {} : { forwardScore: pair.forwardScore }),
       ...(pair.swappedScore === undefined ? {} : { swappedScore: pair.swappedScore }),
+      ...(pair.secondOpinionScore === undefined
+        ? {}
+        : { secondOpinionScore: pair.secondOpinionScore }),
     })),
     costPerThousandPairs:
       scored.length === 0 ? 0 : ((costUSD + designCostUSD) / scored.length) * 1000,
@@ -520,6 +623,11 @@ export function renderPairwiseDecisionMarkdown(reading: PairwiseDecisionReading)
           '- Bidirectional: both record orders scored and averaged; the per-pair rows keep `forwardScore` and `swappedScore`',
         ]
       : []),
+    ...(reading.escalation === undefined
+      ? []
+      : [
+          `- Escalation: \`${reading.escalation}\` asked of the primary \`${reading.escalationOn ?? 'negative'}\` pairs only — ${reading.escalatedPairs} pairs, ${reading.escalationCalls} calls, $${reading.escalationCostUSD.toFixed(6)}, neutral: unparseable ${reading.escalationNeutral.unparseable}, circuit-open ${reading.escalationNeutral.circuitOpen}, request-failed ${reading.escalationNeutral.requestFailed}, declined ${reading.escalationNeutral.declined}`,
+        ]),
     `- Labelled pairs: ${reading.labelledPairs} (in slice ${reading.evaluatedPairs}, scored ${reading.sampledPairs}${reading.truncated ? ', sampled' : ''}, skipped ${reading.skippedPairs}); positives ${reading.positives}, negatives ${reading.negatives}`,
     `- Calls: ${reading.calls}; neutral: unparseable ${reading.neutral.unparseable}, circuit-open ${reading.neutral.circuitOpen}, request-failed ${reading.neutral.requestFailed}, declined ${reading.neutral.declined}`,
     `- Tokens: ${reading.promptTokens} prompt + ${reading.completionTokens} completion; cost $${reading.costUSD.toFixed(6)} + design $${reading.designCostUSD.toFixed(6)}; $${reading.costPerThousandPairs.toFixed(4)} per 1,000 pairs`,

@@ -50,6 +50,10 @@ export type BlueprintRoundsCliOptions = BlueprintRoundsArmOptions & {
   readonly pairwiseCardFile?: string;
   /** Append the cross-lingual note to every pairwise prompt. */
   readonly pairwiseCrossLingual: boolean;
+  /** Second-opinion framing scored only on the primary-negative pairs. */
+  readonly pairwiseEscalation?: PairwisePromptStyle;
+  /** Which primary rows the second opinion reads (default negative). */
+  readonly pairwiseEscalationOn?: 'negative' | 'disagreement';
 };
 
 /**
@@ -419,6 +423,21 @@ export function blueprintRoundsOptionsFromFlags(
   const pairwiseBidirectional = toggle(readFlag, 'blueprint-rounds-pairwise-bidirectional', false);
   const pairwiseCardFile = readFlag('blueprint-rounds-pairwise-card-file');
   const pairwiseCrossLingual = toggle(readFlag, 'blueprint-rounds-pairwise-cross-lingual', false);
+  const pairwiseEscalationRaw = readFlag('blueprint-rounds-pairwise-escalation');
+  if (
+    pairwiseEscalationRaw !== undefined &&
+    !(PAIRWISE_PROMPT_STYLES as readonly string[]).includes(pairwiseEscalationRaw)
+  ) {
+    throw new Error(
+      `--blueprint-rounds-pairwise-escalation must be one of ${PAIRWISE_PROMPT_STYLES.join(', ')}, got "${pairwiseEscalationRaw}"`,
+    );
+  }
+  const pairwiseEscalationOnRaw = readFlag('blueprint-rounds-pairwise-escalation-on') ?? 'negative';
+  if (pairwiseEscalationOnRaw !== 'negative' && pairwiseEscalationOnRaw !== 'disagreement') {
+    throw new Error(
+      `--blueprint-rounds-pairwise-escalation-on must be negative or disagreement, got "${pairwiseEscalationOnRaw}"`,
+    );
+  }
   const pairwiseThinkingRaw = readFlag('blueprint-rounds-pairwise-thinking');
   if (
     pairwiseThinkingRaw !== undefined &&
@@ -474,6 +493,12 @@ export function blueprintRoundsOptionsFromFlags(
     ...(pairwiseThinkingRaw === undefined ? {} : { pairwiseThinking: pairwiseThinkingRaw }),
     ...(pairwiseCardFile === undefined ? {} : { pairwiseCardFile }),
     pairwiseCrossLingual,
+    ...(pairwiseEscalationRaw === undefined
+      ? {}
+      : {
+          pairwiseEscalation: pairwiseEscalationRaw as PairwisePromptStyle,
+          pairwiseEscalationOn: pairwiseEscalationOnRaw,
+        }),
   };
 }
 
@@ -544,6 +569,14 @@ async function main(): Promise<void> {
         ? {}
         : { identityCard: readPairwiseCardFile(options.pairwiseCardFile) }),
       ...(options.pairwiseCrossLingual ? { crossLingual: true } : {}),
+      ...(options.pairwiseEscalation === undefined
+        ? {}
+        : {
+            escalation: options.pairwiseEscalation,
+            ...(options.pairwiseEscalationOn === undefined
+              ? {}
+              : { escalationOn: options.pairwiseEscalationOn }),
+          }),
     });
     const out = flag('out') ?? resolve(OUTPUT_DIR, `${stem}-pairwise-decision-report`);
     mkdirSync(resolve(out, '..'), { recursive: true });

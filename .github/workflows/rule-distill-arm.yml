@@ -145,6 +145,8 @@ on:
           - 'pairwise-anchored-frozen'
           - 'pairwise-rule-guided-crosslingual'
           - 'pairwise-rule-guided-swap-xling'
+          - 'pairwise-rule-guided-escalate'
+          - 'pairwise-rule-guided-swap-escalate'
         default: 'record-only'
       blueprint_rounds_entity_gate:
         description: 'Entity-round gate of the two-round arm: always or auto (skip when the key-based candidate coverage is low)'
@@ -596,6 +598,7 @@ jobs:
           PAIRWISE_THINKING=""
           PAIRWISE_CARD_FILE=""
           PAIRWISE_CROSS_LINGUAL=""
+          PAIRWISE_ESCALATION=""
           DECISION_MAX_TOKENS=
           case "${BLUEPRINT_ROUNDS_VARIANT}" in
             default) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80 ;;
@@ -623,6 +626,8 @@ jobs:
             pairwise-anchored-frozen) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=anchored; PAIRWISE_CARD_FILE=benchmarks/cards/billiger-de-identity-card.txt ;;
             pairwise-rule-guided-crosslingual) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_CROSS_LINGUAL=1 ;;
             pairwise-rule-guided-swap-xling) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_BIDIRECTIONAL=1; PAIRWISE_CROSS_LINGUAL=1 ;;
+            pairwise-rule-guided-escalate) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_ESCALATION=conflict ;;
+            pairwise-rule-guided-swap-escalate) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_BIDIRECTIONAL=1; PAIRWISE_ESCALATION=conflict ;;
             *) echo "unknown blueprint_rounds_variant: ${BLUEPRINT_ROUNDS_VARIANT}" >&2; exit 1 ;;
           esac
           EXTRA=()
@@ -632,6 +637,7 @@ jobs:
           if [ -n "${PAIRWISE_THINKING}" ]; then EXTRA+=(--blueprint-rounds-pairwise-thinking="${PAIRWISE_THINKING}"); fi
           if [ -n "${PAIRWISE_CARD_FILE}" ]; then EXTRA+=(--blueprint-rounds-pairwise-card-file="${PAIRWISE_CARD_FILE}"); fi
           if [ -n "${PAIRWISE_CROSS_LINGUAL}" ]; then EXTRA+=(--blueprint-rounds-pairwise-cross-lingual=1); fi
+          if [ -n "${PAIRWISE_ESCALATION}" ]; then EXTRA+=(--blueprint-rounds-pairwise-escalation="${PAIRWISE_ESCALATION}"); fi
           if [ -n "${DECISION_MAX_TOKENS}" ]; then EXTRA+=(--blueprint-rounds-decision-max-tokens="${DECISION_MAX_TOKENS}"); fi
           node --import tsx benchmarks/blueprint-rounds.ts             --blueprint-rounds=1             --blueprint-rounds-dataset="${DATASET}"             --blueprint-rounds-provider="${BLUEPRINT_ROUNDS_PROVIDER}"             --blueprint-rounds-model="${BLUEPRINT_ROUNDS_MODEL}"             --blueprint-rounds-k="${BLUEPRINT_ROUNDS_K}"             --blueprint-rounds-cap="${BLUEPRINT_ROUNDS_CAP}"             --blueprint-rounds-selectivity="${BLUEPRINT_ROUNDS_SELECTIVITY}"             --blueprint-rounds-token-budget="${BLUEPRINT_ROUNDS_TOKEN_BUDGET}"             --blueprint-rounds-max-cost-usd="${BLUEPRINT_ROUNDS_MAX_COST_USD}"             --blueprint-rounds-concurrency="${BLUEPRINT_ROUNDS_CONCURRENCY}"             --blueprint-rounds-decision-max-value-chars="${VALUE_CHARS}"             --blueprint-rounds-prompt-style="${PROMPT_STYLE}"             --blueprint-rounds-code-hints="${CODE_HINTS}"             --blueprint-rounds-structured-card="${STRUCTURED_CARD}"             --blueprint-rounds-write-representative="${WRITE_REP}"             --blueprint-rounds-design-max-tokens="${BLUEPRINT_ROUNDS_DESIGN_MAX_TOKENS}"             --blueprint-rounds-seed="${BLUEPRINT_ROUNDS_SEED}"             --blueprint-rounds-entity-round="${ENTITY_ROUND}"             --blueprint-rounds-entity-round-gate="${BLUEPRINT_ROUNDS_ENTITY_GATE}"             --blueprint-rounds-pair-dedupe="${PAIR_DEDUPE}"             --blueprint-rounds-protocol="${PROTOCOL}"             --blueprint-rounds-pairwise-prompt-style="${PAIRWISE_STYLE}"             "${EXTRA[@]}"
 
