@@ -177,7 +177,7 @@ describe('rule-distill-arm dispatch inputs', () => {
       'pairwise-rule-guided-crosslingual) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_CROSS_LINGUAL=1 ;;',
     );
     expect(workflow).toContain(
-      'if [ -n "${PAIRWISE_CROSS_LINGUAL}" ]; then EXTRA+=(--blueprint-rounds-pairwise-cross-lingual); fi',
+      'if [ -n "${PAIRWISE_CROSS_LINGUAL}" ]; then EXTRA+=(--blueprint-rounds-pairwise-cross-lingual=1); fi',
     );
     expect(workflow).toContain('benchmarks/output/*-pairwise-decision-report.json');
   });
