@@ -740,6 +740,31 @@ describe('runBlueprintRoundsArm', () => {
     expect(renderBlueprintRoundsMarkdown(outcome.reading)).toContain('with code signatures');
   });
 
+  it('skips the DesignKeys call when the entity round is disabled', async () => {
+    const fullStub = stubRounds();
+    const full = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, OPTIONS);
+    expect(fullStub.requests.filter((request) => request.kind === 'keys')).toHaveLength(1);
+    expect(full.reading.design.skipped).toBe(false);
+
+    const stub = stubRounds();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      ...OPTIONS,
+      entityRound: false,
+    });
+    expect(stub.requests.filter((request) => request.kind === 'keys')).toHaveLength(0);
+    expect(outcome.reading.design.skipped).toBe(true);
+    expect(outcome.reading.design.costUSD).toBe(0);
+    expect(outcome.reading.design.promptTokens).toBe(0);
+    expect(outcome.reading.design.blockingKeys).toEqual([]);
+    expect(outcome.reading.costUSD).toBeLessThan(full.reading.costUSD);
+    const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
+    expect(markdown).toContain(
+      'DesignKeys skipped: the entity round is disabled (no hosted call, zero tokens).',
+    );
+    expect(markdown).not.toContain('DesignKeys evidence');
+    expect(markdown).not.toContain('DesignKeys returned no blocking keys');
+  });
+
   it('skips labelled pairs outside a sampled corpus and handles an empty evaluation', async () => {
     stubRounds();
     const outcome = await runBlueprintRoundsArm(

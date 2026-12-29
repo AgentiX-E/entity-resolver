@@ -117,6 +117,8 @@ export interface RoundClusterReading extends RoundUsage {
 }
 
 export interface BlockingKeyDesignReading {
+  /** True when the entity round was disabled and the hosted design call was skipped. */
+  readonly skipped: boolean;
   readonly blockingKeys: readonly {
     readonly field: string;
     readonly mode: string;
@@ -1136,60 +1138,80 @@ export async function runBlueprintRoundsArm(
     for (const member of cluster) clusterOfRecord[member] = clusterIndex;
   });
 
-  // 4. DesignKeys: second hosted call over the record-round evidence.
-  const evidence = buildBlockingEvidence(contentRecords, recordClusterList, edgeScore, {
-    fields: designFields,
-    designRecords,
-    mergedPairCap: designMergedPairCap,
-    seed,
-  });
-  const designResult = (await withDesignRetry((attempt) =>
-    core.designBlockingKeys(provider, {
-      temperature: designRetryTemperature(attempt),
-      records: evidence.randomRecords,
-      mergedPairs: evidence.mergedPairs,
-      keptApartPairs: evidence.keptApartPairs,
-      seed: options.designSeed ?? seed,
-      fields: designFields,
-      maxTokens: designMaxTokens,
-      maxValueChars: designMaxValueChars,
-    }),
-  )) as any;
+  // 4. DesignKeys: second hosted call over the record-round evidence. When the
+  // entity round is disabled no key can ever be used, so the call is skipped
+  // instead of spending tokens on a design that is thrown away.
   const designUsage: CallUsageTotals = emptyUsage();
-  designUsage.calls = 1;
-  addUsage(designUsage, designResult.usage);
+  let blockingKeys: BlockingKeyDesignReading['blockingKeys'] = [];
+  let ignoredBlockingKeys: BlockingKeyDesignReading['ignoredBlockingKeys'] = [];
+  let evidenceCounts = {
+    mergedPairs: 0,
+    keptApartPairs: 0,
+    randomRecords: 0,
+    strata: 0,
+  };
+  let designResult: any;
+  if (entityRoundEnabled) {
+    const evidence = buildBlockingEvidence(contentRecords, recordClusterList, edgeScore, {
+      fields: designFields,
+      designRecords,
+      mergedPairCap: designMergedPairCap,
+      seed,
+    });
+    designResult = (await withDesignRetry((attempt) =>
+      core.designBlockingKeys(provider, {
+        temperature: designRetryTemperature(attempt),
+        records: evidence.randomRecords,
+        mergedPairs: evidence.mergedPairs,
+        keptApartPairs: evidence.keptApartPairs,
+        seed: options.designSeed ?? seed,
+        fields: designFields,
+        maxTokens: designMaxTokens,
+        maxValueChars: designMaxValueChars,
+      }),
+    )) as any;
+    designUsage.calls = 1;
+    addUsage(designUsage, designResult.usage);
+    evidenceCounts = {
+      mergedPairs: evidence.mergedPairs.length,
+      keptApartPairs: evidence.keptApartPairs.length,
+      randomRecords: evidence.randomRecords.length,
+      strata: evidence.strata,
+    };
+    const returnedKeys = (
+      designResult.blockingKeys as readonly {
+        readonly field: string;
+        readonly mode: string;
+        readonly width?: number;
+      }[]
+    ).map((key) => ({
+      field: key.field,
+      mode: key.mode,
+      ...(key.width === undefined ? {} : { width: key.width }),
+    }));
+    blockingKeys = returnedKeys.filter((key) => !BLOCKING_EXCLUDED_FIELDS.includes(key.field));
+    ignoredBlockingKeys = returnedKeys.filter((key) =>
+      BLOCKING_EXCLUDED_FIELDS.includes(key.field),
+    );
+  }
   const designCost = addUsageCost(core, providerKind, designUsage);
-  const returnedKeys = (
-    designResult.blockingKeys as readonly {
-      readonly field: string;
-      readonly mode: string;
-      readonly width?: number;
-    }[]
-  ).map((key) => ({
-    field: key.field,
-    mode: key.mode,
-    ...(key.width === undefined ? {} : { width: key.width }),
-  }));
-  const blockingKeys = returnedKeys.filter((key) => !BLOCKING_EXCLUDED_FIELDS.includes(key.field));
-  const ignoredBlockingKeys = returnedKeys.filter((key) =>
-    BLOCKING_EXCLUDED_FIELDS.includes(key.field),
-  );
   const design: BlockingKeyDesignReading = {
+    skipped: !entityRoundEnabled,
     blockingKeys,
     ignoredBlockingKeys,
     selectedKeys: blockingKeys.length,
-    mergedPairs: evidence.mergedPairs.length,
-    keptApartPairs: evidence.keptApartPairs.length,
-    randomRecords: evidence.randomRecords.length,
-    strata: evidence.strata,
+    mergedPairs: evidenceCounts.mergedPairs,
+    keptApartPairs: evidenceCounts.keptApartPairs,
+    randomRecords: evidenceCounts.randomRecords,
+    strata: evidenceCounts.strata,
     promptTokens: designUsage.promptTokens,
     completionTokens: designUsage.completionTokens,
     cacheHitTokens: designUsage.cacheHitTokens,
     costUSD: designCost.costUSD,
-    payloadCharacters: designResult.projection.payloadCharacters as number,
-    replacedValues: designResult.pseudonymization.replacedValues as number,
-    droppedDesignPairs: designResult.projection.droppedPairs as number,
-    droppedDesignRecords: designResult.projection.droppedRecords as number,
+    payloadCharacters: (designResult?.projection.payloadCharacters as number | undefined) ?? 0,
+    replacedValues: (designResult?.pseudonymization.replacedValues as number | undefined) ?? 0,
+    droppedDesignPairs: (designResult?.projection.droppedPairs as number | undefined) ?? 0,
+    droppedDesignRecords: (designResult?.projection.droppedRecords as number | undefined) ?? 0,
     leakFree: true,
   };
 
@@ -1588,31 +1610,35 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
       `${reading.recordRound.merges.toLocaleString('en-US')} merge(s) → ${reading.clustersAfterRecordRound.toLocaleString('en-US')} clusters.`,
   );
   lines.push('');
-  const evidenceLine =
-    `DesignKeys evidence: ${reading.design.mergedPairs} merged-cluster pair(s) across ${reading.design.strata} differing-field strata, ` +
-    `${reading.design.keptApartPairs} kept-apart pair(s), ${reading.design.randomRecords} random record(s); ` +
-    `${reading.design.replacedValues.toLocaleString('en-US')} values replaced, payload ${reading.design.payloadCharacters.toLocaleString('en-US')} characters, ` +
-    `dropped ${reading.design.droppedDesignPairs} pair(s) / ${reading.design.droppedDesignRecords} record(s) for the budget.`;
-  lines.push(evidenceLine);
-  lines.push('');
-  if (reading.design.blockingKeys.length === 0) {
-    lines.push('DesignKeys returned no blocking keys; the entity round yields no candidates.');
+  if (reading.design.skipped) {
+    lines.push('DesignKeys skipped: the entity round is disabled (no hosted call, zero tokens).');
   } else {
-    lines.push('| # | Field | Mode | Width |');
-    lines.push('| ---: | --- | --- | ---: |');
-    reading.design.blockingKeys.forEach((key, index) => {
-      lines.push(
-        `| ${index + 1} | \`${key.field}\` | ${key.mode} | ${key.width === undefined ? '—' : String(key.width)} |`,
-      );
-    });
-  }
-  if (reading.design.ignoredBlockingKeys.length > 0) {
+    const evidenceLine =
+      `DesignKeys evidence: ${reading.design.mergedPairs} merged-cluster pair(s) across ${reading.design.strata} differing-field strata, ` +
+      `${reading.design.keptApartPairs} kept-apart pair(s), ${reading.design.randomRecords} random record(s); ` +
+      `${reading.design.replacedValues.toLocaleString('en-US')} values replaced, payload ${reading.design.payloadCharacters.toLocaleString('en-US')} characters, ` +
+      `dropped ${reading.design.droppedDesignPairs} pair(s) / ${reading.design.droppedDesignRecords} record(s) for the budget.`;
+    lines.push(evidenceLine);
     lines.push('');
-    lines.push(
-      `Ignored keys on excluded annotation fields (never executed): ${reading.design.ignoredBlockingKeys
-        .map((key) => `${key.field}:${key.mode}`)
-        .join(', ')}.`,
-    );
+    if (reading.design.blockingKeys.length === 0) {
+      lines.push('DesignKeys returned no blocking keys; the entity round yields no candidates.');
+    } else {
+      lines.push('| # | Field | Mode | Width |');
+      lines.push('| ---: | --- | --- | ---: |');
+      reading.design.blockingKeys.forEach((key, index) => {
+        lines.push(
+          `| ${index + 1} | \`${key.field}\` | ${key.mode} | ${key.width === undefined ? '—' : String(key.width)} |`,
+        );
+      });
+    }
+    if (reading.design.ignoredBlockingKeys.length > 0) {
+      lines.push('');
+      lines.push(
+        `Ignored keys on excluded annotation fields (never executed): ${reading.design.ignoredBlockingKeys
+          .map((key) => `${key.field}:${key.mode}`)
+          .join(', ')}.`,
+      );
+    }
   }
   lines.push('');
   lines.push(
