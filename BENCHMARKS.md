@@ -6471,6 +6471,114 @@ skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
 arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 `8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
 
+### The rule-guided prompt wins Billiger by 6-13 points and loses WDC by 8.7; the prompt style is a board property (i158)
+
+i158 spends $3.332 on thirteen cells: four anchored cells at a second seed
+(`rule_distill_seed=20261229`), two Zhipu slices of the 499-pair Block small
+board, the new `wdc-products-20cc-unseen` board, and six cells of the new
+`rule-guided` pairwise prompt style (five first seeds over four boards plus
+one second seed). The growth-of-knowledge result: the rule-guided prompt -
+the form arXiv:2609.37713 reports for GPT-5.2 - is worth **+6.05 to +12.99 F1
+on the Billiger.de boards** and **-8.65 F1 on WDC Products 50cc/unseen**
+against the anchored prompt with a distilled identity card. The style is a
+board property, not a new default.
+
+| Cell | Board | Style (seed) | Pairs | P | R | F1 | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| S1 | Billiger.de de 80cc/100un | anchored (29) | 4,447 | 52.21 | 88.22 | 65.60 | $0.338591 |
+| S2 | Billiger.de en 80cc/100un | anchored (29) | 4,447 | 49.52 | 88.22 | 63.43 | $0.313024 |
+| S3 | Billiger.de de 50cc/050un | anchored (29) | 4,418 | 59.50 | 88.34 | 71.11 | $0.342021 |
+| S4 | WDC Block medium | anchored (29) | 4,500 | 82.89 | 87.20 | 84.99 | $0.292304 |
+| Z1 | WDC Block small slice (Zhipu) | anchored | 499 | 63.64 | 62.22 | 62.92 | $0.028491 |
+| Z2 | WDC Block small slice (Zhipu) | similarity | 499 | 45.74 | 95.56 | 61.87 | $0.018156 |
+| B1 | WDC Products 20cc/unseen | anchored (28) | 4,500 | 87.81 | 92.20 | **89.95** | $0.315666 |
+| R1 | Billiger.de de 80cc/100un | rule-guided (28) | 4,447 | 82.94 | 69.83 | **75.82** | $0.315630 |
+| R2 | Billiger.de de 80cc/100un | rule-guided (29) | 4,447 | 85.22 | 71.26 | **77.62** | $0.315050 |
+| R3 | Billiger.de en 80cc/100un | rule-guided (28) | 4,447 | 81.75 | 66.95 | **73.62** | $0.290453 |
+| R4 | Billiger.de de 50cc/050un | rule-guided (28) | 4,418 | 91.51 | 72.70 | **81.03** | $0.311820 |
+| R5 | WDC Products 50cc/unseen | rule-guided (28) | 4,500 | 95.63 | 65.60 | 77.82 | $0.268529 |
+| R6 | WDC Products 50cc/unseen | similarity (28) | 4,500 | 74.68 | 93.20 | 82.92 | $0.182227 |
+
+- **`rule-guided` is the fourth prompt style.** It carries the paper's four
+  identity rules as a list (variants are not matches; conflicting core
+  attributes are different products; missing attributes are not a conflict; a
+  match needs positive evidence) under the same `{"score": 0..1}` contract
+  and the same 0.5 cut, with no design call (`designCostUSD` 0.000000), so
+  every cell is pair-for-pair comparable to the anchored cells already on
+  disk. Against the same board and seed: de 80cc/100un 66.88 -> 75.82
+  (+8.94; 65.60 -> 77.62 at seed 29, +12.02), en 80cc/100un 67.57 -> 73.62
+  (+6.05), de 50cc/050un 68.04 -> 81.03 (+12.99), WDC 50cc/unseen
+  86.47 -> 77.82 (-8.65).
+- **The gain is an operating-point flip, not a calibration fix.** Rule-guided
+  answers are near-binary: on R1, 4,154 of 4,447 pairs score 0, 284 score 1
+  and 9 fall between, so its sweep is flat 75.82 / 75.82 / 75.82 over
+  0.1-0.5 (75.28 at 0.7, 75.08 at 0.9) while the anchored sweep still climbs
+  to 0.9 (73.20). Precision rises from 50-59% to 82-96% and recall falls from
+  86-90% to 66-73%: rule-guided rejects the noisy 0.5-1.0 mid band that
+  Billiger cannot price (i157: 14-39% precision there) and WDC can (every
+  band 67-70%), which is exactly why it wins one board family and loses the
+  other. The i157 prevalence-matched cut also fails on it: the k-th highest
+  score is 0, everything is predicted positive, F1 14.52.
+- **The WDC ordering is the reverse.** On identical pairs and labels, WDC
+  Products 50cc/unseen reads anchored 86.47 > similarity 82.92 > rule-guided
+  77.82, against Billiger de 80cc/100un rule-guided 75.82 > anchored 66.88 >
+  similarity 42.64. A card and a rule list are not substitutes: the card keeps
+  the graded answer a catalogue rewards, the rules turn the noisy-title
+  question into a hard yes/no.
+- **Design-card variance replicates.** Resampling the card moves anchored
+  cells by -4.14 to +3.07 (de 80cc/100un 66.88 -> 65.60, en 67.57 -> 63.43,
+  de 50cc 68.04 -> 71.11, Block medium 84.02 -> 84.99; mean absolute 2.37),
+  while the two rule-guided repeats move +1.80 with no card in the loop. The
+  Billiger gains survive a second seed and exceed the spread on every board.
+- **The prevalence-matched cut replicates at the second seed.** Offline from
+  the stored scores (`pairwise-calibration-seed-20261229-report`, $0):
+  65.60 -> 69.48 (+3.88), 63.43 -> 68.73 (+5.30), 71.11 -> 73.75 (+2.64) and
+  84.99 -> 85.46 (+0.47 at cut 0.85); the validation's 0.1 cut still loses on
+  every board (63.96 / 61.37 / 69.21 / 84.84). The new 20cc/unseen board
+  would lose 0.80 to the prevalence cut (89.15 at 0.85 vs 89.95 at 0.5).
+- **The 20cc/unseen board enters at 89.95** (P 87.81 / R 92.20, $0.315666 +
+  $0.007393 design, $0.0718 per 1,000 pairs, sweep flat 89.87 / 90.03 /
+  89.95 / 89.26 / 88.43, oracle 0.35 at 90.03) - the highest WDC Products
+  reading in the matrix (80cc seen 83.79 mean, half-seen 86.09, unseen 85.40,
+  50cc unseen 86.47, Block medium 84.02/84.99).
+- **Zhipu slices are inside their own noise.** On the 499-pair Block small
+  slice (45 positives) anchored reads 62.92 (P 63.64 / R 62.22, $0.028491 +
+  $0.002699 design) against similarity 61.87 (P 45.74 / R 95.56, $0.018156);
+  the 167-pair slice of i156 ordered them the other way (similarity 61.54 vs
+  anchored 53.52). With 45 positives one F1 point is about 0.4 pairs, so the
+  card is not proven better than similarity on `glm-4.7-flashx` (it is worth
+  +6 to +24 on DeepSeek) and the provider stays on similarity.
+- **Product decision.** `promptStyle` stays a per-call option: a supplied
+  card selects anchored, no card selects similarity, an explicit style wins;
+  `rule-guided` ships as an option whose default would trade 8.7 points on
+  WDC for 6-13 on Billiger. No labels or base rates enter `scoreWithLLM`;
+  `benchmarks/` passes the style name and the scorer owns the rule text.
+- **Boards and workflow.** `wdc-products-20cc-unseen` (4,500 pairs, 500
+  positives, committed CSVs) joins the board choices, the job condition, the
+  dataset case and the label table; `pairwise-rule-guided` joins the variant
+  choices and maps to `PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80;
+  PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided`. The dispatch still declares
+  25 inputs. Tests: product 253 files / 5,392 passed / 3 skipped
+  (`scorer.ts` 100/100/100/100); bench 50 files / 618 tests; lint 0 errors,
+  39 warnings; typecheck and prettier clean.
+- **Reports.** `benchmarks/output/` gains the thirteen cells of this round
+  (names below) plus `pairwise-calibration-seed-20261229-report.{json,md}`.
+
+Reports:
+`benchmarks/output/billiger-de-unseen-pairwise-decision-{anchored,rule-guided}-seed-20261229-report.{json,md}`,
+`benchmarks/output/billiger-de-en-unseen-pairwise-decision-anchored-seed-20261229-report.{json,md}`,
+`benchmarks/output/billiger-de-50cc-pairwise-decision-anchored-seed-20261229-report.{json,md}`,
+`benchmarks/output/wdc-block-m-pairwise-decision-anchored-seed-20261229-report.{json,md}`,
+`benchmarks/output/billiger-de-unseen-pairwise-decision-rule-guided-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-en-unseen-pairwise-decision-rule-guided-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-50cc-pairwise-decision-rule-guided-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-products-50cc-unseen-pairwise-decision-{rule-guided,similarity}-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-products-20cc-unseen-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-block-pairwise-decision-{anchored,similarity}-zhipu-glm-4.7-flashx-slice1410-report.{json,md}`,
+`benchmarks/output/pairwise-calibration-seed-20261229-report.{json,md}`.
+Commits: `6b1a6d2` plus this report commit. Costs this round $3.332, today
+GMT+8 $73.02, ledger 83 reports / $108.222915.
+
 ### The seen validation split does not calibrate the cut for unseen boards; a prevalence-matched cut does (i157)
 
 i157 spends $1.670 on six cells and turns the per-pair scores into a stored

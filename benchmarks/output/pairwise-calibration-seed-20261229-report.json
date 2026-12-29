@@ -1,0 +1,327 @@
+{
+  "validation": {
+    "name": "billiger-de-valid-pairwise-decision-anchored-seed-20261228-report.json",
+    "dataset": "billiger-de-valid",
+    "promptStyle": "anchored",
+    "pairs": 2470,
+    "positives": 485,
+    "threshold": 0.1,
+    "confusion": {
+      "tp": 394,
+      "fp": 83,
+      "fn": 91,
+      "tn": 1902,
+      "precision": 0.8259958071278826,
+      "recall": 0.8123711340206186,
+      "f1": 0.8191268191268191
+    },
+    "atHalf": {
+      "tp": 361,
+      "fp": 68,
+      "fn": 124,
+      "tn": 1917,
+      "precision": 0.8414918414918415,
+      "recall": 0.7443298969072165,
+      "f1": 0.7899343544857769
+    }
+  },
+  "boards": [
+    {
+      "name": "billiger-de-unseen-pairwise-decision-anchored-seed-20261229-report",
+      "dataset": "billiger-de-unseen",
+      "promptStyle": "anchored",
+      "pairs": 4447,
+      "positives": 348,
+      "atHalf": {
+        "tp": 307,
+        "fp": 281,
+        "fn": 41,
+        "tn": 3818,
+        "precision": 0.5221088435374149,
+        "recall": 0.882183908045977,
+        "f1": 0.655982905982906
+      },
+      "atCalibrated": {
+        "tp": 323,
+        "fp": 339,
+        "fn": 25,
+        "tn": 3760,
+        "precision": 0.4879154078549849,
+        "recall": 0.9281609195402298,
+        "f1": 0.6396039603960395
+      },
+      "deltaF1": -0.016378945586866478,
+      "priorCut": {
+        "threshold": 0.1,
+        "weightedF1": 0.7049132740870472,
+        "confusion": {
+          "tp": 394,
+          "fp": 83,
+          "fn": 91,
+          "tn": 1902,
+          "precision": 0.8259958071278826,
+          "recall": 0.8123711340206186,
+          "f1": 0.8191268191268191
+        }
+      },
+      "atPriorCut": {
+        "tp": 323,
+        "fp": 339,
+        "fn": 25,
+        "tn": 3760,
+        "precision": 0.4879154078549849,
+        "recall": 0.9281609195402298,
+        "f1": 0.6396039603960395
+      },
+      "deltaPriorF1": 0,
+      "prevalenceCut": {
+        "threshold": 1,
+        "confusion": {
+          "tp": 247,
+          "fp": 116,
+          "fn": 101,
+          "tn": 3983,
+          "precision": 0.6804407713498623,
+          "recall": 0.7097701149425287,
+          "f1": 0.6947960618846695
+        }
+      },
+      "deltaPrevalenceF1": 0.05519210148862996,
+      "oracle": {
+        "threshold": 0.9,
+        "confusion": {
+          "tp": 280,
+          "fp": 172,
+          "fn": 68,
+          "tn": 3927,
+          "precision": 0.6194690265486725,
+          "recall": 0.8045977011494253,
+          "f1": 0.7
+        }
+      }
+    },
+    {
+      "name": "billiger-de-en-unseen-pairwise-decision-anchored-seed-20261229-report",
+      "dataset": "billiger-de-en-unseen",
+      "promptStyle": "anchored",
+      "pairs": 4447,
+      "positives": 348,
+      "atHalf": {
+        "tp": 307,
+        "fp": 313,
+        "fn": 41,
+        "tn": 3786,
+        "precision": 0.49516129032258066,
+        "recall": 0.882183908045977,
+        "f1": 0.6342975206611571
+      },
+      "atCalibrated": {
+        "tp": 313,
+        "fp": 359,
+        "fn": 35,
+        "tn": 3740,
+        "precision": 0.46577380952380953,
+        "recall": 0.8994252873563219,
+        "f1": 0.6137254901960785
+      },
+      "deltaF1": -0.020572030465078606,
+      "priorCut": {
+        "threshold": 0.1,
+        "weightedF1": 0.7049132740870472,
+        "confusion": {
+          "tp": 394,
+          "fp": 83,
+          "fn": 91,
+          "tn": 1902,
+          "precision": 0.8259958071278826,
+          "recall": 0.8123711340206186,
+          "f1": 0.8191268191268191
+        }
+      },
+      "atPriorCut": {
+        "tp": 313,
+        "fp": 359,
+        "fn": 35,
+        "tn": 3740,
+        "precision": 0.46577380952380953,
+        "recall": 0.8994252873563219,
+        "f1": 0.6137254901960785
+      },
+      "deltaPriorF1": 0,
+      "prevalenceCut": {
+        "threshold": 1,
+        "confusion": {
+          "tp": 255,
+          "fp": 139,
+          "fn": 93,
+          "tn": 3960,
+          "precision": 0.6472081218274112,
+          "recall": 0.7327586206896551,
+          "f1": 0.6873315363881402
+        }
+      },
+      "deltaPrevalenceF1": 0.07360604619206168,
+      "oracle": {
+        "threshold": 0.99,
+        "confusion": {
+          "tp": 255,
+          "fp": 139,
+          "fn": 93,
+          "tn": 3960,
+          "precision": 0.6472081218274112,
+          "recall": 0.7327586206896551,
+          "f1": 0.6873315363881402
+        }
+      }
+    },
+    {
+      "name": "billiger-de-50cc-pairwise-decision-anchored-seed-20261229-report",
+      "dataset": "billiger-de-50cc",
+      "promptStyle": "anchored",
+      "pairs": 4418,
+      "positives": 326,
+      "atHalf": {
+        "tp": 288,
+        "fp": 196,
+        "fn": 38,
+        "tn": 3896,
+        "precision": 0.5950413223140496,
+        "recall": 0.8834355828220859,
+        "f1": 0.7111111111111111
+      },
+      "atCalibrated": {
+        "tp": 299,
+        "fp": 239,
+        "fn": 27,
+        "tn": 3853,
+        "precision": 0.5557620817843866,
+        "recall": 0.9171779141104295,
+        "f1": 0.6921296296296295
+      },
+      "deltaF1": -0.0189814814814816,
+      "priorCut": {
+        "threshold": 0.1,
+        "weightedF1": 0.6951596938734126,
+        "confusion": {
+          "tp": 394,
+          "fp": 83,
+          "fn": 91,
+          "tn": 1902,
+          "precision": 0.8259958071278826,
+          "recall": 0.8123711340206186,
+          "f1": 0.8191268191268191
+        }
+      },
+      "atPriorCut": {
+        "tp": 299,
+        "fp": 239,
+        "fn": 27,
+        "tn": 3853,
+        "precision": 0.5557620817843866,
+        "recall": 0.9171779141104295,
+        "f1": 0.6921296296296295
+      },
+      "deltaPriorF1": 0,
+      "prevalenceCut": {
+        "threshold": 1,
+        "confusion": {
+          "tp": 250,
+          "fp": 102,
+          "fn": 76,
+          "tn": 3990,
+          "precision": 0.7102272727272727,
+          "recall": 0.7668711656441718,
+          "f1": 0.7374631268436578
+        }
+      },
+      "deltaPrevalenceF1": 0.04533349721402824,
+      "oracle": {
+        "threshold": 0.99,
+        "confusion": {
+          "tp": 250,
+          "fp": 102,
+          "fn": 76,
+          "tn": 3990,
+          "precision": 0.7102272727272727,
+          "recall": 0.7668711656441718,
+          "f1": 0.7374631268436578
+        }
+      }
+    },
+    {
+      "name": "wdc-block-m-pairwise-decision-anchored-seed-20261229-report",
+      "dataset": "wdc-block-m",
+      "promptStyle": "anchored",
+      "pairs": 4500,
+      "positives": 500,
+      "atHalf": {
+        "tp": 436,
+        "fp": 90,
+        "fn": 64,
+        "tn": 3910,
+        "precision": 0.8288973384030418,
+        "recall": 0.872,
+        "f1": 0.8499025341130604
+      },
+      "atCalibrated": {
+        "tp": 445,
+        "fp": 104,
+        "fn": 55,
+        "tn": 3896,
+        "precision": 0.8105646630236795,
+        "recall": 0.89,
+        "f1": 0.8484270734032413
+      },
+      "deltaF1": -0.0014754607098190764,
+      "priorCut": {
+        "threshold": 0.1,
+        "weightedF1": 0.7567923245704222,
+        "confusion": {
+          "tp": 394,
+          "fp": 83,
+          "fn": 91,
+          "tn": 1902,
+          "precision": 0.8259958071278826,
+          "recall": 0.8123711340206186,
+          "f1": 0.8191268191268191
+        }
+      },
+      "atPriorCut": {
+        "tp": 445,
+        "fp": 104,
+        "fn": 55,
+        "tn": 3896,
+        "precision": 0.8105646630236795,
+        "recall": 0.89,
+        "f1": 0.8484270734032413
+      },
+      "deltaPriorF1": 0,
+      "prevalenceCut": {
+        "threshold": 0.85,
+        "confusion": {
+          "tp": 432,
+          "fp": 79,
+          "fn": 68,
+          "tn": 3921,
+          "precision": 0.8454011741682974,
+          "recall": 0.864,
+          "f1": 0.85459940652819
+        }
+      },
+      "deltaPrevalenceF1": 0.006172333124948692,
+      "oracle": {
+        "threshold": 0.85,
+        "confusion": {
+          "tp": 432,
+          "fp": 79,
+          "fn": 68,
+          "tn": 3921,
+          "precision": 0.8454011741682974,
+          "recall": 0.864,
+          "f1": 0.85459940652819
+        }
+      }
+    }
+  ],
+  "generatedAt": "2026-12-29T13:28:25.108Z"
+}

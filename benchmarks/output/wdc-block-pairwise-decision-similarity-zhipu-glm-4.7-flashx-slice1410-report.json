@@ -1,0 +1,2590 @@
+{
+  "protocol": "pairwise",
+  "provider": "zhipu",
+  "model": "glm-4.7-flashx",
+  "dataset": "wdc-block-s",
+  "promptStyle": "similarity",
+  "maxTokens": 200,
+  "labelledPairs": 4500,
+  "evaluatedPairs": 499,
+  "sampledPairs": 499,
+  "skippedPairs": 4001,
+  "truncated": false,
+  "positives": 45,
+  "negatives": 454,
+  "calls": 499,
+  "neutral": {
+    "unparseable": 1,
+    "circuitOpen": 0,
+    "requestFailed": 0,
+    "declined": 0
+  },
+  "promptTokens": 91134,
+  "completionTokens": 29417,
+  "costUSD": 0.018156000000000016,
+  "designCostUSD": 0,
+  "estimatedCostUSD": 0.006896,
+  "stoppedForBudget": false,
+  "threshold": 0.5,
+  "confusion": {
+    "tp": 43,
+    "fp": 51,
+    "fn": 2,
+    "tn": 403,
+    "precision": 0.4574468085106383,
+    "recall": 0.9555555555555556,
+    "f1": 0.6187050359712231
+  },
+  "sweep": [
+    {
+      "threshold": 0.1,
+      "tp": 43,
+      "fp": 55,
+      "fn": 2,
+      "tn": 399,
+      "precision": 0.4387755102040816,
+      "recall": 0.9555555555555556,
+      "f1": 0.6013986013986014
+    },
+    {
+      "threshold": 0.3,
+      "tp": 43,
+      "fp": 51,
+      "fn": 2,
+      "tn": 403,
+      "precision": 0.4574468085106383,
+      "recall": 0.9555555555555556,
+      "f1": 0.6187050359712231
+    },
+    {
+      "threshold": 0.5,
+      "tp": 43,
+      "fp": 51,
+      "fn": 2,
+      "tn": 403,
+      "precision": 0.4574468085106383,
+      "recall": 0.9555555555555556,
+      "f1": 0.6187050359712231
+    },
+    {
+      "threshold": 0.7,
+      "tp": 43,
+      "fp": 51,
+      "fn": 2,
+      "tn": 403,
+      "precision": 0.4574468085106383,
+      "recall": 0.9555555555555556,
+      "f1": 0.6187050359712231
+    },
+    {
+      "threshold": 0.9,
+      "tp": 42,
+      "fp": 45,
+      "fn": 3,
+      "tn": 409,
+      "precision": 0.4827586206896552,
+      "recall": 0.9333333333333333,
+      "f1": 0.6363636363636364
+    }
+  ],
+  "scores": [
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.8,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.9,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.8,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.8,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.8,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.8,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.5,
+      "positive": false,
+      "neutral": true
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.8,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.8,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.9,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0.9,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.2,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0.1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.95,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.9,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0.2,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    },
+    {
+      "score": 1,
+      "positive": true,
+      "neutral": false
+    },
+    {
+      "score": 0,
+      "positive": false,
+      "neutral": false
+    }
+  ],
+  "costPerThousandPairs": 0.03638476953907819,
+  "generatedAt": "2026-12-29T13:29:23.215Z",
+  "wallMs": 385737
+}
