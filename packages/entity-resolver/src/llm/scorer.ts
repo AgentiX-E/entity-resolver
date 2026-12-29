@@ -142,7 +142,8 @@ export interface LLMScorerProviderConfig {
    */
   readonly pairsPerPrompt?: number;
   /**
-   * Framing of the pair prompt (default: `'similarity'`).
+   * Framing of the pair prompt (default: `'similarity'`, or `'anchored'` when a
+   * non-empty `identityCard` is supplied and no style is named).
    *
    * `'similarity'` asks whether two records are the same entity — the shipped
    * question. `'conflict'` frames the same task as contradiction detection:
@@ -460,10 +461,16 @@ export async function scoreWithLLM(
     throw new LLMError('LLMScorerConfig.pairsPerPrompt must be a positive integer');
   }
 
-  if (
-    config.promptStyle === 'anchored' &&
-    (config.identityCard === undefined || config.identityCard.trim().length === 0)
-  ) {
+  const identityCard = config.identityCard?.trim();
+  // A card is only ever produced by the rule-distillation design call, so its
+  // presence is the signal that the caller wants the anchored question: on
+  // WDC Products the anchored prompt read 0.8419 against similarity 0.7761 at
+  // the same 0.5 cut and its score was calibrated over 0.1-0.5 while the
+  // similarity score was not (0.6182 -> 0.8423 over 0.1 -> 0.9). An explicit
+  // style still wins; a blank card is treated as no card.
+  const promptStyle = config.promptStyle ?? (identityCard ? 'anchored' : 'similarity');
+
+  if (promptStyle === 'anchored' && !identityCard) {
     throw new LLMError("LLMScorerConfig.identityCard is required for the 'anchored' prompt style");
   }
 
@@ -516,10 +523,8 @@ export async function scoreWithLLM(
     maxTokens: config.maxTokens ?? 200,
     batchSize: config.batchSize ?? 5,
     pairsPerPrompt,
-    promptStyle: config.promptStyle ?? 'similarity',
-    ...(config.promptStyle === 'anchored' && config.identityCard !== undefined
-      ? { identityCard: config.identityCard }
-      : {}),
+    promptStyle,
+    ...(promptStyle === 'anchored' && identityCard !== undefined ? { identityCard } : {}),
     // Thinking is off by default on Zhipu and unset everywhere else: the
     // field is described only for providers that define it.
     ...(thinking === undefined ? {} : { thinking }),

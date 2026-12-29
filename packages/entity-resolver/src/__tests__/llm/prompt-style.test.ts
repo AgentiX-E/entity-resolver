@@ -163,12 +163,39 @@ describe('the anchored prompt style', () => {
     expect(prompts).toHaveLength(0);
   });
 
-  it('keeps the card out of the other prompt styles', async () => {
+  it('defaults to the anchored style when a card is supplied without a style', async () => {
+    // A card only comes from the design call; ignoring it silently would ship
+    // the uncalibrated similarity prompt after paying for the card.
     const prompts = stubPrompts();
     await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
       apiKey: 'k',
       maxRetries: 0,
       retryBaseMs: 0,
+      identityCard: CARD,
+    });
+    expect(prompts[0]).toContain(CARD);
+    expect(prompts[0]).toContain('identity card');
+    expect(prompts[0]).not.toContain('Are these the same entity?');
+  });
+
+  it('treats a blank card as no card and keeps similarity', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      identityCard: '   ',
+    });
+    expect(prompts[0]).toContain('Are these the same entity?');
+  });
+
+  it('keeps the card out of an explicitly named style', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'similarity',
       identityCard: CARD,
     });
     expect(prompts[0]).not.toContain(CARD);
