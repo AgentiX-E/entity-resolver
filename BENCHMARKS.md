@@ -6471,6 +6471,93 @@ skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
 arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 `8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
 
+### Bidirectional pair scoring breaks even, DeepSeek V4 thinking loses 9.13 F1, and the 20cc board completes (i161)
+
+i161 spends $0.799291 on six cells: two slices that test two prompt-scoring
+levers (order-swapped bidirectional scoring, thinking mode) and one full
+20cc board that closes the Billiger.de style triangle. Three product
+changes ship first: `LLMScorerConfig.bidirectional` scores every pair in
+both orders and averages, the DeepSeek request path sends
+`thinking: {type: enabled|disabled}` and defaults to `disabled` for
+`deepseek-flash` / `deepseek-v4-pro` (thinking is on by default on those
+models and would otherwise burn the completion budget), and the price card
+moves to the 2026-12 rates (DeepSeek input $0.15 / output $0.60 per 1M,
+cache $0.003; `deepseek-v4-pro` $0.66 / $1.98). Cost figures from this
+iteration on use the new card, so unit costs are not comparable with
+pre-i161 rows.
+
+| Cell | Board | Setting | Pairs | P | R | F1 | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| P20 | Billiger.de de 20cc | rule-guided | 4,429 | 90.78 | 73.78 | 81.40 | $0.399742 |
+| P20a | Billiger.de de 20cc | anchored (prior) | 4,429 | 72.52 | 92.80 | 81.42 | $0.333118 |
+| P20s | Billiger.de de 20cc | similarity (prior) | 4,429 | 56.15 | 97.41 | 71.23 | $0.222586 |
+| SCHAT | Billiger.de de slice (332) | rule-guided, chat | 487 | 86.11 | 68.89 | 76.54 | $0.045289 |
+| STHINK | Billiger.de de slice (332) | rule-guided, thinking | 487 | 68.18 | 66.67 | 67.42 | $0.092030 |
+| SWDE | Billiger.de de slice (330) | rule-guided, swap | 495 | 87.50 | 73.68 | 80.00 | $0.090780 |
+| SWENDE | Billiger.de cross en→de slice (330) | rule-guided, swap | 495 | 76.92 | 78.95 | 77.92 | $0.087670 |
+| SWENEN | Billiger.de cross en→en slice (330) | rule-guided, swap | 495 | 87.50 | 73.68 | 80.00 | $0.083780 |
+
+- **The 20cc board completes; rule-guided ties anchored at 13.6 points
+  higher precision.** Rule-guided reads 81.40 (P 90.78 / R 73.78,
+  $0.0903/1k pairs) against anchored 81.42 (P 72.52 / R 92.80, $0.0752/1k
+  plus one $0.001237 design call) and similarity 71.23. The 20cc board is
+  the hardest Billiger.de corner (20% corner share), and the two LLM styles
+  converge on the same F1 from opposite operating points: rule-guided
+  rejects the mid band, anchored keeps it. Same ordering as the 80cc and
+  50cc boards, so the style ranking is board-invariant on Billiger.de and
+  the choice between the two LLM styles is an operating-point decision.
+- **Thinking mode loses 9.13 F1 and costs 2.0x.** On the same 487-pair
+  slice with the same prompt, `deepseek-flash` with
+  `thinking: {type: 'enabled'}` (4,000-token decision cap) reads 67.42
+  against 76.54 without thinking: paired bootstrap Δ **−9.13, CI
+  [−17.61, −1.13]**. Completion tokens rise 3.9x (101,012 vs 26,168,
+  $0.092030 vs $0.045289) and the extra tokens buy false positives, not
+  recall (precision 86.11 → 68.18, recall 68.89 → 66.67). The two arms
+  agree on 473 of 487 decisions; thinking is wrong alone on 12, chat is
+  wrong alone on 2. This is why `thinking` now defaults to `disabled` on
+  the thinking-capable DeepSeek models: the model default was a production
+  hazard, not an experiment choice.
+- **Bidirectional scoring is neutral on three slices.** Scoring each pair
+  as (A,B) and (B,A) and averaging does not beat the forward score on
+  495-pair/38-positive slices (990 calls, zero neutral): de→de forward
+  78.26, swapped 81.16, mean 80.00, Δ swapped−forward +2.90 [−6.17, 12.31]
+  and Δ mean−forward +1.74 [−2.74, 6.90]; en→de 77.14 / 75.68 / 77.92,
+  Δ −1.47 [−12.55, 9.59] and +0.78 [−5.98, 8.23]; en→en 81.82 / 78.26 /
+  80.00, Δ −3.56 [−13.04, 5.02] and −1.82 [−9.09, 5.71]. Every CI crosses
+  zero, the swaps disagree on 11–16 of 495 pairs in both directions, and
+  the 2x call cost buys a mean that sits between its two components by
+  construction. The slices are underpowered for the effect sizes involved
+  (a ±10-point CI), so the feature ships as an opt-in flag
+  (`--blueprint-rounds-pairwise-bidirectional`) and the default stays
+  forward-only.
+- **Slices, not boards.** The swap and thinking cells use
+  `recordsPerSide` 330 / 332 slices with 38 / 45 positives; they resolve
+  only large effects (the thinking loss) and cannot resolve a 2–3-point
+  swap gain. Any future swap claim needs the full board, and the i162 plan
+  schedules that before the flag is considered for default.
+
+**Product and workflow.** `LLMScorerConfig.bidirectional` (requires
+`pairsPerPrompt: 1`, returns `forwardScore` / `swappedScore` and the mean,
+sums cost and joins reasoning), `thinking` plumbing in `providers.ts`
+(`zhipu` unchanged, DeepSeek models default to `disabled`),
+`MODEL_PRICES` and `PROVIDER_PRESETS` on the 2026-12 card. The workflow
+gains two variants (`pairwise-rule-guided-swap`,
+`pairwise-rule-guided-think`) and forwards
+`--blueprint-rounds-pairwise-bidirectional` / `-thinking` /
+`--blueprint-rounds-decision-max-tokens`, staying at 25 inputs. Tests:
+bench 51 files / 632 tests, product 254 files / 5,408 passed / 3 skipped;
+coverage all files 98.75% statements / 96.54% branches / 98.93% functions
+/ 99.32% lines, `scorer.ts` 100/100/100/100, `providers.ts`
+99.58/97.4/100/100; lint 0 errors (39 warnings); typecheck, bench
+typecheck and prettier clean.
+
+Reports:
+`benchmarks/output/billiger-de-20cc-pairwise-decision-rule-guided-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-unseen-pairwise-decision-rule-guided-seed-20261228-slice332{,-think}-report.{json,md}`,
+`benchmarks/output/billiger-de-{cross-ende,cross-enen,}pairwise-decision-rule-guided-swap-seed-20261228-slice330-report.{json,md}`.
+Commits: `b5b83f0`, `1914da6`, plus this report commit. Costs: this round
+$0.799291, today GMT+8 $0.799291, ledger 108 reports / $115.028065.
+
 ### The Billiger.de cross-language release: rule-guided loses 3.96 F1 on en→de only, while anchored is card noise (i160)
 
 i160 spends $3.186 on ten cells and closes the i159 X2 hole. The
