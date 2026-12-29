@@ -6473,12 +6473,13 @@ arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 
 ### Rate-limited providers, a multi-class board and the first counterexample to the coverage gate (i154)
 
-i154 spends $2.456 on four deepseek-chat cells — the third seed of the
-full-prompt structured-card cell, the first WDC Products multi-class cell, and
-a 1,000-per-side WDC Block medium slice under `always` and under the coverage
-gate — and fixes four defects that the new boards exposed: the provider retry
-path, Zhipu's default thinking budget, the CSV stdout cap, and a stride slice
-that missed almost every labelled pair. No cell was stopped by the $3.5
+i154 spends $2.778 on four deepseek-chat cells and one Zhipu slice — the third
+seed of the full-prompt structured-card cell, the first WDC Products
+multi-class cell, a 1,000-per-side WDC Block medium slice under `always` and
+under the coverage gate, and a `glm-4.7-flashx` slice on the Block small slice
+— and fixes four defects that the new boards exposed: the provider retry path,
+Zhipu's default thinking budget, the CSV stdout cap, and a stride slice that
+missed almost every labelled pair. No cell was stopped by the $3.5
 ceiling or the 16M token budget.
 
 | Cell | Board | Variant | Seed | Precision | Recall | F1 | Reach | Cost |
@@ -6487,6 +6488,7 @@ ceiling or the 16M token budget.
 | N2 | WDC Products multi-class | two-round + model reps, sentence card | 20261228 | 0.9977 | 0.8840 | **0.9374** | 0.9840 | $0.539936 |
 | N3 | WDC Block medium (1,000/side, anchored) | two-round + model reps, gate `always` | 20261228 | 0.7704 | 0.8120 | **0.7907** | 0.9900 | $0.633596 |
 | N3g | WDC Block medium (1,000/side, anchored) | two-round + model reps, gate `auto` (skipped) | 20261228 | 0.9173 | 0.6880 | 0.7863 | 0.9900 | $0.555624 |
+| N4 | WDC Block small slice (1,000/side) | `glm-4.7-flashx`, structured card, record round only | — | 0.1258 | 1.0000 | 0.2235 | 1.0000 | $0.322064 |
 
 - **The full-card cell's third seed is its first negative entity round.** Seed
   20261230 reads record round 0.7638 (P 0.8522 / R 0.6920) and final 0.7604
@@ -6532,6 +6534,20 @@ ceiling or the 16M token budget.
   cap is now 1 GiB (`CSV_MAX_BUFFER_BYTES`), measured at 10.5 s / 1.07 GB peak
   for 200k rows. `wdc-block-m` was also missing from `ROUNDS_DATASET_KINDS`
   after the arm type was widened, which the first dispatch caught.
+- **The Zhipu cross-provider slice is degenerate, not throttled.**
+  `glm-4.7-flashx` on the same 1,000-per-side Block small slice (structured
+  card, 1,973 record-round lists, no entity round, 37.3 min wall) spends
+  $0.322 (3,168,345 prompt + 52,294 completion tokens, no cache hits) and
+  merges 1,934 of 1,973 lists into **66 clusters from 2,000 records** —
+  precision 0.1258 / recall 1.0000 / F1 0.2235 on the 167 labelled pairs it
+  can evaluate, against the same slice's DeepSeek record round 0.9302 and the
+  zero-token base 0.5333. The failure is a policy collapse (the model accepts
+  a candidate in almost every list, chaining clusters through transitivity),
+  not rate limiting: the pacing/backoff path carried the run to completion.
+  The report's merge-gate sweep shows the mutual-direction filter recovering
+  only 0.5070. The provider-agnostic claim therefore holds on the transport
+  layer and fails on the model: `glm-4.7-flashx` is not a drop-in substitute
+  for the anchored decision prompt at this budget.
 - **Competitor watch.** arXiv:2610.34626 (*Entity Matching using Decision
   Models*, Steiner, Peeters, Bizer; v2 2026-11-20) evaluates WDC Products on
   the 80cc / 100% unseen variant: decision models 72.17–87.01 (PPLX v1.2
@@ -6549,7 +6565,8 @@ Reports:
 `benchmarks/output/wdc-products-blueprint-rounds-full-card-two-round-rep-seed-20261230-report.{json,md}`,
 `benchmarks/output/wdc-products-multi-blueprint-rounds-two-round-rep-seed-20261228-report.{json,md}`,
 `benchmarks/output/wdc-block-m-blueprint-rounds-two-round-rep-slice1000-seed-20261228-report.{json,md}`,
-`benchmarks/output/wdc-block-m-blueprint-rounds-two-round-rep-slice1000-gate-seed-20261228-report.{json,md}`.
+`benchmarks/output/wdc-block-m-blueprint-rounds-two-round-rep-slice1000-gate-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-block-blueprint-rounds-card-zhipu-glm-4.7-flashx-slice1000-report.{json,md}`.
 Tests: bench 46 files / 571 tests; `blueprint-rounds.test.ts` 69 (multi-class
 board builder, anchored slice, board labels), `workflow-inputs.test.ts` 6
 (medium/multi board choices, download guard, anchoring flag, 25-input limit),
