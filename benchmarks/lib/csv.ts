@@ -8,6 +8,15 @@
  */
 import { execSync } from 'node:child_process';
 
+/**
+ * Stdout buffer of the python CSV reader.
+ *
+ * WDC Block medium ships a 200,000-row table whose JSON form is well above
+ * the 1 MB default and above the old 100 MB cap; a smaller buffer aborts the
+ * spawn with ENOBUFS before a single row reaches the arm.
+ */
+export const CSV_MAX_BUFFER_BYTES = 1024 * 1024 * 1024;
+
 /** Load a CSV file into an array of string-valued records. */
 export function loadCsvViaPython(
   path: string,
@@ -23,7 +32,7 @@ export function loadCsvViaPython(
   code += `; recs=[{k:str(v) for k,v in r.items()} for _,r in d.iterrows()]; print(json.dumps(recs))`;
   const output = execSync(`python3 -c "${code}"`, {
     encoding: 'utf-8',
-    maxBuffer: 100 * 1024 * 1024,
+    maxBuffer: CSV_MAX_BUFFER_BYTES,
   }).trim();
   return JSON.parse(output) as Array<Record<string, string>>;
 }

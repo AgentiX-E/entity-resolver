@@ -348,6 +348,7 @@ describe('createLLMProvider', () => {
     // with a longer base wait instead of giving up after two attempts.
     const policy = providerRetryPolicy('zhipu');
     const generic = providerRetryPolicy('deepseek');
+    expect(policy.maxRetries).toBeGreaterThanOrEqual(8);
     expect(policy.maxRetries).toBeGreaterThan(generic.maxRetries);
     expect(policy.retryBaseMs).toBeGreaterThan(generic.retryBaseMs);
     expect(policy.minIntervalMs).toBeGreaterThan(0);

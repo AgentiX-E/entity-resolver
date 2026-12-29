@@ -176,7 +176,7 @@ const DEFAULT_RETRY_POLICY: RetryPolicy = {
 };
 
 const ZHIPU_RETRY_POLICY: RetryPolicy = {
-  maxRetries: 5,
+  maxRetries: 10,
   retryBaseMs: 2_000,
   maxRetryDelayMs: 120_000,
   minIntervalMs: 400,
