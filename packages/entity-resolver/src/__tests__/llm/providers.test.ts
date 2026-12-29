@@ -392,6 +392,30 @@ describe('createLLMProvider', () => {
     expect(performance.now() - started).toBeGreaterThanOrEqual(40);
   });
 
+  it('turns thinking off by default on zhipu so the cap pays for the answer', async () => {
+    // GLM-4.7 thinks by default and reasoning tokens count against max_tokens,
+    // so a structured request with a small cap returns an empty completion.
+    const calls = stubFetch(() => jsonResponse({ choices: [{ message: { content: '{}' } }] }));
+    const zhipu = createLLMProvider({ kind: 'zhipu', model: 'glm-4.7-flash', minIntervalMs: 0 });
+    await zhipu.complete({ system: 's', user: 'u' });
+    expect(calls[0]!.body.thinking).toEqual({ type: 'disabled' });
+
+    const enabled = stubFetch(() => jsonResponse({ choices: [{ message: { content: '{}' } }] }));
+    const thinking = createLLMProvider({
+      kind: 'zhipu',
+      model: 'glm-4.7-flash',
+      thinking: 'enabled',
+      minIntervalMs: 0,
+    });
+    await thinking.complete({ system: 's', user: 'u' });
+    expect(enabled[0]!.body.thinking).toEqual({ type: 'enabled' });
+
+    const deepseek = stubFetch(() => jsonResponse({ choices: [{ message: { content: '{}' } }] }));
+    const other = createLLMProvider({ kind: 'deepseek', model: 'deepseek-chat' });
+    await other.complete({ system: 's', user: 'u' });
+    expect(deepseek[0]!.body.thinking).toBeUndefined();
+  });
+
   it('caps a Retry-After hint at maxRetryDelayMs', async () => {
     let attempt = 0;
     stubFetch(() => {

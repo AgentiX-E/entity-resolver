@@ -53,6 +53,16 @@ export interface LLMProviderConfig {
   readonly maxRetryDelayMs?: number;
   /** Minimum spacing between request starts in ms (0 disables pacing). */
   readonly minIntervalMs?: number;
+  /**
+   * Reasoning switch of providers with a thinking mode (Zhipu GLM-4.7+).
+   *
+   * The 4.7 family thinks by default and reasoning tokens count against
+   * `maxTokens`: a structured JSON request with a small cap comes back with an
+   * empty completion and `finish_reason: length`. Structured matching calls
+   * default to `disabled` so the cap pays for the answer, not the monologue;
+   * pass `enabled` to opt back in.
+   */
+  readonly thinking?: 'enabled' | 'disabled';
   /** Ask the provider for a JSON object response when supported. */
   readonly jsonMode?: boolean;
   readonly extraHeaders?: Readonly<Record<string, string>>;
@@ -423,6 +433,7 @@ export function createLLMProvider(config: LLMProviderConfig): LLMProvider {
       const useJsonMode = config.jsonMode ?? preset.jsonMode;
       if (useJsonMode) body.response_format = { type: 'json_object' };
       if (request.jsonSchema) body.json_schema = request.jsonSchema;
+      if (config.kind === 'zhipu') body.thinking = { type: config.thinking ?? 'disabled' };
 
       // Every iteration either returns a response or throws, so the loop needs
       // no trailing "unreachable" error path.

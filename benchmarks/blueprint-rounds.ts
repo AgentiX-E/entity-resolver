@@ -29,6 +29,7 @@ export type { RoundsDatasetKind };
 /** Every board the two-round arm reads, in dispatch order. */
 export const ROUNDS_DATASET_KINDS: readonly RoundsDatasetKind[] = [
   'wdc-block-s',
+  'wdc-block-m',
   'wdc-products',
   'wdc-products-50cc',
   'wdc-products-20cc',
@@ -145,7 +146,7 @@ export interface RoundsDatasetLayout {
  * on either without a field mapping.
  */
 export function roundsDatasetLayout(kind: RoundsDatasetKind): RoundsDatasetLayout {
-  if (kind !== 'wdc-block-s') {
+  if (kind !== 'wdc-block-s' && kind !== 'wdc-block-m') {
     return {
       leftFile: 'left.csv',
       rightFile: 'right.csv',

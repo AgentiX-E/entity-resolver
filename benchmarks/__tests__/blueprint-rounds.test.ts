@@ -1382,7 +1382,12 @@ describe('blueprintRoundsOptionsFromFlags', () => {
         { DEEPSEEK_API_KEY: 'k' },
       ),
     ).toMatchObject({ dataset: 'wdc-products' });
-    for (const variant of ['wdc-products-50cc', 'wdc-products-20cc', 'wdc-products-multi']) {
+    for (const variant of [
+      'wdc-products-50cc',
+      'wdc-products-20cc',
+      'wdc-products-multi',
+      'wdc-block-m',
+    ]) {
       expect(
         blueprintRoundsOptionsFromFlags(
           (name) =>
@@ -1406,12 +1411,12 @@ describe('blueprintRoundsOptionsFromFlags', () => {
           name === 'blueprint-rounds'
             ? '1'
             : name === 'blueprint-rounds-dataset'
-              ? 'wdc-block-m'
+              ? 'wdc-block-l'
               : undefined,
         { DEEPSEEK_API_KEY: 'k' },
       ),
     ).toThrow(
-      /must be one of wdc-block-s, wdc-products, wdc-products-50cc, wdc-products-20cc, wdc-products-multi/,
+      /must be one of wdc-block-s, wdc-block-m, wdc-products, wdc-products-50cc, wdc-products-20cc, wdc-products-multi/,
     );
   });
 
@@ -1444,13 +1449,15 @@ describe('blueprintRoundsOptionsFromFlags', () => {
   });
 
   it('maps each board to its files and pair columns', () => {
-    expect(roundsDatasetLayout('wdc-block-s')).toEqual({
-      leftFile: 'tableA.csv',
-      rightFile: 'tableB.csv',
-      pairsFile: 'test.csv',
-      leftIdField: 'ltable_id',
-      rightIdField: 'rtable_id',
-    });
+    for (const block of ['wdc-block-s', 'wdc-block-m'] as const) {
+      expect(roundsDatasetLayout(block)).toEqual({
+        leftFile: 'tableA.csv',
+        rightFile: 'tableB.csv',
+        pairsFile: 'test.csv',
+        leftIdField: 'ltable_id',
+        rightIdField: 'rtable_id',
+      });
+    }
     for (const variant of ['wdc-products', 'wdc-products-50cc', 'wdc-products-20cc'] as const) {
       expect(roundsDatasetLayout(variant)).toEqual({
         leftFile: 'left.csv',
@@ -1469,6 +1476,7 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       ['wdc-products-50cc', 'WDC Products 50cc'],
       ['wdc-products-20cc', 'WDC Products 20cc'],
       ['wdc-products-multi', 'WDC Products multi-class'],
+      ['wdc-block-m', 'WDC Block medium'],
     ] as const) {
       stubRoundsVariant();
       const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
