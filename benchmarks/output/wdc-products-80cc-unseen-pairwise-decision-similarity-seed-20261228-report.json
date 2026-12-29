@@ -1,0 +1,93 @@
+{
+  "protocol": "pairwise",
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "dataset": "wdc-products-80cc-unseen",
+  "promptStyle": "similarity",
+  "maxTokens": 200,
+  "labelledPairs": 4500,
+  "evaluatedPairs": 4500,
+  "sampledPairs": 4500,
+  "skippedPairs": 0,
+  "truncated": false,
+  "positives": 500,
+  "negatives": 4000,
+  "calls": 4500,
+  "neutral": {
+    "unparseable": 2,
+    "circuitOpen": 0,
+    "requestFailed": 0,
+    "declined": 0
+  },
+  "promptTokens": 865975,
+  "completionTokens": 221593,
+  "costUSD": 0.1833410000000011,
+  "designCostUSD": 0,
+  "estimatedCostUSD": 0.077753,
+  "stoppedForBudget": false,
+  "threshold": 0.5,
+  "confusion": {
+    "tp": 475,
+    "fp": 224,
+    "fn": 25,
+    "tn": 3776,
+    "precision": 0.6795422031473534,
+    "recall": 0.95,
+    "f1": 0.7923269391159299
+  },
+  "sweep": [
+    {
+      "threshold": 0.1,
+      "tp": 494,
+      "fp": 544,
+      "fn": 6,
+      "tn": 3456,
+      "precision": 0.47591522157996147,
+      "recall": 0.988,
+      "f1": 0.6423927178153446
+    },
+    {
+      "threshold": 0.3,
+      "tp": 481,
+      "fp": 263,
+      "fn": 19,
+      "tn": 3737,
+      "precision": 0.646505376344086,
+      "recall": 0.962,
+      "f1": 0.7733118971061093
+    },
+    {
+      "threshold": 0.5,
+      "tp": 475,
+      "fp": 224,
+      "fn": 25,
+      "tn": 3776,
+      "precision": 0.6795422031473534,
+      "recall": 0.95,
+      "f1": 0.7923269391159299
+    },
+    {
+      "threshold": 0.7,
+      "tp": 463,
+      "fp": 187,
+      "fn": 37,
+      "tn": 3813,
+      "precision": 0.7123076923076923,
+      "recall": 0.926,
+      "f1": 0.8052173913043479
+    },
+    {
+      "threshold": 0.9,
+      "tp": 407,
+      "fp": 69,
+      "fn": 93,
+      "tn": 3931,
+      "precision": 0.8550420168067226,
+      "recall": 0.814,
+      "f1": 0.8340163934426229
+    }
+  ],
+  "costPerThousandPairs": 0.040742444444444685,
+  "generatedAt": "2026-12-29T08:32:03.862Z",
+  "wallMs": 3830097
+}

@@ -161,7 +161,8 @@ export interface BoundaryGateConfig {
   /** Base URL override for OpenAI-compatible gateways. */
   readonly apiBaseUrl?: string;
   /**
-   * Framing of the gate's pair prompt (default: `'similarity'`).
+   * Framing of the gate's pair prompt (default: `'similarity'`, or `'anchored'`
+   * when a non-empty `identityCard` is supplied and no style is named).
    *
    * `'anchored'` uses an identity card distilled by the design call as the
    * definition of a match, so the design step and the gate agree on what a

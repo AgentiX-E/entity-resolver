@@ -1,0 +1,94 @@
+{
+  "protocol": "pairwise",
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "dataset": "wdc-products-80cc-unseen",
+  "promptStyle": "anchored",
+  "identityCard": "IDENTIFIES: a product listing is identified by brand plus model code or SKU embedded in title/description (alphanumeric tokens with digits, e.g. letter-digit-letter patterns); a distinctive model code alone is decisive, brand alone is not. HARMLESS: word order, punctuation, quote style, unit formatting, missing brand or description, generic words (new, original, pack, for), translated generic terms, reworded marketing prose. VARIANT: size, capacity, colour, pack count, edition, generation, model suffix, version, wattage, length, and any differing numeric attribute make a different entity. SAME MEANS: same brand and same model code with no differing variant attribute.",
+  "maxTokens": 200,
+  "labelledPairs": 4500,
+  "evaluatedPairs": 4500,
+  "sampledPairs": 4500,
+  "skippedPairs": 0,
+  "truncated": false,
+  "positives": 500,
+  "negatives": 4000,
+  "calls": 4500,
+  "neutral": {
+    "unparseable": 2,
+    "circuitOpen": 0,
+    "requestFailed": 0,
+    "declined": 0
+  },
+  "promptTokens": 1607821,
+  "completionTokens": 249341,
+  "costUSD": 0.2949630000000046,
+  "designCostUSD": 0.00750386,
+  "estimatedCostUSD": 0.08525686,
+  "stoppedForBudget": false,
+  "threshold": 0.5,
+  "confusion": {
+    "tp": 430,
+    "fp": 77,
+    "fn": 70,
+    "tn": 3923,
+    "precision": 0.8481262327416174,
+    "recall": 0.86,
+    "f1": 0.8540218470705065
+  },
+  "sweep": [
+    {
+      "threshold": 0.1,
+      "tp": 440,
+      "fp": 91,
+      "fn": 60,
+      "tn": 3909,
+      "precision": 0.8286252354048964,
+      "recall": 0.88,
+      "f1": 0.8535402521823472
+    },
+    {
+      "threshold": 0.3,
+      "tp": 436,
+      "fp": 88,
+      "fn": 64,
+      "tn": 3912,
+      "precision": 0.8320610687022901,
+      "recall": 0.872,
+      "f1": 0.8515625000000001
+    },
+    {
+      "threshold": 0.5,
+      "tp": 430,
+      "fp": 77,
+      "fn": 70,
+      "tn": 3923,
+      "precision": 0.8481262327416174,
+      "recall": 0.86,
+      "f1": 0.8540218470705065
+    },
+    {
+      "threshold": 0.7,
+      "tp": 419,
+      "fp": 70,
+      "fn": 81,
+      "tn": 3930,
+      "precision": 0.8568507157464212,
+      "recall": 0.838,
+      "f1": 0.8473205257836198
+    },
+    {
+      "threshold": 0.9,
+      "tp": 368,
+      "fp": 45,
+      "fn": 132,
+      "tn": 3955,
+      "precision": 0.8910411622276029,
+      "recall": 0.736,
+      "f1": 0.8061336254107339
+    }
+  ],
+  "costPerThousandPairs": 0.06721485777777879,
+  "generatedAt": "2026-12-29T08:31:14.812Z",
+  "wallMs": 3884354
+}

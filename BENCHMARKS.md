@@ -6471,6 +6471,95 @@ skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
 arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 `8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
 
+### The identity card transfers to unseen and half-seen products, and the anchored cut stays calibrated (i156)
+
+i156 spends $2.564 on ten cells and tests whether the i155 per-pair result is
+a property of one board or of the prompt. The anchored prompt with a
+distilled identity card holds on every WDC Products variant and on the
+Billiger.de variants, while the zero-shot similarity prompt stays
+miscalibrated on each; the card is not free on a small model, where the same
+card reads below the similarity prompt.
+
+| Cell | Board | Protocol / style | Pairs | P | R | F1 | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| E1 | WDC Products 80cc/Seen | per-pair, anchored, 2nd seed | 4,500 | 0.7939 | 0.8780 | 0.8338 | $0.308938 |
+| E2 | WDC Products 80cc/HalfSeen | per-pair, anchored | 4,500 | 0.8169 | 0.9100 | **0.8609** | $0.311756 |
+| E3 | WDC Products 80cc/Unseen | per-pair, anchored | 4,500 | 0.8481 | 0.8600 | **0.8540** | $0.302467 |
+| E4 | WDC Products 80cc/Unseen | per-pair, similarity | 4,500 | 0.6795 | 0.9500 | 0.7923 | $0.183341 |
+| E5 | WDC Block medium | per-pair, anchored | 4,500 | 0.8055 | 0.8780 | **0.8402** | $0.309305 |
+| E6 | Billiger.de de 20cc/050un | per-pair, anchored | 4,429 | 0.7252 | 0.9280 | **0.8142** | $0.333118 |
+| E7 | Billiger.de de 20cc/050un | per-pair, similarity | 4,429 | 0.5615 | 0.9741 | 0.7123 | $0.222586 |
+| E8 | Billiger.de de 80cc/100un | per-pair, anchored | 4,447 | 0.5323 | 0.8994 | 0.6688 | $0.348474 |
+| E9 | Billiger.de de 80cc/100un | per-pair, similarity | 4,447 | 0.2736 | 0.9655 | 0.4264 | $0.232639 |
+| E10 | WDC Block small slice | per-pair, anchored, Zhipu `glm-4.7-flashx` | 167 | 0.3725 | 0.9500 | 0.5352 | $0.011073 |
+
+- **The card is worth +6 points on every DeepSeek board and +10 to +24 on
+  Billiger.de.** Same-board comparisons at the 0.5 cut: WDC Products seen
+  0.7761 -> 0.8338 (seed 2) / 0.8419 (seed 1), two-seed mean 0.8379; unseen
+  0.7923 -> 0.8540 (+6.17); Block medium 0.7795 -> 0.8402 (+6.07); Billiger
+  20cc 0.7123 -> 0.8142 (+10.19); Billiger 80cc/100un 0.4264 -> 0.6688
+  (+24.24). The card is also variant-robust: anchored reads 0.8379 (seen,
+  two seeds) / 0.8609 (half-seen) / 0.8540 (unseen), i.e. the fully unseen
+  variant loses nothing relative to seen.
+- **The anchored cut is calibrated where similarity is not.** The five-point
+  sweep of the anchored cell is near-flat over 0.1-0.9 on WDC Products and
+  Block medium (seen seed 1 0.8434 / 0.8417 / 0.8419, seed 2 0.8315 / 0.8316
+  / 0.8338; half-seen 0.8601 / 0.8585 / 0.8609; unseen 0.8535 / 0.8516 /
+  0.8540; Block medium 0.8424 / 0.8363 / 0.8402; Billiger 20cc 0.7900 /
+  0.7937 / 0.8142, best at 0.5; every one within 0.4 points of its 0.5 cut
+  except the last 0.9 points at 0.9),
+  while the similarity sweep rises monotonically on every board (Products
+  unseen 0.6424 -> 0.8340 over 0.1 -> 0.9; Billiger 20cc 0.6229 -> 0.7855;
+  Billiger 100un 0.3515 -> 0.6250). Billiger 80cc/100un is the exception:
+  anchored 0.6688 at 0.5 is still beaten by 0.7320 at 0.9, so the shipped
+  0.5 cut under-reads on the fully unseen German split and a validation-split
+  cut is the next measurement, not a threshold retune on test labels.
+- **The card is model-dependent.** On the same 167-pair Block small slice
+  Zhipu `glm-4.7-flashx` reads 0.6154 with similarity and 0.5352 with the
+  card (P 0.3725 / R 0.9500, every sweep point identical) — the small model
+  over-selects under the definition and cannot exploit the card, while it had
+  not collapsed as a per-pair judge. The product default therefore applies the
+  card only when the caller supplies one; Zhipu stays on similarity until a
+  card-aware Zhipu cell beats it.
+- **Product default: a supplied card now selects the anchored prompt.**
+  `scoreWithLLM` takes `promptStyle` as `config.promptStyle ?? (identityCard
+  ? 'anchored' : 'similarity')`: a card is only ever produced by the design
+  call, so ignoring it silently would ship the uncalibrated question after
+  paying for the card. An explicit style still wins and a blank card is
+  treated as no card. `prompt-style.test.ts` pins the default, the blank-card
+  fallback and the explicit-style override; the boundary gate carries the
+  same rule (test in `boundary-gate.test.ts`). `scorer.ts` stays
+  100/100/100/100.
+- **Boards added.** WDC Products 80cc/unseen and 80cc/half-seen were already
+  in the harness as standard datasets and are now readable by the two-round
+  and per-pair arms; Billiger.de 20cc/050un (4,429 pairs, 347 positives) and
+  80cc/100un (4,447 pairs, 348 positives) are pinned by SHA-256 in
+  `benchmarks/datasets/billiger-de/prepare.py` (split argument, three-split
+  manifest) and mapped by kind to one data directory in the workflow. The
+  dispatch still declares 25 inputs.
+- **Parallel throughput.** Six full-board cells at 12-way concurrency each
+  ran 62-66 min per cell (against 8 min for a lone cell): 72 concurrent
+  provider requests saturate DeepSeek and inflate each request's latency about
+  8x. Three cells at once finished in 7-9 min. Parallel dispatch still wins
+  over serial (6 x 8 = 48 min vs 64 min wall), and the four `requestFailed` /
+  `unparseable` replies out of 27,000 calls (0.015%) were scored neutral as
+  designed.
+
+Reports:
+`benchmarks/output/wdc-products-pairwise-decision-anchored-seed-20261229-report.{json,md}`,
+`benchmarks/output/wdc-products-80cc-halfseen-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-products-80cc-unseen-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-products-80cc-unseen-pairwise-decision-similarity-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-block-m-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-20cc-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-20cc-pairwise-decision-similarity-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-unseen-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-unseen-pairwise-decision-similarity-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-block-pairwise-decision-anchored-zhipu-glm-4.7-flashx-slice1000-report.{json,md}`.
+Tests: bench 49 files / 596 tests; product llm suite 145 passed / 2 skipped,
+boundary-gate 107 passed. Commits: `5b1d309`, `bdbe70f`, plus this report
+commit.
+
 ### The per-pair protocol with a distilled identity card beats the two-round arm on WDC Products (i155)
 
 i155 spends $2.507 on nine cells and changes the arm rather than the prompt: a

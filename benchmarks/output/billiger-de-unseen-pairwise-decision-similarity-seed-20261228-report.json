@@ -1,0 +1,93 @@
+{
+  "protocol": "pairwise",
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "dataset": "billiger-de-unseen",
+  "promptStyle": "similarity",
+  "maxTokens": 200,
+  "labelledPairs": 4447,
+  "evaluatedPairs": 4447,
+  "sampledPairs": 4447,
+  "skippedPairs": 0,
+  "truncated": false,
+  "positives": 348,
+  "negatives": 4099,
+  "calls": 4447,
+  "neutral": {
+    "unparseable": 0,
+    "circuitOpen": 0,
+    "requestFailed": 0,
+    "declined": 0
+  },
+  "promptTokens": 1193013,
+  "completionTokens": 234271,
+  "costUSD": 0.23263899999999468,
+  "designCostUSD": 0,
+  "estimatedCostUSD": 0.085765,
+  "stoppedForBudget": false,
+  "threshold": 0.5,
+  "confusion": {
+    "tp": 336,
+    "fp": 892,
+    "fn": 12,
+    "tn": 3207,
+    "precision": 0.2736156351791531,
+    "recall": 0.9655172413793104,
+    "f1": 0.4263959390862945
+  },
+  "sweep": [
+    {
+      "threshold": 0.1,
+      "tp": 348,
+      "fp": 1284,
+      "fn": 0,
+      "tn": 2815,
+      "precision": 0.21323529411764705,
+      "recall": 1,
+      "f1": 0.3515151515151515
+    },
+    {
+      "threshold": 0.3,
+      "tp": 343,
+      "fp": 984,
+      "fn": 5,
+      "tn": 3115,
+      "precision": 0.2584777694046722,
+      "recall": 0.985632183908046,
+      "f1": 0.4095522388059702
+    },
+    {
+      "threshold": 0.5,
+      "tp": 336,
+      "fp": 892,
+      "fn": 12,
+      "tn": 3207,
+      "precision": 0.2736156351791531,
+      "recall": 0.9655172413793104,
+      "f1": 0.4263959390862945
+    },
+    {
+      "threshold": 0.7,
+      "tp": 329,
+      "fp": 801,
+      "fn": 19,
+      "tn": 3298,
+      "precision": 0.2911504424778761,
+      "recall": 0.9454022988505747,
+      "f1": 0.44519621109607577
+    },
+    {
+      "threshold": 0.9,
+      "tp": 290,
+      "fp": 290,
+      "fn": 58,
+      "tn": 3809,
+      "precision": 0.5,
+      "recall": 0.8333333333333334,
+      "f1": 0.625
+    }
+  ],
+  "costPerThousandPairs": 0.05231369462558909,
+  "generatedAt": "2026-12-29T09:39:55.452Z",
+  "wallMs": 435092
+}

@@ -1,0 +1,94 @@
+{
+  "protocol": "pairwise",
+  "provider": "zhipu",
+  "model": "glm-4.7-flashx",
+  "dataset": "wdc-block-s",
+  "promptStyle": "anchored",
+  "identityCard": "IDENTIFIES: brand (exact match), title (token_set >= 0.8), description (token_set >= 0.8). HARMLESS: word order in title/description, punctuation, extra words, rephrasing. VARIANT: size, capacity, color, model suffix, version, edition. SAME MEANS: Records with matching brand and high title similarity are the same product.",
+  "maxTokens": 200,
+  "labelledPairs": 4500,
+  "evaluatedPairs": 167,
+  "sampledPairs": 167,
+  "skippedPairs": 4333,
+  "truncated": false,
+  "positives": 20,
+  "negatives": 147,
+  "calls": 167,
+  "neutral": {
+    "unparseable": 0,
+    "circuitOpen": 0,
+    "requestFailed": 0,
+    "declined": 0
+  },
+  "promptTokens": 47564,
+  "completionTokens": 12558,
+  "costUSD": 0.008354000000000004,
+  "designCostUSD": 0.0027191,
+  "estimatedCostUSD": 0.0050271,
+  "stoppedForBudget": false,
+  "threshold": 0.5,
+  "confusion": {
+    "tp": 19,
+    "fp": 32,
+    "fn": 1,
+    "tn": 115,
+    "precision": 0.37254901960784315,
+    "recall": 0.95,
+    "f1": 0.5352112676056339
+  },
+  "sweep": [
+    {
+      "threshold": 0.1,
+      "tp": 19,
+      "fp": 32,
+      "fn": 1,
+      "tn": 115,
+      "precision": 0.37254901960784315,
+      "recall": 0.95,
+      "f1": 0.5352112676056339
+    },
+    {
+      "threshold": 0.3,
+      "tp": 19,
+      "fp": 32,
+      "fn": 1,
+      "tn": 115,
+      "precision": 0.37254901960784315,
+      "recall": 0.95,
+      "f1": 0.5352112676056339
+    },
+    {
+      "threshold": 0.5,
+      "tp": 19,
+      "fp": 32,
+      "fn": 1,
+      "tn": 115,
+      "precision": 0.37254901960784315,
+      "recall": 0.95,
+      "f1": 0.5352112676056339
+    },
+    {
+      "threshold": 0.7,
+      "tp": 19,
+      "fp": 32,
+      "fn": 1,
+      "tn": 115,
+      "precision": 0.37254901960784315,
+      "recall": 0.95,
+      "f1": 0.5352112676056339
+    },
+    {
+      "threshold": 0.9,
+      "tp": 19,
+      "fp": 32,
+      "fn": 1,
+      "tn": 115,
+      "precision": 0.37254901960784315,
+      "recall": 0.95,
+      "f1": 0.5352112676056339
+    }
+  ],
+  "costPerThousandPairs": 0.06630598802395211,
+  "generatedAt": "2026-12-29T08:33:40.374Z",
+  "wallMs": 111521
+}

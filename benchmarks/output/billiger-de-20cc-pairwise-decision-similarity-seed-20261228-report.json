@@ -1,0 +1,93 @@
+{
+  "protocol": "pairwise",
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "dataset": "billiger-de-20cc",
+  "promptStyle": "similarity",
+  "maxTokens": 200,
+  "labelledPairs": 4429,
+  "evaluatedPairs": 4429,
+  "sampledPairs": 4429,
+  "skippedPairs": 0,
+  "truncated": false,
+  "positives": 347,
+  "negatives": 4082,
+  "calls": 4429,
+  "neutral": {
+    "unparseable": 0,
+    "circuitOpen": 0,
+    "requestFailed": 0,
+    "declined": 0
+  },
+  "promptTokens": 1160327,
+  "completionTokens": 214576,
+  "costUSD": 0.22258599999999262,
+  "designCostUSD": 0,
+  "estimatedCostUSD": 0.085258,
+  "stoppedForBudget": false,
+  "threshold": 0.5,
+  "confusion": {
+    "tp": 338,
+    "fp": 264,
+    "fn": 9,
+    "tn": 3818,
+    "precision": 0.5614617940199336,
+    "recall": 0.9740634005763689,
+    "f1": 0.7123287671232876
+  },
+  "sweep": [
+    {
+      "threshold": 0.1,
+      "tp": 346,
+      "fp": 418,
+      "fn": 1,
+      "tn": 3664,
+      "precision": 0.45287958115183247,
+      "recall": 0.9971181556195965,
+      "f1": 0.6228622862286228
+    },
+    {
+      "threshold": 0.3,
+      "tp": 343,
+      "fp": 289,
+      "fn": 4,
+      "tn": 3793,
+      "precision": 0.5427215189873418,
+      "recall": 0.9884726224783862,
+      "f1": 0.7007150153217568
+    },
+    {
+      "threshold": 0.5,
+      "tp": 338,
+      "fp": 264,
+      "fn": 9,
+      "tn": 3818,
+      "precision": 0.5614617940199336,
+      "recall": 0.9740634005763689,
+      "f1": 0.7123287671232876
+    },
+    {
+      "threshold": 0.7,
+      "tp": 332,
+      "fp": 232,
+      "fn": 15,
+      "tn": 3850,
+      "precision": 0.5886524822695035,
+      "recall": 0.9567723342939481,
+      "f1": 0.7288693743139406
+    },
+    {
+      "threshold": 0.9,
+      "tp": 293,
+      "fp": 106,
+      "fn": 54,
+      "tn": 3976,
+      "precision": 0.7343358395989975,
+      "recall": 0.8443804034582133,
+      "f1": 0.7855227882037533
+    }
+  ],
+  "costPerThousandPairs": 0.05025649130729118,
+  "generatedAt": "2026-12-29T09:39:44.242Z",
+  "wallMs": 414678
+}

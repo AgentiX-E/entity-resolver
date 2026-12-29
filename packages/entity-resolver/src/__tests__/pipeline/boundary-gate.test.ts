@@ -1961,6 +1961,27 @@ describe('anchored gate prompt', () => {
     expect(outcome.report.promptTokens).toBe(11);
   });
 
+  it('applies the card without an explicit style: a card is a request for anchored', async () => {
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body ?? '{}')) as {
+        messages: { content: string }[];
+      };
+      prompts.push(body.messages.map((message) => message.content).join('\n'));
+      return Promise.resolve(answer(0.85));
+    });
+    const outcome = await runBoundaryGate(
+      [pair(0, 1, 0.9)],
+      { left: RECORDS },
+      baseConfig({ identityCard: CARD, pairsPerRun: 1 }),
+      0.5,
+    );
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain(CARD);
+    expect(prompts[0]).not.toContain('Are these the same entity?');
+    expect(outcome.verdicts[0]?.score).toBe(0.85);
+  });
+
   it('rejects an anchored gate without an identity card before any request', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
