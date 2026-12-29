@@ -1521,6 +1521,7 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       ['wdc-products-80cc-unseen', 'WDC Products 80cc/unseen'],
       ['wdc-products-80cc-halfseen', 'WDC Products 80cc/half-seen'],
       ['wdc-products-50cc-unseen', 'WDC Products 50cc/unseen'],
+      ['wdc-products-20cc-unseen', 'WDC Products 20cc/unseen'],
       ['wdc-block-m', 'WDC Block medium'],
       ['billiger-de', 'Billiger.de Products (de, 80cc/050un)'],
       ['billiger-de-20cc', 'Billiger.de Products (de, 20cc/050un)'],

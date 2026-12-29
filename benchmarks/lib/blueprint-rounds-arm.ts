@@ -64,6 +64,7 @@ export type RoundsDatasetKind =
   | 'wdc-products-80cc-unseen'
   | 'wdc-products-80cc-halfseen'
   | 'wdc-products-50cc-unseen'
+  | 'wdc-products-20cc-unseen'
   | 'billiger-de'
   | 'billiger-de-20cc'
   | 'billiger-de-50cc'
@@ -1732,6 +1733,8 @@ export function roundsDatasetLabel(dataset: RoundsDatasetKind): string {
       return 'WDC Products 80cc/half-seen';
     case 'wdc-products-50cc-unseen':
       return 'WDC Products 50cc/unseen';
+    case 'wdc-products-20cc-unseen':
+      return 'WDC Products 20cc/unseen';
     case 'billiger-de':
       return 'Billiger.de Products (de, 80cc/050un)';
     case 'billiger-de-20cc':

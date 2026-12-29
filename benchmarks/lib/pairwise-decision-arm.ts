@@ -22,12 +22,13 @@ import type { RoundsDatasetKind } from './blueprint-rounds-arm.js';
 const HERE = new URL('.', import.meta.url).pathname;
 
 /** Prompt framing of the per-pair protocol. */
-export type PairwisePromptStyle = 'similarity' | 'conflict' | 'anchored';
+export type PairwisePromptStyle = 'similarity' | 'conflict' | 'anchored' | 'rule-guided';
 
 export const PAIRWISE_PROMPT_STYLES: readonly PairwisePromptStyle[] = [
   'similarity',
   'conflict',
   'anchored',
+  'rule-guided',
 ];
 
 /** Default ceiling on pairs scored in one run (the largest board has 4,500). */

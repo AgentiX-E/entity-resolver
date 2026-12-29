@@ -201,3 +201,50 @@ describe('the anchored prompt style', () => {
     expect(prompts[0]).not.toContain(CARD);
   });
 });
+
+describe('the rule-guided prompt style', () => {
+  it('applies the product identity rules to a single pair', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'rule-guided',
+    });
+    const prompt = prompts[0]!;
+    expect(prompt).toContain('Apply the identity rules: Score: 1 = the same product');
+    expect(prompt).toContain('Product variants are NOT matches');
+    expect(prompt).toContain('A match requires positive evidence of equivalence.');
+    expect(prompt).toContain('Missing attributes alone are NOT a conflict.');
+    expect(prompt).not.toContain('Are these the same entity?');
+    expect(prompt).toContain('name: Acme Widget');
+  });
+
+  it('carries the identity rules into the batched prompt', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS, RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      pairsPerPrompt: 2,
+      promptStyle: 'rule-guided',
+    });
+    const prompt = prompts[0]!;
+    expect(prompt).toContain('Apply these identity rules');
+    expect(prompt).toContain('Product variants are NOT matches');
+    expect(prompt).toContain('"pair": 1');
+    expect(prompt).not.toContain('For each pair look for CONFLICTS');
+  });
+
+  it('parses the rule-guided verdict on the same numeric axis', async () => {
+    stubPrompts(0.1);
+    const results = await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'rule-guided',
+    });
+    expect(results[0]?.llmScore).toBe(0.1);
+    expect(results[0]?.neutralCause).toBeUndefined();
+  });
+});

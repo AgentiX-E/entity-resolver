@@ -25,7 +25,7 @@ import { parseRetryAfterMs, providerRetryPolicy, type RetryPolicy } from './prov
 export type LLMProviderKind = 'deepseek' | 'openai' | 'anthropic' | 'ollama' | 'zhipu' | 'custom';
 
 /** How the pair prompt frames the matching question. */
-export type PromptStyle = 'similarity' | 'conflict' | 'anchored';
+export type PromptStyle = 'similarity' | 'conflict' | 'anchored' | 'rule-guided';
 
 /** Chain-of-thought switch for providers that expose one. */
 export type ThinkingMode = 'enabled' | 'disabled';
@@ -154,7 +154,11 @@ export interface LLMScorerProviderConfig {
    * difference"), and it is what a second-opinion reviewer asks of pairs a
    * first pass already rejected, because the two framings fail on different
    * pairs. The output contract (`{"score": 0-1}`) is unchanged, so the scores
-   * stay comparable with the first pass.
+   * stay comparable with the first pass. `'rule-guided'` is the Rule-Guided
+   * zero-shot framing of the Billiger.de Products benchmark
+   * (arXiv:2609.37713, Figure 3): product variants are not matches, a conflict
+   * in an identifying attribute is not a match, missing attributes alone are
+   * not a conflict, and a match requires positive evidence of equivalence.
    */
   readonly promptStyle?: PromptStyle;
   /**
@@ -794,6 +798,24 @@ const CONFLICT_RULES = `- Name variations (transliterations, nicknames, titles) 
 - If NO contradictions are found the score is near 1 (same entity); only a low score when explicit conflicts exist.
 The DEFAULT is the same entity unless you find proof of difference.`;
 
+/**
+ * The decision rule of the rule-guided framing, shared by the single-pair and
+ * batched prompts.
+ *
+ * The wording follows the Rule-Guided zero-shot prompt of the Billiger.de
+ * Products benchmark (arXiv:2609.37713, Figure 3): variants of a product line
+ * are not matches, a conflict in an identifying attribute is not a match,
+ * missing attributes alone are not a conflict, and a match requires positive
+ * evidence of equivalence. The output contract stays the numeric score so the
+ * verdict is on the same axis as the other framings.
+ */
+const RULE_GUIDED_RULES = `- Product variants are NOT matches: different sizes, colors, configurations, or package quantities are DIFFERENT products with different GTINs.
+- Score 1 ONLY if both records refer to the exact same product (same GTIN or barcode).
+- Score 0 if they are variants of the same product line, such as a different size, color, capacity, or configuration.
+- Score 0 if core identifying attributes conflict, including model numbers, dimensions, capacity, color, or configuration.
+- Missing attributes alone are NOT a conflict.
+- A match requires positive evidence of equivalence.`;
+
 /** Build the single-pair prompt in the requested framing. */
 function buildPairPrompt(
   a: Record<string, unknown>,
@@ -832,6 +854,21 @@ ${fieldsB}
 
 Is there an explicit conflict between these records? Score: 1 = no conflict (same entity), 0 = explicit conflict (different entities).`;
   }
+  if (style === 'rule-guided') {
+    return `Determine whether these two records refer to the same real-world product by applying the identity rules below.
+Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
+
+Identity rules:
+${RULE_GUIDED_RULES}
+
+Record A:
+${fieldsA}
+
+Record B:
+${fieldsB}
+
+Apply the identity rules: Score: 1 = the same product under the rules, 0 = different products under them.`;
+  }
   return `Determine if these two records refer to the same real-world entity.
 Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
 
@@ -867,7 +904,9 @@ function buildBatchedPairPrompt(
       ? `Apply this identity card as the definition of a match:\n${identityCard}\nFor each pair score: 1 = same entity under the identity card, 0 = different entities under it.`
       : style === 'conflict'
         ? `For each pair look for CONFLICTS, not similarities.\n${CONFLICT_RULES}\nScore: 1 = no conflict (same entity), 0 = explicit conflict (different entities).`
-        : 'Score: 1 = definitely same, 0 = definitely different.';
+        : style === 'rule-guided'
+          ? `Apply these identity rules as the definition of a match:\n${RULE_GUIDED_RULES}\nFor each pair score: 1 = the same product under the rules, 0 = different products under them.`
+          : 'Score: 1 = definitely same, 0 = definitely different.';
 
   return `You are given ${pairs.length} record pairs. For each pair decide whether the two records refer to the same real-world entity.
 Respond with a JSON array only, one object per pair, with the pair number:

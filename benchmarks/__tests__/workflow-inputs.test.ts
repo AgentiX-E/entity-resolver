@@ -23,6 +23,7 @@ const ROUNDS_BOARDS = [
   'wdc-products-80cc-unseen',
   'wdc-products-80cc-halfseen',
   'wdc-products-50cc-unseen',
+  'wdc-products-20cc-unseen',
   'wdc-block-m',
   'billiger-de',
   'billiger-de-20cc',
@@ -66,6 +67,7 @@ describe('rule-distill-arm dispatch inputs', () => {
       'wdc-products-80cc-unseen',
       'wdc-products-80cc-halfseen',
       'wdc-products-50cc-unseen',
+      'wdc-products-20cc-unseen',
       'wdc-block-m',
       'billiger-de',
       'billiger-de-20cc',
@@ -117,7 +119,12 @@ describe('rule-distill-arm dispatch inputs', () => {
     // The dispatch limit is 25 inputs, so the protocol rides the variant
     // choice instead of adding three new inputs: the variant sets PROTOCOL
     // and PAIRWISE_STYLE, and the run step forwards both flags.
-    for (const variant of ['pairwise-similarity', 'pairwise-conflict', 'pairwise-anchored']) {
+    for (const variant of [
+      'pairwise-similarity',
+      'pairwise-conflict',
+      'pairwise-anchored',
+      'pairwise-rule-guided',
+    ]) {
       expect(workflow).toContain(`- '${variant}'`);
       expect(workflow).toContain(`${variant}) PROMPT_STYLE=plain`);
     }
