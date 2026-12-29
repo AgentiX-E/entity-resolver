@@ -22,13 +22,15 @@ import type { RoundsDatasetKind } from './blueprint-rounds-arm.js';
 const HERE = new URL('.', import.meta.url).pathname;
 
 /** Prompt framing of the per-pair protocol. */
-export type PairwisePromptStyle = 'similarity' | 'conflict' | 'anchored' | 'rule-guided';
+export type PairwisePromptStyle =
+  'similarity' | 'conflict' | 'anchored' | 'rule-guided' | 'rule-guided-card';
 
 export const PAIRWISE_PROMPT_STYLES: readonly PairwisePromptStyle[] = [
   'similarity',
   'conflict',
   'anchored',
   'rule-guided',
+  'rule-guided-card',
 ];
 
 /** Default ceiling on pairs scored in one run (the largest board has 4,500). */
@@ -290,7 +292,7 @@ export async function runPairwiseDecisionArm(
   // 3. Optional design call for the anchored style: the product's identity card.
   let identityCard: string | undefined;
   let designCostUSD = 0;
-  if (promptStyle === 'anchored') {
+  if (promptStyle === 'anchored' || promptStyle === 'rule-guided-card') {
     const provider = core.createLLMProvider({
       kind: providerKind,
       model,

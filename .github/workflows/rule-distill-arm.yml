@@ -27,6 +27,8 @@ on:
           - 'wdc-products-multi'
           - 'wdc-products-80cc-unseen'
           - 'wdc-products-80cc-halfseen'
+          - 'wdc-products-50cc-halfseen'
+          - 'wdc-products-20cc-halfseen'
           - 'wdc-products-50cc-unseen'
           - 'wdc-products-20cc-unseen'
           - 'wdc-block-m'
@@ -133,6 +135,7 @@ on:
           - 'pairwise-conflict'
           - 'pairwise-anchored'
           - 'pairwise-rule-guided'
+          - 'pairwise-rule-card'
         default: 'record-only'
       blueprint_rounds_entity_gate:
         description: 'Entity-round gate of the two-round arm: always or auto (skip when the key-based candidate coverage is low)'
@@ -483,7 +486,7 @@ jobs:
           retention-days: 7
 
   wdc-block-blueprint-rounds:
-    if: (github.event.inputs.board == 'wdc-block-s' || github.event.inputs.board == 'wdc-products' || github.event.inputs.board == 'wdc-products-50cc' || github.event.inputs.board == 'wdc-products-20cc' || github.event.inputs.board == 'wdc-products-multi' || github.event.inputs.board == 'wdc-products-80cc-unseen' || github.event.inputs.board == 'wdc-products-80cc-halfseen' || github.event.inputs.board == 'wdc-products-50cc-unseen' || github.event.inputs.board == 'wdc-products-20cc-unseen' || github.event.inputs.board == 'wdc-block-m' || github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-50cc' || github.event.inputs.board == 'billiger-de-unseen' || github.event.inputs.board == 'billiger-de-en-unseen' || github.event.inputs.board == 'billiger-de-valid') && github.event.inputs.blueprint_rounds == '1'
+    if: (github.event.inputs.board == 'wdc-block-s' || github.event.inputs.board == 'wdc-products' || github.event.inputs.board == 'wdc-products-50cc' || github.event.inputs.board == 'wdc-products-20cc' || github.event.inputs.board == 'wdc-products-multi' || github.event.inputs.board == 'wdc-products-80cc-unseen' || github.event.inputs.board == 'wdc-products-80cc-halfseen' || github.event.inputs.board == 'wdc-products-50cc-halfseen' || github.event.inputs.board == 'wdc-products-20cc-halfseen' || github.event.inputs.board == 'wdc-products-50cc-unseen' || github.event.inputs.board == 'wdc-products-20cc-unseen' || github.event.inputs.board == 'wdc-block-m' || github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-50cc' || github.event.inputs.board == 'billiger-de-unseen' || github.event.inputs.board == 'billiger-de-en-unseen' || github.event.inputs.board == 'billiger-de-valid') && github.event.inputs.blueprint_rounds == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -553,6 +556,8 @@ jobs:
             wdc-products-multi) DATASET=wdc-products-multi ;;
             wdc-products-80cc-unseen) DATASET=wdc-products-80cc-unseen ;;
             wdc-products-80cc-halfseen) DATASET=wdc-products-80cc-halfseen ;;
+            wdc-products-50cc-halfseen) DATASET=wdc-products-50cc-halfseen ;;
+            wdc-products-20cc-halfseen) DATASET=wdc-products-20cc-halfseen ;;
             wdc-products-50cc-unseen) DATASET=wdc-products-50cc-unseen ;;
             wdc-products-20cc-unseen) DATASET=wdc-products-20cc-unseen ;;
             wdc-block-m) DATASET=wdc-block-m ;;
@@ -590,6 +595,7 @@ jobs:
             pairwise-conflict) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=conflict ;;
             pairwise-anchored) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=anchored ;;
             pairwise-rule-guided) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided ;;
+            pairwise-rule-card) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided-card ;;
             *) echo "unknown blueprint_rounds_variant: ${BLUEPRINT_ROUNDS_VARIANT}" >&2; exit 1 ;;
           esac
           EXTRA=()

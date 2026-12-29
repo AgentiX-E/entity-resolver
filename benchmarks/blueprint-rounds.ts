@@ -54,6 +54,8 @@ export const ROUNDS_DATASET_KINDS: readonly RoundsDatasetKind[] = [
   'wdc-products-multi',
   'wdc-products-80cc-unseen',
   'wdc-products-80cc-halfseen',
+  'wdc-products-50cc-halfseen',
+  'wdc-products-20cc-halfseen',
   'wdc-products-50cc-unseen',
   'wdc-products-20cc-unseen',
   'billiger-de',

@@ -1520,6 +1520,8 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       ['wdc-products-multi', 'WDC Products multi-class'],
       ['wdc-products-80cc-unseen', 'WDC Products 80cc/unseen'],
       ['wdc-products-80cc-halfseen', 'WDC Products 80cc/half-seen'],
+      ['wdc-products-50cc-halfseen', 'WDC Products 50cc/half-seen'],
+      ['wdc-products-20cc-halfseen', 'WDC Products 20cc/half-seen'],
       ['wdc-products-50cc-unseen', 'WDC Products 50cc/unseen'],
       ['wdc-products-20cc-unseen', 'WDC Products 20cc/unseen'],
       ['wdc-block-m', 'WDC Block medium'],

@@ -25,7 +25,8 @@ import { parseRetryAfterMs, providerRetryPolicy, type RetryPolicy } from './prov
 export type LLMProviderKind = 'deepseek' | 'openai' | 'anthropic' | 'ollama' | 'zhipu' | 'custom';
 
 /** How the pair prompt frames the matching question. */
-export type PromptStyle = 'similarity' | 'conflict' | 'anchored' | 'rule-guided';
+export type PromptStyle =
+  'similarity' | 'conflict' | 'anchored' | 'rule-guided' | 'rule-guided-card';
 
 /** Chain-of-thought switch for providers that expose one. */
 export type ThinkingMode = 'enabled' | 'disabled';
@@ -159,6 +160,9 @@ export interface LLMScorerProviderConfig {
    * (arXiv:2609.37713, Figure 3): product variants are not matches, a conflict
    * in an identifying attribute is not a match, missing attributes alone are
    * not a conflict, and a match requires positive evidence of equivalence.
+   * `'rule-guided-card'` applies the same rules together with a distilled
+   * identity card (required then): the card carries the board's domain
+   * definition of a match, the rules carry the variant/conflict discipline.
    */
   readonly promptStyle?: PromptStyle;
   /**
@@ -474,8 +478,11 @@ export async function scoreWithLLM(
   // style still wins; a blank card is treated as no card.
   const promptStyle = config.promptStyle ?? (identityCard ? 'anchored' : 'similarity');
 
-  if (promptStyle === 'anchored' && !identityCard) {
-    throw new LLMError("LLMScorerConfig.identityCard is required for the 'anchored' prompt style");
+  const cardStyle = promptStyle === 'anchored' || promptStyle === 'rule-guided-card';
+  if (cardStyle && !identityCard) {
+    throw new LLMError(
+      `LLMScorerConfig.identityCard is required for the '${promptStyle}' prompt style`,
+    );
   }
 
   const { apiBase, model, provider } = resolveProvider(config);
@@ -528,7 +535,7 @@ export async function scoreWithLLM(
     batchSize: config.batchSize ?? 5,
     pairsPerPrompt,
     promptStyle,
-    ...(promptStyle === 'anchored' && identityCard !== undefined ? { identityCard } : {}),
+    ...(cardStyle && identityCard !== undefined ? { identityCard } : {}),
     // Thinking is off by default on Zhipu and unset everywhere else: the
     // field is described only for providers that define it.
     ...(thinking === undefined ? {} : { thinking }),
@@ -869,6 +876,24 @@ ${fieldsB}
 
 Apply the identity rules: Score: 1 = the same product under the rules, 0 = different products under them.`;
   }
+  if (style === 'rule-guided-card') {
+    return `Determine whether these two records refer to the same real-world product by applying the identity card and the identity rules below.
+Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
+
+Identity card:
+${identityCard}
+
+Identity rules:
+${RULE_GUIDED_RULES}
+
+Record A:
+${fieldsA}
+
+Record B:
+${fieldsB}
+
+Apply the identity card and the rules: Score: 1 = the same product under both, 0 = different products under them.`;
+  }
   return `Determine if these two records refer to the same real-world entity.
 Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
 
@@ -906,7 +931,9 @@ function buildBatchedPairPrompt(
         ? `For each pair look for CONFLICTS, not similarities.\n${CONFLICT_RULES}\nScore: 1 = no conflict (same entity), 0 = explicit conflict (different entities).`
         : style === 'rule-guided'
           ? `Apply these identity rules as the definition of a match:\n${RULE_GUIDED_RULES}\nFor each pair score: 1 = the same product under the rules, 0 = different products under them.`
-          : 'Score: 1 = definitely same, 0 = definitely different.';
+          : style === 'rule-guided-card'
+            ? `Apply this identity card and these identity rules as the definition of a match:\n${identityCard}\n${RULE_GUIDED_RULES}\nFor each pair score: 1 = the same product under both, 0 = different products under them.`
+            : 'Score: 1 = definitely same, 0 = definitely different.';
 
   return `You are given ${pairs.length} record pairs. For each pair decide whether the two records refer to the same real-world entity.
 Respond with a JSON array only, one object per pair, with the pair number:

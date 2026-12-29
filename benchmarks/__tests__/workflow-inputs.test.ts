@@ -22,6 +22,8 @@ const ROUNDS_BOARDS = [
   'wdc-products-multi',
   'wdc-products-80cc-unseen',
   'wdc-products-80cc-halfseen',
+  'wdc-products-50cc-halfseen',
+  'wdc-products-20cc-halfseen',
   'wdc-products-50cc-unseen',
   'wdc-products-20cc-unseen',
   'wdc-block-m',
@@ -66,6 +68,8 @@ describe('rule-distill-arm dispatch inputs', () => {
       'wdc-products-multi',
       'wdc-products-80cc-unseen',
       'wdc-products-80cc-halfseen',
+      'wdc-products-50cc-halfseen',
+      'wdc-products-20cc-halfseen',
       'wdc-products-50cc-unseen',
       'wdc-products-20cc-unseen',
       'wdc-block-m',
@@ -124,6 +128,7 @@ describe('rule-distill-arm dispatch inputs', () => {
       'pairwise-conflict',
       'pairwise-anchored',
       'pairwise-rule-guided',
+      'pairwise-rule-card',
     ]) {
       expect(workflow).toContain(`- '${variant}'`);
       expect(workflow).toContain(`${variant}) PROMPT_STYLE=plain`);

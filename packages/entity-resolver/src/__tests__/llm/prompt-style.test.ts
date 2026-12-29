@@ -202,6 +202,94 @@ describe('the anchored prompt style', () => {
   });
 });
 
+describe('the rule-guided card prompt style', () => {
+  const CARD = 'Two records are the same product when the brand and model number agree.';
+
+  it('applies the identity card and the identity rules to a single pair', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'rule-guided-card',
+      identityCard: CARD,
+    });
+    const prompt = prompts[0]!;
+    expect(prompt).toContain(CARD);
+    expect(prompt).toContain('Identity card:');
+    expect(prompt).toContain('Identity rules:');
+    expect(prompt).toContain('Product variants are NOT matches');
+    expect(prompt).toContain('Score: 1 = the same product under both');
+    expect(prompt).not.toContain('Are these the same entity?');
+    expect(prompt).toContain('name: Acme Widget');
+  });
+
+  it('carries the card and the rules into the batched prompt', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS, RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      pairsPerPrompt: 2,
+      promptStyle: 'rule-guided-card',
+      identityCard: CARD,
+    });
+    const prompt = prompts[0]!;
+    expect(prompt).toContain(CARD);
+    expect(prompt).toContain('Apply this identity card and these identity rules');
+    expect(prompt).toContain('Product variants are NOT matches');
+    expect(prompt).toContain('"pair": 1');
+    expect(prompt).not.toContain('For each pair look for CONFLICTS');
+  });
+
+  it('requires a non-empty identity card for the rule-guided card style', async () => {
+    const prompts = stubPrompts();
+    await expect(
+      scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+        apiKey: 'k',
+        maxRetries: 0,
+        retryBaseMs: 0,
+        promptStyle: 'rule-guided-card',
+      }),
+    ).rejects.toThrow(/identityCard is required/);
+    await expect(
+      scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+        apiKey: 'k',
+        maxRetries: 0,
+        retryBaseMs: 0,
+        promptStyle: 'rule-guided-card',
+        identityCard: '   ',
+      }),
+    ).rejects.toThrow(/identityCard is required/);
+    expect(prompts).toHaveLength(0);
+  });
+
+  it('parses the rule-guided card verdict on the same numeric axis', async () => {
+    stubPrompts(0.7);
+    const results = await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'rule-guided-card',
+      identityCard: CARD,
+    });
+    expect(results[0]?.llmScore).toBe(0.7);
+    expect(results[0]?.neutralCause).toBeUndefined();
+  });
+
+  it('keeps the card out of the plain rule-guided style', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'rule-guided',
+      identityCard: CARD,
+    });
+    expect(prompts[0]).not.toContain(CARD);
+  });
+});
+
 describe('the rule-guided prompt style', () => {
   it('applies the product identity rules to a single pair', async () => {
     const prompts = stubPrompts();
