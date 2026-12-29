@@ -25,8 +25,12 @@ on:
           - 'wdc-products-50cc'
           - 'wdc-products-20cc'
           - 'wdc-products-multi'
+          - 'wdc-products-80cc-unseen'
+          - 'wdc-products-80cc-halfseen'
           - 'wdc-block-m'
           - 'billiger-de'
+          - 'billiger-de-20cc'
+          - 'billiger-de-unseen'
           - 'all'
         default: 'tgtm'
       rule_distill_provider:
@@ -473,7 +477,7 @@ jobs:
           retention-days: 7
 
   wdc-block-blueprint-rounds:
-    if: (github.event.inputs.board == 'wdc-block-s' || github.event.inputs.board == 'wdc-products' || github.event.inputs.board == 'wdc-products-50cc' || github.event.inputs.board == 'wdc-products-20cc' || github.event.inputs.board == 'wdc-products-multi' || github.event.inputs.board == 'wdc-block-m' || github.event.inputs.board == 'billiger-de') && github.event.inputs.blueprint_rounds == '1'
+    if: (github.event.inputs.board == 'wdc-block-s' || github.event.inputs.board == 'wdc-products' || github.event.inputs.board == 'wdc-products-50cc' || github.event.inputs.board == 'wdc-products-20cc' || github.event.inputs.board == 'wdc-products-multi' || github.event.inputs.board == 'wdc-products-80cc-unseen' || github.event.inputs.board == 'wdc-products-80cc-halfseen' || github.event.inputs.board == 'wdc-block-m' || github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-unseen') && github.event.inputs.blueprint_rounds == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -520,8 +524,14 @@ jobs:
         run: python3 benchmarks/datasets/wdc-block-m/prepare.py
 
       - name: Download the pinned Billiger.de Products split
-        if: github.event.inputs.board == 'billiger-de'
-        run: python3 benchmarks/datasets/billiger-de/prepare.py
+        if: github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-unseen'
+        run: |
+          case "${BLUEPRINT_ROUNDS_BOARD}" in
+            billiger-de) SPLIT=80cc050un ;;
+            billiger-de-20cc) SPLIT=20cc050un ;;
+            billiger-de-unseen) SPLIT=80cc100un ;;
+          esac
+          python3 benchmarks/datasets/billiger-de/prepare.py "${SPLIT}"
 
       - name: Run the two-round Blueprint execution arm on WDC Block small
         run: |
@@ -532,8 +542,12 @@ jobs:
             wdc-products-50cc) DATASET=wdc-products-50cc ;;
             wdc-products-20cc) DATASET=wdc-products-20cc ;;
             wdc-products-multi) DATASET=wdc-products-multi ;;
+            wdc-products-80cc-unseen) DATASET=wdc-products-80cc-unseen ;;
+            wdc-products-80cc-halfseen) DATASET=wdc-products-80cc-halfseen ;;
             wdc-block-m) DATASET=wdc-block-m ;;
             billiger-de) DATASET=billiger-de ;;
+            billiger-de-20cc) DATASET=billiger-de-20cc ;;
+            billiger-de-unseen) DATASET=billiger-de-unseen ;;
             *) DATASET=wdc-block-s ;;
           esac
           ENTITY_ROUND=1

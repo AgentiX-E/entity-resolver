@@ -52,11 +52,37 @@ export const ROUNDS_DATASET_KINDS: readonly RoundsDatasetKind[] = [
   'wdc-products-50cc',
   'wdc-products-20cc',
   'wdc-products-multi',
+  'wdc-products-80cc-unseen',
+  'wdc-products-80cc-halfseen',
   'billiger-de',
+  'billiger-de-20cc',
+  'billiger-de-unseen',
 ];
 
+/**
+ * Billiger.de splits the arm reads, keyed by board kind.
+ *
+ * The benchmark (v1.1) publishes nine splits of corner-case ratio x unseen
+ * ratio; `split` is the key the download script pins, `file` is the gzipped
+ * JSON-lines file it writes under `benchmarks/datasets/billiger-de`. Every
+ * split shares that directory, so the board kind selects the file rather
+ * than the directory.
+ */
+export const BILLIGER_BOARDS: Readonly<
+  Record<'billiger-de' | 'billiger-de-20cc' | 'billiger-de-unseen', { split: string; file: string }>
+> = {
+  'billiger-de': { split: '80cc050un', file: 'products80cc20rnd050un_gs.json.gz' },
+  'billiger-de-20cc': { split: '20cc050un', file: 'products20cc80rnd050un_gs.json.gz' },
+  'billiger-de-unseen': { split: '80cc100un', file: 'products80cc20rnd100un_gs.json.gz' },
+};
+
 /** Gzipped JSON-lines split of the Billiger.de Products benchmark (de, 80cc/050un). */
-export const BILLIGER_TEST_FILE = 'products80cc20rnd050un_gs.json.gz';
+export const BILLIGER_TEST_FILE = BILLIGER_BOARDS['billiger-de'].file;
+
+/** Directory of a board's data files; the Billiger splits share one directory. */
+export function roundsDatasetDir(kind: RoundsDatasetKind): string {
+  return kind in BILLIGER_BOARDS ? 'billiger-de' : kind;
+}
 
 /** Files of the multi-class (dedupe) formulation of WDC Products. */
 export const MULTI_CLASS_BOARD_FILES = {
@@ -365,7 +391,7 @@ async function main(): Promise<void> {
   const dataset = options.dataset ?? 'wdc-block-s';
   const datasetDir =
     flag('data-dir') === undefined
-      ? resolve(HERE, 'datasets', dataset)
+      ? resolve(HERE, 'datasets', roundsDatasetDir(dataset))
       : resolve(flag('data-dir')!);
   let left: Record<string, string>[];
   let right: Record<string, string>[];
@@ -385,8 +411,8 @@ async function main(): Promise<void> {
     right = board.right;
     labelledPairs = board.pairs;
     pairsFile = MULTI_CLASS_BOARD_FILES.positives;
-  } else if (dataset === 'billiger-de') {
-    const file = BILLIGER_TEST_FILE;
+  } else if (dataset in BILLIGER_BOARDS) {
+    const file = BILLIGER_BOARDS[dataset as keyof typeof BILLIGER_BOARDS].file;
     const board = parseBilligerBoardGzip(readFileSync(resolve(datasetDir, file)));
     left = board.left;
     right = board.right;

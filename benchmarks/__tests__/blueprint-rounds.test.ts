@@ -24,10 +24,12 @@ import {
   type RecordMergeEdge,
 } from '../lib/blueprint-rounds-arm.js';
 import {
+  BILLIGER_BOARDS,
   buildMultiClassBoard,
   blueprintRoundsOptionsFromFlags,
   MULTI_CLASS_BOARD_FILES,
   parseRoundsLabelledPairs,
+  roundsDatasetDir,
   roundsDatasetLayout,
 } from '../blueprint-rounds.js';
 
@@ -1470,6 +1472,25 @@ describe('blueprintRoundsOptionsFromFlags', () => {
     }
   });
 
+  it('maps the Billiger boards to their pinned splits and one data directory', () => {
+    expect(BILLIGER_BOARDS['billiger-de']).toEqual({
+      split: '80cc050un',
+      file: 'products80cc20rnd050un_gs.json.gz',
+    });
+    expect(BILLIGER_BOARDS['billiger-de-20cc']).toEqual({
+      split: '20cc050un',
+      file: 'products20cc80rnd050un_gs.json.gz',
+    });
+    expect(BILLIGER_BOARDS['billiger-de-unseen']).toEqual({
+      split: '80cc100un',
+      file: 'products80cc20rnd100un_gs.json.gz',
+    });
+    for (const board of ['billiger-de', 'billiger-de-20cc', 'billiger-de-unseen'] as const) {
+      expect(roundsDatasetDir(board)).toBe('billiger-de');
+    }
+    expect(roundsDatasetDir('wdc-products-80cc-unseen')).toBe('wdc-products-80cc-unseen');
+  });
+
   it('labels every board in the report title', async () => {
     for (const [dataset, label] of [
       ['wdc-block-s', 'WDC Block small'],
@@ -1477,7 +1498,12 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       ['wdc-products-50cc', 'WDC Products 50cc'],
       ['wdc-products-20cc', 'WDC Products 20cc'],
       ['wdc-products-multi', 'WDC Products multi-class'],
+      ['wdc-products-80cc-unseen', 'WDC Products 80cc/unseen'],
+      ['wdc-products-80cc-halfseen', 'WDC Products 80cc/half-seen'],
       ['wdc-block-m', 'WDC Block medium'],
+      ['billiger-de', 'Billiger.de Products (de, 80cc/050un)'],
+      ['billiger-de-20cc', 'Billiger.de Products (de, 20cc/050un)'],
+      ['billiger-de-unseen', 'Billiger.de Products (de, 80cc/100un)'],
     ] as const) {
       stubRoundsVariant();
       const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {

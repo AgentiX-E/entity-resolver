@@ -20,8 +20,12 @@ const ROUNDS_BOARDS = [
   'wdc-products-50cc',
   'wdc-products-20cc',
   'wdc-products-multi',
+  'wdc-products-80cc-unseen',
+  'wdc-products-80cc-halfseen',
   'wdc-block-m',
   'billiger-de',
+  'billiger-de-20cc',
+  'billiger-de-unseen',
 ] as const;
 
 function boardOptions(text: string): string[] {
@@ -55,8 +59,12 @@ describe('rule-distill-arm dispatch inputs', () => {
       'wdc-products-50cc',
       'wdc-products-20cc',
       'wdc-products-multi',
+      'wdc-products-80cc-unseen',
+      'wdc-products-80cc-halfseen',
       'wdc-block-m',
       'billiger-de',
+      'billiger-de-20cc',
+      'billiger-de-unseen',
     ] as const) {
       expect(workflow).toContain(`${board}) DATASET=${board} ;;`);
     }
@@ -74,9 +82,13 @@ describe('rule-distill-arm dispatch inputs', () => {
     );
   });
 
-  it('downloads the Billiger.de split only for that board', () => {
-    expect(workflow).toContain("if: github.event.inputs.board == 'billiger-de'");
-    expect(workflow).toContain('python3 benchmarks/datasets/billiger-de/prepare.py');
+  it('downloads the Billiger.de split only for the Billiger boards', () => {
+    expect(workflow).toContain(
+      "if: github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-unseen'",
+    );
+    expect(workflow).toContain('python3 benchmarks/datasets/billiger-de/prepare.py "${SPLIT}"');
+    expect(workflow).toContain('billiger-de-20cc) SPLIT=20cc050un ;;');
+    expect(workflow).toContain('billiger-de-unseen) SPLIT=80cc100un ;;');
   });
 
   it('exposes the entity-round gate input and forwards it to the arm', () => {
