@@ -21,6 +21,7 @@ on:
           - 'opensanctions-temporal'
           - 'opensanctions-common_auto_merge'
           - 'wdc-block-s'
+          - 'wdc-products'
           - 'all'
         default: 'tgtm'
       rule_distill_provider:
