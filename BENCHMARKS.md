@@ -6282,7 +6282,11 @@ Structured card replication (record-only):
   back to the deterministic merge). The best entity-round final (0.7717)
   still trails every record-only cell (0.7901–0.8096, card mean 0.8025), so
   the entity round stays off by default and the paper's last protocol item is
-  now measured rather than assumed.
+  now measured rather than assumed. The zero-token entity gates recorded in
+  the same two runs also stay below record-only: the best gate reads 0.7906
+  (title Jaccard >= 0.5, sentence) and 0.7927 (shared keys >= 2 and title
+  Jaccard >= 0.5, card) against record-only 0.8080 / 0.8043, so no evidence
+  gate recovers the entity round either.
 - **The structured card's +0.45-point hint did not replicate.** The three
   fresh seeds read 0.7901 / 0.8004 / 0.8065 (P 0.7824–0.8172 / R 0.7940–0.7980);
   across six seeds F1 reads 0.8025 ± 0.0070 against 0.8014 ± 0.0034 for the
