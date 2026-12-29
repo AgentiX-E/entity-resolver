@@ -6239,6 +6239,85 @@ the three splits and the two extra WDC seeds:
 `benchmarks/output/wdc-block-blueprint-rounds-seed-{20261228,20261229,20261230}-report.{json,md}`,
 `benchmarks/output/tgtm-company-rule-distill-report.{json,md}`.
 
+### Model-written representatives, a six-seed structured card and a Zhipu slice (i150)
+
+Blueprint's anchored decision returns two outputs in one response: the
+selection and a canonical merged record `{"matches":[...],"rep":{...}}`
+(Appendix A.2); every cluster then carries a model-written representative,
+which is what the entity round compares. Earlier arms built every
+representative deterministically (the longest value per field). i150
+implements the paper's `rep` protocol behind the product option
+`writeRepresentative` and the arm flag
+`--blueprint-rounds-write-representative`, measures it on the two-round arms,
+replicates the structured identity card on three fresh seeds, and retries the
+Zhipu cross-provider cell on a 1,000-record-per-side slice (all deepseek-chat
+cells on GitHub-hosted runners):
+
+| Cell (two-round)                                        |     Seed | Record-round F1 | Entity-round F1 | Entity merges | Model reps / fallback |      Cost |
+| ------------------------------------------------------- | -------: | --------------: | --------------: | ------------: | --------------------- | --------: |
+| plain / sentence, deterministic reps (i148)             | 20261228 |          0.8008 |          0.7353 |           257 | —                     | $3.243423 |
+| plain / sentence, model reps                            | 20261228 |          0.8080 |      **0.7635** |           224 | 1,898 / 113           | $3.384602 |
+| plain / structured card, deterministic reps (i149)      | 20261228 |          0.7996 |          0.7177 |           278 | —                     | $3.247077 |
+| plain / structured card, model reps                     | 20261228 |          0.8043 |      **0.7717** |           183 | 1,842 / 113           | $3.541661 |
+| full rules / structured card, deterministic reps (i149) | 20261228 |          0.8020 |          0.7571 |           166 | —                     | $3.339719 |
+
+Structured card replication (record-only):
+
+| Cell                           |     Seed | Precision | Recall |     F1 | TP / FP / FN    |      Cost |
+| ------------------------------ | -------: | --------: | -----: | -----: | --------------- | --------: |
+| plain / structured card (i149) | 20261228 |    0.8337 | 0.7820 | 0.8070 | 391 / 78 / 109  | $2.972949 |
+| plain / structured card (i149) | 20261229 |    0.8044 | 0.7980 | 0.8012 | 399 / 97 / 101  | $2.973416 |
+| plain / structured card (i149) | 20261230 |    0.8438 | 0.7780 | 0.8096 | 389 / 72 / 111  | $2.977653 |
+| plain / structured card        | 20261231 |    0.7824 | 0.7980 | 0.7901 | 399 / 111 / 101 | $2.961609 |
+| plain / structured card        | 20270101 |    0.8069 | 0.7940 | 0.8004 | 397 / 95 / 103  | $2.997379 |
+| plain / structured card        | 20270102 |    0.8172 | 0.7960 | 0.8065 | 398 / 89 / 102  | $2.962877 |
+
+- **Model-written representatives halve the entity-round loss but do not
+  remove it.** With a model-written `rep` the plain/sentence two-round cell
+  reads 0.8080 → 0.7635 (final P 0.6697 / R 0.8880; loss 6.55 → 4.45 points,
+  +2.82 over the deterministic cell) and the structured-card cell reads
+  0.8043 → 0.7717 (P 0.6778 / R 0.8960; loss 8.19 → 3.26 points, +5.40 over
+  the deterministic cell). 94% of clusters carry a model-written rep (1,898 of
+  2,011 and 1,842 of 1,955; 113 singleton/no-decision clusters per run fall
+  back to the deterministic merge). The best entity-round final (0.7717)
+  still trails every record-only cell (0.7901–0.8096, card mean 0.8025), so
+  the entity round stays off by default and the paper's last protocol item is
+  now measured rather than assumed.
+- **The structured card's +0.45-point hint did not replicate.** The three
+  fresh seeds read 0.7901 / 0.8004 / 0.8065 (P 0.7824–0.8172 / R 0.7940–0.7980);
+  across six seeds F1 reads 0.8025 ± 0.0070 against 0.8014 ± 0.0034 for the
+  sentence card (Welch t = 0.32, df ≈ 7.6, p ≈ 0.76). The first three seeds
+  average 0.8059 and the next three 0.7990, so the sign flipped. What
+  replicates is the operating point: across six seeds the card reads P mean
+  0.8147 / R mean 0.7910 against 0.7894 / 0.8140 for the sentence card, a
+  ~2.5-point precision-for-recall trade at the same F1. `structuredCard` stays
+  an available switch; `sentence` stays the default.
+- **The Zhipu slice is blocked at the provider, not at the harness.** With
+  `records_per_side=1000` (a 1,000 × 1,000 slice, ~180 labelled pairs) the
+  `card` cell dispatched to Zhipu `glm-4.7-flash` failed at the first design
+  call with HTTP 429 code 1305 ("model is currently overloaded"), runs
+  `52417420642` and `52418116923`, zero tokens; the first attempt of i149 on
+  the full corpus had failed earlier with code 1302 (account rate limit). The
+  cross-provider frontier therefore remains unmeasured.
+- **Cost.** Asking for `rep` raises record-round completion tokens from
+  ~206k to ~780k (9,886 calls write a merged record), +$0.24–$0.32 per run:
+  $3.384602 (sentence) and $3.541661 (card) against $3.24–$3.25 without it.
+  The three card replications cost $2.96–$3.00 each; total spend across the five
+  completed cells was $15.85.
+
+Shipped options: `writeRepresentative` on `buildAnchoredDecisionPrompt` and
+`resolveAnchoredCandidates` (returns `representative` truncated to
+`maxValueChars`; default off), arm option `writeRepresentative` with the
+`representative` reading block (`policy`, `modelWritten`,
+`deterministicFallback`), CLI flag
+`--blueprint-rounds-write-representative`, and workflow variants
+`two-round-rep`, `card-two-round-rep` and `full-card-two-round-rep`. New
+reports:
+`benchmarks/output/wdc-block-blueprint-rounds-{two-round-rep,card-two-round-rep}-seed-20261228-report.{json,md}`
+and `...-card-seed-{20261231,20270101,20270102}-report.{json,md}`.
+Tests: `semantic-rounds.test.ts` (34 tests), `rule-distill.test.ts` (51),
+`blueprint-rounds.test.ts` (47); bench 43 files / 532 tests.
+
 ### Paper-protocol prompt parity: full anchored rules and the structured identity card (i149)
 
 The Blueprint paper's anchored-decision prompt (Appendix A.2) and identity card

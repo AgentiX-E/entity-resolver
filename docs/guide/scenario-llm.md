@@ -339,7 +339,13 @@ round builds BM25 top-k lists over `title`/`brand`/`description` with
 (own list first, then records listing it, capped at 59; a record with no mutual
 neighbour costs no call), and asks the model to pick only from each candidate
 list with `buildAnchoredDecisionPrompt` / `resolveAnchoredCandidates`
-(`{"selected":[...]}`; an unparseable reply selects nothing). The anchored
+(`{"selected":[...]}`; an unparseable reply selects nothing). With
+`writeRepresentative` on, the reply takes the paper's Appendix A.2 shape
+`{"selected":[...],"rep":{...}}`: the model writes one canonical merged record
+for the cluster (the fullest correct value per attribute, normalized; the
+target's values when nothing is selected), and `resolveAnchoredCandidates`
+returns it as `representative`, each value truncated to `maxValueChars` and a
+non-object or empty `rep` dropped. The anchored
 prompt takes `promptStyle: 'plain' | 'codes' | 'full'` (default `plain`) and
 `codeHints`; the `codes` style adds a model-code rule and, with `codeHints`
 on, appends each record's letter-digit signature from `modelCodeTokens`
@@ -351,10 +357,12 @@ the identity card precedence over them. `distillRulePolicy` takes
 `cardStyle: 'sentence' | 'structured'` (default `sentence`): the structured
 card has four labelled parts (IDENTIFIES, HARMLESS, VARIANT, SAME MEANS, at
 most 120 words). On WDC Block small the structured card shifts the operating
-point to precision (P 0.8044–0.8438 / R 0.7780–0.7980 across three seeds,
-F1 0.8059 ± 0.0044) against the sentence card (P 0.7786–0.8012 / R
-0.8040–0.8300, F1 0.8014 ± 0.0034); the F1 difference is inside run noise, so
-the default stays `sentence` and the switch stays available. The `full`
+point to precision: across six seeds P mean 0.8147 / R mean 0.7910 against
+0.7894 / 0.8140 for the sentence card, a ~2.5-point precision-for-recall trade
+at the same F1 (0.8025 ± 0.0070 vs 0.8014 ± 0.0034, Welch t 0.32, p ≈ 0.76; the
+first three seeds averaged 0.8059 and the next three 0.7990, so the +0.45-point
+hint did not replicate); the default stays `sentence` and the switch stays
+available. The `full`
 rules move the other way (P 0.7726 / R 0.8360, F1 0.8031) and override the
 structured card when combined (0.7981), so it is not the default. On WDC Block small the `codes` style reads 0.7367 F1
 with signatures and 0.7249 rule only against a plain seed spread of
@@ -382,10 +390,17 @@ Selected edges merge transitively. A second design call, `prepareBlockingKeyDesi
 `designBlockingKeys`, reads pseudonymized evidence from the record round (the
 most divergent pair of each merged cluster, kept-apart pairs and random
 records) and returns 3–4 `blockingKeys`. The entity round groups records into
-clusters, replaces each cluster by `mergeRepresentative` (the longest non-empty
-value per field), drops key strings held by more than `selectivity` (default 50) units, and runs the same anchored decision over units sharing a selective
-key. Merges are never revoked; the final partition is the transitive closure
-of both rounds.
+clusters, replaces each cluster by a representative — `mergeRepresentative`
+(the longest non-empty value per field), or with `writeRepresentative` on the
+model-written `rep` of the cluster's members (94% of clusters; singleton
+clusters with no decision fall back to the deterministic merge), drops key
+strings held by more than `selectivity` (default 50) units, and runs the same
+anchored decision over units sharing a selective key. Model-written
+representatives halve the entity-round loss (plain/sentence 0.8080 → 0.7635,
+6.55 → 4.45 points; structured card 0.8043 → 0.7717, 8.19 → 3.26) without
+removing it, so record-only stays the recommendation and the entity round off
+by default. Merges are never revoked; the final partition is the transitive
+closure of both rounds.
 
 The benchmark arm (`benchmarks/blueprint-rounds.ts`, `--blueprint-rounds=1`)
 wraps both rounds with a hard `--blueprint-rounds-token-budget`, a concurrency
