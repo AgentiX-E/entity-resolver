@@ -83,6 +83,20 @@ describe('rule-distill-arm dispatch inputs', () => {
     );
   });
 
+  it('offers the per-pair protocol as variants of the same job', () => {
+    // The dispatch limit is 25 inputs, so the protocol rides the variant
+    // choice instead of adding three new inputs: the variant sets PROTOCOL
+    // and PAIRWISE_STYLE, and the run step forwards both flags.
+    for (const variant of ['pairwise-similarity', 'pairwise-conflict', 'pairwise-anchored']) {
+      expect(workflow).toContain(`- '${variant}'`);
+      expect(workflow).toContain(`${variant}) PROMPT_STYLE=plain`);
+    }
+    expect(workflow).toContain('PROTOCOL=two-round');
+    expect(workflow).toContain('--blueprint-rounds-protocol="${PROTOCOL}"');
+    expect(workflow).toContain('--blueprint-rounds-pairwise-prompt-style="${PAIRWISE_STYLE}"');
+    expect(workflow).toContain('benchmarks/output/*-pairwise-decision-report.json');
+  });
+
   it('stays within the 25-input workflow_dispatch limit', () => {
     // GitHub rejects the whole workflow once a dispatch declares more than 25
     // inputs; the arm keeps concurrency fixed in the environment instead.

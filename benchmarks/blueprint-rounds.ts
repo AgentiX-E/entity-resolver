@@ -20,11 +20,28 @@ import {
   type BlueprintRoundsArmOptions,
   type RoundsDatasetKind,
 } from './lib/blueprint-rounds-arm.js';
+import {
+  PAIRWISE_PROMPT_STYLES,
+  renderPairwiseDecisionMarkdown,
+  runPairwiseDecisionArm,
+  type PairwisePromptStyle,
+} from './lib/pairwise-decision-arm.js';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const OUTPUT_DIR = resolve(HERE, 'output');
 
 export type { RoundsDatasetKind };
+
+/** Execution protocols the arm runs on a board: candidate lists or one prompt per pair. */
+export const ROUNDS_PROTOCOLS = ['two-round', 'pairwise'] as const;
+
+export type RoundsProtocol = (typeof ROUNDS_PROTOCOLS)[number];
+
+/** CLI options: the two-round options plus the protocol selector. */
+export type BlueprintRoundsCliOptions = BlueprintRoundsArmOptions & {
+  readonly protocol: RoundsProtocol;
+  readonly pairwisePromptStyle: PairwisePromptStyle;
+};
 
 /** Every board the two-round arm reads, in dispatch order. */
 export const ROUNDS_DATASET_KINDS: readonly RoundsDatasetKind[] = [
@@ -228,7 +245,7 @@ function toggle(
 export function blueprintRoundsOptionsFromFlags(
   readFlag: (name: string) => string | undefined = flag,
   env: Readonly<Record<string, string | undefined>> = process.env,
-): BlueprintRoundsArmOptions | undefined {
+): BlueprintRoundsCliOptions | undefined {
   const enabled = readFlag('blueprint-rounds');
   if (enabled === undefined) return undefined;
   if (!['1', 'true', 'yes'].includes(enabled.trim().toLowerCase())) {
@@ -279,6 +296,20 @@ export function blueprintRoundsOptionsFromFlags(
     );
   }
   const dataset = datasetRaw as RoundsDatasetKind;
+  const protocolRaw = readFlag('blueprint-rounds-protocol') ?? 'two-round';
+  if (!(ROUNDS_PROTOCOLS as readonly string[]).includes(protocolRaw)) {
+    throw new Error(
+      `--blueprint-rounds-protocol must be one of ${ROUNDS_PROTOCOLS.join(', ')}, got "${protocolRaw}"`,
+    );
+  }
+  const protocol = protocolRaw as RoundsProtocol;
+  const pairwiseStyleRaw = readFlag('blueprint-rounds-pairwise-prompt-style') ?? 'similarity';
+  if (!(PAIRWISE_PROMPT_STYLES as readonly string[]).includes(pairwiseStyleRaw)) {
+    throw new Error(
+      `--blueprint-rounds-pairwise-prompt-style must be one of ${PAIRWISE_PROMPT_STYLES.join(', ')}, got "${pairwiseStyleRaw}"`,
+    );
+  }
+  const pairwisePromptStyle = pairwiseStyleRaw as PairwisePromptStyle;
   const gateRaw = readFlag('blueprint-rounds-entity-round-gate') ?? 'always';
   if (gateRaw !== 'always' && gateRaw !== 'auto') {
     throw new Error(
@@ -318,6 +349,8 @@ export function blueprintRoundsOptionsFromFlags(
     recordRound: toggle(readFlag, 'blueprint-rounds-record-round', true),
     entityRound: toggle(readFlag, 'blueprint-rounds-entity-round', true),
     entityRoundGate: gateRaw,
+    protocol,
+    pairwisePromptStyle,
   };
 }
 
@@ -360,15 +393,31 @@ async function main(): Promise<void> {
   if (!labelledPairs.some((pair) => pair.positive)) {
     throw new Error(`no labelled positives in ${datasetDir}/${pairsFile}`);
   }
+  const stem = dataset === 'wdc-block-s' ? 'wdc-block' : dataset;
+  if (options.protocol === 'pairwise') {
+    const outcome = await runPairwiseDecisionArm(left, right, labelledPairs, {
+      apiKey: options.apiKey,
+      ...(options.provider === undefined ? {} : { provider: options.provider }),
+      ...(options.model === undefined ? {} : { model: options.model }),
+      ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
+      dataset,
+      promptStyle: options.pairwisePromptStyle,
+      ...(options.recordsPerSide === undefined ? {} : { recordsPerSide: options.recordsPerSide }),
+      includeLabelledRecords: options.includeLabelledRecords === true,
+      ...(options.maxCostUSD === undefined ? {} : { maxCostUSD: options.maxCostUSD }),
+      ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
+      ...(options.seed === undefined ? {} : { seed: options.seed }),
+    });
+    const out = flag('out') ?? resolve(OUTPUT_DIR, `${stem}-pairwise-decision-report`);
+    mkdirSync(resolve(out, '..'), { recursive: true });
+    writeFileSync(`${out}.json`, `${JSON.stringify(outcome.reading, null, 2)}\n`, 'utf8');
+    const markdown = renderPairwiseDecisionMarkdown(outcome.reading);
+    writeFileSync(`${out}.md`, markdown, 'utf8');
+    console.log(markdown);
+    return;
+  }
   const outcome = await runBlueprintRoundsArm(left, right, labelledPairs, options);
-  const out =
-    flag('out') ??
-    resolve(
-      OUTPUT_DIR,
-      dataset === 'wdc-block-s'
-        ? 'wdc-block-blueprint-rounds-report'
-        : `${dataset}-blueprint-rounds-report`,
-    );
+  const out = flag('out') ?? resolve(OUTPUT_DIR, `${stem}-blueprint-rounds-report`);
   mkdirSync(resolve(out, '..'), { recursive: true });
   writeFileSync(`${out}.json`, `${JSON.stringify(outcome.reading, null, 2)}\n`, 'utf8');
   const markdown = renderBlueprintRoundsMarkdown(outcome.reading);

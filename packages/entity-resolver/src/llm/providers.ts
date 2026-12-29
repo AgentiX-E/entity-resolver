@@ -182,8 +182,13 @@ const ZHIPU_RETRY_POLICY: RetryPolicy = {
   minIntervalMs: 400,
 };
 
-/** Retry and pacing defaults of a provider kind. */
-export function providerRetryPolicy(kind: ProviderKind): RetryPolicy {
+/**
+ * Retry and pacing defaults of a provider kind.
+ *
+ * Accepts any provider id: the scorer's own provider list (anthropic, ollama)
+ * shares the default policy, only Zhipu carries the tighter window preset.
+ */
+export function providerRetryPolicy(kind: string): RetryPolicy {
   return kind === 'zhipu' ? ZHIPU_RETRY_POLICY : DEFAULT_RETRY_POLICY;
 }
 

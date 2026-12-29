@@ -15,6 +15,7 @@ import { LLMError } from '../errors/hierarchy.js';
 import type { ScoredPair } from '../types/core.js';
 import { getFieldString } from '../types/core.js';
 import type { ILogger } from '../interfaces/ILogger.js';
+import { parseRetryAfterMs, providerRetryPolicy, type RetryPolicy } from './providers.js';
 
 // ═══════════════════════════════════════════════════════════════
 // Provider abstraction
@@ -180,6 +181,20 @@ export interface LLMScorerProviderConfig {
   readonly maxRetries?: number;
   /** Base delay for exponential backoff (ms). Default: 1000. */
   readonly retryBaseMs?: number;
+  /**
+   * Cap on one retry delay (ms). A `Retry-After` header longer than this is
+   * clamped, so a mislabelled header cannot park a worker indefinitely.
+   * Default: the provider policy's cap.
+   */
+  readonly maxRetryDelayMs?: number;
+  /**
+   * Minimum milliseconds between request starts for the same endpoint.
+   *
+   * Shared across the concurrent workers of one run: the slot is claimed
+   * synchronously before the wait, so N workers still start one request per
+   * interval. Default: the provider policy's interval (Zhipu 400 ms).
+   */
+  readonly minIntervalMs?: number;
   /** Circuit breaker: max consecutive failures before pausing. Default: 5. */
   readonly circuitBreakerThreshold?: number;
   /** Circuit breaker cooldown (ms). Default: 60000. */
@@ -331,6 +346,51 @@ interface CircuitState {
 
 const _circuit = new Map<string, CircuitState>();
 
+/**
+ * One failed HTTP response of the per-pair path, with the two facts the retry
+ * loop needs: whether the status is transient, and how long the server asked
+ * the client to wait.
+ */
+class LLMHttpError extends Error {
+  readonly status: number;
+  readonly retryable: boolean;
+  readonly retryAfterMs?: number;
+
+  constructor(message: string, status: number, retryAfterMs?: number) {
+    super(message);
+    this.name = 'LLMHttpError';
+    this.status = status;
+    // 429 is a rate-limit window, not a billing failure; 5xx is a transient
+    // server fault. Every other 4xx (bad request, auth, not found) is the
+    // caller's bug and retrying it only spends tokens on the same rejection.
+    this.retryable = status === 429 || status >= 500;
+    if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs;
+  }
+}
+
+/**
+ * Next allowed request start per endpoint, shared across concurrent workers.
+ *
+ * A slot is claimed synchronously (`nextStartAt` is advanced before any await)
+ * so N workers still start one request per interval instead of all waking up
+ * together when the window opens — the burst that keeps a 429 window closed.
+ */
+const _paceNextStartAt = new Map<string, number>();
+
+async function paceRequest(key: string, minIntervalMs: number): Promise<void> {
+  if (minIntervalMs <= 0) return;
+  const now = Date.now();
+  const slot = Math.max(now, _paceNextStartAt.get(key) ?? 0);
+  _paceNextStartAt.set(key, slot + minIntervalMs);
+  const wait = slot - now;
+  if (wait > 0) await sleep(wait);
+}
+
+/** Retry and pacing defaults of the provider: Zhipu's window is the tight one. */
+function retryPolicyOf(provider: LLMProviderKind): RetryPolicy {
+  return providerRetryPolicy(provider);
+}
+
 function getCircuitState(key: string): CircuitState {
   const existing = _circuit.get(key);
   if (existing) return existing;
@@ -360,8 +420,10 @@ function isCircuitOpen(state: CircuitState, cooldownMs: number): boolean {
 export function resetCircuitBreaker(key?: string): void {
   if (key) {
     _circuit.delete(key);
+    _paceNextStartAt.delete(key);
   } else {
     _circuit.clear();
+    _paceNextStartAt.clear();
   }
 }
 
@@ -406,8 +468,11 @@ export async function scoreWithLLM(
   }
 
   const { apiBase, model, provider } = resolveProvider(config);
-  const maxRetries = config.maxRetries ?? 3;
-  const retryBaseMs = config.retryBaseMs ?? 1000;
+  const policy = retryPolicyOf(provider);
+  const maxRetries = config.maxRetries ?? policy.maxRetries;
+  const retryBaseMs = config.retryBaseMs ?? policy.retryBaseMs;
+  const maxRetryDelayMs = config.maxRetryDelayMs ?? policy.maxRetryDelayMs;
+  const minIntervalMs = config.minIntervalMs ?? policy.minIntervalMs;
   const cbThreshold = config.circuitBreakerThreshold ?? 5;
   const cbCooldownMs = config.circuitBreakerCooldownMs ?? 60000;
 
@@ -460,6 +525,9 @@ export async function scoreWithLLM(
     ...(thinking === undefined ? {} : { thinking }),
     maxRetries,
     retryBaseMs,
+    maxRetryDelayMs,
+    minIntervalMs,
+    paceKey: circuitKey,
     circuit,
     cbThreshold,
     cbCooldownMs,
@@ -629,6 +697,9 @@ interface SharedState {
   thinking?: ThinkingMode;
   maxRetries: number;
   retryBaseMs: number;
+  maxRetryDelayMs: number;
+  minIntervalMs: number;
+  paceKey: string;
   circuit: CircuitState;
   cbThreshold: number;
   cbCooldownMs: number;
@@ -636,14 +707,20 @@ interface SharedState {
 }
 
 /**
- * Call the LLM API with exponential backoff retry.
- * Retries on transient errors: 429 (rate limit), 500, 502, 503.
+ * Call the LLM API with the provider retry policy.
+ *
+ * A 429 or 5xx is retried with exponential backoff, honouring a `Retry-After`
+ * hint (seconds or HTTP date) and clamping the wait to `maxRetryDelayMs`;
+ * every other 4xx is thrown on the first answer because the same request will
+ * be rejected again. Request starts are paced per endpoint so the concurrent
+ * workers of one batch do not reopen the rate-limit window they are waiting on.
  */
 async function callLLMWithRetry(prompt: string, state: SharedState): Promise<LLMCompletion> {
   // Every path either returns a response or throws, so the loop needs no
   // trailing "unreachable" error.
   for (let attempt = 0; ; attempt++) {
     try {
+      await paceRequest(state.paceKey, state.minIntervalMs);
       return await callLLM(
         state.apiBase,
         state.apiKey,
@@ -654,12 +731,16 @@ async function callLLMWithRetry(prompt: string, state: SharedState): Promise<LLM
       );
     } catch (err: unknown) {
       const error = err instanceof Error ? err : new Error(String(err));
+      const http = err instanceof LLMHttpError ? err : undefined;
 
-      // Don't retry on auth errors (401, 403), nor once attempts are exhausted.
-      if (isAuthError(err) || attempt >= state.maxRetries) throw error;
+      // A non-retryable status is final; so is an exhausted attempt budget.
+      if (http?.retryable === false || attempt >= state.maxRetries) throw error;
 
-      // Exponential backoff
-      const delay = state.retryBaseMs * Math.pow(2, attempt);
+      // Exponential backoff, or the server's own hint when it sent one.
+      const delay = Math.min(
+        state.maxRetryDelayMs,
+        http?.retryAfterMs ?? state.retryBaseMs * Math.pow(2, attempt),
+      );
       state.logger?.warn(
         `LLM API call failed (attempt ${attempt + 1}/${state.maxRetries + 1}), retrying in ${delay}ms`,
         { operation: 'callLLMWithRetry', cause: error.message },
@@ -667,15 +748,6 @@ async function callLLMWithRetry(prompt: string, state: SharedState): Promise<LLM
       await sleep(delay);
     }
   }
-}
-
-/** Check if an error is an authentication error (not retryable). */
-function isAuthError(err: unknown): boolean {
-  if (err instanceof Error) {
-    const msg = err.message;
-    return msg.includes(' 401') || msg.includes(' 403');
-  }
-  return false;
 }
 
 /** Sleep for the given number of milliseconds. */
@@ -881,6 +953,19 @@ function parseBatchedVerdicts(content: string, count: number, logger?: ILogger):
   return out;
 }
 
+/**
+ * `Retry-After` hint of a failed response, in milliseconds.
+ *
+ * The header bag is optional on purpose: a stubbed or proxied response object
+ * may carry no headers at all, and a missing hint must not mask the status.
+ */
+function retryAfterOf(response: Response): number | undefined {
+  const headers = response.headers as Headers | undefined;
+  const value =
+    headers !== undefined && typeof headers.get === 'function' ? headers.get('retry-after') : null;
+  return parseRetryAfterMs(value);
+}
+
 /** Call the LLM API and return the raw completion. */
 async function callLLM(
   baseUrl: string,
@@ -913,7 +998,11 @@ async function callLLM(
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
-    throw new LLMError(`LLM API error ${response.status}: ${errText}`);
+    throw new LLMHttpError(
+      `LLM API error ${response.status}: ${errText}`,
+      response.status,
+      retryAfterOf(response),
+    );
   }
 
   const data = (await response.json()) as {
