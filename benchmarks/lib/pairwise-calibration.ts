@@ -65,6 +65,93 @@ export function bestThreshold(scores: readonly PairwiseScoreRow[]): ChosenThresh
   return best!;
 }
 
+/** Share of positive pairs among the scored rows (0 when there are none). */
+export function positivesPrevalence(scores: readonly PairwiseScoreRow[]): number {
+  if (scores.length === 0) return 0;
+  return scores.filter((row) => row.positive).length / scores.length;
+}
+
+/** A threshold chosen on a reweighted objective with its unweighted reading. */
+export interface WeightedThresholdChoice {
+  readonly threshold: number;
+  readonly weightedF1: number;
+  readonly confusion: PairwiseConfusion;
+}
+
+/**
+ * Choose the cut that maximises F1 after moving the labelled split's class
+ * prior to `targetPrevalence`.
+ *
+ * Positives are weighted by `targetPrevalence / sourcePrevalence` and
+ * negatives by `(1 - targetPrevalence) / (1 - sourcePrevalence)`: the exact
+ * importance reweighting that turns a validation split's base rate into the
+ * target board's base rate while leaving every score untouched. The reported
+ * confusion is the unweighted reading of the resulting cut.
+ */
+export function prevalenceWeightedThreshold(
+  scores: readonly PairwiseScoreRow[],
+  targetPrevalence: number,
+): WeightedThresholdChoice {
+  if (scores.length === 0) {
+    throw new Error('pairwise calibration: no scored pairs to reweight');
+  }
+  if (!(targetPrevalence > 0 && targetPrevalence < 1)) {
+    throw new Error('pairwise calibration: targetPrevalence must be strictly between 0 and 1');
+  }
+  const sourcePrevalence = positivesPrevalence(scores);
+  if (sourcePrevalence <= 0 || sourcePrevalence >= 1) {
+    throw new Error(
+      'pairwise calibration: the validation split needs both classes to reweight prevalence',
+    );
+  }
+  const positiveWeight = targetPrevalence / sourcePrevalence;
+  const negativeWeight = (1 - targetPrevalence) / (1 - sourcePrevalence);
+  let best: WeightedThresholdChoice | undefined;
+  for (const threshold of [...CALIBRATION_THRESHOLD_GRID].reverse()) {
+    const raw = confusionFromScores(scores, threshold);
+    const tp = raw.tp * positiveWeight;
+    const fn = raw.fn * positiveWeight;
+    const fp = raw.fp * negativeWeight;
+    const precision = tp + fp === 0 ? 0 : tp / (tp + fp);
+    const recall = tp + fn === 0 ? 0 : tp / (tp + fn);
+    const weightedF1 =
+      precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
+    if (best === undefined || weightedF1 > best.weightedF1 + 1e-12) {
+      best = { threshold, weightedF1, confusion: raw };
+    }
+  }
+  return best!;
+}
+
+/**
+ * Cut that predicts the top `targetPrevalence` share of scores as matches.
+ *
+ * Labels of the target board are never read: the cut is the k-th highest
+ * stored score, where k = round(targetPrevalence * scored). Ties are kept
+ * whole, so the predicted share is at least the requested one.
+ */
+export function prevalenceMatchedThreshold(
+  scores: readonly PairwiseScoreRow[],
+  targetPrevalence: number,
+): { readonly threshold: number; readonly confusion: PairwiseConfusion } {
+  if (scores.length === 0) {
+    throw new Error('pairwise calibration: no scored pairs to place the prevalence cut on');
+  }
+  if (!(targetPrevalence > 0 && targetPrevalence <= 1)) {
+    throw new Error('pairwise calibration: targetPrevalence must be in (0, 1]');
+  }
+  const ranked = scores
+    .filter((row) => !row.neutral)
+    .map((row) => row.score)
+    .sort((a, b) => b - a);
+  if (ranked.length === 0) {
+    throw new Error('pairwise calibration: every verdict is neutral, no prevalence cut exists');
+  }
+  const k = Math.min(ranked.length, Math.max(1, Math.round(targetPrevalence * scores.length)));
+  const threshold = ranked[k - 1]!;
+  return { threshold, confusion: confusionFromScores(scores, threshold) };
+}
+
 /** The minimal report shape the calibration reads. */
 export interface PairwiseStoredReading {
   readonly dataset: string;
@@ -133,6 +220,13 @@ export interface CalibratedBoardRow {
   readonly atHalf: PairwiseConfusion;
   readonly atCalibrated: PairwiseConfusion;
   readonly deltaF1: number;
+  /** Validation cut after moving the validation prior to this board's prevalence. */
+  readonly priorCut: WeightedThresholdChoice;
+  readonly atPriorCut: PairwiseConfusion;
+  readonly deltaPriorF1: number;
+  /** Unsupervised cut: the board's own top-prevalence share of scores. */
+  readonly prevalenceCut: { readonly threshold: number; readonly confusion: PairwiseConfusion };
+  readonly deltaPrevalenceF1: number;
   /** Best cut on this board's own labels; reference upper bound, not shipped. */
   readonly oracle: ChosenThreshold;
 }
@@ -177,15 +271,25 @@ export function calibratePairwiseThresholds(
     boards: boards.map(({ name, reading }) => {
       const atHalf = confusionFromScores(reading.scores, 0.5);
       const atCalibrated = confusionFromScores(reading.scores, chosen.threshold);
+      const positives = reading.scores.filter((row) => row.positive).length;
+      const prevalence = positives / reading.scores.length;
+      const priorCut = prevalenceWeightedThreshold(validation.reading.scores, prevalence);
+      const atPriorCut = confusionFromScores(reading.scores, priorCut.threshold);
+      const prevalenceCut = prevalenceMatchedThreshold(reading.scores, prevalence);
       return {
         name,
         dataset: reading.dataset,
         promptStyle: reading.promptStyle,
         pairs: reading.scores.length,
-        positives: reading.scores.filter((row) => row.positive).length,
+        positives,
         atHalf,
         atCalibrated,
         deltaF1: atCalibrated.f1 - atHalf.f1,
+        priorCut,
+        atPriorCut,
+        deltaPriorF1: atPriorCut.f1 - atCalibrated.f1,
+        prevalenceCut,
+        deltaPrevalenceF1: prevalenceCut.confusion.f1 - atCalibrated.f1,
         oracle: bestThreshold(reading.scores),
       };
     }),
@@ -204,13 +308,22 @@ export function renderPairwiseCalibrationMarkdown(report: PairwiseCalibrationRep
     `- Validation split: ${v.name} (${v.dataset}, ${v.promptStyle}), ${v.pairs} pairs, ${v.positives} positives`,
     `- Rule: maximise F1 over the 0.01..0.99 grid; ties go to the higher cut; a neutral verdict counts as no match`,
     `- Chosen cut: ${v.threshold} (validation F1 ${pct(v.confusion.f1)} at the cut vs ${pct(v.atHalf.f1)} at 0.5)`,
-    `- The chosen cut is applied unchanged to every test board; the oracle column is that board's own best cut, shown as an upper bound only`,
+    `- The chosen cut is applied unchanged to every test board; the oracle columns are that board's own best cut, shown as an upper bound only`,
+    `- Prior-weighted cut: the validation scores reweighted to the board's positive share before picking the F1-maximising cut`,
+    `- Prevalence cut: the board's top-\`prevalence\` share of scores predicted as matches (no labels used)`,
     '',
     '| Test board | Style | Pairs | P @0.5 | R @0.5 | F1 @0.5 | F1 @cut | Delta F1 | Oracle cut | Oracle F1 |',
     '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
     ...report.boards.map(
       (board) =>
         `| ${board.name} (${board.dataset}) | ${board.promptStyle} | ${board.pairs} | ${pct(board.atHalf.precision)} | ${pct(board.atHalf.recall)} | ${pct(board.atHalf.f1)} | ${pct(board.atCalibrated.f1)} | ${board.deltaF1 >= 0 ? '+' : ''}${pct(board.deltaF1)} | ${board.oracle.threshold} | ${pct(board.oracle.confusion.f1)} |`,
+    ),
+    '',
+    '| Test board | Prior-weighted cut | F1 @prior | Delta vs cut | Prevalence cut | F1 @prevalence | Delta vs cut |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+    ...report.boards.map(
+      (board) =>
+        `| ${board.name} (${board.dataset}) | ${board.priorCut.threshold} | ${pct(board.atPriorCut.f1)} | ${board.deltaPriorF1 >= 0 ? '+' : ''}${pct(board.deltaPriorF1)} | ${board.prevalenceCut.threshold} | ${pct(board.prevalenceCut.confusion.f1)} | ${board.deltaPrevalenceF1 >= 0 ? '+' : ''}${pct(board.deltaPrevalenceF1)} |`,
     ),
     '',
     `Generated ${report.generatedAt}.`,
