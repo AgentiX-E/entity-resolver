@@ -371,3 +371,62 @@ describe('frozen identity card', () => {
     }
   });
 });
+
+describe('cross-lingual prompt note', () => {
+  it('forwards the flag and records it on the reading', async () => {
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: string }) => {
+      const body = JSON.parse(init?.body ?? '{}') as { messages: { content: string }[] };
+      prompts.push(body.messages.map((message) => message.content).join('\n'));
+      return OK(0.9);
+    });
+    const outcome = await runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, {
+      apiKey: 'k',
+      dataset: 'billiger-de',
+      promptStyle: 'rule-guided',
+      crossLingual: true,
+      concurrency: 2,
+    });
+    expect(prompts).toHaveLength(2);
+    for (const prompt of prompts) {
+      expect(prompt).toContain('may be written in different languages');
+    }
+    expect(outcome.reading.crossLingual).toBe(true);
+    const markdown = renderPairwiseDecisionMarkdown(outcome.reading);
+    expect(markdown).toContain('Cross-lingual note: on');
+  });
+
+  it('defaults the flag off and keeps the note out of the prompt', async () => {
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: string }) => {
+      const body = JSON.parse(init?.body ?? '{}') as { messages: { content: string }[] };
+      prompts.push(body.messages.map((message) => message.content).join('\n'));
+      return OK(0.9);
+    });
+    const outcome = await runPairwiseDecisionArm(LEFT, RIGHT, PAIRS, {
+      apiKey: 'k',
+      dataset: 'billiger-de',
+      promptStyle: 'rule-guided',
+      concurrency: 2,
+    });
+    expect(outcome.reading.crossLingual).toBe(false);
+    for (const prompt of prompts) {
+      expect(prompt).not.toContain('may be written in different languages');
+    }
+    expect(renderPairwiseDecisionMarkdown(outcome.reading)).not.toContain('Cross-lingual note');
+  });
+
+  it('parses the CLI toggle', () => {
+    const base: Record<string, string> = {
+      'blueprint-rounds': '1',
+      'blueprint-rounds-protocol': 'pairwise',
+    };
+    const env = { DEEPSEEK_API_KEY: 'k' };
+    expect(blueprintRoundsOptionsFromFlags((n) => base[n], env)?.pairwiseCrossLingual).toBe(false);
+    const on: Record<string, string> = {
+      ...base,
+      'blueprint-rounds-pairwise-cross-lingual': '1',
+    };
+    expect(blueprintRoundsOptionsFromFlags((n) => on[n], env)?.pairwiseCrossLingual).toBe(true);
+  });
+});

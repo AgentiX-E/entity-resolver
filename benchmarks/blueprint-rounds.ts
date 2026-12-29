@@ -48,6 +48,8 @@ export type BlueprintRoundsCliOptions = BlueprintRoundsArmOptions & {
   readonly pairwiseThinking?: 'enabled' | 'disabled';
   /** Path to a frozen identity card file (pairwise anchored styles; skips the design call). */
   readonly pairwiseCardFile?: string;
+  /** Append the cross-lingual note to every pairwise prompt. */
+  readonly pairwiseCrossLingual: boolean;
 };
 
 /**
@@ -416,6 +418,7 @@ export function blueprintRoundsOptionsFromFlags(
   const pairwisePromptStyle = pairwiseStyleRaw as PairwisePromptStyle;
   const pairwiseBidirectional = toggle(readFlag, 'blueprint-rounds-pairwise-bidirectional', false);
   const pairwiseCardFile = readFlag('blueprint-rounds-pairwise-card-file');
+  const pairwiseCrossLingual = toggle(readFlag, 'blueprint-rounds-pairwise-cross-lingual', false);
   const pairwiseThinkingRaw = readFlag('blueprint-rounds-pairwise-thinking');
   if (
     pairwiseThinkingRaw !== undefined &&
@@ -470,6 +473,7 @@ export function blueprintRoundsOptionsFromFlags(
     pairwiseBidirectional,
     ...(pairwiseThinkingRaw === undefined ? {} : { pairwiseThinking: pairwiseThinkingRaw }),
     ...(pairwiseCardFile === undefined ? {} : { pairwiseCardFile }),
+    pairwiseCrossLingual,
   };
 }
 
@@ -539,6 +543,7 @@ async function main(): Promise<void> {
       ...(options.pairwiseCardFile === undefined
         ? {}
         : { identityCard: readPairwiseCardFile(options.pairwiseCardFile) }),
+      ...(options.pairwiseCrossLingual ? { crossLingual: true } : {}),
     });
     const out = flag('out') ?? resolve(OUTPUT_DIR, `${stem}-pairwise-decision-report`);
     mkdirSync(resolve(out, '..'), { recursive: true });

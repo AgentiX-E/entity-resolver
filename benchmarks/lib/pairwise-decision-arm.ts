@@ -67,6 +67,8 @@ export interface PairwiseDecisionArmOptions {
   readonly bidirectional?: boolean;
   /** Chain-of-thought switch forwarded to the scorer (DeepSeek reasoning models). */
   readonly thinking?: 'enabled' | 'disabled';
+  /** Append the cross-lingual note to the pair prompt (see `LLMScorerConfig.crossLingual`). */
+  readonly crossLingual?: boolean;
   /**
    * Frozen identity card for the `anchored` and `rule-guided-card` styles.
    *
@@ -125,6 +127,7 @@ export interface PairwiseDecisionReading {
   /** Whether the card was drawn by a design call or supplied frozen. */
   readonly identityCardSource?: 'design' | 'frozen';
   readonly bidirectional: boolean;
+  readonly crossLingual: boolean;
   readonly thinking?: 'enabled' | 'disabled';
   readonly maxTokens: number;
   readonly labelledPairs: number;
@@ -368,6 +371,7 @@ export async function runPairwiseDecisionArm(
   // 5. Score the pairs through the product's per-pair path, in budget-checked chunks.
   core.resetCircuitBreaker();
   const bidirectional = options.bidirectional === true;
+  const crossLingual = options.crossLingual === true;
   const scored: (PairwiseScoredPair & {
     readonly score: number;
     readonly neutral: boolean;
@@ -403,6 +407,7 @@ export async function runPairwiseDecisionArm(
         promptStyle,
         ...(identityCard === undefined ? {} : { identityCard }),
         ...(bidirectional ? { bidirectional: true } : {}),
+        ...(crossLingual ? { crossLingual: true } : {}),
         ...(options.thinking === undefined ? {} : { thinking: options.thinking }),
         maxTokens,
         batchSize: concurrency,
@@ -461,6 +466,7 @@ export async function runPairwiseDecisionArm(
     ...(identityCard === undefined ? {} : { identityCard }),
     ...(identityCardSource === undefined ? {} : { identityCardSource }),
     bidirectional,
+    crossLingual,
     ...(options.thinking === undefined ? {} : { thinking: options.thinking }),
     maxTokens,
     labelledPairs: labelledPairs.length,
@@ -504,6 +510,11 @@ export function renderPairwiseDecisionMarkdown(reading: PairwiseDecisionReading)
     '',
     `- Protocol: one prompt per labelled pair, \`{"score": 0..1}\`, threshold ${reading.threshold}, a neutral answer counted as no match`,
     `- Prompt style: ${reading.promptStyle}${reading.identityCard === undefined ? '' : reading.identityCardSource === 'frozen' ? ' (frozen identity card, no design call)' : ' (identity card from the design call)'}`,
+    ...(reading.crossLingual
+      ? [
+          '- Cross-lingual note: on — the prompt states that a language difference is neither a conflict nor evidence of a match',
+        ]
+      : []),
     ...(reading.bidirectional
       ? [
           '- Bidirectional: both record orders scored and averaged; the per-pair rows keep `forwardScore` and `swappedScore`',

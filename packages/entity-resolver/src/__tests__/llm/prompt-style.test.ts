@@ -336,3 +336,76 @@ describe('the rule-guided prompt style', () => {
     expect(results[0]?.neutralCause).toBeUndefined();
   });
 });
+
+describe('the cross-lingual note', () => {
+  const NOTE = 'may be written in different languages';
+
+  it('is absent by default in every framing', async () => {
+    const prompts = stubPrompts();
+    for (const style of ['similarity', 'conflict', 'rule-guided'] as const) {
+      await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+        apiKey: 'k',
+        maxRetries: 0,
+        retryBaseMs: 0,
+        promptStyle: style,
+      });
+    }
+    expect(prompts).toHaveLength(3);
+    for (const prompt of prompts) expect(prompt).not.toContain(NOTE);
+  });
+
+  it('appends one framing-neutral sentence when enabled', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'rule-guided',
+      crossLingual: true,
+    });
+    const prompt = prompts[0]!;
+    expect(prompt).toContain(NOTE);
+    expect(prompt).toContain('neither a conflict nor evidence of a match');
+    // The note sits after the rules and before the records.
+    expect(prompt.indexOf('A match requires positive evidence')).toBeLessThan(prompt.indexOf(NOTE));
+    expect(prompt.indexOf(NOTE)).toBeLessThan(prompt.indexOf('Record A:'));
+  });
+
+  it('carries into the batched and anchored prompts', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS, RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      pairsPerPrompt: 2,
+      promptStyle: 'rule-guided',
+      crossLingual: true,
+    });
+    expect(prompts[0]).toContain(NOTE);
+    const anchored = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'anchored',
+      identityCard: 'same GTIN',
+      crossLingual: true,
+    });
+    expect(anchored[0]).toContain(NOTE);
+    expect(anchored[0]).toContain('same GTIN');
+  });
+
+  it('rides in both directions of a bidirectional run', async () => {
+    const prompts = stubPrompts();
+    await scoreWithLLM(PAIRS.slice(0, 1), RECORDS, {
+      apiKey: 'k',
+      maxRetries: 0,
+      retryBaseMs: 0,
+      promptStyle: 'rule-guided',
+      crossLingual: true,
+      bidirectional: true,
+    });
+    expect(prompts).toHaveLength(2);
+    for (const prompt of prompts) expect(prompt).toContain(NOTE);
+  });
+});

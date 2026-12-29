@@ -224,6 +224,19 @@ export interface LLMScorerProviderConfig {
    * pairs in one request, where a per-pair swap is not defined.
    */
   readonly bidirectional?: boolean;
+  /**
+   * Tell the model that the two records may be written in different languages
+   * and that a language difference is neither a conflict nor evidence of a
+   * match (default: off).
+   *
+   * Cross-lingual pairs lose F1 on this benchmark when the pair is scored in
+   * one direction (i160 en→de -3.96, i162 frozen card -2.88), and the
+   * multilingual-matching literature (arXiv:2510.10280, SUBSUB/SUBINJ) closes
+   * part of that gap by putting a language bridge in the prompt. The switch
+   * appends one framing-neutral sentence to whichever style is active, so the
+   * effect is measurable as one flag and composes with `bidirectional`.
+   */
+  readonly crossLingual?: boolean;
   /** Maximum retry attempts on transient failures. Default: 3. */
   readonly maxRetries?: number;
   /** Base delay for exponential backoff (ms). Default: 1000. */
@@ -586,6 +599,7 @@ export async function scoreWithLLM(
     pairsPerPrompt,
     promptStyle,
     ...(cardStyle && identityCard !== undefined ? { identityCard } : {}),
+    crossLingual: config.crossLingual === true,
     // Thinking is off by default on Zhipu and unset everywhere else: the
     // field is described only for providers that define it.
     ...(thinking === undefined ? {} : { thinking }),
@@ -709,6 +723,7 @@ async function processBatches(
               records[group[0]!.rightId] ?? {},
               state.promptStyle,
               state.identityCard,
+              state.crossLingual,
             )
           : buildBatchedPairPrompt(
               group.map(
@@ -716,6 +731,7 @@ async function processBatches(
               ),
               state.promptStyle,
               state.identityCard,
+              state.crossLingual,
             ),
     }));
 
@@ -826,6 +842,7 @@ interface SharedState {
   pairsPerPrompt: number;
   promptStyle: PromptStyle;
   identityCard?: string;
+  crossLingual: boolean;
   thinking?: ThinkingMode;
   maxRetries: number;
   retryBaseMs: number;
@@ -939,22 +956,34 @@ const RULE_GUIDED_RULES = `- Product variants are NOT matches: different sizes, 
 - Missing attributes alone are NOT a conflict.
 - A match requires positive evidence of equivalence.`;
 
+/**
+ * The cross-lingual note appended when `LLMScorerConfig.crossLingual` is on.
+ *
+ * Framing-neutral and one sentence: it states what the rule-guided discipline
+ * already says about missing attributes, applied to the language attribute, so
+ * it adds no task-specific vocabulary to the prompt.
+ */
+const CROSS_LINGUAL_NOTE =
+  '\nThe two records may be written in different languages. Compare what they mean, not the language or script they are written in; a difference in language is neither a conflict nor evidence of a match.\n';
+
 /** Build the single-pair prompt in the requested framing. */
 function buildPairPrompt(
   a: Record<string, unknown>,
   b: Record<string, unknown>,
   style: PromptStyle,
   identityCard = '',
+  crossLingual = false,
 ): string {
   const fieldsA = renderFields(a);
   const fieldsB = renderFields(b);
+  const languageNote = crossLingual ? CROSS_LINGUAL_NOTE : '';
   if (style === 'anchored') {
     return `Determine whether these two records refer to the same real-world entity by applying the identity card below as the definition of a match.
 Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
 
 Identity card:
 ${identityCard}
-
+${languageNote}
 Record A:
 ${fieldsA}
 
@@ -968,7 +997,7 @@ Apply the identity card: Score: 1 = same entity under the identity card, 0 = dif
 Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
 
 ${CONFLICT_RULES}
-
+${languageNote}
 Record A:
 ${fieldsA}
 
@@ -983,7 +1012,7 @@ Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
 
 Identity rules:
 ${RULE_GUIDED_RULES}
-
+${languageNote}
 Record A:
 ${fieldsA}
 
@@ -1001,7 +1030,7 @@ ${identityCard}
 
 Identity rules:
 ${RULE_GUIDED_RULES}
-
+${languageNote}
 Record A:
 ${fieldsA}
 
@@ -1012,7 +1041,7 @@ Apply the identity card and the rules: Score: 1 = the same product under both, 0
   }
   return `Determine if these two records refer to the same real-world entity.
 Respond with a JSON object: {"score": <0-1>, "reasoning": "<brief>"}
-
+${languageNote}
 Record A:
 ${fieldsA}
 
@@ -1035,7 +1064,9 @@ function buildBatchedPairPrompt(
   pairs: readonly (readonly [Record<string, unknown>, Record<string, unknown>])[],
   style: PromptStyle,
   identityCard = '',
+  crossLingual = false,
 ): string {
+  const languageNote = crossLingual ? CROSS_LINGUAL_NOTE : '';
   const blocks = pairs.map(
     ([a, b], index) =>
       `Pair ${index + 1}:\nRecord A:\n${renderFields(a)}\n\nRecord B:\n${renderFields(b)}`,
@@ -1055,7 +1086,7 @@ function buildBatchedPairPrompt(
 Respond with a JSON array only, one object per pair, with the pair number:
 [{"pair": 1, "score": <0-1>, "reasoning": "<brief>"}, ...]
 ${rule}
-
+${languageNote}
 ${blocks.join('\n\n')}`;
 }
 
