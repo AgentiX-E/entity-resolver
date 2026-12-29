@@ -250,6 +250,48 @@ describe('buildAnchoredDecisionPrompt', () => {
     expect(prompt.user).not.toContain('codes=');
   });
 
+  it('requests a merged representative record when writeRepresentative is on', () => {
+    const prompt = buildAnchoredDecisionPrompt({
+      identityCard: 'Same product when the title and brand agree.',
+      writeRepresentative: true,
+      target: { title: 'Nikon D700 Body', brand: 'Nikon' },
+      candidates: [{ title: 'Nikon D700 Body', brand: 'Nikon' }],
+    });
+    expect(prompt.system).toContain('also write one canonical representative record');
+    expect(prompt.system).toContain("copy the target's values into the representative");
+    expect(
+      prompt.system.endsWith(
+        'Return one JSON object only (no markdown, no prose): {"selected":[candidate indexes],"rep":{"<attribute>":"...", ...}}',
+      ),
+    ).toBe(true);
+  });
+
+  it('appends the representative request to the full rule set as well', () => {
+    const prompt = buildAnchoredDecisionPrompt({
+      identityCard: 'IDENTIFIES: model code.',
+      promptStyle: 'full',
+      writeRepresentative: true,
+      target: { title: 'Nikon D700 Body', brand: 'Nikon' },
+      candidates: [{ title: 'Nikon D80 Body', brand: 'Nikon' }],
+    });
+    expect(prompt.system).toContain('A wrong match cannot be undone later');
+    expect(prompt.system).toContain('also write one canonical representative record');
+    expect(prompt.system).toContain('{"selected":[candidate indexes],"rep":');
+  });
+
+  it('appends the representative request to the codes style as well', () => {
+    const prompt = buildAnchoredDecisionPrompt({
+      identityCard: 'Same product when the title and brand agree.',
+      promptStyle: 'codes',
+      writeRepresentative: true,
+      target: { title: 'Nikon D700 Body', brand: 'Nikon' },
+      candidates: [{ title: 'Nikon D80 Body', brand: 'Nikon' }],
+    });
+    expect(prompt.system).toContain('Model-code rule:');
+    expect(prompt.system).toContain('also write one canonical representative record');
+    expect(prompt.system).toContain('{"selected":[candidate indexes],"rep":');
+  });
+
   it('rejects an unknown prompt style', () => {
     expect(() =>
       buildAnchoredDecisionPrompt({
@@ -300,6 +342,52 @@ describe('resolveAnchoredCandidates', () => {
     });
     expect(requests[0]!.system).toContain('Model-code rule:');
     expect(requests[0]!.user).toContain('| codes=d700');
+  });
+
+  it('parses a model-written representative when one was requested', async () => {
+    const provider = providerReturning(
+      '{"selected":[1],"rep":{"title":"  Phone S21 256GB  ","brand":"Samsung","price":299,"blank":"  ","nested":{"x":1},"list":["a"]}}',
+    );
+    const result = await resolveAnchoredCandidates(provider, {
+      ...options,
+      maxValueChars: 12,
+      writeRepresentative: true,
+    });
+    expect(result.selected).toEqual([1]);
+    expect(result.parsed).toBe(true);
+    expect(result.representative).toEqual({
+      title: 'Phone S21 25',
+      brand: 'Samsung',
+      price: '299',
+    });
+    expect(result.usage).toEqual({ promptTokens: 11, completionTokens: 7 });
+  });
+
+  it('drops an empty representative and ignores one that was not requested', async () => {
+    const requested = await resolveAnchoredCandidates(
+      providerReturning('{"selected":[],"rep":{"title":"   ","nested":{"x":1},"list":[]}}'),
+      { ...options, writeRepresentative: true },
+    );
+    expect(requested.representative).toBeUndefined();
+    expect('representative' in requested).toBe(false);
+    for (const body of [
+      '{"selected":[1],"rep":[]}',
+      '{"selected":[1],"rep":"text"}',
+      '{"selected":[1]}',
+    ]) {
+      const result = await resolveAnchoredCandidates(providerReturning(body), {
+        ...options,
+        writeRepresentative: true,
+      });
+      expect(result.selected).toEqual([1]);
+      expect(result.representative).toBeUndefined();
+    }
+    const notRequested = await resolveAnchoredCandidates(
+      providerReturning('{"selected":[0],"rep":{"title":"Phone S21"}}'),
+      options,
+    );
+    expect(notRequested.representative).toBeUndefined();
+    expect('representative' in notRequested).toBe(false);
   });
 
   it('treats an unparseable completion or a missing array as an empty selection', async () => {

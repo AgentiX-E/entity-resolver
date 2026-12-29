@@ -378,6 +378,13 @@ export interface AnchoredDecisionOptions {
   readonly promptStyle?: AnchoredPromptStyle;
   /** Append the code signature of each record in the `codes` style (default true). */
   readonly codeHints?: boolean;
+  /**
+   * Ask the model for the merged representative record in the same response
+   * (default false): `rep` consolidates the target and its selected candidates
+   * with the fullest correct value of every attribute, as in the Blueprint
+   * protocol. The parser returns it truncated to `maxValueChars`.
+   */
+  readonly writeRepresentative?: boolean;
 }
 
 /** Result of one anchored candidate-list decision. */
@@ -386,6 +393,8 @@ export interface AnchoredDecisionResult {
   readonly selected: readonly number[];
   /** False when the completion carried no parseable selection. */
   readonly parsed: boolean;
+  /** Model-written merged record; present only when requested and non-empty. */
+  readonly representative?: Readonly<Record<string, string>>;
   readonly usage: LLMUsage;
   readonly model: string;
 }
@@ -418,7 +427,6 @@ export function buildAnchoredDecisionPrompt(
           '- When genuinely unsure, do not select.',
           'Identity card (apply it; where it conflicts with the rules above, it takes precedence):',
           card,
-          'Return one JSON object only (no markdown, no prose): {"selected":[candidate indexes]}',
         ]
       : [
           'You resolve entity records by applying an identity card.',
@@ -443,7 +451,12 @@ export function buildAnchoredDecisionPrompt(
       );
     }
   }
-  if (promptStyle !== 'full') {
+  if (options.writeRepresentative === true) {
+    system.push(
+      "If you select at least one candidate, also write one canonical representative record consolidating the target and the selected candidates: the fullest correct value of every attribute, in standardized form (normalize casing, punctuation and spacing; drop obvious junk). If you select none, copy the target's values into the representative.",
+      'Return one JSON object only (no markdown, no prose): {"selected":[candidate indexes],"rep":{"<attribute>":"...", ...}}',
+    );
+  } else {
     system.push(
       'Return one JSON object only (no markdown, no prose): {"selected":[candidate indexes]}',
     );
@@ -505,6 +518,7 @@ export async function resolveAnchoredCandidates(
   const end = text.lastIndexOf('}');
   let selected: number[] = [];
   let parsed = false;
+  let representative: Record<string, string> | undefined;
   if (start !== -1 && end > start) {
     try {
       const body: unknown = JSON.parse(text.slice(start, end + 1));
@@ -525,12 +539,29 @@ export async function resolveAnchoredCandidates(
           }
           selected = [...kept].sort((left, right) => left - right);
         }
+        if (options.writeRepresentative === true) {
+          const rep = (body as { rep?: unknown }).rep;
+          if (typeof rep === 'object' && rep !== null && !Array.isArray(rep)) {
+            const keptRep: Record<string, string> = {};
+            for (const [field, value] of Object.entries(rep as Record<string, unknown>)) {
+              const textValue = textOf(value, maxValueChars);
+              if (textValue !== undefined) keptRep[field] = textValue;
+            }
+            if (Object.keys(keptRep).length > 0) representative = keptRep;
+          }
+        }
       }
     } catch {
       parsed = false;
     }
   }
-  return { selected, parsed, usage: response.usage, model: response.model };
+  return {
+    selected,
+    parsed,
+    ...(representative === undefined ? {} : { representative }),
+    usage: response.usage,
+    model: response.model,
+  };
 }
 
 /** Options of the blocking-key design call (the second hosted design call). */
