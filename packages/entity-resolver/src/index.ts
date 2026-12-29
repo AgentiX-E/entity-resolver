@@ -786,6 +786,8 @@ export {
   cosineSimilarity,
   LLMProviderError,
   PROVIDER_PRESETS,
+  parseRetryAfterMs,
+  providerRetryPolicy,
 } from './llm/providers.js';
 export type {
   LLMProvider,
@@ -797,6 +799,7 @@ export type {
   EmbeddingProviderConfig,
   Pricing,
   ProviderKind,
+  RetryPolicy,
 } from './llm/providers.js';
 
 // Golden Record Survivorship

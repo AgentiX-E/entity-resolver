@@ -23,7 +23,9 @@ import {
   type RecordMergeEdge,
 } from '../lib/blueprint-rounds-arm.js';
 import {
+  buildMultiClassBoard,
   blueprintRoundsOptionsFromFlags,
+  MULTI_CLASS_BOARD_FILES,
   parseRoundsLabelledPairs,
   roundsDatasetLayout,
 } from '../blueprint-rounds.js';
@@ -1380,7 +1382,7 @@ describe('blueprintRoundsOptionsFromFlags', () => {
         { DEEPSEEK_API_KEY: 'k' },
       ),
     ).toMatchObject({ dataset: 'wdc-products' });
-    for (const variant of ['wdc-products-50cc', 'wdc-products-20cc']) {
+    for (const variant of ['wdc-products-50cc', 'wdc-products-20cc', 'wdc-products-multi']) {
       expect(
         blueprintRoundsOptionsFromFlags(
           (name) =>
@@ -1408,7 +1410,9 @@ describe('blueprintRoundsOptionsFromFlags', () => {
               : undefined,
         { DEEPSEEK_API_KEY: 'k' },
       ),
-    ).toThrow(/must be one of wdc-block-s, wdc-products, wdc-products-50cc, wdc-products-20cc/);
+    ).toThrow(
+      /must be one of wdc-block-s, wdc-products, wdc-products-50cc, wdc-products-20cc, wdc-products-multi/,
+    );
   });
 
   it('parses the entity-round gate flag and defaults it to always', () => {
@@ -1464,6 +1468,7 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       ['wdc-products', 'WDC Products'],
       ['wdc-products-50cc', 'WDC Products 50cc'],
       ['wdc-products-20cc', 'WDC Products 20cc'],
+      ['wdc-products-multi', 'WDC Products multi-class'],
     ] as const) {
       stubRoundsVariant();
       const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
@@ -1498,6 +1503,47 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       { leftId: 'L1', rightId: 'R2', positive: false },
       { leftId: 'L1', rightId: 'R3', positive: true },
     ]);
+  });
+
+  it('splits a multi-class split into the pair-wise form with a seeded negative draw', () => {
+    // Two clusters of two offers: the mapping names one left and one right
+    // offer per cluster, and the negatives fill the pair-wise 1:8 ratio from
+    // the remaining grid without touching a positive.
+    const offers = [
+      { id: '1', title: 'Alpha', brand: 'A' },
+      { id: '2', title: 'Alpha', brand: 'A' },
+      { id: '3', title: 'Beta', brand: 'B' },
+      { id: '4', title: 'Beta', brand: 'B' },
+    ];
+    const positives = [
+      { id_left: '1', id_right: '2' },
+      { id_left: '3', id_right: '4' },
+    ];
+    const board = buildMultiClassBoard(offers, positives, { negatives: 6, seed: 7 });
+    expect(board.left.map((row) => row.id)).toEqual(['1', '3']);
+    expect(board.right.map((row) => row.id)).toEqual(['2', '4']);
+    expect(board.pairs.filter((pair) => pair.positive)).toHaveLength(2);
+    const negatives = board.pairs.filter((pair) => !pair.positive);
+    expect(negatives).toHaveLength(2);
+    for (const pair of negatives) {
+      expect(pair).not.toEqual({ leftId: '1', rightId: '2', positive: false });
+      expect(pair).not.toEqual({ leftId: '3', rightId: '4', positive: false });
+    }
+    const again = buildMultiClassBoard(offers, positives, { negatives: 6, seed: 7 });
+    expect(again.pairs).toEqual(board.pairs);
+  });
+
+  it('rejects a multi-class mapping that names an unknown offer', () => {
+    expect(() => buildMultiClassBoard([{ id: '1' }], [{ id_left: '1', id_right: '2' }])).toThrow(
+      /missing from offers.csv/,
+    );
+  });
+
+  it('names the multi-class files the CLI reads', () => {
+    expect(MULTI_CLASS_BOARD_FILES).toEqual({
+      offers: 'offers.csv',
+      positives: 'positive_mapping.csv',
+    });
   });
 
   it('parses the cost ceiling flag and rejects invalid values', () => {

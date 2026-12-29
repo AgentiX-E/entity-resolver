@@ -19,6 +19,8 @@ const ROUNDS_BOARDS = [
   'wdc-products',
   'wdc-products-50cc',
   'wdc-products-20cc',
+  'wdc-products-multi',
+  'wdc-block-m',
 ] as const;
 
 function boardOptions(text: string): string[] {
@@ -47,11 +49,24 @@ describe('rule-distill-arm dispatch inputs', () => {
   });
 
   it('maps each WDC board to its dataset flag', () => {
-    for (const board of ['wdc-products', 'wdc-products-50cc', 'wdc-products-20cc'] as const) {
+    for (const board of [
+      'wdc-products',
+      'wdc-products-50cc',
+      'wdc-products-20cc',
+      'wdc-products-multi',
+      'wdc-block-m',
+    ] as const) {
       expect(workflow).toContain(`${board}) DATASET=${board} ;;`);
     }
     expect(workflow).toContain('*) DATASET=wdc-block-s ;;');
     expect(workflow).toContain('--blueprint-rounds-dataset="${DATASET}"');
+  });
+
+  it('downloads the WDC Block medium tables only for that board', () => {
+    // The medium archive is 39 MB and not checked in, so the runner fetches it
+    // behind a board guard instead of paying the download on every dispatch.
+    expect(workflow).toContain("if: github.event.inputs.board == 'wdc-block-m'");
+    expect(workflow).toContain('python3 benchmarks/datasets/wdc-block-m/prepare.py');
   });
 
   it('exposes the entity-round gate input and forwards it to the arm', () => {

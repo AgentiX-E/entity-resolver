@@ -47,6 +47,12 @@ export interface LLMProviderConfig {
   readonly maxTokens?: number;
   readonly timeoutMs?: number;
   readonly maxRetries?: number;
+  /** Base of the exponential backoff in ms (default: the provider policy). */
+  readonly retryBaseMs?: number;
+  /** Ceiling of a single backoff wait in ms, including a `Retry-After` hint. */
+  readonly maxRetryDelayMs?: number;
+  /** Minimum spacing between request starts in ms (0 disables pacing). */
+  readonly minIntervalMs?: number;
   /** Ask the provider for a JSON object response when supported. */
   readonly jsonMode?: boolean;
   readonly extraHeaders?: Readonly<Record<string, string>>;
@@ -104,6 +110,10 @@ export interface EmbeddingProviderConfig {
   readonly apiKey?: string;
   readonly baseUrl?: string;
   readonly timeoutMs?: number;
+  readonly maxRetries?: number;
+  readonly retryBaseMs?: number;
+  readonly maxRetryDelayMs?: number;
+  readonly minIntervalMs?: number;
   readonly dimensions?: number;
 }
 
@@ -118,13 +128,72 @@ export interface EmbeddingProvider {
 export class LLMProviderError extends Error {
   readonly status: number;
   readonly retryable: boolean;
+  /** Server-requested wait before the next attempt, when the response named one. */
+  readonly retryAfterMs?: number;
 
-  constructor(message: string, status = 0, retryable = false) {
+  constructor(message: string, status = 0, retryable = false, retryAfterMs?: number) {
     super(message);
     this.name = 'LLMProviderError';
     this.status = status;
     this.retryable = retryable;
+    if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs;
   }
+}
+
+/**
+ * Retry and pacing policy of one provider.
+ *
+ * A 429 from a hosted chat API is a rate-limit signal, not a billing failure:
+ * the account is fine and the request will succeed once the window clears.
+ * The policy therefore retries 429 and 5xx responses, waits exponentially
+ * between attempts, and paces request starts so concurrent workers do not
+ * hammer the window again the moment it opens. Zhipu's GLM endpoints enforce
+ * a per-minute window and answer 429 with error code 1305 under bursts, so
+ * they get more attempts, a longer base wait and a paced start interval.
+ */
+export interface RetryPolicy {
+  readonly maxRetries: number;
+  readonly retryBaseMs: number;
+  readonly maxRetryDelayMs: number;
+  readonly minIntervalMs: number;
+}
+
+const DEFAULT_RETRY_POLICY: RetryPolicy = {
+  maxRetries: 2,
+  retryBaseMs: 300,
+  maxRetryDelayMs: 60_000,
+  minIntervalMs: 0,
+};
+
+const ZHIPU_RETRY_POLICY: RetryPolicy = {
+  maxRetries: 5,
+  retryBaseMs: 2_000,
+  maxRetryDelayMs: 120_000,
+  minIntervalMs: 400,
+};
+
+/** Retry and pacing defaults of a provider kind. */
+export function providerRetryPolicy(kind: ProviderKind): RetryPolicy {
+  return kind === 'zhipu' ? ZHIPU_RETRY_POLICY : DEFAULT_RETRY_POLICY;
+}
+
+/**
+ * Milliseconds a `Retry-After` header asks the client to wait.
+ *
+ * The header is either a number of seconds or an HTTP date. Anything else is
+ * ignored: a malformed hint must not turn into an infinite or negative wait.
+ */
+export function parseRetryAfterMs(value: string | null, now = Date.now()): number | undefined {
+  if (value === null) return undefined;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return undefined;
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isFinite(seconds) ? Math.max(0, Math.round(seconds * 1000)) : undefined;
+  }
+  const at = Date.parse(trimmed);
+  if (Number.isNaN(at)) return undefined;
+  return Math.max(0, at - now);
 }
 
 interface Preset {
@@ -313,8 +382,23 @@ export function createLLMProvider(config: LLMProviderConfig): LLMProvider {
   const baseUrl = stripTrailingSlashes(preset.baseUrl);
   const url = `${baseUrl}/chat/completions`;
   const timeoutMs = config.timeoutMs ?? 30_000;
-  const maxRetries = Math.max(0, config.maxRetries ?? 2);
+  const policy = providerRetryPolicy(config.kind);
+  const maxRetries = Math.max(0, config.maxRetries ?? policy.maxRetries);
+  const retryBaseMs = Math.max(0, config.retryBaseMs ?? policy.retryBaseMs);
+  const maxRetryDelayMs = Math.max(0, config.maxRetryDelayMs ?? policy.maxRetryDelayMs);
+  const minIntervalMs = Math.max(0, config.minIntervalMs ?? policy.minIntervalMs);
   const temperature = config.temperature ?? 0;
+  // Request starts are spaced across every worker sharing this provider, so
+  // concurrent callers drain the provider's rate window instead of bursting
+  // through it and collecting 429s.
+  let nextStartAt = 0;
+  const pace = async (): Promise<void> => {
+    if (minIntervalMs <= 0) return;
+    const now = Date.now();
+    const wait = nextStartAt - now;
+    nextStartAt = Math.max(now, nextStartAt) + minIntervalMs;
+    if (wait > 0) await sleep(wait);
+  };
 
   return {
     id: `${config.kind}:${config.model}`,
@@ -348,6 +432,7 @@ export function createLLMProvider(config: LLMProviderConfig): LLMProvider {
           controller.abort();
         }, timeoutMs);
         try {
+          await pace();
           const response = await fetch(url, {
             method: 'POST',
             headers,
@@ -357,10 +442,12 @@ export function createLLMProvider(config: LLMProviderConfig): LLMProvider {
           if (!response.ok) {
             const text = await response.text().catch(() => '');
             const retryable = response.status === 429 || response.status >= 500;
+            const retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after'));
             throw new LLMProviderError(
               `HTTP ${response.status}: ${text.slice(0, 300)}`,
               response.status,
               retryable,
+              retryAfterMs,
             );
           }
           const payload: unknown = await response.json();
@@ -383,7 +470,13 @@ export function createLLMProvider(config: LLMProviderConfig): LLMProvider {
                 );
           const isLast = attempt >= maxRetries;
           if (!wrapped.retryable || isLast) throw wrapped;
-          await sleep(300 * 2 ** attempt);
+          // A server hint wins over the local schedule; both are capped so a
+          // hostile or buggy header cannot stall a run for hours.
+          const delay = Math.min(
+            maxRetryDelayMs,
+            wrapped.retryAfterMs ?? retryBaseMs * 2 ** attempt,
+          );
+          await sleep(delay);
         } finally {
           clearTimeout(timer);
         }
@@ -406,6 +499,19 @@ export function createEmbeddingProvider(config: EmbeddingProviderConfig): Embedd
   );
   const url = `${baseUrl}/embeddings`;
   const timeoutMs = config.timeoutMs ?? 20_000;
+  const policy = providerRetryPolicy(config.kind);
+  const maxRetries = Math.max(0, config.maxRetries ?? policy.maxRetries);
+  const retryBaseMs = Math.max(0, config.retryBaseMs ?? policy.retryBaseMs);
+  const maxRetryDelayMs = Math.max(0, config.maxRetryDelayMs ?? policy.maxRetryDelayMs);
+  const minIntervalMs = Math.max(0, config.minIntervalMs ?? policy.minIntervalMs);
+  let nextStartAt = 0;
+  const pace = async (): Promise<void> => {
+    if (minIntervalMs <= 0) return;
+    const now = Date.now();
+    const wait = nextStartAt - now;
+    nextStartAt = Math.max(now, nextStartAt) + minIntervalMs;
+    if (wait > 0) await sleep(wait);
+  };
 
   return {
     id: `${config.kind}:${config.model}`,
@@ -413,42 +519,66 @@ export function createEmbeddingProvider(config: EmbeddingProviderConfig): Embedd
     dimensions: config.dimensions ?? 0,
     async embed(texts: readonly string[]): Promise<number[][]> {
       if (texts.length === 0) return [];
-      const controller = new AbortController();
-      const timer = setTimeout(() => {
-        controller.abort();
-      }, timeoutMs);
-      try {
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
-        const response = await fetch(url, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ model: config.model, input: [...texts] }),
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          const text = await response.text().catch(() => '');
-          throw new LLMProviderError(
-            `HTTP ${response.status}: ${text.slice(0, 200)}`,
-            response.status,
-            response.status === 429 || response.status >= 500,
-          );
-        }
-        const payload = (await response.json()) as EmbeddingResponse;
-        const out: number[][] = [];
-        for (const entry of payload.data ?? []) {
-          const embedding = entry.embedding;
-          if (!Array.isArray(embedding)) {
-            throw new LLMProviderError('embedding entry is not an array');
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
+      for (let attempt = 0; ; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+          controller.abort();
+        }, timeoutMs);
+        try {
+          await pace();
+          const response = await fetch(url, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ model: config.model, input: [...texts] }),
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            const text = await response.text().catch(() => '');
+            const retryable = response.status === 429 || response.status >= 500;
+            const retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after'));
+            throw new LLMProviderError(
+              `HTTP ${response.status}: ${text.slice(0, 200)}`,
+              response.status,
+              retryable,
+              retryAfterMs,
+            );
           }
-          out.push(embedding.map((value: unknown) => Number(value)));
+          const payload = (await response.json()) as EmbeddingResponse;
+          const out: number[][] = [];
+          for (const entry of payload.data ?? []) {
+            const embedding = entry.embedding;
+            if (!Array.isArray(embedding)) {
+              throw new LLMProviderError('embedding entry is not an array');
+            }
+            out.push(embedding.map((value: unknown) => Number(value)));
+          }
+          if (out.length !== texts.length) {
+            throw new LLMProviderError(
+              `expected ${texts.length} embeddings, received ${out.length}`,
+            );
+          }
+          return out;
+        } catch (error) {
+          const wrapped =
+            error instanceof LLMProviderError
+              ? error
+              : new LLMProviderError(
+                  error instanceof Error ? error.message : String(error),
+                  0,
+                  true,
+                );
+          const isLast = attempt >= maxRetries;
+          if (!wrapped.retryable || isLast) throw wrapped;
+          const delay = Math.min(
+            maxRetryDelayMs,
+            wrapped.retryAfterMs ?? retryBaseMs * 2 ** attempt,
+          );
+          await sleep(delay);
+        } finally {
+          clearTimeout(timer);
         }
-        if (out.length !== texts.length) {
-          throw new LLMProviderError(`expected ${texts.length} embeddings, received ${out.length}`);
-        }
-        return out;
-      } finally {
-        clearTimeout(timer);
       }
     },
   };

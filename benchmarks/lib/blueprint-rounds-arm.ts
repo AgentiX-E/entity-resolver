@@ -55,7 +55,7 @@ export const ENTITY_GATE_MIN_CANDIDATE_COVERAGE = 0.85;
 
 /** Boards the two-round arm can read. */
 export type RoundsDatasetKind =
-  'wdc-block-s' | 'wdc-products' | 'wdc-products-50cc' | 'wdc-products-20cc';
+  'wdc-block-s' | 'wdc-products' | 'wdc-products-50cc' | 'wdc-products-20cc' | 'wdc-products-multi';
 
 export interface BlueprintRoundsArmOptions {
   readonly apiKey: string;
@@ -1667,6 +1667,8 @@ export function roundsDatasetLabel(dataset: RoundsDatasetKind): string {
       return 'WDC Products 50cc';
     case 'wdc-products-20cc':
       return 'WDC Products 20cc';
+    case 'wdc-products-multi':
+      return 'WDC Products multi-class';
     default:
       return 'WDC Block small';
   }

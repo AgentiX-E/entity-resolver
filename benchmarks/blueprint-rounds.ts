@@ -32,7 +32,100 @@ export const ROUNDS_DATASET_KINDS: readonly RoundsDatasetKind[] = [
   'wdc-products',
   'wdc-products-50cc',
   'wdc-products-20cc',
+  'wdc-products-multi',
 ];
+
+/** Files of the multi-class (dedupe) formulation of WDC Products. */
+export const MULTI_CLASS_BOARD_FILES = {
+  offers: 'offers.csv',
+  positives: 'positive_mapping.csv',
+} as const;
+
+/** Negative pairs drawn per multi-class board to mirror the 1:8 pair-wise ratio. */
+export const MULTI_CLASS_NEGATIVES = 4_000;
+
+/** Seed of the deterministic multi-class negative draw. */
+export const MULTI_CLASS_SEED = 20261228;
+
+export interface MultiClassBoard {
+  readonly left: Record<string, string>[];
+  readonly right: Record<string, string>[];
+  readonly pairs: { leftId: string; rightId: string; positive: boolean }[];
+}
+
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state += 0x6d2b79f5;
+    let x = state;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Turn one multi-class split into the two-table pair-wise form the arm reads.
+ *
+ * WDC Products publishes the multi-class board over the same 1,000 offers as
+ * the matching pair-wise split, grouped into 500 two-offer clusters. The
+ * positive mapping names one left and one right offer per cluster, so the two
+ * tables are the cluster halves and the positives are the within-cluster
+ * pairs. Negatives are drawn at the pair-wise split's own 1:8 ratio from the
+ * remaining left x right grid with a fixed seed, which makes the run directly
+ * comparable to the pair-wise reading of the same offers.
+ */
+export function buildMultiClassBoard(
+  offers: readonly Record<string, string>[],
+  positives: readonly { id_left: string; id_right: string }[],
+  options: { negatives?: number; seed?: number } = {},
+): MultiClassBoard {
+  const byId = new Map<string, Record<string, string>>();
+  for (const offer of offers) byId.set(String(offer.id), offer);
+  const leftIds: string[] = [];
+  const rightIds: string[] = [];
+  const seenLeft = new Set<string>();
+  const seenRight = new Set<string>();
+  const positivePairs: { leftId: string; rightId: string; positive: boolean }[] = [];
+  const positiveKeys = new Set<string>();
+  for (const pair of positives) {
+    const leftId = String(pair.id_left);
+    const rightId = String(pair.id_right);
+    if (!byId.has(leftId) || !byId.has(rightId)) {
+      throw new Error(
+        `positive mapping names an offer missing from offers.csv: ${leftId}/${rightId}`,
+      );
+    }
+    if (!seenLeft.has(leftId)) {
+      seenLeft.add(leftId);
+      leftIds.push(leftId);
+    }
+    if (!seenRight.has(rightId)) {
+      seenRight.add(rightId);
+      rightIds.push(rightId);
+    }
+    positivePairs.push({ leftId, rightId, positive: true });
+    positiveKeys.add(`${leftId}:${rightId}`);
+  }
+  const left = leftIds.map((id) => byId.get(id)!);
+  const right = rightIds.map((id) => byId.get(id)!);
+  const target = Math.min(
+    options.negatives ?? MULTI_CLASS_NEGATIVES,
+    left.length * right.length - positivePairs.length,
+  );
+  const rand = mulberry32(options.seed ?? MULTI_CLASS_SEED);
+  const negatives: { leftId: string; rightId: string; positive: boolean }[] = [];
+  const drawn = new Set<string>();
+  while (negatives.length < target) {
+    const i = Math.floor(rand() * left.length);
+    const j = Math.floor(rand() * right.length);
+    const key = `${leftIds[i]}:${rightIds[j]}`;
+    if (positiveKeys.has(key) || drawn.has(key)) continue;
+    drawn.add(key);
+    negatives.push({ leftId: leftIds[i]!, rightId: rightIds[j]!, positive: false });
+  }
+  return { left, right, pairs: [...positivePairs, ...negatives] };
+}
 
 export interface RoundsDatasetLayout {
   readonly leftFile: string;
@@ -230,19 +323,40 @@ async function main(): Promise<void> {
   const options = blueprintRoundsOptionsFromFlags();
   if (options === undefined) throw new Error('--blueprint-rounds=1 is required');
   const dataset = options.dataset ?? 'wdc-block-s';
-  const layout = roundsDatasetLayout(dataset);
   const datasetDir =
     flag('data-dir') === undefined
       ? resolve(HERE, 'datasets', dataset)
       : resolve(flag('data-dir')!);
-  const left = loadCsvViaPython(resolve(datasetDir, layout.leftFile), 'utf-8');
-  const right = loadCsvViaPython(resolve(datasetDir, layout.rightFile), 'utf-8');
-  const rows = loadCsvViaPython(resolve(datasetDir, layout.pairsFile), 'utf-8') as Array<
-    Record<string, string>
-  >;
-  const labelledPairs = parseRoundsLabelledPairs(dataset, rows);
+  let left: Record<string, string>[];
+  let right: Record<string, string>[];
+  let labelledPairs: { leftId: string; rightId: string; positive: boolean }[];
+  let pairsFile: string;
+  if (dataset === 'wdc-products-multi') {
+    const offers = loadCsvViaPython(
+      resolve(datasetDir, MULTI_CLASS_BOARD_FILES.offers),
+      'utf-8',
+    ) as Record<string, string>[];
+    const positives = loadCsvViaPython(
+      resolve(datasetDir, MULTI_CLASS_BOARD_FILES.positives),
+      'utf-8',
+    ) as { id_left: string; id_right: string }[];
+    const board = buildMultiClassBoard(offers, positives);
+    left = board.left;
+    right = board.right;
+    labelledPairs = board.pairs;
+    pairsFile = MULTI_CLASS_BOARD_FILES.positives;
+  } else {
+    const layout = roundsDatasetLayout(dataset);
+    left = loadCsvViaPython(resolve(datasetDir, layout.leftFile), 'utf-8');
+    right = loadCsvViaPython(resolve(datasetDir, layout.rightFile), 'utf-8');
+    const rows = loadCsvViaPython(resolve(datasetDir, layout.pairsFile), 'utf-8') as Array<
+      Record<string, string>
+    >;
+    labelledPairs = parseRoundsLabelledPairs(dataset, rows);
+    pairsFile = layout.pairsFile;
+  }
   if (!labelledPairs.some((pair) => pair.positive)) {
-    throw new Error(`no labelled positives in ${datasetDir}/${layout.pairsFile}`);
+    throw new Error(`no labelled positives in ${datasetDir}/${pairsFile}`);
   }
   const outcome = await runBlueprintRoundsArm(left, right, labelledPairs, options);
   const out =

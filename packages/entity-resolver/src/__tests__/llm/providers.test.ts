@@ -15,6 +15,8 @@ import {
   estimateTokens,
   estimateCostUsd,
   LLMProviderError,
+  parseRetryAfterMs,
+  providerRetryPolicy,
   PROVIDER_PRESETS,
 } from '../../llm/providers.js';
 
@@ -322,6 +324,149 @@ describe('createLLMProvider', () => {
       retryable: true,
     });
   });
+
+  it('paces request starts by the configured interval', async () => {
+    // A 429 is a rate-limit signal, not a billing failure: the provider spaces
+    // request starts so concurrent workers do not re-enter the window at once.
+    stubFetch(() => jsonResponse({ choices: [{ message: { content: 'ok' } }] }));
+    const provider = createLLMProvider({
+      kind: 'custom',
+      model: 'm',
+      maxRetries: 0,
+      minIntervalMs: 40,
+    });
+    const started = performance.now();
+    await Promise.all([
+      provider.complete({ system: 's', user: 'u' }),
+      provider.complete({ system: 's', user: 'u' }),
+    ]);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(35);
+  });
+
+  it('retries more often and waits longer on the zhipu preset', async () => {
+    // Zhipu answers bursts with HTTP 429 code 1305. The preset keeps retrying
+    // with a longer base wait instead of giving up after two attempts.
+    const policy = providerRetryPolicy('zhipu');
+    const generic = providerRetryPolicy('deepseek');
+    expect(policy.maxRetries).toBeGreaterThan(generic.maxRetries);
+    expect(policy.retryBaseMs).toBeGreaterThan(generic.retryBaseMs);
+    expect(policy.minIntervalMs).toBeGreaterThan(0);
+    expect(generic.minIntervalMs).toBe(0);
+
+    let attempt = 0;
+    const calls = stubFetch(() => {
+      attempt++;
+      return attempt <= 4
+        ? new Response('{"error":{"code":"1305"}}', { status: 429 })
+        : jsonResponse({ choices: [{ message: { content: 'ok' } }] });
+    });
+    const provider = createLLMProvider({
+      kind: 'zhipu',
+      model: 'glm-4.7-flash',
+      retryBaseMs: 1,
+      minIntervalMs: 0,
+    });
+    const response = await provider.complete({ system: 's', user: 'u' });
+    expect(response.content).toBe('ok');
+    expect(calls).toHaveLength(5);
+  });
+
+  it('waits for the Retry-After hint of a throttled response', async () => {
+    let attempt = 0;
+    const calls = stubFetch(() => {
+      attempt++;
+      return attempt === 1
+        ? new Response('busy', { status: 429, headers: { 'Retry-After': '0.05' } })
+        : jsonResponse({ choices: [{ message: { content: 'ok' } }] });
+    });
+    const provider = createLLMProvider({
+      kind: 'custom',
+      model: 'm',
+      maxRetries: 1,
+      retryBaseMs: 1,
+    });
+    const started = performance.now();
+    const response = await provider.complete({ system: 's', user: 'u' });
+    expect(response.content).toBe('ok');
+    expect(calls).toHaveLength(2);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(40);
+  });
+
+  it('caps a Retry-After hint at maxRetryDelayMs', async () => {
+    let attempt = 0;
+    stubFetch(() => {
+      attempt++;
+      return attempt === 1
+        ? new Response('busy', { status: 429, headers: { 'Retry-After': '3600' } })
+        : jsonResponse({ choices: [{ message: { content: 'ok' } }] });
+    });
+    const provider = createLLMProvider({
+      kind: 'custom',
+      model: 'm',
+      maxRetries: 1,
+      maxRetryDelayMs: 5,
+    });
+    const started = performance.now();
+    await provider.complete({ system: 's', user: 'u' });
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it('reports an error body that cannot be read without masking the status', async () => {
+    // A throttled proxy can drop the connection while the error body is read;
+    // the status must still surface, with an empty excerpt instead of a crash.
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve({
+        ok: false,
+        status: 502,
+        headers: new Headers(),
+        text: () => Promise.reject(new Error('stream closed')),
+      }),
+    );
+    const provider = createLLMProvider({ kind: 'custom', model: 'm', maxRetries: 0 });
+    await expect(provider.complete({ system: 's', user: 'u' })).rejects.toMatchObject({
+      status: 502,
+      retryable: true,
+    });
+  });
+
+  it('aborts a call that exceeds its timeout', async () => {
+    vi.stubGlobal(
+      'fetch',
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            reject(new Error('aborted'));
+          });
+        }),
+    );
+    const provider = createLLMProvider({
+      kind: 'custom',
+      model: 'm',
+      maxRetries: 0,
+      timeoutMs: 5,
+    });
+    await expect(provider.complete({ system: 's', user: 'u' })).rejects.toThrow(/aborted/);
+  });
+});
+
+describe('retry hints', () => {
+  it('reads a numeric Retry-After as seconds', () => {
+    expect(parseRetryAfterMs('2')).toBe(2_000);
+    expect(parseRetryAfterMs('0.5')).toBe(500);
+    expect(parseRetryAfterMs('0')).toBe(0);
+  });
+
+  it('reads an HTTP-date Retry-After as a wait from now', () => {
+    const now = Date.parse('2026-12-29T04:00:00Z');
+    expect(parseRetryAfterMs('Tue, 29 Dec 2026 04:00:05 GMT', now)).toBe(5_000);
+    expect(parseRetryAfterMs('Tue, 29 Dec 2026 03:59:59 GMT', now)).toBe(0);
+  });
+
+  it('ignores a missing or malformed hint', () => {
+    expect(parseRetryAfterMs(null)).toBeUndefined();
+    expect(parseRetryAfterMs('   ')).toBeUndefined();
+    expect(parseRetryAfterMs('soon')).toBeUndefined();
+  });
 });
 
 describe('createEmbeddingProvider', () => {
@@ -367,6 +512,56 @@ describe('createEmbeddingProvider', () => {
     stubFetch(() => new Response('nope', { status: 401 }));
     const provider = createEmbeddingProvider({ kind: 'custom', model: 'e' });
     await expect(provider.embed(['a'])).rejects.toMatchObject({ status: 401, retryable: false });
+  });
+
+  it('retries a throttled embedding request and then succeeds', async () => {
+    let attempt = 0;
+    const calls = stubFetch(() => {
+      attempt++;
+      return attempt === 1
+        ? new Response('busy', { status: 429, headers: { 'Retry-After': '0' } })
+        : jsonResponse({ data: [{ embedding: [1, 2] }] });
+    });
+    const provider = createEmbeddingProvider({
+      kind: 'custom',
+      model: 'e',
+      retryBaseMs: 1,
+    });
+    const vectors = await provider.embed(['a']);
+    expect(vectors).toStrictEqual([[1, 2]]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('reports an embedding error body that cannot be read without masking the status', async () => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve({
+        ok: false,
+        status: 503,
+        headers: new Headers(),
+        text: () => Promise.reject(new Error('stream closed')),
+      }),
+    );
+    const provider = createEmbeddingProvider({ kind: 'custom', model: 'e', maxRetries: 0 });
+    await expect(provider.embed(['a'])).rejects.toMatchObject({ status: 503, retryable: true });
+  });
+
+  it('aborts an embedding call that exceeds its timeout', async () => {
+    vi.stubGlobal(
+      'fetch',
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            reject(new Error('aborted'));
+          });
+        }),
+    );
+    const provider = createEmbeddingProvider({
+      kind: 'custom',
+      model: 'e',
+      timeoutMs: 5,
+      maxRetries: 0,
+    });
+    await expect(provider.embed(['a'])).rejects.toThrow(/aborted/);
   });
 });
 
