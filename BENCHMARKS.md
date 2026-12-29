@@ -6471,6 +6471,104 @@ skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
 arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 `8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
 
+### The Billiger.de cross-language release: rule-guided loses 3.96 F1 on en→de only, while anchored is card noise (i160)
+
+i160 spends $3.186 on ten cells and closes the i159 X2 hole. The
+Billiger.de cross-language release
+(`data/solute_cross_language.zip`, 13,332,103 bytes, sha256
+`dbda2f2fc245c52386a72727bbabef36edbdfa0aec52539cd3003226a5fb35a6`) is a
+Git LFS object; the i159 claim that it was unreachable was wrong on both
+sides. `raw.githubusercontent.com` serves the 133-byte pointer, but
+`media.githubusercontent.com/media/...` serves the object itself — the
+GitHub runner fetches it in the workflow's prepare step (green on every one
+of the ten runs) and so can the sandbox. `prepare.py` now pins the zip and
+extracts four members, and four boards enter the arm:
+`billiger-de-cross-deen` (left DE, right EN), `billiger-de-cross-ende`
+(EN→DE), `billiger-de-cross-enen` (EN→EN) and `billiger-de-cross-random`
+(mixed). The fifth member, DE-DE, is the existing `billiger-de` split:
+4,427 rows with identical ids, labels, names and descriptions, verified
+field by field. All five variants share the pair ids in the same order, so
+every cross-language comparison is paired by construction.
+
+| Cell | Board | Style (seed) | Pairs | P | R | F1 | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| C0 | Billiger.de de 80cc/050un (de→de) | rule-guided (28) | 4,427 | 89.56 | 65.78 | 75.85 | $0.313414 |
+| C1 | Billiger.de cross de→en | rule-guided (28) | 4,427 | 87.26 | 66.67 | 75.59 | $0.301216 |
+| C2 | Billiger.de cross en→de | rule-guided (28) | 4,427 | 85.08 | 62.24 | **71.89** | $0.301802 |
+| C3 | Billiger.de cross en→en | rule-guided (28) | 4,427 | 88.76 | 65.19 | 75.17 | $0.288603 |
+| C4 | Billiger.de cross random | rule-guided (28) | 4,427 | 88.93 | 66.37 | 76.01 | $0.300485 |
+| A0 | Billiger.de de 80cc/050un (de→de) | anchored (28, rerun) | 4,427 | 46.13 | 84.37 | 59.65 | $0.360713 |
+| A1 | Billiger.de cross de→en | anchored (28) | 4,427 | 43.90 | 90.27 | 59.07 | $0.321340 |
+| A2 | Billiger.de cross en→de | anchored (28) | 4,427 | 56.64 | 85.55 | 68.16 | $0.337055 |
+| A3 | Billiger.de cross en→en | anchored (28) | 4,427 | 35.68 | 89.68 | **51.05** | $0.336875 |
+| A4 | Billiger.de cross random | anchored (28) | 4,427 | 43.42 | 84.66 | 57.40 | $0.324634 |
+
+The anchored cells each carry their own design call ($0.001766–$0.011013).
+
+- **Rule-guided is the clean cross-language probe.** It has no design call,
+  so the prompt is identical for all five variants. Paired bootstrap over
+  the 4,427 pair ids (1,000 resamples): de→en −0.27 [−2.75, +2.08], en→de
+  **−3.96 [−6.41, −1.16]**, en→en −0.68 [−3.18, +1.91], random +0.16
+  [−2.14, +2.66]. Only en→de is distinguishable from zero, and the mixed
+  split (`random`, a quarter of pairs per language combination) is not
+  worse than the monolingual baseline: mixing languages inside the corpus
+  is free; the one lossy case is the direction with an English left (query)
+  record and a German right (candidate) record.
+- **Anchored cannot measure a language effect: it redraws the card.** The
+  six anchored runs drew six different `identityCard` texts (661–905
+  characters) and read 51.05–68.16 F1. The same board, same prompt and same
+  seed was run twice (the i159 `billiger-de` anchored cell, 65.36, 730-char
+  card; the i160 rerun, 59.65, 905-char card): **−5.71 F1 with no language
+  change at all**. The ±8.5 swings across variants are therefore card
+  draws, not language effects; the anchored bootstrap CIs (de→en −0.57
+  [−2.49, +1.48], en→de +8.51 [+6.48, +10.69], en→en −8.60 [−10.52,
+  −6.56], random −2.25 [−3.96, −0.56]) condition on the drawn card and do
+  not cover card sampling. Freezing the card before cross-language use is
+  the i161 X2 task.
+- **Published cross-language table (3-seed mean, `reports/final_results/`).**
+  GPT-5.2 rule-guided: 79.59 / 78.93 / 78.87 / 78.84 / 78.82, a maximum
+  shift of 0.77 — language-insensitive, and 3.7–7.0 above our rule-guided
+  cells. GPT-5.2 simple: 68.42 / 69.84 / 67.98 / 68.93 / 69.68, below our
+  rule-guided on every variant. Best supervised: XLM-R 58.01 / 53.21 /
+  52.43 / 58.32 / 56.58; every supervised matcher loses 2.4–7.7 F1 on the
+  mixed variants (wordcooc 10.5, roberta 7.7, hiergat 7.4, ditto 6.4,
+  r-supcon 5.8, xlmr 5.6, magellan 3.0). Our rule-guided beats the best
+  supervised model on every variant by ≥13.6 F1 (71.89 against XLM-R's
+  best 58.32); our worst anchored draw (51.05) is below XLM-R's de→de.
+- **Mechanism.** en→de drops both recall (65.78 → 62.24) and precision
+  (89.56 → 85.08): the model is not merely more conservative, it is wrong
+  more often in both directions. de→en and en→en are within noise, so the
+  loss is a direction-specific asymmetry of our model, not a lack of
+  cross-language evidence; GPT-5.2 shows none (de→en −0.66, en→de −0.72).
+- **Product decision.** No default changes. `rule-guided` is the only style
+  whose cross-language sensitivity is measurable with a fixed prompt, and
+  it is the recommended option for a language-mixed corpus without a
+  frozen, validated card. A distilled card is prompt configuration, not a
+  constant: two draws differ by 5.71 F1 on the same board, so a card must be
+  stored and validated on a labelled split before it is reused.
+
+**Boards and workflow.** `billiger-de-cross-{deen,ende,enen,random}` join
+`RoundsDatasetKind`, `ROUNDS_DATASET_KINDS`, `BILLIGER_BOARDS`, the label
+table, the workflow board choice, the job condition, the prepare step and
+the `SPLIT`/`DATASET` cases; the dispatch stays at 25 inputs.
+`prepare.py` pins the zip on the LFS media host and each extracted member
+by SHA-256 and byte count, writes through a `.part` file and validates
+before the rename; local fetch and extraction for the four splits were run
+twice (idempotent) before dispatch. Tests: bench 51 files / 628 tests, two
+new ones — every `BILLIGER_BOARDS` split is pinned in `SPLIT` and the
+workflow downloads it, and the cross zip pins the media host, the archive
+and each member. Product suite unchanged: 253 files / 5,397 passed / 3
+skipped; lint 0 errors (39 warnings); typecheck, bench typecheck and
+prettier clean.
+
+Reports:
+`benchmarks/output/billiger-de-pairwise-decision-rule-guided-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-pairwise-decision-anchored-seed-20261228-rerun-report.{json,md}`,
+`benchmarks/output/billiger-de-cross-{deen,ende,enen,random}-pairwise-decision-{rule-guided,anchored}-seed-20261228-report.{json,md}`.
+Commits: `68166dd` plus this report commit. Costs: this round $3.186 API
+($3.229 with design calls), today GMT+8 $79.02, ledger 102 reports /
+$114.228775.
+
 ### The rule-guided card hybrid is refuted, the two styles are nested, and the WDC 3×3 grid completes (i159)
 
 i159 spends $2.820 on nine cells and closes N1-N3 of the i158 plan: four
