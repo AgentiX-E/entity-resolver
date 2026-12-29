@@ -549,6 +549,54 @@ const gated = applyGate(
 );
 ```
 
+### Measured settings for one-pair matching
+
+When you score one record pair per call — the shape the WDC Products and
+Billiger.de benchmarks use — four options change the reading. Each number
+below is a full-board measurement (4,427 labelled pairs, Billiger.de
+80cc/050un, `deepseek-chat` at temperature 0), not an assumption; the
+benchmark log in [`BENCHMARKS.md`](../../BENCHMARKS.md) holds the reports.
+
+| Option                       | Reading                                                       | What it costs              |
+| ---------------------------- | ------------------------------------------------------------- | -------------------------- |
+| `promptStyle: 'rule-guided'` | de **75.85** vs the default `similarity` **46.36**            | same prompt, no extra call |
+| `bidirectional: true`        | de 75.85 → **78.03** (+2.18), en→de 71.89 → **78.08** (+6.19) | two calls per pair         |
+| `crossLingual: true`         | en→de 71.89 → **75.21** (+3.32); de 75.85 → 75.92 (+0.07)     | same call, one sentence    |
+| `thinking: 'enabled'`        | **−9.12** F1 (76.54 → 67.42 on a 487-pair slice)              | ~2x cost                   |
+
+Read the first row as the important one: on product matching the plain
+"are these the same entity?" question is close to useless — the model needs
+the identity rules of the domain (`rule-guided`: variants are different
+products, a conflict in an identifying attribute is not a match, missing
+attributes are not a conflict) and answers with a score that separates. The
+rule-guided framing is not universal: on the WDC Products boards the
+identity-card style (`anchored`, with a distilled card) beats it by ~8.7 F1,
+which is why no style is the default and the numbers are the guide.
+
+`bidirectional` is the one flag worth its double cost when pairs matter more
+than tokens: the same pair scored in the two record orders differs in ~1.5%
+of cases, and those flips are concentrated in the cross-language and
+hard-negative margin, so averaging the two orders moves F1 up on every board
+measured (de, en→de, de→en, random, 20cc). It is off by default because it
+doubles the bill and `pairsPerPrompt` must stay 1 while it is on.
+
+`crossLingual` adds one sentence to the prompt: the two records may be
+written in different languages, so compare what they mean, not the language
+they are in. It recovers most of the en→de loss at a single-pass cost and
+does nothing for same-language pairs, so set it when a table mixes
+languages.
+
+A useful null result, so that it is not tried again: re-asking the pairs the
+first pass read as "no match" with the conflict-framed prompt (which defaults
+to a match unless it finds an explicit contradiction) does not help. On a
+validation split the second opinion raised F1 by +8.7, but on the test boards
+the same cut lowered it by 10.9 (de) and 13.3 (en→de): the conflict framing
+answers "no conflict" for variants, and its promoted pairs are only
+16–24% positive against the >64% a promotion would have to reach. Even the
+board's own best cut stays below the primary reading. Two of three ideas
+worth measuring — the language note and the swapped order — pay; the third
+does not, and the report says so.
+
 ## Linkage (two sources)
 
 Each side's ids are pool-local, so the gate rebases the right-hand ids internally
