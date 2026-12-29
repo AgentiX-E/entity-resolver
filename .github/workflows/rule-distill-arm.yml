@@ -144,6 +144,7 @@ on:
           - 'pairwise-rule-guided-think'
           - 'pairwise-anchored-frozen'
           - 'pairwise-rule-guided-crosslingual'
+          - 'pairwise-rule-guided-swap-xling'
         default: 'record-only'
       blueprint_rounds_entity_gate:
         description: 'Entity-round gate of the two-round arm: always or auto (skip when the key-based candidate coverage is low)'
@@ -621,6 +622,7 @@ jobs:
             pairwise-rule-guided-think) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_THINKING=enabled; DECISION_MAX_TOKENS=4000 ;;
             pairwise-anchored-frozen) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=anchored; PAIRWISE_CARD_FILE=benchmarks/cards/billiger-de-identity-card.txt ;;
             pairwise-rule-guided-crosslingual) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_CROSS_LINGUAL=1 ;;
+            pairwise-rule-guided-swap-xling) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_BIDIRECTIONAL=1; PAIRWISE_CROSS_LINGUAL=1 ;;
             *) echo "unknown blueprint_rounds_variant: ${BLUEPRINT_ROUNDS_VARIANT}" >&2; exit 1 ;;
           esac
           EXTRA=()

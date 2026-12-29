@@ -145,6 +145,7 @@ describe('rule-distill-arm dispatch inputs', () => {
       'pairwise-rule-guided-think',
       'pairwise-anchored-frozen',
       'pairwise-rule-guided-crosslingual',
+      'pairwise-rule-guided-swap-xling',
     ]) {
       expect(workflow).toContain(`- '${variant}'`);
       expect(workflow).toContain(`${variant}) PROMPT_STYLE=plain`);
@@ -175,6 +176,9 @@ describe('rule-distill-arm dispatch inputs', () => {
     );
     expect(workflow).toContain(
       'pairwise-rule-guided-crosslingual) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_CROSS_LINGUAL=1 ;;',
+    );
+    expect(workflow).toContain(
+      'pairwise-rule-guided-swap-xling) PROMPT_STYLE=plain; CODE_HINTS=1; VALUE_CHARS=80; PROTOCOL=pairwise; PAIRWISE_STYLE=rule-guided; PAIRWISE_BIDIRECTIONAL=1; PAIRWISE_CROSS_LINGUAL=1 ;;',
     );
     expect(workflow).toContain(
       'if [ -n "${PAIRWISE_CROSS_LINGUAL}" ]; then EXTRA+=(--blueprint-rounds-pairwise-cross-lingual=1); fi',
