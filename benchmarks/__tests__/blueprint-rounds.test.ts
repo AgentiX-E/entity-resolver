@@ -759,103 +759,110 @@ describe('runBlueprintRoundsArm', () => {
     expect(outcome.reading.costUSD).toBeLessThan(full.reading.costUSD);
     const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
     expect(markdown).toContain(
-      'DesignKeys skipped: the entity round is disabled or gated off (no hosted call, zero tokens).',
+      'DesignKeys skipped: the entity round is disabled (no hosted call, zero tokens).',
     );
     expect(markdown).not.toContain('DesignKeys evidence');
     expect(markdown).not.toContain('DesignKeys returned no blocking keys');
   });
 
-  it('gates the entity round off when the record-round partition is dense', async () => {
-    // Six identical records merge into one cluster: unit density 1/6 < 0.25.
-    const denseLeft = Array.from({ length: 3 }, (_, index) => ({
-      id: String(index),
-      title: 'Alpha Widget',
-      brand: 'Acme',
-      description: 'A widget',
-      cluster_id: '1',
-    }));
-    const denseRight = Array.from({ length: 3 }, (_, index) => ({
-      id: String(index),
-      title: 'Alpha Widget',
-      brand: 'Acme',
-      description: 'A widget',
-      cluster_id: '1',
-    }));
-    const denseLabelled = [
+  it('gates the entity round off when the key candidates cover too few units', async () => {
+    // Four units over six records: two matched pairs and two records that only
+    // share the token `zeta` (coverage 2/4 = 0.5 < 0.85), while the partition
+    // density (4/6 = 0.667) is high: the gate must read the coverage, not the
+    // density.
+    const lowLeft = [
+      { id: '0', title: 'Alpha Widget', brand: 'Acme', description: 'A widget' },
+      { id: '1', title: 'Beta Gadget', brand: 'Beta', description: 'A gadget' },
+      { id: '2', title: 'Zeta Quark', brand: 'Zeta', description: 'A quark' },
+    ];
+    const lowRight = [
+      { id: '0', title: 'Alpha Widget', brand: 'Acme', description: 'A widget' },
+      { id: '1', title: 'Beta Gadget', brand: 'Beta', description: 'A gadget' },
+      { id: '2', title: 'Zeta Gluon', brand: 'Zeta', description: 'A gluon' },
+    ];
+    const lowLabelled = [
       { leftId: '0', rightId: '0', positive: true },
       { leftId: '1', rightId: '1', positive: true },
-      { leftId: '2', rightId: '2', positive: true },
       { leftId: '0', rightId: '1', positive: false },
     ];
     const stub = stubRounds();
-    const outcome = await runBlueprintRoundsArm(denseLeft, denseRight, denseLabelled, {
+    const outcome = await runBlueprintRoundsArm(lowLeft, lowRight, lowLabelled, {
       ...OPTIONS,
       entityRoundGate: 'auto',
     });
     expect(outcome.reading.entityRoundGate).toEqual({
       mode: 'auto',
-      unitDensity: 1 / 6,
-      threshold: 0.25,
+      unitDensity: 4 / 6,
+      candidateCoverage: 0.5,
+      threshold: 0.85,
       wouldSkip: true,
       skipped: true,
     });
-    expect(stub.requests.filter((request) => request.kind === 'keys')).toHaveLength(0);
-    expect(outcome.reading.design.skipped).toBe(true);
+    expect(stub.requests.filter((request) => request.kind === 'keys')).toHaveLength(1);
+    expect(outcome.reading.design.skipped).toBe(false);
     expect(outcome.reading.entityRound.calls).toBe(0);
-    expect(outcome.reading.entityRound.units).toBe(1);
-    expect(outcome.reading.clustersAfterEntityRound).toBe(1);
+    expect(outcome.reading.entityRound.units).toBe(4);
+    expect(outcome.reading.clustersAfterEntityRound).toBe(4);
     expect(outcome.reading.entityMergeGates).toEqual([]);
     expect(outcome.reading.evaluation.f1).toBe(outcome.reading.evaluationAfterRecordRound.f1);
     const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
     expect(markdown).toContain(
-      'Entity-round gate: auto — unit density 0.1667 (threshold 0.2500), entity round skipped.',
+      'Entity-round gate: auto — candidate coverage 0.5000 (threshold 0.8500), record-round unit density 0.6667; entity round skipped.',
     );
-    expect(markdown).toContain('Entity round skipped by the gate: 1 units → 1 final clusters');
-    expect(markdown).not.toContain('Entity round: 1 units');
+    expect(markdown).toContain('Entity round skipped by the gate: 4 units → 4 final clusters');
+    expect(markdown).not.toContain('Entity round: 4 units');
 
     const alwaysStub = stubRounds();
-    // Two clusters over eight records (density 0.25, still gated off) so the
-    // entity round, when forced on, has a shared title token to decide over.
-    const splitLeft = ['Alpha Widget', 'Alpha Widget', 'Alpha Gadget', 'Alpha Gadget'].map(
-      (title, index) => ({ id: String(index), title, brand: 'Acme', description: 'A widget' }),
-    );
-    const splitRight = ['Alpha Widget', 'Alpha Widget', 'Alpha Gadget', 'Alpha Gadget'].map(
-      (title, index) => ({ id: String(index), title, brand: 'Acme', description: 'A widget' }),
-    );
-    const splitLabelled = [
-      { leftId: '0', rightId: '0', positive: true },
-      { leftId: '2', rightId: '2', positive: true },
-      { leftId: '0', rightId: '2', positive: false },
-    ];
-    const always = await runBlueprintRoundsArm(splitLeft, splitRight, splitLabelled, {
+    const always = await runBlueprintRoundsArm(lowLeft, lowRight, lowLabelled, {
       ...OPTIONS,
       entityRoundGate: 'always',
     });
     expect(alwaysStub.requests.filter((request) => request.kind === 'keys')).toHaveLength(1);
     expect(always.reading.entityRoundGate).toEqual({
       mode: 'always',
-      unitDensity: 0.25,
-      threshold: 0.25,
+      unitDensity: 4 / 6,
+      candidateCoverage: 0.5,
+      threshold: 0.85,
       wouldSkip: true,
       skipped: false,
     });
-    expect(always.reading.entityRound.calls).toBeGreaterThan(0);
+    expect(always.reading.entityRound.calls).toBe(2);
     expect(renderBlueprintRoundsMarkdown(always.reading)).toContain(
       'auto would skip the entity round.',
     );
   });
 
-  it('keeps the entity round when the record-round partition is sparse', async () => {
-    // Three clusters over six records: unit density 0.5 > 0.25.
+  it('keeps the entity round when the key candidates cover the units', async () => {
+    // Three matched units over six records whose titles all open with the same
+    // token, so every unit has a shared-key candidate: coverage 1.0 >= 0.85.
+    const sharedLeft = ['Alpha Widget', 'Alpha Gadget', 'Alpha Sprocket'].map((title, index) => ({
+      id: String(index),
+      title,
+      brand: 'Acme',
+      description: 'A thing',
+    }));
+    const sharedRight = ['Alpha Widget', 'Alpha Gadget', 'Alpha Sprocket'].map((title, index) => ({
+      id: String(index),
+      title,
+      brand: 'Acme',
+      description: 'A thing',
+    }));
+    const sharedLabelled = [
+      { leftId: '0', rightId: '0', positive: true },
+      { leftId: '1', rightId: '1', positive: true },
+      { leftId: '2', rightId: '2', positive: true },
+      { leftId: '0', rightId: '1', positive: false },
+    ];
     const stub = stubRounds();
-    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+    const outcome = await runBlueprintRoundsArm(sharedLeft, sharedRight, sharedLabelled, {
       ...OPTIONS,
       entityRoundGate: 'auto',
     });
     expect(outcome.reading.entityRoundGate).toEqual({
       mode: 'auto',
       unitDensity: 0.5,
-      threshold: 0.25,
+      candidateCoverage: 1,
+      threshold: 0.85,
       wouldSkip: false,
       skipped: false,
     });
@@ -863,7 +870,7 @@ describe('runBlueprintRoundsArm', () => {
     expect(outcome.reading.design.skipped).toBe(false);
     const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
     expect(markdown).toContain(
-      'Entity-round gate: auto — unit density 0.5000 (threshold 0.2500), entity round kept.',
+      'Entity-round gate: auto — candidate coverage 1.0000 (threshold 0.8500), record-round unit density 0.5000; entity round kept.',
     );
     expect(markdown).toContain('Entity round: 3 units');
   });

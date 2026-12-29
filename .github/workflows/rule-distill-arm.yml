@@ -119,7 +119,7 @@ on:
           - 'full-card-two-round-rep'
         default: 'record-only'
       blueprint_rounds_entity_gate:
-        description: 'Entity-round gate of the two-round arm: always or auto (skip when the record-round partition is dense)'
+        description: 'Entity-round gate of the two-round arm: always or auto (skip when the key-based candidate coverage is low)'
         type: choice
         options:
           - 'always'

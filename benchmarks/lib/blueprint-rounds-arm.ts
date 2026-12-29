@@ -38,17 +38,20 @@ export const ROUNDS_BM25_FIELDS: readonly string[] = ['title', 'brand', 'descrip
 export const ROUNDS_DESCRIPTION_CHARS = 200;
 
 /**
- * Unit density (record-round clusters per corpus record) at or below which the
- * `auto` entity-round gate skips the entity round.
+ * Entity-round candidate coverage (share of record-round units with at least
+ * one shared-key candidate) below which the `auto` entity-round gate skips the
+ * entity round.
  *
- * A dense partition means the record round already absorbed most records into
- * multi-record clusters: the record round's recall is high, so there is little
- * left for a second round to recover, while a single false entity merge adds
- * the product of the two cluster sizes in negative pairs. Observed on WDC
- * Block small (0.196-0.222, entity round -3.3 to -4.5 F1) and WDC Products
- * (0.335-0.340, entity round +2.2 to +4.0 F1).
+ * The gate reads the key-based candidate structure, which costs no tokens
+ * beyond the DesignKeys call that produced the keys. When the keys cover only a
+ * minority of units they mostly form isolated lists whose merges are false
+ * pairs; when they cover nearly every unit the second round has real evidence
+ * to act on. Observed across 17 recorded two-round runs: WDC Block small (ten
+ * runs, coverage 0.63-0.80, entity round -1.6 to -8.2 F1), a 1,000-per-side
+ * Block slice (coverage 0.71, entity round -9.7 F1) and WDC Products 80cc/50cc/
+ * 20cc (six runs, coverage 0.90-0.91, entity round +2.2 to +4.2 F1).
  */
-export const ENTITY_GATE_MAX_UNIT_DENSITY = 0.25;
+export const ENTITY_GATE_MIN_CANDIDATE_COVERAGE = 0.85;
 
 /** Boards the two-round arm can read. */
 export type RoundsDatasetKind =
@@ -72,10 +75,10 @@ export interface BlueprintRoundsArmOptions {
   readonly recordRound?: boolean;
   readonly entityRound?: boolean;
   /**
-   * Entity-round gate (default `always`): `auto` skips DesignKeys and the
-   * entity round when the record-round partition is dense, measured label-free
-   * as unit density (record-round clusters per corpus record) at or below
-   * `ENTITY_GATE_MAX_UNIT_DENSITY`.
+   * Entity-round gate (default `always`): `auto` skips the entity-round
+   * decisions when the key-based candidate coverage (share of record-round
+   * units with a shared-key candidate) is below
+   * `ENTITY_GATE_MIN_CANDIDATE_COVERAGE`.
    */
   readonly entityRoundGate?: 'always' | 'auto';
   /** Hard ceiling on prompt + completion tokens of every call (default 30M). */
@@ -261,13 +264,15 @@ export interface RepresentativeReading {
 /** Label-free gate that decides whether the entity round is worth running. */
 export interface EntityRoundGateReading {
   readonly mode: 'always' | 'auto';
-  /** Record-round clusters per corpus record. */
+  /** Record-round clusters per corpus record (diagnostic, not the gate). */
   readonly unitDensity: number;
-  /** Density at or below which `auto` skips the entity round. */
+  /** Share of record-round units with at least one shared-key candidate. */
+  readonly candidateCoverage: number;
+  /** Coverage below which `auto` skips the entity round. */
   readonly threshold: number;
-  /** True when the density alone would skip the entity round. */
+  /** True when the coverage alone would skip the entity round. */
   readonly wouldSkip: boolean;
-  /** True when the gate actually skipped DesignKeys and the entity round. */
+  /** True when the gate actually skipped the entity-round decisions. */
   readonly skipped: boolean;
 }
 
@@ -1183,21 +1188,13 @@ export async function runBlueprintRoundsArm(
     for (const member of cluster) clusterOfRecord[member] = clusterIndex;
   });
 
-  // 3b. Entity-round gate: the record-round partition is the only evidence.
-  // A dense partition (few clusters per record) means the record round already
-  // merged most records, so a second round has little to recover and every
-  // false unit merge adds the product of the cluster sizes in negative pairs.
+  // 3b. Record-round partition density, a reported diagnostic only. A dense
+  // partition (few clusters per record) means the record round already merged
+  // most records, but the density also drops when a corpus simply holds fewer
+  // duplicates, so it cannot decide the entity round on its own (a 1,000-per-
+  // side WDC Block slice has density 0.41 and the entity round still costs
+  // 9.7 F1 points). The gate reads the key-based candidate coverage instead.
   const unitDensity = recordClusterList.length / total;
-  const gateWouldSkip = unitDensity <= ENTITY_GATE_MAX_UNIT_DENSITY;
-  const gateSkipped = entityRoundRequested && entityRoundGate === 'auto' && gateWouldSkip;
-  const entityRoundEnabled = entityRoundRequested && !gateSkipped;
-  const entityRoundGateReading: EntityRoundGateReading = {
-    mode: entityRoundGate,
-    unitDensity,
-    threshold: ENTITY_GATE_MAX_UNIT_DENSITY,
-    wouldSkip: gateWouldSkip,
-    skipped: gateSkipped,
-  };
 
   // 4. DesignKeys: second hosted call over the record-round evidence. When the
   // entity round is disabled no key can ever be used, so the call is skipped
@@ -1212,7 +1209,7 @@ export async function runBlueprintRoundsArm(
     strata: 0,
   };
   let designResult: any;
-  if (entityRoundEnabled) {
+  if (entityRoundRequested) {
     const evidence = buildBlockingEvidence(contentRecords, recordClusterList, edgeScore, {
       fields: designFields,
       designRecords,
@@ -1257,7 +1254,7 @@ export async function runBlueprintRoundsArm(
   }
   const designCost = addUsageCost(core, providerKind, designUsage);
   const design: BlockingKeyDesignReading = {
-    skipped: !entityRoundEnabled,
+    skipped: !entityRoundRequested,
     blockingKeys,
     ignoredBlockingKeys,
     selectedKeys: blockingKeys.length,
@@ -1365,10 +1362,17 @@ export async function runBlueprintRoundsArm(
     if (holders.length <= selectivity) selectiveKeys++;
     else droppedKeys++;
   }
+  // 5b. Entity-round gate: the key-based candidate structure is the label-free
+  // evidence. Candidate coverage (share of record-round units with at least
+  // one shared-key candidate) measures whether the keys tie the partition
+  // together; when only a minority of units has candidates the keys mostly
+  // produce isolated, noisy lists and the entity round adds false pairs
+  // (WDC Block small: coverage 0.63-0.80, entity round -1.6 to -8.2 F1; WDC
+  // Products 80cc/50cc/20cc: coverage 0.90-0.91, entity round +2.2 to +4.2 F1).
   const unitCandidateLists = new Map<number, number[]>();
-  const entityEdges: EntityMergeEdge[] = [];
-  const entityTasks: DecisionTask[] = [];
-  if (entityRoundEnabled) {
+  const unitCandidateShared = new Map<number, Map<number, number>>();
+  const unitCandidateBlockers = new Map<number, Map<number, number>>();
+  if (entityRoundRequested) {
     for (let unit = 0; unit < units.length; unit++) {
       const shared = new Map<number, number>();
       for (const key of new Set(unitKeys[unit]!)) {
@@ -1386,8 +1390,29 @@ export async function runBlueprintRoundsArm(
         const unitKey = unit < other ? `${unit}:${other}` : `${other}:${unit}`;
         blockerScores.set(other, unitBlockerScore.get(unitKey) ?? 0);
       }
-      const ranked = rankUnitCandidates(shared, blockerScores, candidateCap);
-      unitCandidateLists.set(unit, ranked);
+      unitCandidateLists.set(unit, rankUnitCandidates(shared, blockerScores, candidateCap));
+      unitCandidateShared.set(unit, shared);
+      unitCandidateBlockers.set(unit, blockerScores);
+    }
+  }
+  const candidateCoverage = unitCandidateLists.size / units.length;
+  const gateWouldSkip = candidateCoverage < ENTITY_GATE_MIN_CANDIDATE_COVERAGE;
+  const gateSkipped = entityRoundRequested && entityRoundGate === 'auto' && gateWouldSkip;
+  const entityRoundEnabled = entityRoundRequested && !gateSkipped;
+  const entityRoundGateReading: EntityRoundGateReading = {
+    mode: entityRoundGate,
+    unitDensity,
+    candidateCoverage,
+    threshold: ENTITY_GATE_MIN_CANDIDATE_COVERAGE,
+    wouldSkip: gateWouldSkip,
+    skipped: gateSkipped,
+  };
+  const entityEdges: EntityMergeEdge[] = [];
+  const entityTasks: DecisionTask[] = [];
+  if (entityRoundEnabled) {
+    for (const [unit, ranked] of unitCandidateLists) {
+      const shared = unitCandidateShared.get(unit)!;
+      const blockerScores = unitCandidateBlockers.get(unit)!;
       entityTasks.push({
         target: representatives[unit]!,
         candidates: ranked.map((other) => representatives[other]!),
@@ -1685,8 +1710,8 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
   );
   lines.push('');
   lines.push(
-    `Entity-round gate: ${reading.entityRoundGate.mode} — unit density ${reading.entityRoundGate.unitDensity.toFixed(4)} ` +
-      `(threshold ${reading.entityRoundGate.threshold.toFixed(4)}), ` +
+    `Entity-round gate: ${reading.entityRoundGate.mode} — candidate coverage ${reading.entityRoundGate.candidateCoverage.toFixed(4)} ` +
+      `(threshold ${reading.entityRoundGate.threshold.toFixed(4)}), record-round unit density ${reading.entityRoundGate.unitDensity.toFixed(4)}; ` +
       (reading.entityRoundGate.mode === 'auto'
         ? reading.entityRoundGate.skipped
           ? 'entity round skipped.'
@@ -1695,9 +1720,7 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
   );
   lines.push('');
   if (reading.design.skipped) {
-    lines.push(
-      'DesignKeys skipped: the entity round is disabled or gated off (no hosted call, zero tokens).',
-    );
+    lines.push('DesignKeys skipped: the entity round is disabled (no hosted call, zero tokens).');
   } else {
     const evidenceLine =
       `DesignKeys evidence: ${reading.design.mergedPairs} merged-cluster pair(s) across ${reading.design.strata} differing-field strata, ` +
