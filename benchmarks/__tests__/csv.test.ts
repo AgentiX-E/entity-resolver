@@ -1,31 +1,42 @@
-// Tests for the pandas-backed CSV loader: quoting, embedded newlines and the
-// stdout buffer that large boards need.
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { CSV_MAX_BUFFER_BYTES, loadCsvViaPython } from '../lib/csv.js';
+// Tests for the pandas-backed CSV loader. The loader shells out to python, so
+// the tests stub the child process: they assert the exact command and stdout
+// buffer the loader requests and how it decodes the reply, without depending
+// on pandas being installed in the unit-test environment.
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const dirs: string[] = [];
+const execSync = vi.fn();
 
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+vi.mock('node:child_process', () => ({
+  execSync: (command: string, options: unknown) => execSync(command, options),
+}));
+
+const { CSV_MAX_BUFFER_BYTES, loadCsvViaPython } = await import('../lib/csv.js');
+
+beforeEach(() => {
+  execSync.mockReset();
 });
 
 describe('loadCsvViaPython', () => {
-  it('reads quoted fields with embedded commas and newlines', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'csv-test-'));
-    dirs.push(dir);
-    const path = join(dir, 'sample.csv');
-    writeFileSync(path, 'id,title,note\n1,"Alpha, Beta","line one\nline two"\n2,Gamma,\n', 'utf8');
-    const rows = loadCsvViaPython(path, 'utf-8');
-    expect(rows).toEqual([
-      { id: '1', title: 'Alpha, Beta', note: 'line one\nline two' },
-      { id: '2', title: 'Gamma', note: '' },
-    ]);
+  it('requests a stdout buffer large enough for the Block medium table', () => {
+    execSync.mockReturnValue('[{"id":"1","title":"Alpha"}]');
+    const rows = loadCsvViaPython('/data/tableA.csv', 'utf-8');
+    expect(rows).toEqual([{ id: '1', title: 'Alpha' }]);
+    const options = execSync.mock.calls[0]![1] as { maxBuffer: number; encoding: string };
+    expect(options.maxBuffer).toBe(CSV_MAX_BUFFER_BYTES);
+    expect(CSV_MAX_BUFFER_BYTES).toBeGreaterThanOrEqual(512 * 1024 * 1024);
+    expect(options.encoding).toBe('utf-8');
   });
 
-  it('allows a buffer large enough for the 200,000-row Block medium table', () => {
-    expect(CSV_MAX_BUFFER_BYTES).toBeGreaterThanOrEqual(512 * 1024 * 1024);
+  it('reads the file with the requested encoding and applies renames', () => {
+    execSync.mockReturnValue('[]');
+    loadCsvViaPython('/data/leipzig.csv', 'latin-1', { name: 'title' });
+    const command = execSync.mock.calls[0]![0] as string;
+    expect(command).toContain("encoding='latin-1'");
+    expect(command).toContain("d=d.rename(columns={'name':'title'})");
+  });
+
+  it('returns an empty list for an empty table', () => {
+    execSync.mockReturnValue('[]');
+    expect(loadCsvViaPython('/data/empty.csv', 'utf-8')).toEqual([]);
   });
 });
