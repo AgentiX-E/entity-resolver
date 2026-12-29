@@ -83,6 +83,19 @@ export interface PairwiseScoredPair {
   readonly positive: boolean;
 }
 
+/**
+ * One stored per-pair verdict, in scored order.
+ *
+ * The report keeps the numeric score, the label and whether the reply was
+ * neutral so a threshold chosen on a separate validation split can be applied
+ * to the test scores without another LLM call (`pairwise-calibration.ts`).
+ */
+export interface PairwiseScoreRow {
+  readonly score: number;
+  readonly positive: boolean;
+  readonly neutral: boolean;
+}
+
 export interface PairwiseDecisionReading {
   readonly protocol: 'pairwise';
   readonly provider: string;
@@ -114,6 +127,7 @@ export interface PairwiseDecisionReading {
   readonly threshold: number;
   readonly confusion: PairwiseConfusion;
   readonly sweep: readonly PairwiseThresholdPoint[];
+  readonly scores: readonly PairwiseScoreRow[];
   readonly costPerThousandPairs: number;
   readonly generatedAt: string;
   readonly wallMs: number;
@@ -172,8 +186,8 @@ export function stratifiedPairSample<T extends { readonly positive: boolean }>(
  * counted as "no match": the same fail-closed reading as an unparseable list in
  * the two-round arm, so a broken answer can never manufacture a match.
  */
-export function confusionAt(
-  pairs: readonly (PairwiseScoredPair & { readonly score: number; readonly neutral: boolean })[],
+export function confusionAt<T extends PairwiseScoreRow>(
+  pairs: readonly T[],
   threshold: number,
 ): PairwiseConfusion {
   let tp = 0;
@@ -417,6 +431,11 @@ export async function runPairwiseDecisionArm(
     threshold,
     confusion,
     sweep,
+    scores: scored.map((pair) => ({
+      score: pair.score,
+      positive: pair.positive,
+      neutral: pair.neutral,
+    })),
     costPerThousandPairs:
       scored.length === 0 ? 0 : ((costUSD + designCostUSD) / scored.length) * 1000,
     generatedAt,
@@ -437,6 +456,7 @@ export function renderPairwiseDecisionMarkdown(reading: PairwiseDecisionReading)
     `- Calls: ${reading.calls}; neutral: unparseable ${reading.neutral.unparseable}, circuit-open ${reading.neutral.circuitOpen}, request-failed ${reading.neutral.requestFailed}, declined ${reading.neutral.declined}`,
     `- Tokens: ${reading.promptTokens} prompt + ${reading.completionTokens} completion; cost $${reading.costUSD.toFixed(6)} + design $${reading.designCostUSD.toFixed(6)}; $${reading.costPerThousandPairs.toFixed(4)} per 1,000 pairs`,
     `- Budget: estimated $${reading.estimatedCostUSD.toFixed(6)}; stopped for budget: ${reading.stoppedForBudget}`,
+    `- Per-pair scores stored for threshold calibration: ${reading.scores.length}`,
     '',
     '| Reading | Precision | Recall | F1 | TP | FP | FN | TN |',
     '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',

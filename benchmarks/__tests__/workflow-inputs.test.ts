@@ -22,10 +22,14 @@ const ROUNDS_BOARDS = [
   'wdc-products-multi',
   'wdc-products-80cc-unseen',
   'wdc-products-80cc-halfseen',
+  'wdc-products-50cc-unseen',
   'wdc-block-m',
   'billiger-de',
   'billiger-de-20cc',
+  'billiger-de-50cc',
   'billiger-de-unseen',
+  'billiger-de-en-unseen',
+  'billiger-de-valid',
 ] as const;
 
 function boardOptions(text: string): string[] {
@@ -61,10 +65,14 @@ describe('rule-distill-arm dispatch inputs', () => {
       'wdc-products-multi',
       'wdc-products-80cc-unseen',
       'wdc-products-80cc-halfseen',
+      'wdc-products-50cc-unseen',
       'wdc-block-m',
       'billiger-de',
       'billiger-de-20cc',
+      'billiger-de-50cc',
       'billiger-de-unseen',
+      'billiger-de-en-unseen',
+      'billiger-de-valid',
     ] as const) {
       expect(workflow).toContain(`${board}) DATASET=${board} ;;`);
     }
@@ -84,11 +92,14 @@ describe('rule-distill-arm dispatch inputs', () => {
 
   it('downloads the Billiger.de split only for the Billiger boards', () => {
     expect(workflow).toContain(
-      "if: github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-unseen'",
+      "if: github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-50cc' || github.event.inputs.board == 'billiger-de-unseen' || github.event.inputs.board == 'billiger-de-en-unseen' || github.event.inputs.board == 'billiger-de-valid'",
     );
     expect(workflow).toContain('python3 benchmarks/datasets/billiger-de/prepare.py "${SPLIT}"');
     expect(workflow).toContain('billiger-de-20cc) SPLIT=20cc050un ;;');
+    expect(workflow).toContain('billiger-de-50cc) SPLIT=50cc050un ;;');
     expect(workflow).toContain('billiger-de-unseen) SPLIT=80cc100un ;;');
+    expect(workflow).toContain('billiger-de-en-unseen) SPLIT=en-80cc100un ;;');
+    expect(workflow).toContain('billiger-de-valid) SPLIT=valid-80cc000un ;;');
   });
 
   it('exposes the entity-round gate input and forwards it to the arm', () => {

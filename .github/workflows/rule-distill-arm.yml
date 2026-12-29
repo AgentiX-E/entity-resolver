@@ -27,10 +27,14 @@ on:
           - 'wdc-products-multi'
           - 'wdc-products-80cc-unseen'
           - 'wdc-products-80cc-halfseen'
+          - 'wdc-products-50cc-unseen'
           - 'wdc-block-m'
           - 'billiger-de'
           - 'billiger-de-20cc'
+          - 'billiger-de-50cc'
           - 'billiger-de-unseen'
+          - 'billiger-de-en-unseen'
+          - 'billiger-de-valid'
           - 'all'
         default: 'tgtm'
       rule_distill_provider:
@@ -477,7 +481,7 @@ jobs:
           retention-days: 7
 
   wdc-block-blueprint-rounds:
-    if: (github.event.inputs.board == 'wdc-block-s' || github.event.inputs.board == 'wdc-products' || github.event.inputs.board == 'wdc-products-50cc' || github.event.inputs.board == 'wdc-products-20cc' || github.event.inputs.board == 'wdc-products-multi' || github.event.inputs.board == 'wdc-products-80cc-unseen' || github.event.inputs.board == 'wdc-products-80cc-halfseen' || github.event.inputs.board == 'wdc-block-m' || github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-unseen') && github.event.inputs.blueprint_rounds == '1'
+    if: (github.event.inputs.board == 'wdc-block-s' || github.event.inputs.board == 'wdc-products' || github.event.inputs.board == 'wdc-products-50cc' || github.event.inputs.board == 'wdc-products-20cc' || github.event.inputs.board == 'wdc-products-multi' || github.event.inputs.board == 'wdc-products-80cc-unseen' || github.event.inputs.board == 'wdc-products-80cc-halfseen' || github.event.inputs.board == 'wdc-products-50cc-unseen' || github.event.inputs.board == 'wdc-block-m' || github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-50cc' || github.event.inputs.board == 'billiger-de-unseen' || github.event.inputs.board == 'billiger-de-en-unseen' || github.event.inputs.board == 'billiger-de-valid') && github.event.inputs.blueprint_rounds == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -524,12 +528,15 @@ jobs:
         run: python3 benchmarks/datasets/wdc-block-m/prepare.py
 
       - name: Download the pinned Billiger.de Products split
-        if: github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-unseen'
+        if: github.event.inputs.board == 'billiger-de' || github.event.inputs.board == 'billiger-de-20cc' || github.event.inputs.board == 'billiger-de-50cc' || github.event.inputs.board == 'billiger-de-unseen' || github.event.inputs.board == 'billiger-de-en-unseen' || github.event.inputs.board == 'billiger-de-valid'
         run: |
           case "${BLUEPRINT_ROUNDS_BOARD}" in
             billiger-de) SPLIT=80cc050un ;;
             billiger-de-20cc) SPLIT=20cc050un ;;
+            billiger-de-50cc) SPLIT=50cc050un ;;
             billiger-de-unseen) SPLIT=80cc100un ;;
+            billiger-de-en-unseen) SPLIT=en-80cc100un ;;
+            billiger-de-valid) SPLIT=valid-80cc000un ;;
           esac
           python3 benchmarks/datasets/billiger-de/prepare.py "${SPLIT}"
 
@@ -544,10 +551,14 @@ jobs:
             wdc-products-multi) DATASET=wdc-products-multi ;;
             wdc-products-80cc-unseen) DATASET=wdc-products-80cc-unseen ;;
             wdc-products-80cc-halfseen) DATASET=wdc-products-80cc-halfseen ;;
+            wdc-products-50cc-unseen) DATASET=wdc-products-50cc-unseen ;;
             wdc-block-m) DATASET=wdc-block-m ;;
             billiger-de) DATASET=billiger-de ;;
             billiger-de-20cc) DATASET=billiger-de-20cc ;;
+            billiger-de-50cc) DATASET=billiger-de-50cc ;;
             billiger-de-unseen) DATASET=billiger-de-unseen ;;
+            billiger-de-en-unseen) DATASET=billiger-de-en-unseen ;;
+            billiger-de-valid) DATASET=billiger-de-valid ;;
             *) DATASET=wdc-block-s ;;
           esac
           ENTITY_ROUND=1

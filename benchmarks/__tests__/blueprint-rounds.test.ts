@@ -1485,10 +1485,30 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       split: '80cc100un',
       file: 'products80cc20rnd100un_gs.json.gz',
     });
-    for (const board of ['billiger-de', 'billiger-de-20cc', 'billiger-de-unseen'] as const) {
+    expect(BILLIGER_BOARDS['billiger-de-50cc']).toEqual({
+      split: '50cc050un',
+      file: 'products50cc50rnd050un_gs.json.gz',
+    });
+    expect(BILLIGER_BOARDS['billiger-de-en-unseen']).toEqual({
+      split: 'en-80cc100un',
+      file: 'products_en_80cc20rnd100un_gs.json.gz',
+    });
+    expect(BILLIGER_BOARDS['billiger-de-valid']).toEqual({
+      split: 'valid-80cc000un',
+      file: 'products80cc20rnd000un_valid_small.json.gz',
+    });
+    for (const board of [
+      'billiger-de',
+      'billiger-de-20cc',
+      'billiger-de-50cc',
+      'billiger-de-unseen',
+      'billiger-de-en-unseen',
+      'billiger-de-valid',
+    ] as const) {
       expect(roundsDatasetDir(board)).toBe('billiger-de');
     }
     expect(roundsDatasetDir('wdc-products-80cc-unseen')).toBe('wdc-products-80cc-unseen');
+    expect(roundsDatasetDir('wdc-products-50cc-unseen')).toBe('wdc-products-50cc-unseen');
   });
 
   it('labels every board in the report title', async () => {
@@ -1500,10 +1520,14 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       ['wdc-products-multi', 'WDC Products multi-class'],
       ['wdc-products-80cc-unseen', 'WDC Products 80cc/unseen'],
       ['wdc-products-80cc-halfseen', 'WDC Products 80cc/half-seen'],
+      ['wdc-products-50cc-unseen', 'WDC Products 50cc/unseen'],
       ['wdc-block-m', 'WDC Block medium'],
       ['billiger-de', 'Billiger.de Products (de, 80cc/050un)'],
       ['billiger-de-20cc', 'Billiger.de Products (de, 20cc/050un)'],
+      ['billiger-de-50cc', 'Billiger.de Products (de, 50cc/050un)'],
       ['billiger-de-unseen', 'Billiger.de Products (de, 80cc/100un)'],
+      ['billiger-de-en-unseen', 'Billiger.de Products (en, 80cc/100un)'],
+      ['billiger-de-valid', 'Billiger.de Products (de, validation 80cc/000un)'],
     ] as const) {
       stubRoundsVariant();
       const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {

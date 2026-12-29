@@ -100,6 +100,9 @@ describe('runPairwiseDecisionArm', () => {
     expect(reading.costUSD).toBeGreaterThan(0);
     expect(reading.costPerThousandPairs).toBeGreaterThan(0);
     expect(reading.sweep).toHaveLength(5);
+    expect(reading.scores).toHaveLength(2);
+    expect(reading.scores.map((row) => row.positive)).toEqual([true, false]);
+    expect(reading.scores[0]!.score).toBeCloseTo(0.9);
     expect(reading.neutral.requestFailed).toBe(0);
   });
 

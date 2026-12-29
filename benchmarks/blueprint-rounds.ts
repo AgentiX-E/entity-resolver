@@ -54,9 +54,13 @@ export const ROUNDS_DATASET_KINDS: readonly RoundsDatasetKind[] = [
   'wdc-products-multi',
   'wdc-products-80cc-unseen',
   'wdc-products-80cc-halfseen',
+  'wdc-products-50cc-unseen',
   'billiger-de',
   'billiger-de-20cc',
+  'billiger-de-50cc',
   'billiger-de-unseen',
+  'billiger-de-en-unseen',
+  'billiger-de-valid',
 ];
 
 /**
@@ -69,11 +73,28 @@ export const ROUNDS_DATASET_KINDS: readonly RoundsDatasetKind[] = [
  * than the directory.
  */
 export const BILLIGER_BOARDS: Readonly<
-  Record<'billiger-de' | 'billiger-de-20cc' | 'billiger-de-unseen', { split: string; file: string }>
+  Record<
+    | 'billiger-de'
+    | 'billiger-de-20cc'
+    | 'billiger-de-50cc'
+    | 'billiger-de-unseen'
+    | 'billiger-de-en-unseen'
+    | 'billiger-de-valid',
+    { split: string; file: string }
+  >
 > = {
   'billiger-de': { split: '80cc050un', file: 'products80cc20rnd050un_gs.json.gz' },
   'billiger-de-20cc': { split: '20cc050un', file: 'products20cc80rnd050un_gs.json.gz' },
+  'billiger-de-50cc': { split: '50cc050un', file: 'products50cc50rnd050un_gs.json.gz' },
   'billiger-de-unseen': { split: '80cc100un', file: 'products80cc20rnd100un_gs.json.gz' },
+  'billiger-de-en-unseen': {
+    split: 'en-80cc100un',
+    file: 'products_en_80cc20rnd100un_gs.json.gz',
+  },
+  'billiger-de-valid': {
+    split: 'valid-80cc000un',
+    file: 'products80cc20rnd000un_valid_small.json.gz',
+  },
 };
 
 /** Gzipped JSON-lines split of the Billiger.de Products benchmark (de, 80cc/050un). */
