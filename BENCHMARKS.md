@@ -6386,6 +6386,69 @@ measured result.
   99.84% statements / 99.19% branches / 100% functions / 100% lines (the only
   uncovered branch is the pre-existing `fatalError` early return).
 
+### A second board, a guarded default and the entity round's sign flip (i152)
+
+i152 spends $4.172 on three dispatched cells — WDC Products record-only, the
+WDC Block default regression under the new ceilings, and a WDC Products
+two-round cell with model-written representatives — and adds one zero-token
+cost fix. All three runs are deepseek-chat on GitHub-hosted runners, and none
+was stopped by the $3.5 ceiling or the 16M token budget.
+
+| Cell | Board | Variant | Seed | Precision | Recall | F1 | Reach | Prompt + completion tok | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| R1 | WDC Products (80cc/Small/Seen) | record-only, sentence card | 20261228 | 0.8508 | 0.6160 | 0.7146 | 0.9560 | 2,902,321 + 15,395 | $0.538027 |
+| R2 | WDC Block small | record-only, sentence card | 20270103 | 0.7988 | 0.7940 | 0.7964 | 0.9460 | 14,886,018 + 208,450 | $2.956012 |
+| R4 | WDC Products (80cc/Small/Seen) | two-round + model reps, sentence card | 20261228 | 0.6980 | 0.7720 | **0.7331** | 0.9660 | 3,522,000 + 115,700 | $0.678057 |
+
+- **WDC Products is readable by the same arm at 0.7146 F1 for $0.54.** The
+  record-only cell reads 0.7146 (TP 308 / FP 54 / FN 192 of 4,500 pairs; 667
+  clusters after 1,323 merges over 24,832 BM25 pairs) in 103 s. On the same
+  published split (WDC Products, 80% corner-cases, Small dev, Seen test,
+  Table 3 of Peeters et al., EDBT 2024) the paper's supervised baselines read
+  Magellan 0.3115, Word-Cooc 0.4373, HierGAT 0.5965, Ditto 0.6071, RoBERTa
+  0.6545 and R-SupCon 0.7748. Our shipped zero-token Fellegi–Sunter base with
+  the arm's three fields reads 0.4035 (the shipped nine-cell engine reads
+  0.4347); the zero-shot record round beats every supervised baseline except
+  R-SupCon at 0.6% of its training data (zero labels).
+- **The entity round flips sign on WDC Products.** In the same run the record
+  round reads 0.6931 (P 0.8319 / R 0.5940); adding the entity round (677 units,
+  904 selective keys, 612 candidate lists over 6,660 unit pairs, 212 accepted
+  edges / 134 merges, 677 model-written reps, no fallback) raises recall to
+  0.7720 at 0.6980 precision for **0.7331** (+4.00 same-run, +1.85 over the
+  record-only cell). On WDC Block small the identical protocol lost 3–8 points
+  because its record round already sits near balanced precision and recall,
+  while the WDC Products record round is conservative (P 0.85 / R 0.62); the
+  entity round recovers the pairs it withheld. The retrieval gate that preserves
+  the gain is `shared keys >= 2` (0.7333); every stricter gate loses F1. The
+  sign flip makes the entity-round default a data-regime decision, not a global
+  one — replication and a record-round precision/recall regime gate are the next
+  cells (N1/N2 in the roadmap).
+- **The $3.5 ceiling and 16M token budget admit a full default cell.** Seed
+  20270103 reads 0.7964 (TP 397 / FP 100 / FN 103; P 0.7988 / R 0.7940, 2,039
+  clusters, 9,886 calls) in 536 s at 14,886,018 prompt + 208,450 completion
+  tokens and $2.956012, with `stoppedForBudget: false` and 5,157,231 cache-hit
+  tokens priced at $0.028/M. The ceiling is 18% above a full cell and the token
+  budget 6% above it; the run proves the guard does not truncate a normal cell
+  while the hard stop remains armed. The seed is a fourth independent sentence
+  point (0.7964) beside the 3-seed mean 0.8014 ± 0.0034, consistent with the
+  ~0.4-point run-to-run sampling noise measured in i148.
+- **A disabled entity round no longer pays for DesignKeys.** Record-only runs
+  spent a hosted DesignKeys call (~24–27k prompt tokens, ~$0.007) on keys the
+  disabled entity round never read. `runBlueprintRoundsArm` now skips the
+  DesignKeys request when `entityRound` is false, records `design.skipped: true`
+  with zero design usage, and the markdown prints "DesignKeys skipped: the
+  entity round is disabled (no hosted call, zero tokens)." The request count
+  test in `blueprint-rounds.test.ts` pins zero key calls for record-only and one
+  for the default; a new `workflow-inputs.test.ts` (3 tests) guards the dispatch
+  choice list against the boards the two-round job accepts (the missing
+  `wdc-products` option was fixed in `a8e9620`).
+
+Reports: `benchmarks/output/wdc-products-blueprint-rounds-{record-only-seed-20261228,two-round-rep-seed-20261228}-report.{json,md}`,
+`benchmarks/output/wdc-block-blueprint-rounds-record-only-seed-20270103-report.{json,md}`.
+Tests: `blueprint-rounds.test.ts` 58 (new design-skip test), `workflow-inputs.test.ts`
+3; bench 45 files / 554 tests; arm 99.84% statements / 99.22% branches / 100%
+functions / 100% lines.
+
 ### Paper-protocol prompt parity: full anchored rules and the structured identity card (i149)
 
 The Blueprint paper's anchored-decision prompt (Appendix A.2) and identity card
