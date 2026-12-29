@@ -37,10 +37,27 @@ export const ROUNDS_BM25_FIELDS: readonly string[] = ['title', 'brand', 'descrip
 /** Maximum description characters the BM25 index and prompts read. */
 export const ROUNDS_DESCRIPTION_CHARS = 200;
 
+/**
+ * Unit density (record-round clusters per corpus record) at or below which the
+ * `auto` entity-round gate skips the entity round.
+ *
+ * A dense partition means the record round already absorbed most records into
+ * multi-record clusters: the record round's recall is high, so there is little
+ * left for a second round to recover, while a single false entity merge adds
+ * the product of the two cluster sizes in negative pairs. Observed on WDC
+ * Block small (0.196-0.222, entity round -3.3 to -4.5 F1) and WDC Products
+ * (0.335-0.340, entity round +2.2 to +4.0 F1).
+ */
+export const ENTITY_GATE_MAX_UNIT_DENSITY = 0.25;
+
+/** Boards the two-round arm can read. */
+export type RoundsDatasetKind =
+  'wdc-block-s' | 'wdc-products' | 'wdc-products-50cc' | 'wdc-products-20cc';
+
 export interface BlueprintRoundsArmOptions {
   readonly apiKey: string;
   /** Board the run reads, used for the report title only (default `wdc-block-s`). */
-  readonly dataset?: 'wdc-block-s' | 'wdc-products';
+  readonly dataset?: RoundsDatasetKind;
   readonly provider?: 'deepseek' | 'zhipu';
   readonly model?: string;
   readonly baseUrl?: string;
@@ -54,6 +71,13 @@ export interface BlueprintRoundsArmOptions {
   readonly selectivity?: number;
   readonly recordRound?: boolean;
   readonly entityRound?: boolean;
+  /**
+   * Entity-round gate (default `always`): `auto` skips DesignKeys and the
+   * entity round when the record-round partition is dense, measured label-free
+   * as unit density (record-round clusters per corpus record) at or below
+   * `ENTITY_GATE_MAX_UNIT_DENSITY`.
+   */
+  readonly entityRoundGate?: 'always' | 'auto';
   /** Hard ceiling on prompt + completion tokens of every call (default 30M). */
   readonly tokenBudget?: number;
   /**
@@ -234,6 +258,19 @@ export interface RepresentativeReading {
   readonly deterministicFallback: number;
 }
 
+/** Label-free gate that decides whether the entity round is worth running. */
+export interface EntityRoundGateReading {
+  readonly mode: 'always' | 'auto';
+  /** Record-round clusters per corpus record. */
+  readonly unitDensity: number;
+  /** Density at or below which `auto` skips the entity round. */
+  readonly threshold: number;
+  /** True when the density alone would skip the entity round. */
+  readonly wouldSkip: boolean;
+  /** True when the gate actually skipped DesignKeys and the entity round. */
+  readonly skipped: boolean;
+}
+
 export interface BlueprintRoundsReading {
   readonly provider: string;
   readonly model: string;
@@ -254,6 +291,8 @@ export interface BlueprintRoundsReading {
   readonly pairDedupe: boolean;
   /** Where the entity-round unit representatives come from. */
   readonly representative: RepresentativeReading;
+  /** Label-free gate on the entity round. */
+  readonly entityRoundGate: EntityRoundGateReading;
   readonly recordRound: RoundClusterReading;
   readonly design: BlockingKeyDesignReading;
   readonly entityRound: EntityRoundReading;
@@ -281,8 +320,8 @@ export interface BlueprintRoundsReading {
   readonly costUSD: number;
   readonly design1CostUSD: number;
   readonly stoppedForBudget: boolean;
-  /** Board this run read (`wdc-block-s` or `wdc-products`). */
-  readonly dataset: 'wdc-block-s' | 'wdc-products';
+  /** Board this run read. */
+  readonly dataset: RoundsDatasetKind;
   /** UTC start time of this run, so a ledger can place the cost on a day. */
   readonly generatedAt: string;
   readonly wallMs: number;
@@ -978,7 +1017,13 @@ export async function runBlueprintRoundsArm(
   const designMaxValueChars = options.designMaxValueChars ?? 80;
   const seed = options.seed ?? 20261228;
   const recordRoundEnabled = options.recordRound !== false;
-  const entityRoundEnabled = options.entityRound !== false;
+  const entityRoundRequested = options.entityRound !== false;
+  const entityRoundGate = options.entityRoundGate ?? 'always';
+  if (entityRoundGate !== 'always' && entityRoundGate !== 'auto') {
+    throw new Error(
+      `blueprint rounds arm: entityRoundGate must be always or auto, got "${entityRoundGate}"`,
+    );
+  }
   for (const [name, value] of [
     ['neighbourK', neighbourK],
     ['candidateCap', candidateCap],
@@ -1137,6 +1182,22 @@ export async function runBlueprintRoundsArm(
   recordClusterList.forEach((cluster, clusterIndex) => {
     for (const member of cluster) clusterOfRecord[member] = clusterIndex;
   });
+
+  // 3b. Entity-round gate: the record-round partition is the only evidence.
+  // A dense partition (few clusters per record) means the record round already
+  // merged most records, so a second round has little to recover and every
+  // false unit merge adds the product of the cluster sizes in negative pairs.
+  const unitDensity = recordClusterList.length / total;
+  const gateWouldSkip = unitDensity <= ENTITY_GATE_MAX_UNIT_DENSITY;
+  const gateSkipped = entityRoundRequested && entityRoundGate === 'auto' && gateWouldSkip;
+  const entityRoundEnabled = entityRoundRequested && !gateSkipped;
+  const entityRoundGateReading: EntityRoundGateReading = {
+    mode: entityRoundGate,
+    unitDensity,
+    threshold: ENTITY_GATE_MAX_UNIT_DENSITY,
+    wouldSkip: gateWouldSkip,
+    skipped: gateSkipped,
+  };
 
   // 4. DesignKeys: second hosted call over the record-round evidence. When the
   // entity round is disabled no key can ever be used, so the call is skipped
@@ -1524,6 +1585,7 @@ export async function runBlueprintRoundsArm(
     },
     pairDedupe,
     representative: representativeReading,
+    entityRoundGate: entityRoundGateReading,
     recordRound: {
       ...recordRound.reading,
       lists: recordTasks.length,
@@ -1571,12 +1633,24 @@ export async function runBlueprintRoundsArm(
   return { reading, clusterOf: Array.from(finalOfRecord) };
 }
 
+/** Human label of a board, used for report titles. */
+export function roundsDatasetLabel(dataset: RoundsDatasetKind): string {
+  switch (dataset) {
+    case 'wdc-products':
+      return 'WDC Products';
+    case 'wdc-products-50cc':
+      return 'WDC Products 50cc';
+    case 'wdc-products-20cc':
+      return 'WDC Products 20cc';
+    default:
+      return 'WDC Block small';
+  }
+}
+
 /** Render the two-round execution reading as Markdown. */
 export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): string {
   const lines: string[] = [];
-  lines.push(
-    `# Blueprint execution rounds — ${reading.dataset === 'wdc-products' ? 'WDC Products' : 'WDC Block small'}`,
-  );
+  lines.push(`# Blueprint execution rounds — ${roundsDatasetLabel(reading.dataset)}`);
   lines.push('');
   lines.push(
     `Identity card (DesignRules, one hosted call over ${Math.min(reading.corpusRecords, 400)} pseudonymized records, $${reading.design1CostUSD.toFixed(6)}): ${reading.identityCard}`,
@@ -1610,8 +1684,20 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
       `${reading.recordRound.merges.toLocaleString('en-US')} merge(s) → ${reading.clustersAfterRecordRound.toLocaleString('en-US')} clusters.`,
   );
   lines.push('');
+  lines.push(
+    `Entity-round gate: ${reading.entityRoundGate.mode} — unit density ${reading.entityRoundGate.unitDensity.toFixed(4)} ` +
+      `(threshold ${reading.entityRoundGate.threshold.toFixed(4)}), ` +
+      (reading.entityRoundGate.mode === 'auto'
+        ? reading.entityRoundGate.skipped
+          ? 'entity round skipped.'
+          : 'entity round kept.'
+        : `auto would ${reading.entityRoundGate.wouldSkip ? 'skip' : 'keep'} the entity round.`),
+  );
+  lines.push('');
   if (reading.design.skipped) {
-    lines.push('DesignKeys skipped: the entity round is disabled (no hosted call, zero tokens).');
+    lines.push(
+      'DesignKeys skipped: the entity round is disabled or gated off (no hosted call, zero tokens).',
+    );
   } else {
     const evidenceLine =
       `DesignKeys evidence: ${reading.design.mergedPairs} merged-cluster pair(s) across ${reading.design.strata} differing-field strata, ` +
@@ -1641,12 +1727,19 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
     }
   }
   lines.push('');
-  lines.push(
-    `Entity round: ${reading.entityRound.units.toLocaleString('en-US')} units, ${reading.entityRound.selectiveKeys} selective key(s) ` +
-      `(dropped ${reading.entityRound.droppedKeys} above s=${reading.selectivity}), ${reading.entityRound.lists.toLocaleString('en-US')} non-empty candidate lists over ` +
-      `${reading.entityRound.candidatePairs.toLocaleString('en-US')} unit pairs; ${reading.entityRound.mergedUnits.toLocaleString('en-US')} unit merge(s) → ` +
-      `${reading.clustersAfterEntityRound.toLocaleString('en-US')} final clusters.`,
-  );
+  if (reading.entityRoundGate.skipped) {
+    lines.push(
+      `Entity round skipped by the gate: ${reading.entityRound.units.toLocaleString('en-US')} units → ` +
+        `${reading.clustersAfterEntityRound.toLocaleString('en-US')} final clusters (the record-round partition stands).`,
+    );
+  } else {
+    lines.push(
+      `Entity round: ${reading.entityRound.units.toLocaleString('en-US')} units, ${reading.entityRound.selectiveKeys} selective key(s) ` +
+        `(dropped ${reading.entityRound.droppedKeys} above s=${reading.selectivity}), ${reading.entityRound.lists.toLocaleString('en-US')} non-empty candidate lists over ` +
+        `${reading.entityRound.candidatePairs.toLocaleString('en-US')} unit pairs; ${reading.entityRound.mergedUnits.toLocaleString('en-US')} unit merge(s) → ` +
+        `${reading.clustersAfterEntityRound.toLocaleString('en-US')} final clusters.`,
+    );
+  }
   lines.push('');
   lines.push(
     '| Reading | Pairs evaluated | Precision | Recall | F1 | Accuracy | Reach | Cost |',

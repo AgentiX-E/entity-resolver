@@ -18,12 +18,21 @@ import {
   renderBlueprintRoundsMarkdown,
   runBlueprintRoundsArm,
   type BlueprintRoundsArmOptions,
+  type RoundsDatasetKind,
 } from './lib/blueprint-rounds-arm.js';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const OUTPUT_DIR = resolve(HERE, 'output');
 
-export type RoundsDatasetKind = 'wdc-block-s' | 'wdc-products';
+export type { RoundsDatasetKind };
+
+/** Every board the two-round arm reads, in dispatch order. */
+export const ROUNDS_DATASET_KINDS: readonly RoundsDatasetKind[] = [
+  'wdc-block-s',
+  'wdc-products',
+  'wdc-products-50cc',
+  'wdc-products-20cc',
+];
 
 export interface RoundsDatasetLayout {
   readonly leftFile: string;
@@ -43,7 +52,7 @@ export interface RoundsDatasetLayout {
  * on either without a field mapping.
  */
 export function roundsDatasetLayout(kind: RoundsDatasetKind): RoundsDatasetLayout {
-  if (kind === 'wdc-products') {
+  if (kind !== 'wdc-block-s') {
     return {
       leftFile: 'left.csv',
       rightFile: 'right.csv',
@@ -170,9 +179,16 @@ export function blueprintRoundsOptionsFromFlags(
     );
   }
   const datasetRaw = readFlag('blueprint-rounds-dataset') ?? 'wdc-block-s';
-  if (datasetRaw !== 'wdc-block-s' && datasetRaw !== 'wdc-products') {
+  if (!ROUNDS_DATASET_KINDS.includes(datasetRaw as RoundsDatasetKind)) {
     throw new Error(
-      `--blueprint-rounds-dataset must be wdc-block-s or wdc-products, got "${datasetRaw}"`,
+      `--blueprint-rounds-dataset must be one of ${ROUNDS_DATASET_KINDS.join(', ')}, got "${datasetRaw}"`,
+    );
+  }
+  const dataset = datasetRaw as RoundsDatasetKind;
+  const gateRaw = readFlag('blueprint-rounds-entity-round-gate') ?? 'always';
+  if (gateRaw !== 'always' && gateRaw !== 'auto') {
+    throw new Error(
+      `--blueprint-rounds-entity-round-gate must be always or auto, got "${gateRaw}"`,
     );
   }
   const designRecords = positiveInt(readFlag, 'blueprint-rounds-design-records', undefined);
@@ -186,7 +202,7 @@ export function blueprintRoundsOptionsFromFlags(
     provider,
     model,
     ...(baseUrl === undefined ? {} : { baseUrl }),
-    dataset: datasetRaw,
+    dataset,
     ...(recordsPerSide === undefined ? {} : { recordsPerSide }),
     ...(neighbourK === undefined ? {} : { neighbourK }),
     ...(candidateCap === undefined ? {} : { candidateCap }),
@@ -206,6 +222,7 @@ export function blueprintRoundsOptionsFromFlags(
     ...(seed === undefined ? {} : { seed }),
     recordRound: toggle(readFlag, 'blueprint-rounds-record-round', true),
     entityRound: toggle(readFlag, 'blueprint-rounds-entity-round', true),
+    entityRoundGate: gateRaw,
   };
 }
 
@@ -232,9 +249,9 @@ async function main(): Promise<void> {
     flag('out') ??
     resolve(
       OUTPUT_DIR,
-      dataset === 'wdc-products'
-        ? 'wdc-products-blueprint-rounds-report'
-        : 'wdc-block-blueprint-rounds-report',
+      dataset === 'wdc-block-s'
+        ? 'wdc-block-blueprint-rounds-report'
+        : `${dataset}-blueprint-rounds-report`,
     );
   mkdirSync(resolve(out, '..'), { recursive: true });
   writeFileSync(`${out}.json`, `${JSON.stringify(outcome.reading, null, 2)}\n`, 'utf8');

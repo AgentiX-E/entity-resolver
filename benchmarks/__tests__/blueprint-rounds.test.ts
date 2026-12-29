@@ -759,10 +759,122 @@ describe('runBlueprintRoundsArm', () => {
     expect(outcome.reading.costUSD).toBeLessThan(full.reading.costUSD);
     const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
     expect(markdown).toContain(
-      'DesignKeys skipped: the entity round is disabled (no hosted call, zero tokens).',
+      'DesignKeys skipped: the entity round is disabled or gated off (no hosted call, zero tokens).',
     );
     expect(markdown).not.toContain('DesignKeys evidence');
     expect(markdown).not.toContain('DesignKeys returned no blocking keys');
+  });
+
+  it('gates the entity round off when the record-round partition is dense', async () => {
+    // Six identical records merge into one cluster: unit density 1/6 < 0.25.
+    const denseLeft = Array.from({ length: 3 }, (_, index) => ({
+      id: String(index),
+      title: 'Alpha Widget',
+      brand: 'Acme',
+      description: 'A widget',
+      cluster_id: '1',
+    }));
+    const denseRight = Array.from({ length: 3 }, (_, index) => ({
+      id: String(index),
+      title: 'Alpha Widget',
+      brand: 'Acme',
+      description: 'A widget',
+      cluster_id: '1',
+    }));
+    const denseLabelled = [
+      { leftId: '0', rightId: '0', positive: true },
+      { leftId: '1', rightId: '1', positive: true },
+      { leftId: '2', rightId: '2', positive: true },
+      { leftId: '0', rightId: '1', positive: false },
+    ];
+    const stub = stubRounds();
+    const outcome = await runBlueprintRoundsArm(denseLeft, denseRight, denseLabelled, {
+      ...OPTIONS,
+      entityRoundGate: 'auto',
+    });
+    expect(outcome.reading.entityRoundGate).toEqual({
+      mode: 'auto',
+      unitDensity: 1 / 6,
+      threshold: 0.25,
+      wouldSkip: true,
+      skipped: true,
+    });
+    expect(stub.requests.filter((request) => request.kind === 'keys')).toHaveLength(0);
+    expect(outcome.reading.design.skipped).toBe(true);
+    expect(outcome.reading.entityRound.calls).toBe(0);
+    expect(outcome.reading.entityRound.units).toBe(1);
+    expect(outcome.reading.clustersAfterEntityRound).toBe(1);
+    expect(outcome.reading.entityMergeGates).toEqual([]);
+    expect(outcome.reading.evaluation.f1).toBe(outcome.reading.evaluationAfterRecordRound.f1);
+    const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
+    expect(markdown).toContain(
+      'Entity-round gate: auto — unit density 0.1667 (threshold 0.2500), entity round skipped.',
+    );
+    expect(markdown).toContain('Entity round skipped by the gate: 1 units → 1 final clusters');
+    expect(markdown).not.toContain('Entity round: 1 units');
+
+    const alwaysStub = stubRounds();
+    // Two clusters over eight records (density 0.25, still gated off) so the
+    // entity round, when forced on, has a shared title token to decide over.
+    const splitLeft = ['Alpha Widget', 'Alpha Widget', 'Alpha Gadget', 'Alpha Gadget'].map(
+      (title, index) => ({ id: String(index), title, brand: 'Acme', description: 'A widget' }),
+    );
+    const splitRight = ['Alpha Widget', 'Alpha Widget', 'Alpha Gadget', 'Alpha Gadget'].map(
+      (title, index) => ({ id: String(index), title, brand: 'Acme', description: 'A widget' }),
+    );
+    const splitLabelled = [
+      { leftId: '0', rightId: '0', positive: true },
+      { leftId: '2', rightId: '2', positive: true },
+      { leftId: '0', rightId: '2', positive: false },
+    ];
+    const always = await runBlueprintRoundsArm(splitLeft, splitRight, splitLabelled, {
+      ...OPTIONS,
+      entityRoundGate: 'always',
+    });
+    expect(alwaysStub.requests.filter((request) => request.kind === 'keys')).toHaveLength(1);
+    expect(always.reading.entityRoundGate).toEqual({
+      mode: 'always',
+      unitDensity: 0.25,
+      threshold: 0.25,
+      wouldSkip: true,
+      skipped: false,
+    });
+    expect(always.reading.entityRound.calls).toBeGreaterThan(0);
+    expect(renderBlueprintRoundsMarkdown(always.reading)).toContain(
+      'auto would skip the entity round.',
+    );
+  });
+
+  it('keeps the entity round when the record-round partition is sparse', async () => {
+    // Three clusters over six records: unit density 0.5 > 0.25.
+    const stub = stubRounds();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      ...OPTIONS,
+      entityRoundGate: 'auto',
+    });
+    expect(outcome.reading.entityRoundGate).toEqual({
+      mode: 'auto',
+      unitDensity: 0.5,
+      threshold: 0.25,
+      wouldSkip: false,
+      skipped: false,
+    });
+    expect(stub.requests.filter((request) => request.kind === 'keys')).toHaveLength(1);
+    expect(outcome.reading.design.skipped).toBe(false);
+    const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
+    expect(markdown).toContain(
+      'Entity-round gate: auto — unit density 0.5000 (threshold 0.2500), entity round kept.',
+    );
+    expect(markdown).toContain('Entity round: 3 units');
+  });
+
+  it('rejects an unknown entity-round gate mode', async () => {
+    await expect(
+      runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+        ...OPTIONS,
+        entityRoundGate: 'sometimes' as 'auto',
+      }),
+    ).rejects.toThrow(/entityRoundGate must be always or auto/);
   });
 
   it('skips labelled pairs outside a sampled corpus and handles an empty evaluation', async () => {
@@ -1206,6 +1318,7 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       'blueprint-rounds-seed': '7',
       'blueprint-rounds-record-round': '0',
       'blueprint-rounds-entity-round': 'no',
+      'blueprint-rounds-entity-round-gate': 'auto',
     };
     const options = blueprintRoundsOptionsFromFlags((name) => values[name], {
       ZHIPU_API_KEY: 'z-key',
@@ -1231,6 +1344,7 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       seed: 7,
       recordRound: false,
       entityRound: false,
+      entityRoundGate: 'auto',
     });
   });
 
@@ -1259,6 +1373,19 @@ describe('blueprintRoundsOptionsFromFlags', () => {
         { DEEPSEEK_API_KEY: 'k' },
       ),
     ).toMatchObject({ dataset: 'wdc-products' });
+    for (const variant of ['wdc-products-50cc', 'wdc-products-20cc']) {
+      expect(
+        blueprintRoundsOptionsFromFlags(
+          (name) =>
+            name === 'blueprint-rounds'
+              ? '1'
+              : name === 'blueprint-rounds-dataset'
+                ? variant
+                : undefined,
+          { DEEPSEEK_API_KEY: 'k' },
+        ),
+      ).toMatchObject({ dataset: variant });
+    }
     expect(
       blueprintRoundsOptionsFromFlags((name) => (name === 'blueprint-rounds' ? '1' : undefined), {
         DEEPSEEK_API_KEY: 'k',
@@ -1274,7 +1401,35 @@ describe('blueprintRoundsOptionsFromFlags', () => {
               : undefined,
         { DEEPSEEK_API_KEY: 'k' },
       ),
-    ).toThrow(/wdc-block-s or wdc-products/);
+    ).toThrow(/must be one of wdc-block-s, wdc-products, wdc-products-50cc, wdc-products-20cc/);
+  });
+
+  it('parses the entity-round gate flag and defaults it to always', () => {
+    expect(
+      blueprintRoundsOptionsFromFlags(
+        (name) =>
+          ({
+            'blueprint-rounds': '1',
+            'blueprint-rounds-entity-round-gate': 'auto',
+          })[name],
+        { DEEPSEEK_API_KEY: 'k' },
+      ),
+    ).toMatchObject({ entityRoundGate: 'auto' });
+    expect(
+      blueprintRoundsOptionsFromFlags((name) => (name === 'blueprint-rounds' ? '1' : undefined), {
+        DEEPSEEK_API_KEY: 'k',
+      }),
+    ).toMatchObject({ entityRoundGate: 'always' });
+    expect(() =>
+      blueprintRoundsOptionsFromFlags(
+        (name) =>
+          ({
+            'blueprint-rounds': '1',
+            'blueprint-rounds-entity-round-gate': 'sometimes',
+          })[name],
+        { DEEPSEEK_API_KEY: 'k' },
+      ),
+    ).toThrow(/entity-round-gate must be always or auto/);
   });
 
   it('maps each board to its files and pair columns', () => {
@@ -1285,13 +1440,34 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       leftIdField: 'ltable_id',
       rightIdField: 'rtable_id',
     });
-    expect(roundsDatasetLayout('wdc-products')).toEqual({
-      leftFile: 'left.csv',
-      rightFile: 'right.csv',
-      pairsFile: 'labeled_pairs.csv',
-      leftIdField: 'id_left',
-      rightIdField: 'id_right',
-    });
+    for (const variant of ['wdc-products', 'wdc-products-50cc', 'wdc-products-20cc'] as const) {
+      expect(roundsDatasetLayout(variant)).toEqual({
+        leftFile: 'left.csv',
+        rightFile: 'right.csv',
+        pairsFile: 'labeled_pairs.csv',
+        leftIdField: 'id_left',
+        rightIdField: 'id_right',
+      });
+    }
+  });
+
+  it('labels every board in the report title', async () => {
+    for (const [dataset, label] of [
+      ['wdc-block-s', 'WDC Block small'],
+      ['wdc-products', 'WDC Products'],
+      ['wdc-products-50cc', 'WDC Products 50cc'],
+      ['wdc-products-20cc', 'WDC Products 20cc'],
+    ] as const) {
+      stubRoundsVariant();
+      const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+        ...OPTIONS,
+        dataset,
+      });
+      expect(outcome.reading.dataset).toBe(dataset);
+      expect(renderBlueprintRoundsMarkdown(outcome.reading)).toContain(
+        `# Blueprint execution rounds — ${label}`,
+      );
+    }
   });
 
   it('reads labelled pairs for both boards and drops unlabelled rows', () => {
