@@ -125,6 +125,7 @@ export function blueprintRoundsOptionsFromFlags(
     ...(promptStyleRaw === undefined ? {} : { promptStyle: promptStyleRaw }),
     codeHints: toggle(readFlag, 'blueprint-rounds-code-hints', true),
     structuredCard: toggle(readFlag, 'blueprint-rounds-structured-card', false),
+    writeRepresentative: toggle(readFlag, 'blueprint-rounds-write-representative', false),
     pairDedupe: toggle(readFlag, 'blueprint-rounds-pair-dedupe', false),
     ...(designRecords === undefined ? {} : { designRecords }),
     ...(designMaxTokens === undefined ? {} : { designMaxTokens }),

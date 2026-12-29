@@ -64,6 +64,12 @@ export interface BlueprintRoundsArmOptions {
   readonly promptStyle?: 'plain' | 'codes' | 'full';
   /** Ask the design call for the structured four-part identity card (default false). */
   readonly structuredCard?: boolean;
+  /**
+   * Ask the record-round decisions for the merged representative `rep` and use
+   * the model-written record as the entity-round unit (default false keeps the
+   * deterministic longest-value merge).
+   */
+  readonly writeRepresentative?: boolean;
   /** Append code signatures in the `codes` style (default true). */
   readonly codeHints?: boolean;
   /** Decide every unordered record pair once from the first list that names it (default false). */
@@ -205,6 +211,15 @@ export interface RoundsEvaluationReading {
   readonly reachEntityRoundHits: number;
 }
 
+/** Where the entity-round unit representatives come from. */
+export interface RepresentativeReading {
+  readonly policy: 'deterministic' | 'model';
+  /** Clusters whose representative is the model-written `rep`. */
+  readonly modelWritten: number;
+  /** Clusters that fell back to the deterministic longest-value merge. */
+  readonly deterministicFallback: number;
+}
+
 export interface BlueprintRoundsReading {
   readonly provider: string;
   readonly model: string;
@@ -223,6 +238,8 @@ export interface BlueprintRoundsReading {
     readonly cardStyle: 'sentence' | 'structured';
   };
   readonly pairDedupe: boolean;
+  /** Where the entity-round unit representatives come from. */
+  readonly representative: RepresentativeReading;
   readonly recordRound: RoundClusterReading;
   readonly design: BlockingKeyDesignReading;
   readonly entityRound: EntityRoundReading;
@@ -544,7 +561,10 @@ function failOnFatal(run: { readonly fatalError?: unknown }): void {
 interface DecisionTask {
   readonly target: Record<string, string>;
   readonly candidates: readonly Record<string, string>[];
-  readonly onSelected: (selected: readonly number[]) => void;
+  readonly onSelected: (
+    selected: readonly number[],
+    representative?: Readonly<Record<string, string>>,
+  ) => void;
 }
 
 /**
@@ -565,6 +585,7 @@ async function resolveTasks(
     readonly maxValueChars: number;
     readonly promptStyle: 'plain' | 'codes' | 'full';
     readonly codeHints: boolean;
+    readonly writeRepresentative?: boolean;
   },
 ): Promise<{ usage: CallUsageTotals; fatalError?: unknown }> {
   const usage = emptyUsage();
@@ -588,6 +609,7 @@ async function resolveTasks(
         maxValueChars: options.maxValueChars,
         promptStyle: options.promptStyle,
         codeHints: options.codeHints,
+        writeRepresentative: options.writeRepresentative === true,
       });
       const estimate =
         core.estimateTokens(prompt.system) + core.estimateTokens(prompt.user) + options.maxTokens;
@@ -607,11 +629,12 @@ async function resolveTasks(
           maxTokens: options.maxTokens,
           promptStyle: options.promptStyle,
           codeHints: options.codeHints,
+          writeRepresentative: options.writeRepresentative === true,
         });
         addUsage(usage, result.usage);
         spent += result.usage.promptTokens + result.usage.completionTokens;
         if (result.parsed) usage.parsed += 1;
-        task.onSelected(result.selected);
+        task.onSelected(result.selected, result.representative);
       } catch (error) {
         usage.failed += 1;
         if (usage.failed >= 20 && usage.parsed === 0) {
@@ -876,7 +899,8 @@ export async function runBlueprintRoundsArm(
   const selectivity = options.selectivity ?? 50;
   const tokenBudget = options.tokenBudget ?? 30_000_000;
   const concurrency = options.concurrency ?? 12;
-  const decisionMaxTokens = options.decisionMaxTokens ?? 200;
+  const writeRepresentative = options.writeRepresentative === true;
+  const decisionMaxTokens = options.decisionMaxTokens ?? (writeRepresentative ? 400 : 200);
   const decisionMaxValueChars = options.decisionMaxValueChars ?? 80;
   const promptStyle = options.promptStyle ?? 'plain';
   if (promptStyle !== 'plain' && promptStyle !== 'codes' && promptStyle !== 'full') {
@@ -990,6 +1014,7 @@ export async function runBlueprintRoundsArm(
     readonly rank: number;
   }[] = [];
   const selectedDirections = new Map<string, { low: boolean; high: boolean }>();
+  const recordRepresentatives = new Map<number, Readonly<Record<string, string>>>();
   const recordTasks: DecisionTask[] = [];
   for (let index = 0; index < total; index++) {
     const candidates = recordDecisionCandidates[index]!;
@@ -997,7 +1022,8 @@ export async function runBlueprintRoundsArm(
     recordTasks.push({
       target: contentRecords[index]!,
       candidates: candidates.map((candidate) => contentRecords[candidate]!),
-      onSelected: (selected) => {
+      onSelected: (selected, representative) => {
+        if (representative !== undefined) recordRepresentatives.set(index, representative);
         for (const position of selected) {
           const other = candidates[position]!;
           const low = index < other ? index : other;
@@ -1019,6 +1045,7 @@ export async function runBlueprintRoundsArm(
     maxValueChars: decisionMaxValueChars,
     promptStyle,
     codeHints,
+    writeRepresentative,
   });
   failOnFatal(recordUsageRun);
   const recordRound = addUsageCost(core, providerKind, recordUsageRun.usage);
@@ -1107,13 +1134,60 @@ export async function runBlueprintRoundsArm(
   // 5. Entity round: representatives, selective keys, anchored decisions.
   const units = recordClusterList;
   const unitOf = clusterOfRecord;
-  const representatives = units.map(
-    (cluster) =>
-      core.mergeRepresentative(cluster.map((member) => contentRecords[member]!)) as Record<
-        string,
-        string
-      >,
-  );
+  const deterministicRepresentative = (cluster: readonly number[]): Record<string, string> =>
+    core.mergeRepresentative(cluster.map((member) => contentRecords[member]!)) as Record<
+      string,
+      string
+    >;
+  // Cluster fields bound what a model-written rep may contribute: the union of
+  // the member records' attributes. Among the reps of a cluster the fullest
+  // one wins (most attributes, then most characters; earlier member breaks ties).
+  const modelRepresentative = (cluster: readonly number[]): Record<string, string> | undefined => {
+    const fields = new Set<string>();
+    for (const member of cluster) {
+      for (const field of Object.keys(contentRecords[member]!)) fields.add(field);
+    }
+    let best: { record: Record<string, string>; fields: number; chars: number } | undefined;
+    for (const member of cluster) {
+      const candidate = recordRepresentatives.get(member);
+      if (candidate === undefined) continue;
+      const kept: Record<string, string> = {};
+      for (const [field, value] of Object.entries(candidate)) {
+        if (!fields.has(field)) continue;
+        kept[field] = value;
+      }
+      const fieldCount = Object.keys(kept).length;
+      if (fieldCount === 0) continue;
+      let chars = 0;
+      for (const value of Object.values(kept)) chars += value.length;
+      if (
+        best === undefined ||
+        fieldCount > best.fields ||
+        (fieldCount === best.fields && chars > best.chars)
+      ) {
+        best = { record: kept, fields: fieldCount, chars };
+      }
+    }
+    return best?.record;
+  };
+  let modelWrittenRepresentatives = 0;
+  let fallbackRepresentatives = 0;
+  const representatives = units.map((cluster) => {
+    if (writeRepresentative) {
+      const written = modelRepresentative(cluster);
+      if (written !== undefined) {
+        modelWrittenRepresentatives += 1;
+        return written;
+      }
+      fallbackRepresentatives += 1;
+    }
+    return deterministicRepresentative(cluster);
+  });
+  const representativeReading: RepresentativeReading = {
+    policy: writeRepresentative ? 'model' : 'deterministic',
+    modelWritten: modelWrittenRepresentatives,
+    deterministicFallback: fallbackRepresentatives,
+  };
   // Record-round blocker score per pair of units: the strongest BM25 score
   // among member pairs of that unit pair.
   const unitBlockerScore = new Map<string, number>();
@@ -1360,6 +1434,7 @@ export async function runBlueprintRoundsArm(
       cardStyle,
     },
     pairDedupe,
+    representative: representativeReading,
     recordRound: {
       ...recordRound.reading,
       lists: recordTasks.length,
@@ -1502,7 +1577,10 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
   );
   lines.push('');
   lines.push(
-    `Protocol notes: anchored decisions return a candidate subset applied locally; representatives are the deterministic longest-value merge of each cluster; ` +
+    `Protocol notes: anchored decisions return a candidate subset applied locally; ` +
+      (reading.representative.policy === 'model'
+        ? `entity-round representatives are model-written (${reading.representative.modelWritten} model-written, ${reading.representative.deterministicFallback} deterministic fallback); `
+        : 'representatives are the deterministic longest-value merge of each cluster; ') +
       `anchored prompt ${reading.anchoredPrompt.style} style with ${reading.anchoredPrompt.codeHints ? 'code signatures' : 'no code signatures'} and a ${reading.anchoredPrompt.maxValueChars}-character value cap; ` +
       `identity card ${reading.anchoredPrompt.cardStyle} style; ` +
       `record-round pair dedupe ${reading.pairDedupe ? 'on (each unordered pair decided once)' : 'off (each list decided independently)'}; ` +

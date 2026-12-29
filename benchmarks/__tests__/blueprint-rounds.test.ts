@@ -131,6 +131,7 @@ interface VariantConfig {
   readonly usage?: Record<string, number>;
   readonly unparsedDecision?: boolean;
   readonly decisionStatus?: number;
+  readonly decisionRepresentative?: Record<string, string>;
 }
 
 /** Stub with configurable blocking keys, usage fields and decision failures. */
@@ -172,7 +173,12 @@ function stubRoundsVariant(config: VariantConfig = {}): { requests: StubRequest[
       }
       content = config.unparsedDecision
         ? 'no json here'
-        : JSON.stringify({ selected: anchorSelects(user) });
+        : JSON.stringify({
+            selected: anchorSelects(user),
+            ...(config.decisionRepresentative === undefined
+              ? {}
+              : { rep: config.decisionRepresentative }),
+          });
     }
     requests.push({ kind, system, user });
     return Promise.resolve(
@@ -543,6 +549,104 @@ describe('runBlueprintRoundsArm', () => {
     });
     expect(renderBlueprintRoundsMarkdown(outcome.reading)).toContain(
       'identity card structured style',
+    );
+  });
+
+  it('uses model-written representatives in the entity round when requested', async () => {
+    const stub = stubRoundsVariant({
+      decisionRepresentative: { title: 'REP TITLE', brand: 'Acme', description: 'Rep text' },
+    });
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      ...OPTIONS,
+      writeRepresentative: true,
+    });
+    const decisions = stub.requests.filter((request) => request.kind === 'decision');
+    expect(decisions[0]!.system).toContain('also write one canonical representative record');
+    expect(decisions.some((request) => request.user.includes('"title":"REP TITLE"'))).toBe(true);
+    expect(outcome.reading.representative).toEqual({
+      policy: 'model',
+      modelWritten: outcome.reading.clustersAfterRecordRound,
+      deterministicFallback: 0,
+    });
+    expect(outcome.reading.evaluation.pairs).toBe(5);
+    const markdown = renderBlueprintRoundsMarkdown(outcome.reading);
+    expect(markdown).toContain(
+      `entity-round representatives are model-written (${outcome.reading.clustersAfterRecordRound} model-written, 0 deterministic fallback)`,
+    );
+    expect(markdown).not.toContain('deterministic longest-value merge');
+  });
+
+  it('falls back to deterministic representatives when decisions carry no rep', async () => {
+    const stub = stubRoundsVariant();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      ...OPTIONS,
+      writeRepresentative: true,
+    });
+    expect(outcome.reading.representative).toEqual({
+      policy: 'model',
+      modelWritten: 0,
+      deterministicFallback: outcome.reading.clustersAfterRecordRound,
+    });
+    expect(stub.requests.some((request) => request.user.includes('REP TITLE'))).toBe(false);
+    expect(renderBlueprintRoundsMarkdown(outcome.reading)).toContain(
+      `entity-round representatives are model-written (0 model-written, ${outcome.reading.clustersAfterRecordRound} deterministic fallback)`,
+    );
+  });
+
+  it('filters unknown and blank rep attributes and falls back when none survive', async () => {
+    const left = [
+      { id: '0', title: 'Alpha Widget', brand: 'Acme', description: 'A widget' },
+      { id: '1', title: 'Beta Gadget', brand: 'Beta', description: 'A gadget' },
+    ];
+    const right = [
+      { id: '0', title: 'Alpha Widget', brand: 'Acme', description: 'A widget' },
+      { id: '1', title: 'Beta Gadget', brand: 'Beta', description: 'A gadget' },
+    ];
+    const pair = [{ leftId: '0', rightId: '0', positive: true }];
+    const stub = stubRoundsVariant({
+      decisionRepresentative: { title: 'Alpha Canonical', brand: '   ', plot: 'unknown' },
+    });
+    await runBlueprintRoundsArm(left, right, pair, {
+      ...OPTIONS,
+      writeRepresentative: true,
+      designRecords: 2,
+    });
+    const entityTarget = stub.requests.find(
+      (request) => request.kind === 'decision' && request.user.includes('Alpha Canonical'),
+    );
+    expect(entityTarget).toBeDefined();
+    expect(entityTarget!.user).not.toContain('plot');
+    const droppedStub = stubRoundsVariant({
+      decisionRepresentative: { plot: 'unknown' },
+    });
+    const dropped = await runBlueprintRoundsArm(left, right, pair, {
+      ...OPTIONS,
+      writeRepresentative: true,
+      designRecords: 2,
+    });
+    expect(droppedStub.requests.length).toBeGreaterThan(0);
+    expect(dropped.reading.representative).toEqual({
+      policy: 'model',
+      modelWritten: 0,
+      deterministicFallback: dropped.reading.clustersAfterRecordRound,
+    });
+  });
+
+  it('keeps deterministic representatives when the model is not asked for a rep', async () => {
+    const stub = stubRoundsVariant();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, {
+      ...OPTIONS,
+      writeRepresentative: false,
+    });
+    const decisions = stub.requests.filter((request) => request.kind === 'decision');
+    expect(decisions[0]!.system).not.toContain('canonical representative record');
+    expect(outcome.reading.representative).toEqual({
+      policy: 'deterministic',
+      modelWritten: 0,
+      deterministicFallback: 0,
+    });
+    expect(renderBlueprintRoundsMarkdown(outcome.reading)).toContain(
+      'representatives are the deterministic longest-value merge of each cluster',
     );
   });
 
@@ -1040,6 +1144,23 @@ describe('blueprintRoundsOptionsFromFlags', () => {
       { DEEPSEEK_API_KEY: 'k' },
     );
     expect(options).toMatchObject({ promptStyle: 'full', structuredCard: true });
+  });
+
+  it('parses the write-representative flag', () => {
+    const options = blueprintRoundsOptionsFromFlags(
+      (name) =>
+        ({
+          'blueprint-rounds': '1',
+          'blueprint-rounds-write-representative': '1',
+        })[name],
+      { DEEPSEEK_API_KEY: 'k' },
+    );
+    expect(options).toMatchObject({ writeRepresentative: true });
+    expect(
+      blueprintRoundsOptionsFromFlags((name) => (name === 'blueprint-rounds' ? '1' : undefined), {
+        DEEPSEEK_API_KEY: 'k',
+      }),
+    ).toMatchObject({ writeRepresentative: false });
   });
 
   it('defaults the model per provider and validates required flags', () => {
