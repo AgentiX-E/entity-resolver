@@ -6471,6 +6471,91 @@ skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
 arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 `8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
 
+### The rule-guided card hybrid is refuted, the two styles are nested, and the WDC 3×3 grid completes (i159)
+
+i159 spends $2.820 on nine cells and closes N1-N3 of the i158 plan: four
+`rule-guided-card` cells (the paper's rules plus the distilled identity
+card), the two remaining WDC Products seen boards (50cc, 20cc), two
+half-seen boards (20cc, 50cc), and one Zhipu `glm-4.7-flashx` rule-guided
+slice (499 pairs, $0.024488). Two offline analyses add no-cost evidence: a
+per-pair score fusion of the anchored and rule-guided reads
+(`benchmarks/output/pairwise-fusion-report`, $0) and a paired bootstrap of
+the per-board F1 differences (1,000 resamples, $0).
+
+| Cell | Board | Style (seed) | Pairs | P | R | F1 | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| N1 | Billiger.de de 80cc/100un | rule-guided-card (28) | 4,447 | 84.81 | 57.76 | 68.72 | $0.403450 |
+| N2 | Billiger.de en 80cc/100un | rule-guided-card (28) | 4,447 | 84.17 | 67.24 | 74.76 | $0.393137 |
+| N3 | Billiger.de de 50cc/050un | rule-guided-card (28) | 4,418 | 92.27 | 65.95 | 76.92 | $0.398490 |
+| N4 | WDC Products 50cc/unseen | rule-guided-card (28) | 4,500 | 95.83 | 64.40 | 77.03 | $0.369663 |
+| H1 | WDC Products 20cc/half-seen | anchored (28) | 4,500 | 90.16 | 88.00 | **89.07** | $0.289006 |
+| H2 | WDC Products 50cc/half-seen | anchored (28) | 4,500 | 87.03 | 88.60 | **87.81** | $0.317828 |
+| S1 | WDC Products 50cc/seen | anchored (28) | 4,500 | 85.08 | 87.80 | **86.42** | $0.304555 |
+| S2 | WDC Products 20cc/seen | anchored (28) | 4,500 | 89.47 | 88.40 | **88.93** | $0.319106 |
+| Z3 | WDC Block small slice (Zhipu `glm-4.7-flashx`) | rule-guided (28) | 499 | 70.00 | 62.22 | 65.88 | $0.024488 |
+
+- **The hybrid is refuted (N1).** `rule-guided-card` (fifth `PromptStyle`:
+  the four identity rules plus the design-card sentence, card required,
+  same `{"score": 0..1}` contract, no change to the 0.5 cut) never restores
+  the recall the rules give up: it reads 68.72 on de 80cc/100un against
+  rule-guided 75.82 (paired bootstrap −7.07, CI [−9.93, −4.22]) and
+  anchored 65.75; 74.76 on en against 73.62 (CI [−0.86, 3.14], not
+  significant); 76.92 on de 50cc against 81.03 (CI [−6.58, −1.82]); 77.03
+  on WDC 50cc/unseen against 77.82 (CI [−2.65, 1.03]) and anchored 86.47
+  (CI [−12.16, −6.64]). Recall falls further (57.8–67.2%) while precision
+  stays capped at 84–96%: the card and the rules are both conservative
+  summaries of the same catalogue, so they stack in one direction.
+- **The two styles are nested, not complementary (N2).** On identical pairs
+  99.4–99.7% of the rule-guided positives are also anchored positives (292
+  of 293, 290 of 291, 284 of 285, 253 of 259, 341 of 343), while only
+  49–71% of the anchored positives are rule-guided positives. Nine
+  label-free combiners (anchored, rule-guided, max, min, mean, three
+  weighted blends, a mid-band gate) therefore collapse onto their inputs:
+  max rows 65.89 / 65.74 / 67.72 / 69.00 / 86.70 (≈ anchored), min rows
+  75.63 / 77.43 / 73.42 / 79.79 / 77.53 (≈ rule-guided), mean in between.
+  The best combiner beats the best single style on one cell only, by 0.23
+  F1 (WDC max 86.70 vs 86.47). The i158 "complementary" wording is
+  corrected: the styles are two operating points of one score signal.
+- **The WDC 3×3 grid is complete** (anchored, both seeds where measured):
+
+  | Corner share | seen | half-seen | unseen |
+  | --- | ---: | ---: | ---: |
+  | 20cc | 88.93 | 89.07 | 89.95 |
+  | 50cc | 86.42 | 87.81 | 86.47 |
+  | 80cc | 83.79 (2-seed mean) | 86.09 | 85.40 |
+
+  The unseen share moves a cell by at most 1.6; the corner share moves it
+  by 2.6–5.5 at 80cc and 1.0–2.5 at 50cc. The 50cc/seen sweep is the one
+  cell whose oracle cut is above 0.5 (86.80 at 0.9 vs 86.42 at 0.5); the
+  other three read 0.5 within 0.22 of their oracle.
+- **Zhipu slice: rule-guided is the best of three on the 499-pair Block
+  small slice** — 65.88 (P 70.00 / R 62.22, $0.024488) against anchored
+  62.92 and similarity 61.87 on the same 499 pairs (45 positives). With one
+  F1 point ≈ 0.4 pairs and the DeepSeek full board ordering the other way
+  (anchored 86.47 > rule-guided 77.82), the provider × board interaction is
+  unresolved; the shipped default stays.
+- **Product decision.** `PromptStyle` gains `'rule-guided-card'` (card
+  required); no default changes (`card → anchored`, `no card →
+  similarity`, explicit style wins). The fusion idea is retired. Product
+  tests 253 files / 5,397 passed / 3 skipped (`scorer.ts` 100/100/100/100);
+  bench 51 files / 626 tests, `pairwise-fusion.ts` 100/100/100/100; lint 0
+  errors (39 warnings); typecheck and prettier clean.
+- **Boards and workflow.** `wdc-products-50cc-halfseen` and
+  `wdc-products-20cc-halfseen` join the board kind, the CLI list, the label
+  table, the workflow board choice, the job condition and the `DATASET`
+  case; the variant `pairwise-rule-card` maps to
+  `PAIRWISE_STYLE=rule-guided-card`; the dispatch stays at 25 inputs.
+
+Reports:
+`benchmarks/output/billiger-de-{unseen,en-unseen,50cc}-pairwise-decision-rule-guided-card-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-products-50cc-unseen-pairwise-decision-rule-guided-card-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-products-{20cc,50cc}-halfseen-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-products-{50cc,20cc}-pairwise-decision-anchored-seed-20261228-report.{json,md}`,
+`benchmarks/output/wdc-block-pairwise-decision-rule-guided-zhipu-glm-4.7-flashx-slice1410-report.{json,md}`,
+`benchmarks/output/pairwise-fusion-report.{json,md}`.
+Commits: `e3cdcee` plus this report commit. Costs this round $2.820, today
+GMT+8 $75.84, ledger 92 reports / $111.042638.
+
 ### The rule-guided prompt wins Billiger by 6-13 points and loses WDC by 8.7; the prompt style is a board property (i158)
 
 i158 spends $3.332 on thirteen cells: four anchored cells at a second seed

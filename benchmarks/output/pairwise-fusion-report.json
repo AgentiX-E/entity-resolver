@@ -1,0 +1,370 @@
+{
+  "generatedAt": "2026-12-29T14:25:19.232Z",
+  "pairs": [
+    {
+      "label": "billiger-de-unseen-s28",
+      "anchoredFile": "billiger-de-unseen-pairwise-decision-anchored-seed-20261228-rerun-report.json",
+      "ruleGuidedFile": "billiger-de-unseen-pairwise-decision-rule-guided-seed-20261228-report.json",
+      "pairs": 4447,
+      "positives": 348,
+      "disagreement": {
+        "ruleOnly": 1,
+        "ruleOnlyTrue": 1,
+        "anchoredOnly": 303,
+        "anchoredOnlyTrue": 68,
+        "both": 292,
+        "bothTrue": 242
+      },
+      "strategies": [
+        {
+          "strategy": "anchored",
+          "precision": 0.5210084033613446,
+          "recall": 0.8908045977011494,
+          "f1": 0.6574761399787911
+        },
+        {
+          "strategy": "rule-guided",
+          "precision": 0.8293515358361775,
+          "recall": 0.6982758620689655,
+          "f1": 0.7581903276131046
+        },
+        {
+          "strategy": "max",
+          "precision": 0.5218120805369127,
+          "recall": 0.8936781609195402,
+          "f1": 0.6588983050847457
+        },
+        {
+          "strategy": "min",
+          "precision": 0.8287671232876712,
+          "recall": 0.6954022988505747,
+          "f1": 0.7562500000000001
+        },
+        {
+          "strategy": "mean",
+          "precision": 0.7241379310344828,
+          "recall": 0.7844827586206896,
+          "f1": 0.7531034482758621
+        },
+        {
+          "strategy": "weighted-0.3",
+          "precision": 0.5791505791505791,
+          "recall": 0.8620689655172413,
+          "f1": 0.6928406466512702
+        },
+        {
+          "strategy": "weighted-0.5",
+          "precision": 0.7241379310344828,
+          "recall": 0.7844827586206896,
+          "f1": 0.7531034482758621
+        },
+        {
+          "strategy": "weighted-0.7",
+          "precision": 0.8293515358361775,
+          "recall": 0.6982758620689655,
+          "f1": 0.7581903276131046
+        },
+        {
+          "strategy": "gate-uncertain",
+          "precision": 0.8293515358361775,
+          "recall": 0.6982758620689655,
+          "f1": 0.7581903276131046
+        }
+      ],
+      "bestStrategy": "rule-guided",
+      "bestF1": 0.7581903276131046
+    },
+    {
+      "label": "billiger-de-unseen-s29",
+      "anchoredFile": "billiger-de-unseen-pairwise-decision-anchored-seed-20261229-report.json",
+      "ruleGuidedFile": "billiger-de-unseen-pairwise-decision-rule-guided-seed-20261229-report.json",
+      "pairs": 4447,
+      "positives": 348,
+      "disagreement": {
+        "ruleOnly": 1,
+        "ruleOnlyTrue": 1,
+        "anchoredOnly": 298,
+        "anchoredOnlyTrue": 60,
+        "both": 290,
+        "bothTrue": 247
+      },
+      "strategies": [
+        {
+          "strategy": "anchored",
+          "precision": 0.5221088435374149,
+          "recall": 0.882183908045977,
+          "f1": 0.655982905982906
+        },
+        {
+          "strategy": "rule-guided",
+          "precision": 0.852233676975945,
+          "recall": 0.7126436781609196,
+          "f1": 0.7762128325508608
+        },
+        {
+          "strategy": "max",
+          "precision": 0.5229202037351444,
+          "recall": 0.8850574712643678,
+          "f1": 0.6574172892209179
+        },
+        {
+          "strategy": "min",
+          "precision": 0.8517241379310345,
+          "recall": 0.7097701149425287,
+          "f1": 0.774294670846395
+        },
+        {
+          "strategy": "mean",
+          "precision": 0.696969696969697,
+          "recall": 0.7931034482758621,
+          "f1": 0.7419354838709677
+        },
+        {
+          "strategy": "weighted-0.3",
+          "precision": 0.5559633027522936,
+          "recall": 0.8706896551724138,
+          "f1": 0.6786114221724524
+        },
+        {
+          "strategy": "weighted-0.5",
+          "precision": 0.696969696969697,
+          "recall": 0.7931034482758621,
+          "f1": 0.7419354838709677
+        },
+        {
+          "strategy": "weighted-0.7",
+          "precision": 0.852233676975945,
+          "recall": 0.7126436781609196,
+          "f1": 0.7762128325508608
+        },
+        {
+          "strategy": "gate-uncertain",
+          "precision": 0.852233676975945,
+          "recall": 0.7126436781609196,
+          "f1": 0.7762128325508608
+        }
+      ],
+      "bestStrategy": "rule-guided",
+      "bestF1": 0.7762128325508608
+    },
+    {
+      "label": "billiger-de-en-unseen-s28",
+      "anchoredFile": "billiger-de-en-unseen-pairwise-decision-anchored-seed-20261228-report.json",
+      "ruleGuidedFile": "billiger-de-en-unseen-pairwise-decision-rule-guided-seed-20261228-report.json",
+      "pairs": 4447,
+      "positives": 348,
+      "disagreement": {
+        "ruleOnly": 1,
+        "ruleOnlyTrue": 1,
+        "anchoredOnly": 250,
+        "anchoredOnlyTrue": 66,
+        "both": 284,
+        "bothTrue": 232
+      },
+      "strategies": [
+        {
+          "strategy": "anchored",
+          "precision": 0.5580524344569289,
+          "recall": 0.8563218390804598,
+          "f1": 0.6757369614512472
+        },
+        {
+          "strategy": "rule-guided",
+          "precision": 0.8175438596491228,
+          "recall": 0.6695402298850575,
+          "f1": 0.7361769352290679
+        },
+        {
+          "strategy": "max",
+          "precision": 0.5588785046728972,
+          "recall": 0.8591954022988506,
+          "f1": 0.6772366930917327
+        },
+        {
+          "strategy": "min",
+          "precision": 0.8169014084507042,
+          "recall": 0.6666666666666666,
+          "f1": 0.7341772151898733
+        },
+        {
+          "strategy": "mean",
+          "precision": 0.7158774373259053,
+          "recall": 0.7385057471264368,
+          "f1": 0.727015558698727
+        },
+        {
+          "strategy": "weighted-0.3",
+          "precision": 0.5855130784708249,
+          "recall": 0.8362068965517241,
+          "f1": 0.6887573964497041
+        },
+        {
+          "strategy": "weighted-0.5",
+          "precision": 0.7158774373259053,
+          "recall": 0.7385057471264368,
+          "f1": 0.727015558698727
+        },
+        {
+          "strategy": "weighted-0.7",
+          "precision": 0.8175438596491228,
+          "recall": 0.6695402298850575,
+          "f1": 0.7361769352290679
+        },
+        {
+          "strategy": "gate-uncertain",
+          "precision": 0.8175438596491228,
+          "recall": 0.6695402298850575,
+          "f1": 0.7361769352290679
+        }
+      ],
+      "bestStrategy": "rule-guided",
+      "bestF1": 0.7361769352290679
+    },
+    {
+      "label": "billiger-de-50cc-s28",
+      "anchoredFile": "billiger-de-50cc-pairwise-decision-anchored-seed-20261228-report.json",
+      "ruleGuidedFile": "billiger-de-50cc-pairwise-decision-rule-guided-seed-20261228-report.json",
+      "pairs": 4418,
+      "positives": 326,
+      "disagreement": {
+        "ruleOnly": 6,
+        "ruleOnlyTrue": 6,
+        "anchoredOnly": 244,
+        "anchoredOnlyTrue": 49,
+        "both": 253,
+        "bothTrue": 231
+      },
+      "strategies": [
+        {
+          "strategy": "anchored",
+          "precision": 0.5633802816901409,
+          "recall": 0.8588957055214724,
+          "f1": 0.6804374240583232
+        },
+        {
+          "strategy": "rule-guided",
+          "precision": 0.915057915057915,
+          "recall": 0.7269938650306749,
+          "f1": 0.8102564102564102
+        },
+        {
+          "strategy": "max",
+          "precision": 0.5685884691848907,
+          "recall": 0.8773006134969326,
+          "f1": 0.6899879372738239
+        },
+        {
+          "strategy": "min",
+          "precision": 0.9130434782608695,
+          "recall": 0.7085889570552147,
+          "f1": 0.7979274611398963
+        },
+        {
+          "strategy": "mean",
+          "precision": 0.7050938337801609,
+          "recall": 0.8067484662576687,
+          "f1": 0.7525035765379112
+        },
+        {
+          "strategy": "weighted-0.3",
+          "precision": 0.5857740585774058,
+          "recall": 0.8588957055214724,
+          "f1": 0.6965174129353234
+        },
+        {
+          "strategy": "weighted-0.5",
+          "precision": 0.7050938337801609,
+          "recall": 0.8067484662576687,
+          "f1": 0.7525035765379112
+        },
+        {
+          "strategy": "weighted-0.7",
+          "precision": 0.914396887159533,
+          "recall": 0.7208588957055214,
+          "f1": 0.8061749571183534
+        },
+        {
+          "strategy": "gate-uncertain",
+          "precision": 0.9140625,
+          "recall": 0.7177914110429447,
+          "f1": 0.8041237113402062
+        }
+      ],
+      "bestStrategy": "rule-guided",
+      "bestF1": 0.8102564102564102
+    },
+    {
+      "label": "wdc-products-50cc-unseen-s28",
+      "anchoredFile": "wdc-products-50cc-unseen-pairwise-decision-anchored-seed-20261228-report.json",
+      "ruleGuidedFile": "wdc-products-50cc-unseen-pairwise-decision-rule-guided-seed-20261228-report.json",
+      "pairs": 4500,
+      "positives": 500,
+      "disagreement": {
+        "ruleOnly": 2,
+        "ruleOnlyTrue": 2,
+        "anchoredOnly": 142,
+        "anchoredOnlyTrue": 99,
+        "both": 341,
+        "bothTrue": 326
+      },
+      "strategies": [
+        {
+          "strategy": "anchored",
+          "precision": 0.8799171842650103,
+          "recall": 0.85,
+          "f1": 0.8646998982706002
+        },
+        {
+          "strategy": "rule-guided",
+          "precision": 0.956268221574344,
+          "recall": 0.656,
+          "f1": 0.7781731909845789
+        },
+        {
+          "strategy": "max",
+          "precision": 0.8804123711340206,
+          "recall": 0.854,
+          "f1": 0.8670050761421318
+        },
+        {
+          "strategy": "min",
+          "precision": 0.9560117302052786,
+          "recall": 0.652,
+          "f1": 0.7752675386444708
+        },
+        {
+          "strategy": "mean",
+          "precision": 0.9116279069767442,
+          "recall": 0.784,
+          "f1": 0.843010752688172
+        },
+        {
+          "strategy": "weighted-0.3",
+          "precision": 0.8896103896103896,
+          "recall": 0.822,
+          "f1": 0.8544698544698545
+        },
+        {
+          "strategy": "weighted-0.5",
+          "precision": 0.9116279069767442,
+          "recall": 0.784,
+          "f1": 0.843010752688172
+        },
+        {
+          "strategy": "weighted-0.7",
+          "precision": 0.956268221574344,
+          "recall": 0.656,
+          "f1": 0.7781731909845789
+        },
+        {
+          "strategy": "gate-uncertain",
+          "precision": 0.956268221574344,
+          "recall": 0.656,
+          "f1": 0.7781731909845789
+        }
+      ],
+      "bestStrategy": "max",
+      "bestF1": 0.8670050761421318
+    }
+  ]
+}
