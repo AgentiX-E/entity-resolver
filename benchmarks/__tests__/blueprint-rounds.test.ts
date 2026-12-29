@@ -691,6 +691,16 @@ describe('runBlueprintRoundsArm', () => {
     expect(outcome.reading.costUSD).toBeGreaterThan(0.06);
   });
 
+  it('stamps the run with a UTC start time and prints it in the report', async () => {
+    stubRounds();
+    const outcome = await runBlueprintRoundsArm(LEFT, RIGHT, LABELLED, { ...OPTIONS });
+    expect(Number.isNaN(Date.parse(outcome.reading.generatedAt))).toBe(false);
+    expect(outcome.reading.generatedAt.endsWith('Z')).toBe(true);
+    expect(renderBlueprintRoundsMarkdown(outcome.reading)).toContain(
+      `generated at ${outcome.reading.generatedAt}`,
+    );
+  });
+
   it('rejects a non-positive or non-finite cost ceiling', async () => {
     stubRounds();
     for (const maxCostUSD of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {

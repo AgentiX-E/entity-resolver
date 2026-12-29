@@ -91,9 +91,10 @@ on:
         default: '50'
       blueprint_rounds_max_cost_usd:
         description: 'Hard USD spend ceiling of the two-round arm (estimated from the provider price list)'
+        default: '3.5'
       blueprint_rounds_token_budget:
         description: 'Hard token budget (prompt + completion) of the two-round arm'
-        default: '40000000'
+        default: '16000000'
       blueprint_rounds_concurrency:
         description: 'In-flight anchored decisions of the two-round arm'
         default: '12'

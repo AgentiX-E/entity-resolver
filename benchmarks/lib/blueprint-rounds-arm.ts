@@ -277,6 +277,8 @@ export interface BlueprintRoundsReading {
   readonly costUSD: number;
   readonly design1CostUSD: number;
   readonly stoppedForBudget: boolean;
+  /** UTC start time of this run, so a ledger can place the cost on a day. */
+  readonly generatedAt: string;
   readonly wallMs: number;
 }
 
@@ -988,6 +990,7 @@ export async function runBlueprintRoundsArm(
     }
   }
   const started = performance.now();
+  const generatedAt = new Date().toISOString();
   const provider = core.createLLMProvider({
     kind: providerKind,
     model,
@@ -1534,6 +1537,7 @@ export async function runBlueprintRoundsArm(
     design1CostUSD,
     stoppedForBudget:
       recordUsageRun.usage.stoppedForBudget || entityUsageRun.usage.stoppedForBudget,
+    generatedAt,
     wallMs: performance.now() - started,
   };
   return { reading, clusterOf: Array.from(finalOfRecord) };
@@ -1644,7 +1648,7 @@ export function renderBlueprintRoundsMarkdown(reading: BlueprintRoundsReading): 
       `identity card ${reading.anchoredPrompt.cardStyle} style; ` +
       `record-round pair dedupe ${reading.pairDedupe ? 'on (each unordered pair decided once)' : 'off (each list decided independently)'}; ` +
       `entity-round candidate lists rank by shared selective keys then by the maximum record-round BM25 score over member pairs (the paper's blocker-score tie-break); the token or cost budget stopped early: ${reading.stoppedForBudget ? 'yes' : 'no'}; ` +
-      `wall time ${(reading.wallMs / 1000).toFixed(1)} s.`,
+      `generated at ${reading.generatedAt}; wall time ${(reading.wallMs / 1000).toFixed(1)} s.`,
   );
   lines.push('');
   if (reading.recordMergeGates.length > 0) {
