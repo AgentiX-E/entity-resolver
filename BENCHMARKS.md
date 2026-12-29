@@ -6471,6 +6471,99 @@ skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
 arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 `8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
 
+### The cross-lingual prompt note recovers 3.32 F1 on en→de; swap generalizes to four boards but does not stack with the note (i163)
+
+i163 spends $5.864634 on thirteen cells: three full-board swap cells that
+test whether bidirectional scoring generalizes beyond en→de (de→en, random,
+20cc), two slices that compare `deepseek-v4-pro` with `deepseek-flash`, two
+slices and two full boards that test an opt-in cross-lingual prompt note, and
+two full boards that combine the note with swap. One product change ships:
+`LLMScorerConfig.crossLingual` appends one framing-neutral sentence to the
+pair prompt ("the two records may be written in different languages … a
+difference in language is neither a conflict nor evidence of a match").
+
+| Cell | Board | Setting | Pairs | P | R | F1 | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| SWFULL-DE | Billiger.de de 80cc/050un | rule-guided, bidirectional | 4,427 | 87.82 | 70.21 | 78.03 | $0.812332 |
+| SWFULL-ENDE | Billiger.de cross en→de | rule-guided, bidirectional | 4,427 | 85.31 | 71.98 | 78.08 | $0.784786 |
+| SWDEEN | Billiger.de cross de→en | rule-guided, bidirectional | 4,427 | 84.14 | 71.98 | 77.58 | $0.783661 |
+| SWRAND | Billiger.de cross random | rule-guided, bidirectional | 4,427 | 85.21 | 71.39 | 77.69 | $0.781147 |
+| SW20 | Billiger.de 20cc | rule-guided, bidirectional | 4,429 | 88.67 | 76.66 | 82.23 | $0.799277 |
+| XL-DE | Billiger.de de 80cc/050un | rule-guided + cross-lingual note | 4,427 | 87.64 | 66.96 | 75.92 | $0.440125 |
+| XL-ENDE | Billiger.de cross en→de | rule-guided + cross-lingual note | 4,427 | 86.26 | 66.67 | 75.21 | $0.426111 |
+| SWX-DE | Billiger.de de 80cc/050un | swap + note | 4,427 | 86.43 | 71.39 | 78.19 | $0.879495 |
+| SWX-ENDE | Billiger.de cross en→de | swap + note | 4,427 | 84.38 | 71.68 | 77.51 | $0.851020 |
+| PRO-DE | Billiger.de de slice (330) | `deepseek-v4-pro`, bidirectional | 495 | 79.41 | 71.05 | 75.00 | $0.363902 |
+| PRO-ENDE | Billiger.de cross en→de slice (330) | `deepseek-v4-pro`, bidirectional | 495 | 79.41 | 71.05 | 75.00 | $0.354010 |
+
+- **Swap generalizes as a small, positive mean shift; only en→de clears the
+  full-board CI.** New full-board cells: de→en forward/swapped/mean
+  75.17/75.59/**77.58** (mean−forward **+2.42 [0.41, 4.67]**), random
+  75.04/76.79/**77.69** (+2.65 [0.48, 5.01]), 20cc (4,429 pairs)
+  81.34/80.44/**82.23** (+0.89 [−0.81, 2.54]). Against the i160/i161
+  forward-only cells the mean is +2.00 [−0.23, 4.35] (de→en), +1.68
+  [−1.01, 4.32] (random) and +0.83 [−0.91, 2.65] (20cc). Every board's mean
+  is above its forward score, but the 20cc board — highest prevalence, no
+  cross-language pairs — gains least, which is the same direction as en→de
+  (+6.19) and de (+2.18): the mean pays where position and language order
+  move the verdict.
+- **The cross-lingual note is a cheap (1x) fix for en→de.** Slices:
+  de 78.26 → 80.00 (+1.74 [−2.69, 7.31]), en→de 78.26 → 81.16 (+2.90
+  [−4.46, 10.19]). Full board: de 75.85 → 75.92 (+0.07 [−2.26, 2.16]),
+  **en→de 71.89 → 75.21 (+3.32 [0.67, 5.66])** at $0.426111, i.e. half the
+  cost of a swap pair and a significant gain. The note changes no other
+  part of the prompt; it states that a language difference is neither a
+  conflict nor evidence of a match, which is the rule-guided discipline
+  applied to the language attribute.
+- **The two fixes do not stack.** swap + note reads 78.19 on de (+0.16
+  [−1.67, 1.98] vs swap mean) and 77.51 on en→de (−0.57 [−2.37, 1.08]).
+  Both act on the same directional asymmetry: the note lifts the forward
+  direction toward the swapped one, and the swapped call already supplies
+  it. Swap-only remains the best en→de reading (78.08) and the note-only
+  reading (75.21) is the cheapest way to recover most of the loss.
+- **Threshold placement is not the mechanism.** Per the cross-script
+  calibration account (arXiv:2610.31407), a language-shift loss could be a
+  criterion-placement error recoverable by a lower cut. On the full en→de
+  board the forward score is flat from 0.05 to 0.50 (73.40 at every cut;
+  precision 85.5 / recall 64.3), so lowering the cut buys no F1: the loss
+  is discrimination, not calibration. This is why the fix has to be in the
+  prompt (or the score), not in the threshold.
+- **`deepseek-v4-pro` is not the stronger judge here.** On the same
+  495-pair slices with swap, v4-pro reads 75.00 on both de and en→de
+  (precision 79.41 / recall 71.05; per-direction de 75.76/73.24, en→de
+  69.70/74.29) at ~$0.36 per slice, while `deepseek-flash` reads 80.00 and
+  77.92 at ~$0.09 — 4x cheaper and 2.9–5.0 F1 stronger. v4-pro's near
+  identical verdicts across the two boards (487/495 decisions equal) fit
+  the Billiger.de paper's note that zero-shot LLM runs are largely
+  language-insensitive; on this benchmark that becomes lower discrimination.
+- **A workflow wiring bug and its fix.** The first two cross-lingual
+  dispatches appended `--blueprint-rounds-pairwise-cross-lingual` without
+  its `=1` value; the CLI parser reads only `--flag=value`, so those two
+  cells ran as plain rule-guided (kept as the 495-pair slice controls at
+  $0.089 total) and the report's `crossLingual` field read `false`.
+  `db3df1c` forwards `=1` and the workflow test pins the exact line.
+
+**Product.** `LLMScorerConfig.crossLingual` (single-pair and batched
+prompts, all styles; composes with `bidirectional`), the benchmark arm's
+`crossLingual` option/reading field, CLI toggle
+`--blueprint-rounds-pairwise-cross-lingual`, workflow variants
+`pairwise-rule-guided-crosslingual` and `pairwise-rule-guided-swap-xling`
+(25 inputs). Tests: bench 51 files / 638 tests, product 254 files / 5,412
+passed / 3 skipped; coverage all files 98.76% statements / 96.55% branches /
+98.93% functions, `scorer.ts` 100/100/100/100, `providers.ts`
+99.59/97.41/100; lint 0 errors (39 warnings); typecheck, bench typecheck
+and prettier clean.
+
+Reports:
+`benchmarks/output/billiger-de-cross-{deen,random}-pairwise-decision-rule-guided-swap-seed-20261230-report.{json,md}`,
+`benchmarks/output/billiger-de-20cc-pairwise-decision-rule-guided-swap-seed-20261230-report.{json,md}`,
+`benchmarks/output/billiger-de{,-cross-ende-}-pairwise-decision-rule-guided-{crosslingual,swap-xling}-seed-20261230-report.{json,md}`,
+`benchmarks/output/billiger-de{,-cross-ende-}-pairwise-decision-v4pro-swap-seed-20261230-slice330-report.{json,md}`,
+`benchmarks/output/billiger-de{,-cross-ende-}-pairwise-decision-rule-guided-seed-20261230-slice330-report.{json,md}`.
+Commits: `63ccc4a`, `db3df1c`, `8396f25`, plus this report commit. Costs:
+this round $5.864634, today GMT+8 $9.538041, ledger 123 reports /
+$123.766815.
+
 ### Order-swapped scoring fixes the en→de gap on the full board, and a frozen card confirms the loss is directional (i162)
 
 i162 spends $2.874 on five full-board cells: three frozen-card anchored cells
