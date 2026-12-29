@@ -6530,11 +6530,12 @@ The anchored cells each carry their own design call ($0.001766–$0.011013).
   shift of 0.77 — language-insensitive, and 3.7–7.0 above our rule-guided
   cells. GPT-5.2 simple: 68.42 / 69.84 / 67.98 / 68.93 / 69.68, below our
   rule-guided on every variant. Best supervised: XLM-R 58.01 / 53.21 /
-  52.43 / 58.32 / 56.58; every supervised matcher loses 2.4–7.7 F1 on the
-  mixed variants (wordcooc 10.5, roberta 7.7, hiergat 7.4, ditto 6.4,
-  r-supcon 5.8, xlmr 5.6, magellan 3.0). Our rule-guided beats the best
-  supervised model on every variant by ≥13.6 F1 (71.89 against XLM-R's
-  best 58.32); our worst anchored draw (51.05) is below XLM-R's de→de.
+  52.43 / 58.32 / 56.58; every supervised matcher's worst mixed
+  variant loses 3.0–10.5 F1 (wordcooc 10.5, roberta 7.7, hiergat 7.4,
+  ditto 6.4, r-supcon 5.8, xlmr 5.6, magellan 3.0). Our rule-guided beats
+  the best supervised model on every variant by 16.9–22.4 F1 (71.89
+  against XLM-R's 52.43 on en→de); our worst anchored draw (51.05) is
+  below XLM-R's de→de.
 - **Mechanism.** en→de drops both recall (65.78 → 62.24) and precision
   (89.56 → 85.08): the model is not merely more conservative, it is wrong
   more often in both directions. de→en and en→en are within noise, so the
