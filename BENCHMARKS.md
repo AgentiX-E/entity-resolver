@@ -6471,6 +6471,72 @@ skip/keep, low-coverage fixture, board labels), `workflow-inputs.test.ts` 5
 arm 99.85% statements / 99.26% branches / 100% functions / 100% lines. Commits:
 `8c44f4e`, `653f929`, `7195c47`, `15dbc7a`.
 
+### Order-swapped scoring fixes the en→de gap on the full board, and a frozen card confirms the loss is directional (i162)
+
+i162 spends $2.874 on five full-board cells: three frozen-card anchored cells
+(the same 730-character de→de card reused on de→de, en→de and en→en; no
+design call) and two rule-guided bidirectional cells on the full 4,427-pair
+boards (de, en→de). The i161 swap cells were 495-pair slices with ±10-point
+CIs; the full board removes that limit.
+
+| Cell | Board | Setting | Pairs | P | R | F1 | Cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| FCARD-DE | Billiger.de de 80cc/050un | anchored, frozen 730-char card | 4,427 | 53.75 | 84.66 | 65.75 | $0.439365 |
+| FCARD-ENDE | Billiger.de cross en→de | anchored, frozen 730-char card | 4,427 | 50.00 | 84.66 | 62.87 | $0.426233 |
+| FCARD-ENEN | Billiger.de cross en→en | anchored, frozen 730-char card | 4,427 | 55.51 | 81.71 | 66.11 | $0.411400 |
+| SWFULL-DE | Billiger.de de 80cc/050un | rule-guided, bidirectional | 4,427 | 87.82 | 70.21 | 78.03 | $0.812332 |
+| SWFULL-ENDE | Billiger.de cross en→de | rule-guided, bidirectional | 4,427 | 85.31 | 71.98 | 78.08 | $0.784786 |
+
+- **The frozen card isolates the language effect.** All three cells used the
+  i159 730-character de→de card verbatim (`identityCardSource: frozen`,
+  design cost $0, 4,427 calls each). Under a fixed card: de→de 65.75,
+  **en→de 62.87 (Δ −2.88, CI [−4.89, −0.98])**, en→en 66.11 (Δ +0.36, CI
+  [−1.74, 2.38]). The en→de loss is a property of the direction, not of a
+  card draw, and it reproduces the rule-guided direction (−3.96, i160)
+  under a completely different prompt.
+- **On the full board, swap scoring closes the gap.** Per-pair components
+  on the same run: de forward 75.98 / swapped 76.25 / mean **78.03**; en→de
+  forward 73.40 / swapped 77.48 / mean **78.08**. Paired bootstrap (1,000
+  resamples): en→de swapped−forward **+4.08 [0.99, 7.34]**, mean−forward
+  **+4.68 [2.53, 7.16]**; de swapped−forward +0.27 [−2.79, 3.21],
+  mean−forward +2.05 [−0.08, 4.42]. Against the i160 forward-only cells
+  the mean is +2.18 [−0.34, 4.82] on de and **+6.19 [3.68, 8.84]** on
+  en→de. After averaging, en→de (78.08) is no longer below de (78.03).
+- **Mechanism: the swapped call is the de→en direction.** In the en→de
+  board the pair is (English left, German right); swapping gives (German
+  left, English right), which i160 measured as non-lossy (de→en −0.27
+  [−2.75, 2.08]). The mean of a lossy direction and its non-lossy reverse
+  recovers most of the loss. That also explains why the i161 495-pair
+  slice (underpowered at ±10) could not see it, and why the gain is
+  direction-specific: on de→de the swap buys no significant gain (+2.05,
+  CI includes 0 at −0.08).
+- **This narrows the GPT-5.2 gap to ~1.6 / 0.8 F1.** GPT-5.2 rule-guided
+  reads 79.59 (de) and 78.87 (en→de) in the published table; our
+  bidirectional mean reads 78.03 and 78.08 at 2x calls ($0.183/1k pairs
+  vs $0.090 single-order). The 0.5 cut is unchanged; the score sweep stays
+  flat 0.1–0.5 (78.27 / 78.39 / 78.03 de; 78.55 / 77.97 / 78.08 en→de), so
+  the gain is not a threshold artefact.
+- **Product decision.** `bidirectional` stays opt-in (default false); the
+  documented recommendation is now: use it for a language-mixed or
+  cross-language corpus, and keep single-order where the corpus is
+  monolingual and cost-sensitive. Frozen-card support is benchmark-side
+  only (`--blueprint-rounds-pairwise-card-file`), the card file lives at
+  `benchmarks/cards/billiger-de-identity-card.txt`.
+
+**Code.** `PairwiseDecisionArmOptions.identityCard` (skips the design call,
+`identityCardSource: 'design' | 'frozen'`, rejects an empty card),
+`readPairwiseCardFile`, CLI flag `--blueprint-rounds-pairwise-card-file`,
+workflow variant `pairwise-anchored-frozen` (25 inputs). Tests: bench 51
+files / 635 tests (three new: frozen card skips the design call, empty card
+rejected, card file parse/read/empty/ENOENT); lint 0 errors (39 warnings);
+typecheck, bench typecheck and prettier clean.
+
+Reports:
+`benchmarks/output/billiger-de-{,-cross-ende-,cross-enen-}pairwise-decision-anchored-frozen-seed-20261228-report.{json,md}`,
+`benchmarks/output/billiger-de-{,-cross-ende-}pairwise-decision-rule-guided-swap-seed-20261230-report.{json,md}`.
+Commits: `3ac8fff` plus this report commit. Costs: this round $2.874116,
+today GMT+8 $3.673407, ledger 113 reports / $117.902181.
+
 ### Bidirectional pair scoring breaks even, DeepSeek V4 thinking loses 9.13 F1, and the 20cc board completes (i161)
 
 i161 spends $0.799291 on six cells: two slices that test two prompt-scoring
