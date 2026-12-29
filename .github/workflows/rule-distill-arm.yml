@@ -26,6 +26,7 @@ on:
           - 'wdc-products-20cc'
           - 'wdc-products-multi'
           - 'wdc-block-m'
+          - 'billiger-de'
           - 'all'
         default: 'tgtm'
       rule_distill_provider:
@@ -472,7 +473,7 @@ jobs:
           retention-days: 7
 
   wdc-block-blueprint-rounds:
-    if: (github.event.inputs.board == 'wdc-block-s' || github.event.inputs.board == 'wdc-products' || github.event.inputs.board == 'wdc-products-50cc' || github.event.inputs.board == 'wdc-products-20cc' || github.event.inputs.board == 'wdc-products-multi' || github.event.inputs.board == 'wdc-block-m') && github.event.inputs.blueprint_rounds == '1'
+    if: (github.event.inputs.board == 'wdc-block-s' || github.event.inputs.board == 'wdc-products' || github.event.inputs.board == 'wdc-products-50cc' || github.event.inputs.board == 'wdc-products-20cc' || github.event.inputs.board == 'wdc-products-multi' || github.event.inputs.board == 'wdc-block-m' || github.event.inputs.board == 'billiger-de') && github.event.inputs.blueprint_rounds == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -518,6 +519,10 @@ jobs:
         if: github.event.inputs.board == 'wdc-block-m'
         run: python3 benchmarks/datasets/wdc-block-m/prepare.py
 
+      - name: Download the pinned Billiger.de Products split
+        if: github.event.inputs.board == 'billiger-de'
+        run: python3 benchmarks/datasets/billiger-de/prepare.py
+
       - name: Run the two-round Blueprint execution arm on WDC Block small
         run: |
           set -euo pipefail
@@ -528,6 +533,7 @@ jobs:
             wdc-products-20cc) DATASET=wdc-products-20cc ;;
             wdc-products-multi) DATASET=wdc-products-multi ;;
             wdc-block-m) DATASET=wdc-block-m ;;
+            billiger-de) DATASET=billiger-de ;;
             *) DATASET=wdc-block-s ;;
           esac
           ENTITY_ROUND=1

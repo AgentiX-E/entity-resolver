@@ -21,6 +21,7 @@ const ROUNDS_BOARDS = [
   'wdc-products-20cc',
   'wdc-products-multi',
   'wdc-block-m',
+  'billiger-de',
 ] as const;
 
 function boardOptions(text: string): string[] {
@@ -55,6 +56,7 @@ describe('rule-distill-arm dispatch inputs', () => {
       'wdc-products-20cc',
       'wdc-products-multi',
       'wdc-block-m',
+      'billiger-de',
     ] as const) {
       expect(workflow).toContain(`${board}) DATASET=${board} ;;`);
     }
@@ -70,6 +72,11 @@ describe('rule-distill-arm dispatch inputs', () => {
     expect(workflow).toContain(
       'if [ "${BLUEPRINT_ROUNDS_BOARD}" = "wdc-block-m" ]; then EXTRA+=(--blueprint-rounds-include-labelled-records=1); fi',
     );
+  });
+
+  it('downloads the Billiger.de split only for that board', () => {
+    expect(workflow).toContain("if: github.event.inputs.board == 'billiger-de'");
+    expect(workflow).toContain('python3 benchmarks/datasets/billiger-de/prepare.py');
   });
 
   it('exposes the entity-round gate input and forwards it to the arm', () => {

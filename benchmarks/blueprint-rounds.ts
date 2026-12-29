@@ -11,8 +11,9 @@
  * Usage:
  *   node --import tsx benchmarks/blueprint-rounds.ts --blueprint-rounds=1
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseBilligerBoardGzip } from './lib/billiger-board.js';
 import { loadCsvViaPython } from './lib/csv.js';
 import {
   renderBlueprintRoundsMarkdown,
@@ -51,7 +52,11 @@ export const ROUNDS_DATASET_KINDS: readonly RoundsDatasetKind[] = [
   'wdc-products-50cc',
   'wdc-products-20cc',
   'wdc-products-multi',
+  'billiger-de',
 ];
+
+/** Gzipped JSON-lines split of the Billiger.de Products benchmark (de, 80cc/050un). */
+export const BILLIGER_TEST_FILE = 'products80cc20rnd050un_gs.json.gz';
 
 /** Files of the multi-class (dedupe) formulation of WDC Products. */
 export const MULTI_CLASS_BOARD_FILES = {
@@ -380,6 +385,13 @@ async function main(): Promise<void> {
     right = board.right;
     labelledPairs = board.pairs;
     pairsFile = MULTI_CLASS_BOARD_FILES.positives;
+  } else if (dataset === 'billiger-de') {
+    const file = BILLIGER_TEST_FILE;
+    const board = parseBilligerBoardGzip(readFileSync(resolve(datasetDir, file)));
+    left = board.left;
+    right = board.right;
+    labelledPairs = board.pairs;
+    pairsFile = file;
   } else {
     const layout = roundsDatasetLayout(dataset);
     left = loadCsvViaPython(resolve(datasetDir, layout.leftFile), 'utf-8');

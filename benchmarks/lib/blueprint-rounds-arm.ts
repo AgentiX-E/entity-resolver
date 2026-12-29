@@ -60,7 +60,8 @@ export type RoundsDatasetKind =
   | 'wdc-products'
   | 'wdc-products-50cc'
   | 'wdc-products-20cc'
-  | 'wdc-products-multi';
+  | 'wdc-products-multi'
+  | 'billiger-de';
 
 export interface BlueprintRoundsArmOptions {
   readonly apiKey: string;
@@ -1717,6 +1718,8 @@ export function roundsDatasetLabel(dataset: RoundsDatasetKind): string {
       return 'WDC Products multi-class';
     case 'wdc-block-m':
       return 'WDC Block medium';
+    case 'billiger-de':
+      return 'Billiger.de Products (de, 80cc/050un)';
     default:
       return 'WDC Block small';
   }
