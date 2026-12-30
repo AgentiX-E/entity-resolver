@@ -555,7 +555,7 @@ When you score one record pair per call — the shape the WDC Products and
 Billiger.de benchmarks use — four options change the reading. Each number
 below is a full-board measurement (4,427 labelled pairs, Billiger.de
 80cc/050un, `deepseek-chat` at temperature 0), not an assumption; the
-benchmark log in [`BENCHMARKS.md`](../../BENCHMARKS.md) holds the reports.
+benchmark log in the repository's `BENCHMARKS.md` holds the reports.
 
 | Option                       | Reading                                                       | What it costs              |
 | ---------------------------- | ------------------------------------------------------------- | -------------------------- |
