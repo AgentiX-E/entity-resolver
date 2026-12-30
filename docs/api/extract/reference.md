@@ -2,7 +2,7 @@
 
 ### PatternRegistry
 
-Defined in: [extract/pattern/pattern-registry.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L54)
+Defined in: [extract/pattern/pattern-registry.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L54)
 
 PatternRegistry — Central registry for field-type → matcher mappings.
 
@@ -32,7 +32,7 @@ new PatternRegistry(): PatternRegistry;
 get size(): number;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:128](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L128)
+Defined in: [extract/pattern/pattern-registry.ts:128](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L128)
 
 Number of registered matchers.
 
@@ -52,7 +52,7 @@ register(
 ): void;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L61)
+Defined in: [extract/pattern/pattern-registry.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L61)
 
 Register a pattern matcher for a field type.
 Higher priority matchers are tried first during ambiguous extractions.
@@ -75,7 +75,7 @@ Higher priority matchers are tried first during ambiguous extractions.
 has(fieldType): boolean;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L75)
+Defined in: [extract/pattern/pattern-registry.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L75)
 
 Check whether a matcher is registered for the given field type.
 
@@ -95,7 +95,7 @@ Check whether a matcher is registered for the given field type.
 get(fieldType): PatternMatcher | undefined;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L82)
+Defined in: [extract/pattern/pattern-registry.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L82)
 
 Get the registered matcher for a field type, or undefined.
 
@@ -115,7 +115,7 @@ Get the registered matcher for a field type, or undefined.
 extract(fieldType, text): PatternMatch | null;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:90](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L90)
+Defined in: [extract/pattern/pattern-registry.ts:90](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L90)
 
 Attempt to extract a value from text using the registered matcher.
 Returns the best match (highest confidence) or null if no match.
@@ -137,7 +137,7 @@ Returns the best match (highest confidence) or null if no match.
 extractAll(text): Map<string, PatternMatch>;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:107](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L107)
+Defined in: [extract/pattern/pattern-registry.ts:107](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L107)
 
 Extract values for all registered field types from the given text.
 Returns a map of fieldType → best match.
@@ -158,7 +158,7 @@ Returns a map of fieldType → best match.
 getRegisteredTypes(): string[];
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:121](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L121)
+Defined in: [extract/pattern/pattern-registry.ts:121](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L121)
 
 List all registered field types.
 
@@ -172,7 +172,7 @@ List all registered field types.
 clear(): void;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:135](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L135)
+Defined in: [extract/pattern/pattern-registry.ts:135](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L135)
 
 Remove all registered matchers (useful for testing).
 
@@ -184,7 +184,7 @@ Remove all registered matchers (useful for testing).
 
 ### LLMProviderError
 
-Defined in: [llm/providers.ts:138](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L138)
+Defined in: [llm/providers.ts:138](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L138)
 
 Thrown for transport and protocol failures.
 
@@ -205,7 +205,7 @@ new LLMProviderError(
 ): LLMProviderError;
 ```
 
-Defined in: [llm/providers.ts:144](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L144)
+Defined in: [llm/providers.ts:144](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L144)
 
 ###### Parameters
 
@@ -232,7 +232,7 @@ Defined in: [llm/providers.ts:144](https://github.com/AgentiX-E/entity-resolver/
 readonly status: number;
 ```
 
-Defined in: [llm/providers.ts:139](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L139)
+Defined in: [llm/providers.ts:139](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L139)
 
 ##### retryable
 
@@ -240,7 +240,7 @@ Defined in: [llm/providers.ts:139](https://github.com/AgentiX-E/entity-resolver/
 readonly retryable: boolean;
 ```
 
-Defined in: [llm/providers.ts:140](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L140)
+Defined in: [llm/providers.ts:140](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L140)
 
 ##### retryAfterMs?
 
@@ -248,7 +248,7 @@ Defined in: [llm/providers.ts:140](https://github.com/AgentiX-E/entity-resolver/
 readonly retryAfterMs?: number;
 ```
 
-Defined in: [llm/providers.ts:142](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L142)
+Defined in: [llm/providers.ts:142](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L142)
 
 Server-requested wait before the next attempt, when the response named one.
 
@@ -256,7 +256,7 @@ Server-requested wait before the next attempt, when the response named one.
 
 ### IntentDefinition
 
-Defined in: [extract/context/intent-context.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L26)
+Defined in: [extract/context/intent-context.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L26)
 
 A single intent definition.
 
@@ -268,7 +268,7 @@ A single intent definition.
 name: string;
 ```
 
-Defined in: [extract/context/intent-context.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L28)
+Defined in: [extract/context/intent-context.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L28)
 
 Intent name (e.g. "alarm", "reminder", "schedule")
 
@@ -278,7 +278,7 @@ Intent name (e.g. "alarm", "reminder", "schedule")
 fields: IntentField[];
 ```
 
-Defined in: [extract/context/intent-context.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L30)
+Defined in: [extract/context/intent-context.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L30)
 
 Fields relevant to this intent, in priority order
 
@@ -288,7 +288,7 @@ Fields relevant to this intent, in priority order
 synonyms?: string[];
 ```
 
-Defined in: [extract/context/intent-context.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L32)
+Defined in: [extract/context/intent-context.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L32)
 
 Synonyms for this intent (used for fuzzy matching)
 
@@ -298,7 +298,7 @@ Synonyms for this intent (used for fuzzy matching)
 defaults?: Record<string, unknown>;
 ```
 
-Defined in: [extract/context/intent-context.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L34)
+Defined in: [extract/context/intent-context.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L34)
 
 Default field values when not found in text
 
@@ -306,7 +306,7 @@ Default field values when not found in text
 
 ### IntentField
 
-Defined in: [extract/context/intent-context.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L37)
+Defined in: [extract/context/intent-context.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L37)
 
 #### Properties
 
@@ -316,7 +316,7 @@ Defined in: [extract/context/intent-context.ts:37](https://github.com/AgentiX-E/
 name: string;
 ```
 
-Defined in: [extract/context/intent-context.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L39)
+Defined in: [extract/context/intent-context.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L39)
 
 Field name (matches schema field name)
 
@@ -326,7 +326,7 @@ Field name (matches schema field name)
 type: string;
 ```
 
-Defined in: [extract/context/intent-context.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L41)
+Defined in: [extract/context/intent-context.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L41)
 
 Expected type hint
 
@@ -336,7 +336,7 @@ Expected type hint
 boost: number;
 ```
 
-Defined in: [extract/context/intent-context.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L43)
+Defined in: [extract/context/intent-context.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L43)
 
 Confidence boost [0, 1] applied to pattern matches
 
@@ -346,7 +346,7 @@ Confidence boost [0, 1] applied to pattern matches
 required?: boolean;
 ```
 
-Defined in: [extract/context/intent-context.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L45)
+Defined in: [extract/context/intent-context.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L45)
 
 Is this field required for the intent to be valid?
 
@@ -356,7 +356,7 @@ Is this field required for the intent to be valid?
 synonyms?: string[];
 ```
 
-Defined in: [extract/context/intent-context.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L47)
+Defined in: [extract/context/intent-context.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L47)
 
 Synonyms for field name (e.g. "time" ↔ "when", "at")
 
@@ -366,7 +366,7 @@ Synonyms for field name (e.g. "time" ↔ "when", "at")
 description?: string;
 ```
 
-Defined in: [extract/context/intent-context.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L49)
+Defined in: [extract/context/intent-context.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L49)
 
 Field description for LLM-enabled extraction (I16)
 
@@ -374,7 +374,7 @@ Field description for LLM-enabled extraction (I16)
 
 ### IntentContextResult
 
-Defined in: [extract/context/intent-context.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L55)
+Defined in: [extract/context/intent-context.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L55)
 
 Result of applying intent context to extraction.
 
@@ -386,7 +386,7 @@ Result of applying intent context to extraction.
 intentName: string;
 ```
 
-Defined in: [extract/context/intent-context.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L57)
+Defined in: [extract/context/intent-context.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L57)
 
 Intent name that was matched
 
@@ -396,7 +396,7 @@ Intent name that was matched
 prioritizedFields: FieldDescriptor[];
 ```
 
-Defined in: [extract/context/intent-context.ts:59](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L59)
+Defined in: [extract/context/intent-context.ts:59](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L59)
 
 Fields sorted by intent priority
 
@@ -406,7 +406,7 @@ Fields sorted by intent priority
 boosts: Record<string, number>;
 ```
 
-Defined in: [extract/context/intent-context.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L61)
+Defined in: [extract/context/intent-context.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L61)
 
 Confidence boost per field name
 
@@ -416,7 +416,7 @@ Confidence boost per field name
 defaults: Record<string, unknown>;
 ```
 
-Defined in: [extract/context/intent-context.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L63)
+Defined in: [extract/context/intent-context.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L63)
 
 Default values per field name
 
@@ -426,7 +426,7 @@ Default values per field name
 requiredFields: string[];
 ```
 
-Defined in: [extract/context/intent-context.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L65)
+Defined in: [extract/context/intent-context.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L65)
 
 Required fields that must be present
 
@@ -434,7 +434,7 @@ Required fields that must be present
 
 ### ExtractionContext
 
-Defined in: [extract/context/slot-inheritance.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L29)
+Defined in: [extract/context/slot-inheritance.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L29)
 
 Previous turn's extraction context.
 
@@ -446,7 +446,7 @@ Previous turn's extraction context.
 values: Record<string, unknown>;
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L31)
+Defined in: [extract/context/slot-inheritance.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L31)
 
 Extracted values from the previous turn
 
@@ -456,7 +456,7 @@ Extracted values from the previous turn
 confidence: Record<string, number>;
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L33)
+Defined in: [extract/context/slot-inheritance.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L33)
 
 Confidence scores from the previous turn
 
@@ -466,7 +466,7 @@ Confidence scores from the previous turn
 provenance: Record<string, "pattern" | "onnx" | "llm">;
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L35)
+Defined in: [extract/context/slot-inheritance.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L35)
 
 Provenance per field
 
@@ -476,7 +476,7 @@ Provenance per field
 intentName?: string;
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L37)
+Defined in: [extract/context/slot-inheritance.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L37)
 
 The intent from the previous turn (optional)
 
@@ -486,7 +486,7 @@ The intent from the previous turn (optional)
 normalizedText?: string;
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L39)
+Defined in: [extract/context/slot-inheritance.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L39)
 
 Normalized text from previous turn (optional)
 
@@ -494,7 +494,7 @@ Normalized text from previous turn (optional)
 
 ### InheritResult
 
-Defined in: [extract/context/slot-inheritance.ts:114](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L114)
+Defined in: [extract/context/slot-inheritance.ts:114](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L114)
 
 #### Properties
 
@@ -504,7 +504,7 @@ Defined in: [extract/context/slot-inheritance.ts:114](https://github.com/AgentiX
 values: Record<string, unknown>;
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:116](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L116)
+Defined in: [extract/context/slot-inheritance.ts:116](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L116)
 
 Merged values (previous + new, with conflicts resolved)
 
@@ -514,7 +514,7 @@ Merged values (previous + new, with conflicts resolved)
 inheritedFields: string[];
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:118](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L118)
+Defined in: [extract/context/slot-inheritance.ts:118](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L118)
 
 Which fields came from inheritance (not new extraction)
 
@@ -524,7 +524,7 @@ Which fields came from inheritance (not new extraction)
 modifiedFields: string[];
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:120](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L120)
+Defined in: [extract/context/slot-inheritance.ts:120](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L120)
 
 Which fields were modified by this turn
 
@@ -534,7 +534,7 @@ Which fields were modified by this turn
 canceled: boolean;
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:122](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L122)
+Defined in: [extract/context/slot-inheritance.ts:122](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L122)
 
 Whether the user canceled the action
 
@@ -542,7 +542,7 @@ Whether the user canceled the action
 
 ### BatchProviderOptions
 
-Defined in: [extract/document/batching.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/batching.ts#L30)
+Defined in: [extract/document/batching.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/batching.ts#L30)
 
 #### Properties
 
@@ -552,7 +552,7 @@ Defined in: [extract/document/batching.ts:30](https://github.com/AgentiX-E/entit
 readonly provider: LLMProvider;
 ```
 
-Defined in: [extract/document/batching.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/batching.ts#L32)
+Defined in: [extract/document/batching.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/batching.ts#L32)
 
 The provider that actually answers.
 
@@ -562,7 +562,7 @@ The provider that actually answers.
 readonly maxBatch?: number;
 ```
 
-Defined in: [extract/document/batching.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/batching.ts#L34)
+Defined in: [extract/document/batching.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/batching.ts#L34)
 
 Documents merged into one call. Default 4; below 2 the decorator is inert.
 
@@ -572,7 +572,7 @@ Documents merged into one call. Default 4; below 2 the decorator is inert.
 readonly flushMs?: number;
 ```
 
-Defined in: [extract/document/batching.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/batching.ts#L40)
+Defined in: [extract/document/batching.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/batching.ts#L40)
 
 How long a partial batch waits for company, in milliseconds. Default 0 —
 enough to collect the requests a `Promise.all` files in the same tick, and no
@@ -582,7 +582,7 @@ longer than a caller would notice.
 
 ### BatchingProvider
 
-Defined in: [extract/document/batching.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/batching.ts#L43)
+Defined in: [extract/document/batching.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/batching.ts#L43)
 
 #### Extends
 
@@ -596,7 +596,7 @@ Defined in: [extract/document/batching.ts:43](https://github.com/AgentiX-E/entit
 readonly pending: number;
 ```
 
-Defined in: [extract/document/batching.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/batching.ts#L45)
+Defined in: [extract/document/batching.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/batching.ts#L45)
 
 Requests waiting for a batch to form.
 
@@ -606,7 +606,7 @@ Requests waiting for a batch to form.
 readonly id: string;
 ```
 
-Defined in: [llm/providers.ts:112](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L112)
+Defined in: [llm/providers.ts:112](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L112)
 
 Stable identifier used in provenance and reports.
 
@@ -620,7 +620,7 @@ Stable identifier used in provenance and reports.
 readonly model: string;
 ```
 
-Defined in: [llm/providers.ts:113](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L113)
+Defined in: [llm/providers.ts:113](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L113)
 
 ###### Inherited from
 
@@ -634,7 +634,7 @@ Defined in: [llm/providers.ts:113](https://github.com/AgentiX-E/entity-resolver/
 complete(request): Promise<LLMResponse>;
 ```
 
-Defined in: [llm/providers.ts:114](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L114)
+Defined in: [llm/providers.ts:114](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L114)
 
 ###### Parameters
 
@@ -654,7 +654,7 @@ Defined in: [llm/providers.ts:114](https://github.com/AgentiX-E/entity-resolver/
 
 ### Candidate
 
-Defined in: [extract/document/candidates.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L28)
+Defined in: [extract/document/candidates.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L28)
 
 #### Properties
 
@@ -664,7 +664,7 @@ Defined in: [extract/document/candidates.ts:28](https://github.com/AgentiX-E/ent
 readonly value: string;
 ```
 
-Defined in: [extract/document/candidates.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L29)
+Defined in: [extract/document/candidates.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L29)
 
 ##### raw
 
@@ -672,7 +672,7 @@ Defined in: [extract/document/candidates.ts:29](https://github.com/AgentiX-E/ent
 readonly raw: string;
 ```
 
-Defined in: [extract/document/candidates.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L30)
+Defined in: [extract/document/candidates.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L30)
 
 ##### charStart
 
@@ -680,7 +680,7 @@ Defined in: [extract/document/candidates.ts:30](https://github.com/AgentiX-E/ent
 readonly charStart: number;
 ```
 
-Defined in: [extract/document/candidates.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L31)
+Defined in: [extract/document/candidates.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L31)
 
 ##### charEnd
 
@@ -688,7 +688,7 @@ Defined in: [extract/document/candidates.ts:31](https://github.com/AgentiX-E/ent
 readonly charEnd: number;
 ```
 
-Defined in: [extract/document/candidates.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L32)
+Defined in: [extract/document/candidates.ts:32](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L32)
 
 ##### confidence
 
@@ -696,7 +696,7 @@ Defined in: [extract/document/candidates.ts:32](https://github.com/AgentiX-E/ent
 readonly confidence: number;
 ```
 
-Defined in: [extract/document/candidates.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L33)
+Defined in: [extract/document/candidates.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L33)
 
 ##### extractor
 
@@ -704,7 +704,7 @@ Defined in: [extract/document/candidates.ts:33](https://github.com/AgentiX-E/ent
 readonly extractor: string;
 ```
 
-Defined in: [extract/document/candidates.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L34)
+Defined in: [extract/document/candidates.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L34)
 
 ##### evidence
 
@@ -712,7 +712,7 @@ Defined in: [extract/document/candidates.ts:34](https://github.com/AgentiX-E/ent
 readonly evidence: string;
 ```
 
-Defined in: [extract/document/candidates.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L35)
+Defined in: [extract/document/candidates.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L35)
 
 ##### fallback?
 
@@ -720,7 +720,7 @@ Defined in: [extract/document/candidates.ts:35](https://github.com/AgentiX-E/ent
 readonly fallback?: true;
 ```
 
-Defined in: [extract/document/candidates.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L41)
+Defined in: [extract/document/candidates.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L41)
 
 True for a value that is only an inference, such as an organization read
 from an email domain. The finalizer uses it only when no other candidate
@@ -730,7 +730,7 @@ or model answer names the field.
 
 ### PageInput
 
-Defined in: [extract/document/chunker.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L20)
+Defined in: [extract/document/chunker.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L20)
 
 #### Properties
 
@@ -740,7 +740,7 @@ Defined in: [extract/document/chunker.ts:20](https://github.com/AgentiX-E/entity
 readonly page: number;
 ```
 
-Defined in: [extract/document/chunker.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L21)
+Defined in: [extract/document/chunker.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L21)
 
 ##### width
 
@@ -748,7 +748,7 @@ Defined in: [extract/document/chunker.ts:21](https://github.com/AgentiX-E/entity
 readonly width: number;
 ```
 
-Defined in: [extract/document/chunker.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L22)
+Defined in: [extract/document/chunker.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L22)
 
 ##### height
 
@@ -756,7 +756,7 @@ Defined in: [extract/document/chunker.ts:22](https://github.com/AgentiX-E/entity
 readonly height: number;
 ```
 
-Defined in: [extract/document/chunker.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L23)
+Defined in: [extract/document/chunker.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L23)
 
 ##### items
 
@@ -764,13 +764,13 @@ Defined in: [extract/document/chunker.ts:23](https://github.com/AgentiX-E/entity
 readonly items: readonly TextItem[];
 ```
 
-Defined in: [extract/document/chunker.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L24)
+Defined in: [extract/document/chunker.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L24)
 
 ***
 
 ### ChunkOptions
 
-Defined in: [extract/document/chunker.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L27)
+Defined in: [extract/document/chunker.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L27)
 
 #### Properties
 
@@ -780,7 +780,7 @@ Defined in: [extract/document/chunker.ts:27](https://github.com/AgentiX-E/entity
 readonly maxChars?: number;
 ```
 
-Defined in: [extract/document/chunker.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L29)
+Defined in: [extract/document/chunker.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L29)
 
 Maximum characters per chunk. Default 1200.
 
@@ -790,7 +790,7 @@ Maximum characters per chunk. Default 1200.
 readonly overlapChars?: number;
 ```
 
-Defined in: [extract/document/chunker.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L31)
+Defined in: [extract/document/chunker.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L31)
 
 Characters repeated from the previous chunk. Default 120.
 
@@ -800,7 +800,7 @@ Characters repeated from the previous chunk. Default 120.
 readonly minChars?: number;
 ```
 
-Defined in: [extract/document/chunker.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L33)
+Defined in: [extract/document/chunker.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L33)
 
 Minimum characters per chunk (except the tail). Default 40.
 
@@ -808,7 +808,7 @@ Minimum characters per chunk (except the tail). Default 40.
 
 ### FieldScore
 
-Defined in: [extract/document/evaluate.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L24)
+Defined in: [extract/document/evaluate.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L24)
 
 #### Properties
 
@@ -818,7 +818,7 @@ Defined in: [extract/document/evaluate.ts:24](https://github.com/AgentiX-E/entit
 readonly field: string;
 ```
 
-Defined in: [extract/document/evaluate.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L25)
+Defined in: [extract/document/evaluate.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L25)
 
 ##### tp
 
@@ -826,7 +826,7 @@ Defined in: [extract/document/evaluate.ts:25](https://github.com/AgentiX-E/entit
 readonly tp: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L26)
+Defined in: [extract/document/evaluate.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L26)
 
 ##### fp
 
@@ -834,7 +834,7 @@ Defined in: [extract/document/evaluate.ts:26](https://github.com/AgentiX-E/entit
 readonly fp: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L27)
+Defined in: [extract/document/evaluate.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L27)
 
 ##### fn
 
@@ -842,7 +842,7 @@ Defined in: [extract/document/evaluate.ts:27](https://github.com/AgentiX-E/entit
 readonly fn: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L28)
+Defined in: [extract/document/evaluate.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L28)
 
 ##### precision
 
@@ -850,7 +850,7 @@ Defined in: [extract/document/evaluate.ts:28](https://github.com/AgentiX-E/entit
 readonly precision: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L29)
+Defined in: [extract/document/evaluate.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L29)
 
 ##### recall
 
@@ -858,7 +858,7 @@ Defined in: [extract/document/evaluate.ts:29](https://github.com/AgentiX-E/entit
 readonly recall: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L30)
+Defined in: [extract/document/evaluate.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L30)
 
 ##### f1
 
@@ -866,13 +866,13 @@ Defined in: [extract/document/evaluate.ts:30](https://github.com/AgentiX-E/entit
 readonly f1: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L31)
+Defined in: [extract/document/evaluate.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L31)
 
 ***
 
 ### ScoreSummary
 
-Defined in: [extract/document/evaluate.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L34)
+Defined in: [extract/document/evaluate.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L34)
 
 #### Properties
 
@@ -882,7 +882,7 @@ Defined in: [extract/document/evaluate.ts:34](https://github.com/AgentiX-E/entit
 readonly perField: readonly FieldScore[];
 ```
 
-Defined in: [extract/document/evaluate.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L35)
+Defined in: [extract/document/evaluate.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L35)
 
 ##### macroF1
 
@@ -890,7 +890,7 @@ Defined in: [extract/document/evaluate.ts:35](https://github.com/AgentiX-E/entit
 readonly macroF1: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L36)
+Defined in: [extract/document/evaluate.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L36)
 
 ##### microF1
 
@@ -898,7 +898,7 @@ Defined in: [extract/document/evaluate.ts:36](https://github.com/AgentiX-E/entit
 readonly microF1: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L37)
+Defined in: [extract/document/evaluate.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L37)
 
 ##### microPrecision
 
@@ -906,7 +906,7 @@ Defined in: [extract/document/evaluate.ts:37](https://github.com/AgentiX-E/entit
 readonly microPrecision: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L38)
+Defined in: [extract/document/evaluate.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L38)
 
 ##### microRecall
 
@@ -914,7 +914,7 @@ Defined in: [extract/document/evaluate.ts:38](https://github.com/AgentiX-E/entit
 readonly microRecall: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L39)
+Defined in: [extract/document/evaluate.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L39)
 
 ##### documents
 
@@ -922,13 +922,13 @@ Defined in: [extract/document/evaluate.ts:39](https://github.com/AgentiX-E/entit
 readonly documents: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L40)
+Defined in: [extract/document/evaluate.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L40)
 
 ***
 
 ### ExtractionCalibrationPoint
 
-Defined in: [extract/document/evaluate.ts:178](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L178)
+Defined in: [extract/document/evaluate.ts:178](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L178)
 
 #### Properties
 
@@ -938,7 +938,7 @@ Defined in: [extract/document/evaluate.ts:178](https://github.com/AgentiX-E/enti
 readonly confidence: number;
 ```
 
-Defined in: [extract/document/evaluate.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L179)
+Defined in: [extract/document/evaluate.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L179)
 
 ##### correct
 
@@ -946,13 +946,13 @@ Defined in: [extract/document/evaluate.ts:179](https://github.com/AgentiX-E/enti
 readonly correct: boolean;
 ```
 
-Defined in: [extract/document/evaluate.ts:180](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L180)
+Defined in: [extract/document/evaluate.ts:180](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L180)
 
 ***
 
 ### DocumentExtractOptions
 
-Defined in: [extract/document/extract-document.ts:81](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L81)
+Defined in: [extract/document/extract-document.ts:81](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L81)
 
 #### Properties
 
@@ -962,7 +962,7 @@ Defined in: [extract/document/extract-document.ts:81](https://github.com/AgentiX
 readonly fields: readonly FieldSpec[];
 ```
 
-Defined in: [extract/document/extract-document.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L82)
+Defined in: [extract/document/extract-document.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L82)
 
 ##### provider?
 
@@ -970,7 +970,7 @@ Defined in: [extract/document/extract-document.ts:82](https://github.com/AgentiX
 readonly provider?: LLMProvider;
 ```
 
-Defined in: [extract/document/extract-document.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L84)
+Defined in: [extract/document/extract-document.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L84)
 
 Omit to run in deterministic-only mode (no network, no tokens).
 
@@ -980,7 +980,7 @@ Omit to run in deterministic-only mode (no network, no tokens).
 readonly chunking?: ChunkOptions;
 ```
 
-Defined in: [extract/document/extract-document.ts:85](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L85)
+Defined in: [extract/document/extract-document.ts:85](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L85)
 
 ##### maxLlmChunks?
 
@@ -988,7 +988,7 @@ Defined in: [extract/document/extract-document.ts:85](https://github.com/AgentiX
 readonly maxLlmChunks?: number;
 ```
 
-Defined in: [extract/document/extract-document.ts:87](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L87)
+Defined in: [extract/document/extract-document.ts:87](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L87)
 
 Maximum chunks sent to the model per document. Default 3.
 
@@ -998,7 +998,7 @@ Maximum chunks sent to the model per document. Default 3.
 readonly maxLlmChars?: number;
 ```
 
-Defined in: [extract/document/extract-document.ts:89](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L89)
+Defined in: [extract/document/extract-document.ts:89](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L89)
 
 Maximum total characters sent to the model per document. Default 6000.
 
@@ -1008,7 +1008,7 @@ Maximum total characters sent to the model per document. Default 6000.
 readonly promptStyle?: PromptStyle;
 ```
 
-Defined in: [extract/document/extract-document.ts:105](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L105)
+Defined in: [extract/document/extract-document.ts:105](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L105)
 
 How the field contract is rendered into the request.
 
@@ -1030,7 +1030,7 @@ see BENCHMARKS.md.
 readonly askEvidence?: boolean;
 ```
 
-Defined in: [extract/document/extract-document.ts:120](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L120)
+Defined in: [extract/document/extract-document.ts:120](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L120)
 
 Ask the model to quote the text each value came from. Default true.
 
@@ -1051,7 +1051,7 @@ That is a measured trade, not a free saving — see BENCHMARKS.md.
 readonly askAllFields?: boolean;
 ```
 
-Defined in: [extract/document/extract-document.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L132)
+Defined in: [extract/document/extract-document.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L132)
 
 Ask the model about every field, not only the ones the candidate layer
 could not answer. Default false.
@@ -1069,7 +1069,7 @@ is the only shape a provider can cache from the first document onward.
 readonly askResolvedFields?: boolean;
 ```
 
-Defined in: [extract/document/extract-document.ts:150](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L150)
+Defined in: [extract/document/extract-document.ts:150](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L150)
 
 Ask the model about fields the candidate layer already resolved.
 
@@ -1093,7 +1093,7 @@ the model's veto is what keeps it out of `phone`.
 readonly minConfidence?: number;
 ```
 
-Defined in: [extract/document/extract-document.ts:152](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L152)
+Defined in: [extract/document/extract-document.ts:152](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L152)
 
 Fields below this confidence are reported as abstained. Default 0.5.
 
@@ -1103,7 +1103,7 @@ Fields below this confidence are reported as abstained. Default 0.5.
 readonly reaskOnInvalid?: boolean;
 ```
 
-Defined in: [extract/document/extract-document.ts:154](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L154)
+Defined in: [extract/document/extract-document.ts:154](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L154)
 
 One corrective retry when the payload fails schema validation. Default true.
 
@@ -1113,7 +1113,7 @@ One corrective retry when the payload fails schema validation. Default true.
 readonly schemaVersion?: string;
 ```
 
-Defined in: [extract/document/extract-document.ts:155](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L155)
+Defined in: [extract/document/extract-document.ts:155](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L155)
 
 ##### embeddingProvider?
 
@@ -1121,7 +1121,7 @@ Defined in: [extract/document/extract-document.ts:155](https://github.com/Agenti
 readonly embeddingProvider?: EmbeddingProvider;
 ```
 
-Defined in: [extract/document/extract-document.ts:157](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L157)
+Defined in: [extract/document/extract-document.ts:157](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L157)
 
 Optional chunk ranking signal. Falls back to lexical scoring.
 
@@ -1131,7 +1131,7 @@ Optional chunk ranking signal. Falls back to lexical scoring.
 readonly pricing?: Pricing;
 ```
 
-Defined in: [extract/document/extract-document.ts:159](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L159)
+Defined in: [extract/document/extract-document.ts:159](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L159)
 
 Cost table used for reporting; defaults to zero.
 
@@ -1141,7 +1141,7 @@ Cost table used for reporting; defaults to zero.
 readonly maxTokensPerCall?: number;
 ```
 
-Defined in: [extract/document/extract-document.ts:169](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L169)
+Defined in: [extract/document/extract-document.ts:169](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L169)
 
 Completion cap per call, in tokens.
 
@@ -1157,7 +1157,7 @@ reported as a schema violation.
 readonly defaultCountry?: string;
 ```
 
-Defined in: [extract/document/extract-document.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L179)
+Defined in: [extract/document/extract-document.ts:179](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L179)
 
 ISO 3166-1 alpha-2 region assumed for phone numbers written without a
 country code.
@@ -1173,7 +1173,7 @@ corpus can supply the region and receive E.164 for national numbers too.
 readonly scope?: false | ScopeOptions;
 ```
 
-Defined in: [extract/document/extract-document.ts:203](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L203)
+Defined in: [extract/document/extract-document.ts:203](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L203)
 
 Drop values a document assigns to someone other than its subject.
 
@@ -1203,7 +1203,7 @@ workflow roles of an invoice (`开票人`, `复核`).
 readonly onModelResponse?: (event) => void;
 ```
 
-Defined in: [extract/document/extract-document.ts:211](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L211)
+Defined in: [extract/document/extract-document.ts:211](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L211)
 
 Observer for every model reply, verbatim.
 
@@ -1225,7 +1225,7 @@ a failing run can be read from its artifact.
 
 ### ModelResponseEvent
 
-Defined in: [extract/document/extract-document.ts:215](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L215)
+Defined in: [extract/document/extract-document.ts:215](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L215)
 
 One model reply, as received.
 
@@ -1237,7 +1237,7 @@ One model reply, as received.
 readonly call: number;
 ```
 
-Defined in: [extract/document/extract-document.ts:217](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L217)
+Defined in: [extract/document/extract-document.ts:217](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L217)
 
 1-based call number within the document.
 
@@ -1247,7 +1247,7 @@ Defined in: [extract/document/extract-document.ts:217](https://github.com/Agenti
 readonly chunkIndex: number;
 ```
 
-Defined in: [extract/document/extract-document.ts:219](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L219)
+Defined in: [extract/document/extract-document.ts:219](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L219)
 
 Index of the chunk the call was built from.
 
@@ -1257,7 +1257,7 @@ Index of the chunk the call was built from.
 readonly content: string;
 ```
 
-Defined in: [extract/document/extract-document.ts:221](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L221)
+Defined in: [extract/document/extract-document.ts:221](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L221)
 
 Raw assistant content (JSON as the model wrote it).
 
@@ -1267,7 +1267,7 @@ Raw assistant content (JSON as the model wrote it).
 readonly promptTokens: number;
 ```
 
-Defined in: [extract/document/extract-document.ts:222](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L222)
+Defined in: [extract/document/extract-document.ts:222](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L222)
 
 ##### completionTokens
 
@@ -1275,7 +1275,7 @@ Defined in: [extract/document/extract-document.ts:222](https://github.com/Agenti
 readonly completionTokens: number;
 ```
 
-Defined in: [extract/document/extract-document.ts:223](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L223)
+Defined in: [extract/document/extract-document.ts:223](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L223)
 
 ##### finishReason?
 
@@ -1283,7 +1283,7 @@ Defined in: [extract/document/extract-document.ts:223](https://github.com/Agenti
 readonly finishReason?: string;
 ```
 
-Defined in: [extract/document/extract-document.ts:225](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L225)
+Defined in: [extract/document/extract-document.ts:225](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L225)
 
 Provider stop reason, when it reports one (`stop`, `length`, …).
 
@@ -1291,7 +1291,7 @@ Provider stop reason, when it reports one (`stop`, `length`, …).
 
 ### Alignment
 
-Defined in: [extract/document/grounding.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/grounding.ts#L21)
+Defined in: [extract/document/grounding.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/grounding.ts#L21)
 
 #### Properties
 
@@ -1301,7 +1301,7 @@ Defined in: [extract/document/grounding.ts:21](https://github.com/AgentiX-E/enti
 readonly status: AlignmentStatus;
 ```
 
-Defined in: [extract/document/grounding.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/grounding.ts#L22)
+Defined in: [extract/document/grounding.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/grounding.ts#L22)
 
 ##### charStart
 
@@ -1309,7 +1309,7 @@ Defined in: [extract/document/grounding.ts:22](https://github.com/AgentiX-E/enti
 readonly charStart: number;
 ```
 
-Defined in: [extract/document/grounding.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/grounding.ts#L23)
+Defined in: [extract/document/grounding.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/grounding.ts#L23)
 
 ##### charEnd
 
@@ -1317,13 +1317,13 @@ Defined in: [extract/document/grounding.ts:23](https://github.com/AgentiX-E/enti
 readonly charEnd: number;
 ```
 
-Defined in: [extract/document/grounding.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/grounding.ts#L24)
+Defined in: [extract/document/grounding.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/grounding.ts#L24)
 
 ***
 
 ### NormalizedPhone
 
-Defined in: [extract/document/normalize.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L25)
+Defined in: [extract/document/normalize.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L25)
 
 #### Properties
 
@@ -1333,7 +1333,7 @@ Defined in: [extract/document/normalize.ts:25](https://github.com/AgentiX-E/enti
 readonly e164: string | null;
 ```
 
-Defined in: [extract/document/normalize.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L27)
+Defined in: [extract/document/normalize.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L27)
 
 E.164 form when the country is stated or unmistakable, otherwise null.
 
@@ -1343,7 +1343,7 @@ E.164 form when the country is stated or unmistakable, otherwise null.
 readonly digits: string;
 ```
 
-Defined in: [extract/document/normalize.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L28)
+Defined in: [extract/document/normalize.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L28)
 
 ##### extension
 
@@ -1351,7 +1351,7 @@ Defined in: [extract/document/normalize.ts:28](https://github.com/AgentiX-E/enti
 readonly extension: string | null;
 ```
 
-Defined in: [extract/document/normalize.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L29)
+Defined in: [extract/document/normalize.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L29)
 
 ##### kind
 
@@ -1359,13 +1359,13 @@ Defined in: [extract/document/normalize.ts:29](https://github.com/AgentiX-E/enti
 readonly kind: PhoneKind;
 ```
 
-Defined in: [extract/document/normalize.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L30)
+Defined in: [extract/document/normalize.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L30)
 
 ***
 
 ### ReadingOrderOptions
 
-Defined in: [extract/document/reading-order.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/reading-order.ts#L20)
+Defined in: [extract/document/reading-order.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/reading-order.ts#L20)
 
 #### Properties
 
@@ -1375,7 +1375,7 @@ Defined in: [extract/document/reading-order.ts:20](https://github.com/AgentiX-E/
 readonly minGapRatio?: number;
 ```
 
-Defined in: [extract/document/reading-order.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/reading-order.ts#L25)
+Defined in: [extract/document/reading-order.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/reading-order.ts#L25)
 
 Minimum gutter width as a fraction of the region's width (for vertical
 cuts) or height (for horizontal cuts). Default 0.02.
@@ -1386,7 +1386,7 @@ cuts) or height (for horizontal cuts). Default 0.02.
 readonly lineOverlapRatio?: number;
 ```
 
-Defined in: [extract/document/reading-order.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/reading-order.ts#L30)
+Defined in: [extract/document/reading-order.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/reading-order.ts#L30)
 
 Minimum vertical overlap (fraction of the shorter item) for two items to
 be considered part of the same line. Default 0.5.
@@ -1395,7 +1395,7 @@ be considered part of the same line. Default 0.5.
 
 ### ValidationIssue
 
-Defined in: [extract/document/schema.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L18)
+Defined in: [extract/document/schema.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L18)
 
 #### Properties
 
@@ -1405,7 +1405,7 @@ Defined in: [extract/document/schema.ts:18](https://github.com/AgentiX-E/entity-
 readonly path: string;
 ```
 
-Defined in: [extract/document/schema.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L19)
+Defined in: [extract/document/schema.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L19)
 
 ##### message
 
@@ -1413,13 +1413,13 @@ Defined in: [extract/document/schema.ts:19](https://github.com/AgentiX-E/entity-
 readonly message: string;
 ```
 
-Defined in: [extract/document/schema.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L20)
+Defined in: [extract/document/schema.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L20)
 
 ***
 
 ### ValidationResult
 
-Defined in: [extract/document/schema.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L23)
+Defined in: [extract/document/schema.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L23)
 
 #### Properties
 
@@ -1429,7 +1429,7 @@ Defined in: [extract/document/schema.ts:23](https://github.com/AgentiX-E/entity-
 readonly valid: boolean;
 ```
 
-Defined in: [extract/document/schema.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L24)
+Defined in: [extract/document/schema.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L24)
 
 ##### issues
 
@@ -1437,13 +1437,13 @@ Defined in: [extract/document/schema.ts:24](https://github.com/AgentiX-E/entity-
 readonly issues: readonly ValidationIssue[];
 ```
 
-Defined in: [extract/document/schema.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L25)
+Defined in: [extract/document/schema.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L25)
 
 ***
 
 ### PayloadField
 
-Defined in: [extract/document/schema.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L29)
+Defined in: [extract/document/schema.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L29)
 
 One accepted field entry parsed from a model response.
 
@@ -1455,7 +1455,7 @@ One accepted field entry parsed from a model response.
 readonly name: string;
 ```
 
-Defined in: [extract/document/schema.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L30)
+Defined in: [extract/document/schema.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L30)
 
 ##### value
 
@@ -1463,7 +1463,7 @@ Defined in: [extract/document/schema.ts:30](https://github.com/AgentiX-E/entity-
 readonly value: string | number | boolean | readonly string[] | null;
 ```
 
-Defined in: [extract/document/schema.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L31)
+Defined in: [extract/document/schema.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L31)
 
 ##### evidence
 
@@ -1471,7 +1471,7 @@ Defined in: [extract/document/schema.ts:31](https://github.com/AgentiX-E/entity-
 readonly evidence: readonly string[];
 ```
 
-Defined in: [extract/document/schema.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L39)
+Defined in: [extract/document/schema.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L39)
 
 Verbatim source spans supporting the value.
 
@@ -1485,13 +1485,13 @@ requiring that made correct answers unverifiable.
 readonly confidence: number | null;
 ```
 
-Defined in: [extract/document/schema.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L40)
+Defined in: [extract/document/schema.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L40)
 
 ***
 
 ### BBox
 
-Defined in: [extract/document/types.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L20)
+Defined in: [extract/document/types.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L20)
 
 Axis-aligned bounding box in page coordinates (origin: top-left).
 
@@ -1503,7 +1503,7 @@ Axis-aligned bounding box in page coordinates (origin: top-left).
 readonly x0: number;
 ```
 
-Defined in: [extract/document/types.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L21)
+Defined in: [extract/document/types.ts:21](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L21)
 
 ##### y0
 
@@ -1511,7 +1511,7 @@ Defined in: [extract/document/types.ts:21](https://github.com/AgentiX-E/entity-r
 readonly y0: number;
 ```
 
-Defined in: [extract/document/types.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L22)
+Defined in: [extract/document/types.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L22)
 
 ##### x1
 
@@ -1519,7 +1519,7 @@ Defined in: [extract/document/types.ts:22](https://github.com/AgentiX-E/entity-r
 readonly x1: number;
 ```
 
-Defined in: [extract/document/types.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L23)
+Defined in: [extract/document/types.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L23)
 
 ##### y1
 
@@ -1527,13 +1527,13 @@ Defined in: [extract/document/types.ts:23](https://github.com/AgentiX-E/entity-r
 readonly y1: number;
 ```
 
-Defined in: [extract/document/types.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L24)
+Defined in: [extract/document/types.ts:24](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L24)
 
 ***
 
 ### TextItem
 
-Defined in: [extract/document/types.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L28)
+Defined in: [extract/document/types.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L28)
 
 A single positioned text run produced by a parser or OCR engine.
 
@@ -1545,7 +1545,7 @@ A single positioned text run produced by a parser or OCR engine.
 readonly text: string;
 ```
 
-Defined in: [extract/document/types.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L29)
+Defined in: [extract/document/types.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L29)
 
 ##### bbox
 
@@ -1553,13 +1553,13 @@ Defined in: [extract/document/types.ts:29](https://github.com/AgentiX-E/entity-r
 readonly bbox: BBox;
 ```
 
-Defined in: [extract/document/types.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L30)
+Defined in: [extract/document/types.ts:30](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L30)
 
 ***
 
 ### Page
 
-Defined in: [extract/document/types.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L34)
+Defined in: [extract/document/types.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L34)
 
 One page of a parsed document. Plain text inputs use a synthetic page.
 
@@ -1571,7 +1571,7 @@ One page of a parsed document. Plain text inputs use a synthetic page.
 readonly page: number;
 ```
 
-Defined in: [extract/document/types.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L35)
+Defined in: [extract/document/types.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L35)
 
 ##### width
 
@@ -1579,7 +1579,7 @@ Defined in: [extract/document/types.ts:35](https://github.com/AgentiX-E/entity-r
 readonly width: number;
 ```
 
-Defined in: [extract/document/types.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L36)
+Defined in: [extract/document/types.ts:36](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L36)
 
 ##### height
 
@@ -1587,7 +1587,7 @@ Defined in: [extract/document/types.ts:36](https://github.com/AgentiX-E/entity-r
 readonly height: number;
 ```
 
-Defined in: [extract/document/types.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L37)
+Defined in: [extract/document/types.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L37)
 
 ##### items
 
@@ -1595,13 +1595,13 @@ Defined in: [extract/document/types.ts:37](https://github.com/AgentiX-E/entity-r
 readonly items: readonly TextItem[];
 ```
 
-Defined in: [extract/document/types.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L38)
+Defined in: [extract/document/types.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L38)
 
 ***
 
 ### TextBlock
 
-Defined in: [extract/document/types.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L42)
+Defined in: [extract/document/types.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L42)
 
 A layout block in reading order, with global character offsets.
 
@@ -1613,7 +1613,7 @@ A layout block in reading order, with global character offsets.
 readonly id: string;
 ```
 
-Defined in: [extract/document/types.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L43)
+Defined in: [extract/document/types.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L43)
 
 ##### page
 
@@ -1621,7 +1621,7 @@ Defined in: [extract/document/types.ts:43](https://github.com/AgentiX-E/entity-r
 readonly page: number;
 ```
 
-Defined in: [extract/document/types.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L44)
+Defined in: [extract/document/types.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L44)
 
 ##### text
 
@@ -1629,7 +1629,7 @@ Defined in: [extract/document/types.ts:44](https://github.com/AgentiX-E/entity-r
 readonly text: string;
 ```
 
-Defined in: [extract/document/types.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L45)
+Defined in: [extract/document/types.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L45)
 
 ##### charStart
 
@@ -1637,7 +1637,7 @@ Defined in: [extract/document/types.ts:45](https://github.com/AgentiX-E/entity-r
 readonly charStart: number;
 ```
 
-Defined in: [extract/document/types.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L46)
+Defined in: [extract/document/types.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L46)
 
 ##### charEnd
 
@@ -1645,7 +1645,7 @@ Defined in: [extract/document/types.ts:46](https://github.com/AgentiX-E/entity-r
 readonly charEnd: number;
 ```
 
-Defined in: [extract/document/types.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L47)
+Defined in: [extract/document/types.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L47)
 
 ##### order
 
@@ -1653,13 +1653,13 @@ Defined in: [extract/document/types.ts:47](https://github.com/AgentiX-E/entity-r
 readonly order: number;
 ```
 
-Defined in: [extract/document/types.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L48)
+Defined in: [extract/document/types.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L48)
 
 ***
 
 ### DocumentIR
 
-Defined in: [extract/document/types.ts:52](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L52)
+Defined in: [extract/document/types.ts:52](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L52)
 
 Format-neutral intermediate representation of a document.
 
@@ -1671,7 +1671,7 @@ Format-neutral intermediate representation of a document.
 readonly text: string;
 ```
 
-Defined in: [extract/document/types.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L54)
+Defined in: [extract/document/types.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L54)
 
 Concatenated document text. All block/chunk offsets index into this.
 
@@ -1681,7 +1681,7 @@ Concatenated document text. All block/chunk offsets index into this.
 readonly pages: readonly Page[];
 ```
 
-Defined in: [extract/document/types.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L55)
+Defined in: [extract/document/types.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L55)
 
 ##### blocks
 
@@ -1689,7 +1689,7 @@ Defined in: [extract/document/types.ts:55](https://github.com/AgentiX-E/entity-r
 readonly blocks: readonly TextBlock[];
 ```
 
-Defined in: [extract/document/types.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L56)
+Defined in: [extract/document/types.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L56)
 
 ##### source
 
@@ -1697,13 +1697,13 @@ Defined in: [extract/document/types.ts:56](https://github.com/AgentiX-E/entity-r
 readonly source: "plain" | "pages" | "pdf";
 ```
 
-Defined in: [extract/document/types.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L57)
+Defined in: [extract/document/types.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L57)
 
 ***
 
 ### Chunk
 
-Defined in: [extract/document/types.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L61)
+Defined in: [extract/document/types.ts:61](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L61)
 
 A contiguous window over [DocumentIR.text](#text-2).
 
@@ -1715,7 +1715,7 @@ A contiguous window over [DocumentIR.text](#text-2).
 readonly id: string;
 ```
 
-Defined in: [extract/document/types.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L62)
+Defined in: [extract/document/types.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L62)
 
 ##### text
 
@@ -1723,7 +1723,7 @@ Defined in: [extract/document/types.ts:62](https://github.com/AgentiX-E/entity-r
 readonly text: string;
 ```
 
-Defined in: [extract/document/types.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L63)
+Defined in: [extract/document/types.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L63)
 
 ##### charStart
 
@@ -1731,7 +1731,7 @@ Defined in: [extract/document/types.ts:63](https://github.com/AgentiX-E/entity-r
 readonly charStart: number;
 ```
 
-Defined in: [extract/document/types.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L64)
+Defined in: [extract/document/types.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L64)
 
 ##### charEnd
 
@@ -1739,7 +1739,7 @@ Defined in: [extract/document/types.ts:64](https://github.com/AgentiX-E/entity-r
 readonly charEnd: number;
 ```
 
-Defined in: [extract/document/types.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L65)
+Defined in: [extract/document/types.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L65)
 
 ##### page
 
@@ -1747,7 +1747,7 @@ Defined in: [extract/document/types.ts:65](https://github.com/AgentiX-E/entity-r
 readonly page: number | null;
 ```
 
-Defined in: [extract/document/types.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L67)
+Defined in: [extract/document/types.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L67)
 
 Page number the chunk starts on, or null when unknown.
 
@@ -1755,7 +1755,7 @@ Page number the chunk starts on, or null when unknown.
 
 ### FieldSpec
 
-Defined in: [extract/document/types.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L71)
+Defined in: [extract/document/types.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L71)
 
 Declarative description of one field to extract.
 
@@ -1767,7 +1767,7 @@ Declarative description of one field to extract.
 readonly name: string;
 ```
 
-Defined in: [extract/document/types.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L72)
+Defined in: [extract/document/types.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L72)
 
 ##### type
 
@@ -1775,7 +1775,7 @@ Defined in: [extract/document/types.ts:72](https://github.com/AgentiX-E/entity-r
 readonly type: FieldType;
 ```
 
-Defined in: [extract/document/types.ts:73](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L73)
+Defined in: [extract/document/types.ts:73](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L73)
 
 ##### description
 
@@ -1783,7 +1783,7 @@ Defined in: [extract/document/types.ts:73](https://github.com/AgentiX-E/entity-r
 readonly description: string;
 ```
 
-Defined in: [extract/document/types.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L75)
+Defined in: [extract/document/types.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L75)
 
 Model-facing definition. Be specific: it is the only schema the LLM sees.
 
@@ -1793,7 +1793,7 @@ Model-facing definition. Be specific: it is the only schema the LLM sees.
 readonly label?: string;
 ```
 
-Defined in: [extract/document/types.ts:77](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L77)
+Defined in: [extract/document/types.ts:77](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L77)
 
 Optional short label used in compact prompts to save tokens.
 
@@ -1803,7 +1803,7 @@ Optional short label used in compact prompts to save tokens.
 readonly required?: boolean;
 ```
 
-Defined in: [extract/document/types.ts:78](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L78)
+Defined in: [extract/document/types.ts:78](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L78)
 
 ##### multi?
 
@@ -1811,7 +1811,7 @@ Defined in: [extract/document/types.ts:78](https://github.com/AgentiX-E/entity-r
 readonly multi?: boolean;
 ```
 
-Defined in: [extract/document/types.ts:80](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L80)
+Defined in: [extract/document/types.ts:80](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L80)
 
 True when several values may legitimately occur (e.g. multiple phones).
 
@@ -1821,7 +1821,7 @@ True when several values may legitimately occur (e.g. multiple phones).
 readonly examples?: readonly string[];
 ```
 
-Defined in: [extract/document/types.ts:81](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L81)
+Defined in: [extract/document/types.ts:81](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L81)
 
 ##### enumValues?
 
@@ -1829,7 +1829,7 @@ Defined in: [extract/document/types.ts:81](https://github.com/AgentiX-E/entity-r
 readonly enumValues?: readonly string[];
 ```
 
-Defined in: [extract/document/types.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L82)
+Defined in: [extract/document/types.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L82)
 
 ##### threshold?
 
@@ -1837,7 +1837,7 @@ Defined in: [extract/document/types.ts:82](https://github.com/AgentiX-E/entity-r
 readonly threshold?: number;
 ```
 
-Defined in: [extract/document/types.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L84)
+Defined in: [extract/document/types.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L84)
 
 Minimum accepted confidence before the field is reported as abstained.
 
@@ -1845,7 +1845,7 @@ Minimum accepted confidence before the field is reported as abstained.
 
 ### Provenance
 
-Defined in: [extract/document/types.ts:88](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L88)
+Defined in: [extract/document/types.ts:88](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L88)
 
 Where a value came from, at character granularity.
 
@@ -1857,7 +1857,7 @@ Where a value came from, at character granularity.
 readonly page?: number;
 ```
 
-Defined in: [extract/document/types.ts:89](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L89)
+Defined in: [extract/document/types.ts:89](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L89)
 
 ##### bbox?
 
@@ -1865,7 +1865,7 @@ Defined in: [extract/document/types.ts:89](https://github.com/AgentiX-E/entity-r
 readonly bbox?: BBox;
 ```
 
-Defined in: [extract/document/types.ts:90](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L90)
+Defined in: [extract/document/types.ts:90](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L90)
 
 ##### charStart?
 
@@ -1873,7 +1873,7 @@ Defined in: [extract/document/types.ts:90](https://github.com/AgentiX-E/entity-r
 readonly charStart?: number;
 ```
 
-Defined in: [extract/document/types.ts:91](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L91)
+Defined in: [extract/document/types.ts:91](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L91)
 
 ##### charEnd?
 
@@ -1881,7 +1881,7 @@ Defined in: [extract/document/types.ts:91](https://github.com/AgentiX-E/entity-r
 readonly charEnd?: number;
 ```
 
-Defined in: [extract/document/types.ts:92](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L92)
+Defined in: [extract/document/types.ts:92](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L92)
 
 ##### chunkId?
 
@@ -1889,13 +1889,13 @@ Defined in: [extract/document/types.ts:92](https://github.com/AgentiX-E/entity-r
 readonly chunkId?: string;
 ```
 
-Defined in: [extract/document/types.ts:93](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L93)
+Defined in: [extract/document/types.ts:93](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L93)
 
 ***
 
 ### FieldResult
 
-Defined in: [extract/document/types.ts:97](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L97)
+Defined in: [extract/document/types.ts:97](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L97)
 
 Result for one field.
 
@@ -1907,7 +1907,7 @@ Result for one field.
 readonly value: unknown;
 ```
 
-Defined in: [extract/document/types.ts:98](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L98)
+Defined in: [extract/document/types.ts:98](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L98)
 
 ##### confidence
 
@@ -1915,7 +1915,7 @@ Defined in: [extract/document/types.ts:98](https://github.com/AgentiX-E/entity-r
 readonly confidence: number;
 ```
 
-Defined in: [extract/document/types.ts:100](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L100)
+Defined in: [extract/document/types.ts:100](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L100)
 
 Calibrated confidence in [0, 1].
 
@@ -1925,7 +1925,7 @@ Calibrated confidence in [0, 1].
 readonly status: FieldStatus;
 ```
 
-Defined in: [extract/document/types.ts:101](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L101)
+Defined in: [extract/document/types.ts:101](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L101)
 
 ##### extractor
 
@@ -1933,7 +1933,7 @@ Defined in: [extract/document/types.ts:101](https://github.com/AgentiX-E/entity-
 readonly extractor: string;
 ```
 
-Defined in: [extract/document/types.ts:103](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L103)
+Defined in: [extract/document/types.ts:103](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L103)
 
 Extractor that produced the accepted value ("pattern:email", "llm", ...).
 
@@ -1943,7 +1943,7 @@ Extractor that produced the accepted value ("pattern:email", "llm", ...).
 readonly provenance: Provenance;
 ```
 
-Defined in: [extract/document/types.ts:104](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L104)
+Defined in: [extract/document/types.ts:104](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L104)
 
 ##### schemaVersion
 
@@ -1951,7 +1951,7 @@ Defined in: [extract/document/types.ts:104](https://github.com/AgentiX-E/entity-
 readonly schemaVersion: string;
 ```
 
-Defined in: [extract/document/types.ts:105](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L105)
+Defined in: [extract/document/types.ts:105](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L105)
 
 ##### evidence?
 
@@ -1959,7 +1959,7 @@ Defined in: [extract/document/types.ts:105](https://github.com/AgentiX-E/entity-
 readonly evidence?: string;
 ```
 
-Defined in: [extract/document/types.ts:107](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L107)
+Defined in: [extract/document/types.ts:107](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L107)
 
 Verbatim source text that supports the value.
 
@@ -1969,7 +1969,7 @@ Verbatim source text that supports the value.
 readonly normalized?: unknown;
 ```
 
-Defined in: [extract/document/types.ts:109](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L109)
+Defined in: [extract/document/types.ts:109](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L109)
 
 Normalized form of the value (phone -> E.164, date -> ISO 8601).
 
@@ -1979,7 +1979,7 @@ Normalized form of the value (phone -> E.164, date -> ISO 8601).
 readonly missingReason?: string;
 ```
 
-Defined in: [extract/document/types.ts:111](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L111)
+Defined in: [extract/document/types.ts:111](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L111)
 
 Populated for non-ok statuses. Never used to mask a failure.
 
@@ -1987,7 +1987,7 @@ Populated for non-ok statuses. Never used to mask a failure.
 
 ### CostReport
 
-Defined in: [extract/document/types.ts:115](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L115)
+Defined in: [extract/document/types.ts:115](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L115)
 
 Token and cost accounting for one document.
 
@@ -1999,7 +1999,7 @@ Token and cost accounting for one document.
 readonly calls: number;
 ```
 
-Defined in: [extract/document/types.ts:116](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L116)
+Defined in: [extract/document/types.ts:116](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L116)
 
 ##### promptTokens
 
@@ -2007,7 +2007,7 @@ Defined in: [extract/document/types.ts:116](https://github.com/AgentiX-E/entity-
 readonly promptTokens: number;
 ```
 
-Defined in: [extract/document/types.ts:117](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L117)
+Defined in: [extract/document/types.ts:117](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L117)
 
 ##### completionTokens
 
@@ -2015,7 +2015,7 @@ Defined in: [extract/document/types.ts:117](https://github.com/AgentiX-E/entity-
 readonly completionTokens: number;
 ```
 
-Defined in: [extract/document/types.ts:118](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L118)
+Defined in: [extract/document/types.ts:118](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L118)
 
 ##### totalTokens
 
@@ -2023,7 +2023,7 @@ Defined in: [extract/document/types.ts:118](https://github.com/AgentiX-E/entity-
 readonly totalTokens: number;
 ```
 
-Defined in: [extract/document/types.ts:119](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L119)
+Defined in: [extract/document/types.ts:119](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L119)
 
 ##### cacheHitTokens
 
@@ -2031,7 +2031,7 @@ Defined in: [extract/document/types.ts:119](https://github.com/AgentiX-E/entity-
 readonly cacheHitTokens: number;
 ```
 
-Defined in: [extract/document/types.ts:128](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L128)
+Defined in: [extract/document/types.ts:128](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L128)
 
 Prompt tokens the provider served from its prefix cache.
 
@@ -2046,7 +2046,7 @@ split cannot be priced.
 readonly cacheMissTokens: number;
 ```
 
-Defined in: [extract/document/types.ts:130](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L130)
+Defined in: [extract/document/types.ts:130](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L130)
 
 Prompt tokens billed at the full input rate.
 
@@ -2056,7 +2056,7 @@ Prompt tokens billed at the full input rate.
 readonly estimatedUsd: number;
 ```
 
-Defined in: [extract/document/types.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L132)
+Defined in: [extract/document/types.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L132)
 
 USD estimate from the provider pricing table; 0 for deterministic runs.
 
@@ -2064,7 +2064,7 @@ USD estimate from the provider pricing table; 0 for deterministic runs.
 
 ### DocumentExtractionResult
 
-Defined in: [extract/document/types.ts:136](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L136)
+Defined in: [extract/document/types.ts:136](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L136)
 
 Aggregate result of a document extraction.
 
@@ -2076,7 +2076,7 @@ Aggregate result of a document extraction.
 readonly fields: Readonly<Record<string, FieldResult>>;
 ```
 
-Defined in: [extract/document/types.ts:137](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L137)
+Defined in: [extract/document/types.ts:137](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L137)
 
 ##### text
 
@@ -2084,7 +2084,7 @@ Defined in: [extract/document/types.ts:137](https://github.com/AgentiX-E/entity-
 readonly text: string;
 ```
 
-Defined in: [extract/document/types.ts:138](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L138)
+Defined in: [extract/document/types.ts:138](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L138)
 
 ##### schemaVersion
 
@@ -2092,7 +2092,7 @@ Defined in: [extract/document/types.ts:138](https://github.com/AgentiX-E/entity-
 readonly schemaVersion: string;
 ```
 
-Defined in: [extract/document/types.ts:139](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L139)
+Defined in: [extract/document/types.ts:139](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L139)
 
 ##### chunks
 
@@ -2100,7 +2100,7 @@ Defined in: [extract/document/types.ts:139](https://github.com/AgentiX-E/entity-
 readonly chunks: number;
 ```
 
-Defined in: [extract/document/types.ts:140](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L140)
+Defined in: [extract/document/types.ts:140](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L140)
 
 ##### cost
 
@@ -2108,13 +2108,13 @@ Defined in: [extract/document/types.ts:140](https://github.com/AgentiX-E/entity-
 readonly cost: CostReport;
 ```
 
-Defined in: [extract/document/types.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L141)
+Defined in: [extract/document/types.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L141)
 
 ***
 
 ### ExtractionResult
 
-Defined in: [extract/extractor.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L38)
+Defined in: [extract/extractor.ts:38](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L38)
 
 #### Properties
 
@@ -2124,7 +2124,7 @@ Defined in: [extract/extractor.ts:38](https://github.com/AgentiX-E/entity-resolv
 values: Record<string, unknown>;
 ```
 
-Defined in: [extract/extractor.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L40)
+Defined in: [extract/extractor.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L40)
 
 The extracted field values, keyed by schema field name
 
@@ -2134,7 +2134,7 @@ The extracted field values, keyed by schema field name
 provenance: Record<string, "pattern" | "onnx" | "llm">;
 ```
 
-Defined in: [extract/extractor.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L42)
+Defined in: [extract/extractor.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L42)
 
 Which layer produced each field
 
@@ -2144,7 +2144,7 @@ Which layer produced each field
 confidence: Record<string, number>;
 ```
 
-Defined in: [extract/extractor.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L44)
+Defined in: [extract/extractor.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L44)
 
 Per-field confidence scores [0, 1]
 
@@ -2154,7 +2154,7 @@ Per-field confidence scores [0, 1]
 normalizedText: string;
 ```
 
-Defined in: [extract/extractor.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L46)
+Defined in: [extract/extractor.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L46)
 
 Input text after normalization
 
@@ -2162,7 +2162,7 @@ Input text after normalization
 
 ### FieldDescriptor
 
-Defined in: [extract/extractor.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L54)
+Defined in: [extract/extractor.ts:54](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L54)
 
 Schema field descriptor �? minimal representation derived from
 zod schema introspection. In I13 this is manually constructed;
@@ -2176,7 +2176,7 @@ in I16 it will be auto-derived from actual zod schemas.
 name: string;
 ```
 
-Defined in: [extract/extractor.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L56)
+Defined in: [extract/extractor.ts:56](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L56)
 
 Field name (from schema key)
 
@@ -2186,7 +2186,7 @@ Field name (from schema key)
 type: string;
 ```
 
-Defined in: [extract/extractor.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L58)
+Defined in: [extract/extractor.ts:58](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L58)
 
 Expected type: 'string' | 'number' | 'boolean' | 'date' | 'email' | 'phone' | 'url' | etc.
 
@@ -2196,7 +2196,7 @@ Expected type: 'string' | 'number' | 'boolean' | 'date' | 'email' | 'phone' | 'u
 description?: string;
 ```
 
-Defined in: [extract/extractor.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L60)
+Defined in: [extract/extractor.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L60)
 
 Human-readable description (from .describe() or field name)
 
@@ -2206,7 +2206,7 @@ Human-readable description (from .describe() or field name)
 required?: boolean;
 ```
 
-Defined in: [extract/extractor.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L62)
+Defined in: [extract/extractor.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L62)
 
 Whether this field is required
 
@@ -2214,7 +2214,7 @@ Whether this field is required
 
 ### ExtractOptions
 
-Defined in: [extract/extractor.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L65)
+Defined in: [extract/extractor.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L65)
 
 #### Properties
 
@@ -2224,7 +2224,7 @@ Defined in: [extract/extractor.ts:65](https://github.com/AgentiX-E/entity-resolv
 intent?: string;
 ```
 
-Defined in: [extract/extractor.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L67)
+Defined in: [extract/extractor.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L67)
 
 Intent name for intent-enhanced mode (I15)
 
@@ -2234,7 +2234,7 @@ Intent name for intent-enhanced mode (I15)
 previousResult?: ExtractionResult;
 ```
 
-Defined in: [extract/extractor.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L69)
+Defined in: [extract/extractor.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L69)
 
 Previous extraction result for slot inheritance (I15)
 
@@ -2244,7 +2244,7 @@ Previous extraction result for slot inheritance (I15)
 previousContext?: ExtractionContext;
 ```
 
-Defined in: [extract/extractor.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L71)
+Defined in: [extract/extractor.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L71)
 
 Previous context for multi-turn dialog (I15)
 
@@ -2254,7 +2254,7 @@ Previous context for multi-turn dialog (I15)
 registry?: PatternRegistry;
 ```
 
-Defined in: [extract/extractor.ts:73](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L73)
+Defined in: [extract/extractor.ts:73](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L73)
 
 Custom PatternRegistry �? if not provided, builtins are used
 
@@ -2264,7 +2264,7 @@ Custom PatternRegistry �? if not provided, builtins are used
 enableOnnx?: boolean;
 ```
 
-Defined in: [extract/extractor.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L75)
+Defined in: [extract/extractor.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L75)
 
 Enable ONNX NER layer (I16)
 
@@ -2274,7 +2274,7 @@ Enable ONNX NER layer (I16)
 enableLlm?: boolean;
 ```
 
-Defined in: [extract/extractor.ts:77](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L77)
+Defined in: [extract/extractor.ts:77](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L77)
 
 Enable LLM fallback (I16)
 
@@ -2284,7 +2284,7 @@ Enable LLM fallback (I16)
 _onnxInjection?: Map<string, FieldExtraction>;
 ```
 
-Defined in: [extract/extractor.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L83)
+Defined in: [extract/extractor.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L83)
 
 **`Internal`**
 
@@ -2297,7 +2297,7 @@ Maps field name �? FieldExtraction.
 _llmInjection?: Map<string, FieldExtraction>;
 ```
 
-Defined in: [extract/extractor.ts:89](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L89)
+Defined in: [extract/extractor.ts:89](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L89)
 
 **`Internal`**
 
@@ -2308,7 +2308,7 @@ Maps field name �? FieldExtraction.
 
 ### LLMExtractOptions
 
-Defined in: [extract/llm/llm-extractor.ts:66](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L66)
+Defined in: [extract/llm/llm-extractor.ts:66](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L66)
 
 #### Properties
 
@@ -2318,7 +2318,7 @@ Defined in: [extract/llm/llm-extractor.ts:66](https://github.com/AgentiX-E/entit
 readonly provider?: LLMProvider;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:68](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L68)
+Defined in: [extract/llm/llm-extractor.ts:68](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L68)
 
 Preferred: an explicit provider instance.
 
@@ -2328,7 +2328,7 @@ Preferred: an explicit provider instance.
 readonly apiKey?: string;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:70](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L70)
+Defined in: [extract/llm/llm-extractor.ts:70](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L70)
 
 Legacy: API key. Defaults to `DEEPSEEK_API_KEY` when no provider is given.
 
@@ -2338,7 +2338,7 @@ Legacy: API key. Defaults to `DEEPSEEK_API_KEY` when no provider is given.
 readonly apiUrl?: string;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L72)
+Defined in: [extract/llm/llm-extractor.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L72)
 
 Legacy: endpoint. Defaults to the DeepSeek preset.
 
@@ -2348,7 +2348,7 @@ Legacy: endpoint. Defaults to the DeepSeek preset.
 readonly model?: string;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:74](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L74)
+Defined in: [extract/llm/llm-extractor.ts:74](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L74)
 
 Legacy: model id. Defaults to `deepseek-chat`.
 
@@ -2358,7 +2358,7 @@ Legacy: model id. Defaults to `deepseek-chat`.
 readonly maxRetries?: number;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L75)
+Defined in: [extract/llm/llm-extractor.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L75)
 
 ##### pricing?
 
@@ -2366,13 +2366,13 @@ Defined in: [extract/llm/llm-extractor.ts:75](https://github.com/AgentiX-E/entit
 readonly pricing?: Pricing;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:76](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L76)
+Defined in: [extract/llm/llm-extractor.ts:76](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L76)
 
 ***
 
 ### LLMExtractResult
 
-Defined in: [extract/llm/llm-extractor.ts:79](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L79)
+Defined in: [extract/llm/llm-extractor.ts:79](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L79)
 
 #### Properties
 
@@ -2382,7 +2382,7 @@ Defined in: [extract/llm/llm-extractor.ts:79](https://github.com/AgentiX-E/entit
 readonly attempted: boolean;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:80](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L80)
+Defined in: [extract/llm/llm-extractor.ts:80](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L80)
 
 ##### values
 
@@ -2390,7 +2390,7 @@ Defined in: [extract/llm/llm-extractor.ts:80](https://github.com/AgentiX-E/entit
 readonly values: Record<string, unknown> | null;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:81](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L81)
+Defined in: [extract/llm/llm-extractor.ts:81](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L81)
 
 ##### confidence
 
@@ -2398,7 +2398,7 @@ Defined in: [extract/llm/llm-extractor.ts:81](https://github.com/AgentiX-E/entit
 readonly confidence: number;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L82)
+Defined in: [extract/llm/llm-extractor.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L82)
 
 ##### error?
 
@@ -2406,7 +2406,7 @@ Defined in: [extract/llm/llm-extractor.ts:82](https://github.com/AgentiX-E/entit
 readonly error?: string;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L83)
+Defined in: [extract/llm/llm-extractor.ts:83](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L83)
 
 ##### usage?
 
@@ -2414,7 +2414,7 @@ Defined in: [extract/llm/llm-extractor.ts:83](https://github.com/AgentiX-E/entit
 readonly usage?: LLMUsage;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L84)
+Defined in: [extract/llm/llm-extractor.ts:84](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L84)
 
 ##### costUsd?
 
@@ -2422,7 +2422,7 @@ Defined in: [extract/llm/llm-extractor.ts:84](https://github.com/AgentiX-E/entit
 readonly costUsd?: number;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:85](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L85)
+Defined in: [extract/llm/llm-extractor.ts:85](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L85)
 
 ##### providerId?
 
@@ -2430,13 +2430,13 @@ Defined in: [extract/llm/llm-extractor.ts:85](https://github.com/AgentiX-E/entit
 readonly providerId?: string;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:86](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L86)
+Defined in: [extract/llm/llm-extractor.ts:86](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L86)
 
 ***
 
 ### CoercionResult
 
-Defined in: [extract/normalization/type-coercion.ts:135](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L135)
+Defined in: [extract/normalization/type-coercion.ts:135](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L135)
 
 #### Properties
 
@@ -2446,7 +2446,7 @@ Defined in: [extract/normalization/type-coercion.ts:135](https://github.com/Agen
 value: unknown;
 ```
 
-Defined in: [extract/normalization/type-coercion.ts:137](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L137)
+Defined in: [extract/normalization/type-coercion.ts:137](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L137)
 
 The coerced value in its target type, or null if coercion failed
 
@@ -2456,7 +2456,7 @@ The coerced value in its target type, or null if coercion failed
 success: boolean;
 ```
 
-Defined in: [extract/normalization/type-coercion.ts:139](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L139)
+Defined in: [extract/normalization/type-coercion.ts:139](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L139)
 
 Whether the coercion was successful
 
@@ -2466,7 +2466,7 @@ Whether the coercion was successful
 rawValue: unknown;
 ```
 
-Defined in: [extract/normalization/type-coercion.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L141)
+Defined in: [extract/normalization/type-coercion.ts:141](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L141)
 
 The original raw value
 
@@ -2476,7 +2476,7 @@ The original raw value
 targetType: CoercionTarget;
 ```
 
-Defined in: [extract/normalization/type-coercion.ts:143](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L143)
+Defined in: [extract/normalization/type-coercion.ts:143](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L143)
 
 Target type attempted
 
@@ -2484,7 +2484,7 @@ Target type attempted
 
 ### OnnxExtractResult
 
-Defined in: [extract/onnx/ner-adapter.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L17)
+Defined in: [extract/onnx/ner-adapter.ts:17](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L17)
 
 #### Properties
 
@@ -2494,7 +2494,7 @@ Defined in: [extract/onnx/ner-adapter.ts:17](https://github.com/AgentiX-E/entity
 readonly values: Record<string, unknown> | null;
 ```
 
-Defined in: [extract/onnx/ner-adapter.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L18)
+Defined in: [extract/onnx/ner-adapter.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L18)
 
 ##### confidence
 
@@ -2502,13 +2502,13 @@ Defined in: [extract/onnx/ner-adapter.ts:18](https://github.com/AgentiX-E/entity
 readonly confidence: number;
 ```
 
-Defined in: [extract/onnx/ner-adapter.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L19)
+Defined in: [extract/onnx/ner-adapter.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L19)
 
 ***
 
 ### FieldExtraction
 
-Defined in: [extract/pattern/pattern-extractor.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L14)
+Defined in: [extract/pattern/pattern-extractor.ts:14](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L14)
 
 #### Properties
 
@@ -2518,7 +2518,7 @@ Defined in: [extract/pattern/pattern-extractor.ts:14](https://github.com/AgentiX
 field: string;
 ```
 
-Defined in: [extract/pattern/pattern-extractor.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L16)
+Defined in: [extract/pattern/pattern-extractor.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L16)
 
 Field name (from schema)
 
@@ -2528,7 +2528,7 @@ Field name (from schema)
 match: PatternMatch | null;
 ```
 
-Defined in: [extract/pattern/pattern-extractor.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L18)
+Defined in: [extract/pattern/pattern-extractor.ts:18](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L18)
 
 Best match for this field, or null if no pattern matched
 
@@ -2538,7 +2538,7 @@ Best match for this field, or null if no pattern matched
 fieldType: string;
 ```
 
-Defined in: [extract/pattern/pattern-extractor.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L20)
+Defined in: [extract/pattern/pattern-extractor.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L20)
 
 The field type used for lookup (e.g. 'email', 'phone')
 
@@ -2546,7 +2546,7 @@ The field type used for lookup (e.g. 'email', 'phone')
 
 ### PatternExtractionResult
 
-Defined in: [extract/pattern/pattern-extractor.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L23)
+Defined in: [extract/pattern/pattern-extractor.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L23)
 
 #### Properties
 
@@ -2556,7 +2556,7 @@ Defined in: [extract/pattern/pattern-extractor.ts:23](https://github.com/AgentiX
 fields: Map<string, FieldExtraction>;
 ```
 
-Defined in: [extract/pattern/pattern-extractor.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L25)
+Defined in: [extract/pattern/pattern-extractor.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L25)
 
 Per-field extraction results
 
@@ -2566,7 +2566,7 @@ Per-field extraction results
 matched: string[];
 ```
 
-Defined in: [extract/pattern/pattern-extractor.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L27)
+Defined in: [extract/pattern/pattern-extractor.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L27)
 
 Fields successfully extracted
 
@@ -2576,7 +2576,7 @@ Fields successfully extracted
 unmatched: string[];
 ```
 
-Defined in: [extract/pattern/pattern-extractor.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L29)
+Defined in: [extract/pattern/pattern-extractor.ts:29](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L29)
 
 Fields that could not be matched by patterns
 
@@ -2584,7 +2584,7 @@ Fields that could not be matched by patterns
 
 ### PatternMatcher
 
-Defined in: [extract/pattern/pattern-registry.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L20)
+Defined in: [extract/pattern/pattern-registry.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L20)
 
 PatternRegistry — Extensible pattern matching engine for entity extraction.
 
@@ -2611,7 +2611,7 @@ Built-in patterns are pre-registered at module load time via registerBuiltins().
 name: string;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L22)
+Defined in: [extract/pattern/pattern-registry.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L22)
 
 Human-readable name for diagnostics
 
@@ -2621,7 +2621,7 @@ Human-readable name for diagnostics
 extract: (text) => PatternMatch[];
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L28)
+Defined in: [extract/pattern/pattern-registry.ts:28](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L28)
 
 Attempt to extract the target value from text.
 Returns an array of candidate matches with confidence scores.
@@ -2641,7 +2641,7 @@ Returns empty array if no match found.
 
 ### PatternMatch
 
-Defined in: [extract/pattern/pattern-registry.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L31)
+Defined in: [extract/pattern/pattern-registry.ts:31](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L31)
 
 #### Properties
 
@@ -2651,7 +2651,7 @@ Defined in: [extract/pattern/pattern-registry.ts:31](https://github.com/AgentiX-
 value: unknown;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L33)
+Defined in: [extract/pattern/pattern-registry.ts:33](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L33)
 
 The extracted value in its native type (string, number, boolean, Date)
 
@@ -2661,7 +2661,7 @@ The extracted value in its native type (string, number, boolean, Date)
 confidence: number;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L35)
+Defined in: [extract/pattern/pattern-registry.ts:35](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L35)
 
 Confidence score [0, 1]
 
@@ -2671,7 +2671,7 @@ Confidence score [0, 1]
 matchedText: string;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L37)
+Defined in: [extract/pattern/pattern-registry.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L37)
 
 The raw substring that matched
 
@@ -2681,7 +2681,7 @@ The raw substring that matched
 offset: number;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L39)
+Defined in: [extract/pattern/pattern-registry.ts:39](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L39)
 
 Character offset in the original text
 
@@ -2689,7 +2689,7 @@ Character offset in the original text
 
 ### PatternRegistration
 
-Defined in: [extract/pattern/pattern-registry.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L42)
+Defined in: [extract/pattern/pattern-registry.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L42)
 
 #### Properties
 
@@ -2699,7 +2699,7 @@ Defined in: [extract/pattern/pattern-registry.ts:42](https://github.com/AgentiX-
 matcher: PatternMatcher;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L43)
+Defined in: [extract/pattern/pattern-registry.ts:43](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L43)
 
 ##### priority
 
@@ -2707,13 +2707,13 @@ Defined in: [extract/pattern/pattern-registry.ts:43](https://github.com/AgentiX-
 priority: number;
 ```
 
-Defined in: [extract/pattern/pattern-registry.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L44)
+Defined in: [extract/pattern/pattern-registry.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-registry.ts#L44)
 
 ***
 
 ### TemporalResult
 
-Defined in: [extract/temporal/parser.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/temporal/parser.ts#L45)
+Defined in: [extract/temporal/parser.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/temporal/parser.ts#L45)
 
 #### Properties
 
@@ -2723,7 +2723,7 @@ Defined in: [extract/temporal/parser.ts:45](https://github.com/AgentiX-E/entity-
 date: string | null;
 ```
 
-Defined in: [extract/temporal/parser.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/temporal/parser.ts#L47)
+Defined in: [extract/temporal/parser.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/temporal/parser.ts#L47)
 
 ISO 8601 date string (YYYY-MM-DD)
 
@@ -2733,7 +2733,7 @@ ISO 8601 date string (YYYY-MM-DD)
 time: string | null;
 ```
 
-Defined in: [extract/temporal/parser.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/temporal/parser.ts#L49)
+Defined in: [extract/temporal/parser.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/temporal/parser.ts#L49)
 
 ISO 8601 time string (HH:MM:SS) or null if only date
 
@@ -2743,7 +2743,7 @@ ISO 8601 time string (HH:MM:SS) or null if only date
 datetime: string | null;
 ```
 
-Defined in: [extract/temporal/parser.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/temporal/parser.ts#L51)
+Defined in: [extract/temporal/parser.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/temporal/parser.ts#L51)
 
 Full ISO 8601 datetime string or null
 
@@ -2753,7 +2753,7 @@ Full ISO 8601 datetime string or null
 matchedText: string;
 ```
 
-Defined in: [extract/temporal/parser.ts:53](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/temporal/parser.ts#L53)
+Defined in: [extract/temporal/parser.ts:53](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/temporal/parser.ts#L53)
 
 Raw matched text
 
@@ -2763,7 +2763,7 @@ Raw matched text
 offset: number;
 ```
 
-Defined in: [extract/temporal/parser.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/temporal/parser.ts#L55)
+Defined in: [extract/temporal/parser.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/temporal/parser.ts#L55)
 
 Character offset in the original text
 
@@ -2773,7 +2773,7 @@ Character offset in the original text
 confidence: number;
 ```
 
-Defined in: [extract/temporal/parser.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/temporal/parser.ts#L57)
+Defined in: [extract/temporal/parser.ts:57](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/temporal/parser.ts#L57)
 
 Confidence score [0, 1]
 
@@ -2783,7 +2783,7 @@ Confidence score [0, 1]
 granularity: "year" | "month" | "day" | "hour" | "minute" | "second";
 ```
 
-Defined in: [extract/temporal/parser.ts:59](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/temporal/parser.ts#L59)
+Defined in: [extract/temporal/parser.ts:59](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/temporal/parser.ts#L59)
 
 Temporal granularity
 
@@ -2791,7 +2791,7 @@ Temporal granularity
 
 ### ParseTemporalOptions
 
-Defined in: [extract/temporal/parser.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/temporal/parser.ts#L62)
+Defined in: [extract/temporal/parser.ts:62](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/temporal/parser.ts#L62)
 
 #### Properties
 
@@ -2801,7 +2801,7 @@ Defined in: [extract/temporal/parser.ts:62](https://github.com/AgentiX-E/entity-
 referenceDate?: Date;
 ```
 
-Defined in: [extract/temporal/parser.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/temporal/parser.ts#L64)
+Defined in: [extract/temporal/parser.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/temporal/parser.ts#L64)
 
 Reference date for relative expressions (default: now)
 
@@ -2809,7 +2809,7 @@ Reference date for relative expressions (default: now)
 
 ### Pricing
 
-Defined in: [llm/providers.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L25)
+Defined in: [llm/providers.ts:25](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L25)
 
 #### Properties
 
@@ -2819,7 +2819,7 @@ Defined in: [llm/providers.ts:25](https://github.com/AgentiX-E/entity-resolver/b
 readonly inputPerMillionUsd: number;
 ```
 
-Defined in: [llm/providers.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L26)
+Defined in: [llm/providers.ts:26](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L26)
 
 ##### outputPerMillionUsd
 
@@ -2827,7 +2827,7 @@ Defined in: [llm/providers.ts:26](https://github.com/AgentiX-E/entity-resolver/b
 readonly outputPerMillionUsd: number;
 ```
 
-Defined in: [llm/providers.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L27)
+Defined in: [llm/providers.ts:27](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L27)
 
 ##### cacheInputPerMillionUsd?
 
@@ -2835,7 +2835,7 @@ Defined in: [llm/providers.ts:27](https://github.com/AgentiX-E/entity-resolver/b
 readonly cacheInputPerMillionUsd?: number;
 ```
 
-Defined in: [llm/providers.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L37)
+Defined in: [llm/providers.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L37)
 
 Rate for prompt tokens the provider served from its prefix cache.
 
@@ -2849,7 +2849,7 @@ assume one.
 
 ### LLMProviderConfig
 
-Defined in: [llm/providers.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L40)
+Defined in: [llm/providers.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L40)
 
 #### Properties
 
@@ -2859,7 +2859,7 @@ Defined in: [llm/providers.ts:40](https://github.com/AgentiX-E/entity-resolver/b
 readonly kind: ProviderKind;
 ```
 
-Defined in: [llm/providers.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L41)
+Defined in: [llm/providers.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L41)
 
 ##### model
 
@@ -2867,7 +2867,7 @@ Defined in: [llm/providers.ts:41](https://github.com/AgentiX-E/entity-resolver/b
 readonly model: string;
 ```
 
-Defined in: [llm/providers.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L42)
+Defined in: [llm/providers.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L42)
 
 ##### apiKey?
 
@@ -2875,7 +2875,7 @@ Defined in: [llm/providers.ts:42](https://github.com/AgentiX-E/entity-resolver/b
 readonly apiKey?: string;
 ```
 
-Defined in: [llm/providers.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L44)
+Defined in: [llm/providers.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L44)
 
 Read from the environment by the caller; never hardcoded in libraries.
 
@@ -2885,7 +2885,7 @@ Read from the environment by the caller; never hardcoded in libraries.
 readonly baseUrl?: string;
 ```
 
-Defined in: [llm/providers.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L45)
+Defined in: [llm/providers.ts:45](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L45)
 
 ##### temperature?
 
@@ -2893,7 +2893,7 @@ Defined in: [llm/providers.ts:45](https://github.com/AgentiX-E/entity-resolver/b
 readonly temperature?: number;
 ```
 
-Defined in: [llm/providers.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L46)
+Defined in: [llm/providers.ts:46](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L46)
 
 ##### maxTokens?
 
@@ -2901,7 +2901,7 @@ Defined in: [llm/providers.ts:46](https://github.com/AgentiX-E/entity-resolver/b
 readonly maxTokens?: number;
 ```
 
-Defined in: [llm/providers.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L47)
+Defined in: [llm/providers.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L47)
 
 ##### timeoutMs?
 
@@ -2909,7 +2909,7 @@ Defined in: [llm/providers.ts:47](https://github.com/AgentiX-E/entity-resolver/b
 readonly timeoutMs?: number;
 ```
 
-Defined in: [llm/providers.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L48)
+Defined in: [llm/providers.ts:48](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L48)
 
 ##### maxRetries?
 
@@ -2917,7 +2917,7 @@ Defined in: [llm/providers.ts:48](https://github.com/AgentiX-E/entity-resolver/b
 readonly maxRetries?: number;
 ```
 
-Defined in: [llm/providers.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L49)
+Defined in: [llm/providers.ts:49](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L49)
 
 ##### retryBaseMs?
 
@@ -2925,7 +2925,7 @@ Defined in: [llm/providers.ts:49](https://github.com/AgentiX-E/entity-resolver/b
 readonly retryBaseMs?: number;
 ```
 
-Defined in: [llm/providers.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L51)
+Defined in: [llm/providers.ts:51](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L51)
 
 Base of the exponential backoff in ms (default: the provider policy).
 
@@ -2935,7 +2935,7 @@ Base of the exponential backoff in ms (default: the provider policy).
 readonly maxRetryDelayMs?: number;
 ```
 
-Defined in: [llm/providers.ts:53](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L53)
+Defined in: [llm/providers.ts:53](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L53)
 
 Ceiling of a single backoff wait in ms, including a `Retry-After` hint.
 
@@ -2945,7 +2945,7 @@ Ceiling of a single backoff wait in ms, including a `Retry-After` hint.
 readonly minIntervalMs?: number;
 ```
 
-Defined in: [llm/providers.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L55)
+Defined in: [llm/providers.ts:55](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L55)
 
 Minimum spacing between request starts in ms (0 disables pacing).
 
@@ -2955,7 +2955,7 @@ Minimum spacing between request starts in ms (0 disables pacing).
 readonly thinking?: "enabled" | "disabled";
 ```
 
-Defined in: [llm/providers.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L65)
+Defined in: [llm/providers.ts:65](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L65)
 
 Reasoning switch of providers with a thinking mode (Zhipu GLM-4.7+).
 
@@ -2971,7 +2971,7 @@ pass `enabled` to opt back in.
 readonly jsonMode?: boolean;
 ```
 
-Defined in: [llm/providers.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L67)
+Defined in: [llm/providers.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L67)
 
 Ask the provider for a JSON object response when supported.
 
@@ -2981,7 +2981,7 @@ Ask the provider for a JSON object response when supported.
 readonly extraHeaders?: Readonly<Record<string, string>>;
 ```
 
-Defined in: [llm/providers.ts:68](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L68)
+Defined in: [llm/providers.ts:68](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L68)
 
 ##### pricing?
 
@@ -2989,13 +2989,13 @@ Defined in: [llm/providers.ts:68](https://github.com/AgentiX-E/entity-resolver/b
 readonly pricing?: Pricing;
 ```
 
-Defined in: [llm/providers.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L69)
+Defined in: [llm/providers.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L69)
 
 ***
 
 ### LLMRequest
 
-Defined in: [llm/providers.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L72)
+Defined in: [llm/providers.ts:72](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L72)
 
 #### Properties
 
@@ -3005,7 +3005,7 @@ Defined in: [llm/providers.ts:72](https://github.com/AgentiX-E/entity-resolver/b
 readonly system: string;
 ```
 
-Defined in: [llm/providers.ts:73](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L73)
+Defined in: [llm/providers.ts:73](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L73)
 
 ##### user
 
@@ -3013,7 +3013,7 @@ Defined in: [llm/providers.ts:73](https://github.com/AgentiX-E/entity-resolver/b
 readonly user: string;
 ```
 
-Defined in: [llm/providers.ts:74](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L74)
+Defined in: [llm/providers.ts:74](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L74)
 
 ##### jsonSchema?
 
@@ -3021,7 +3021,7 @@ Defined in: [llm/providers.ts:74](https://github.com/AgentiX-E/entity-resolver/b
 readonly jsonSchema?: Record<string, unknown>;
 ```
 
-Defined in: [llm/providers.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L75)
+Defined in: [llm/providers.ts:75](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L75)
 
 ##### temperature?
 
@@ -3029,7 +3029,7 @@ Defined in: [llm/providers.ts:75](https://github.com/AgentiX-E/entity-resolver/b
 readonly temperature?: number;
 ```
 
-Defined in: [llm/providers.ts:76](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L76)
+Defined in: [llm/providers.ts:76](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L76)
 
 ##### maxTokens?
 
@@ -3037,13 +3037,13 @@ Defined in: [llm/providers.ts:76](https://github.com/AgentiX-E/entity-resolver/b
 readonly maxTokens?: number;
 ```
 
-Defined in: [llm/providers.ts:77](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L77)
+Defined in: [llm/providers.ts:77](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L77)
 
 ***
 
 ### LLMUsage
 
-Defined in: [llm/providers.ts:80](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L80)
+Defined in: [llm/providers.ts:80](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L80)
 
 #### Properties
 
@@ -3053,7 +3053,7 @@ Defined in: [llm/providers.ts:80](https://github.com/AgentiX-E/entity-resolver/b
 readonly promptTokens: number;
 ```
 
-Defined in: [llm/providers.ts:81](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L81)
+Defined in: [llm/providers.ts:81](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L81)
 
 ##### completionTokens
 
@@ -3061,7 +3061,7 @@ Defined in: [llm/providers.ts:81](https://github.com/AgentiX-E/entity-resolver/b
 readonly completionTokens: number;
 ```
 
-Defined in: [llm/providers.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L82)
+Defined in: [llm/providers.ts:82](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L82)
 
 ##### cacheHitTokens?
 
@@ -3069,7 +3069,7 @@ Defined in: [llm/providers.ts:82](https://github.com/AgentiX-E/entity-resolver/b
 readonly cacheHitTokens?: number;
 ```
 
-Defined in: [llm/providers.ts:90](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L90)
+Defined in: [llm/providers.ts:90](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L90)
 
 Prompt tokens the provider served from its prefix cache, when it says so.
 
@@ -3083,7 +3083,7 @@ the real figure on a workload whose prompt is a repeated contract.
 readonly cacheMissTokens?: number;
 ```
 
-Defined in: [llm/providers.ts:92](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L92)
+Defined in: [llm/providers.ts:92](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L92)
 
 Prompt tokens billed at the full input rate, when the provider says so.
 
@@ -3091,7 +3091,7 @@ Prompt tokens billed at the full input rate, when the provider says so.
 
 ### LLMResponse
 
-Defined in: [llm/providers.ts:95](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L95)
+Defined in: [llm/providers.ts:95](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L95)
 
 #### Properties
 
@@ -3101,7 +3101,7 @@ Defined in: [llm/providers.ts:95](https://github.com/AgentiX-E/entity-resolver/b
 readonly content: string;
 ```
 
-Defined in: [llm/providers.ts:96](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L96)
+Defined in: [llm/providers.ts:96](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L96)
 
 ##### finishReason?
 
@@ -3109,7 +3109,7 @@ Defined in: [llm/providers.ts:96](https://github.com/AgentiX-E/entity-resolver/b
 readonly finishReason?: string;
 ```
 
-Defined in: [llm/providers.ts:105](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L105)
+Defined in: [llm/providers.ts:105](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L105)
 
 Why the model stopped, as the provider reported it.
 
@@ -3124,7 +3124,7 @@ budget thinking, not a model that had nothing to say.
 readonly usage: LLMUsage;
 ```
 
-Defined in: [llm/providers.ts:106](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L106)
+Defined in: [llm/providers.ts:106](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L106)
 
 ##### model
 
@@ -3132,13 +3132,13 @@ Defined in: [llm/providers.ts:106](https://github.com/AgentiX-E/entity-resolver/
 readonly model: string;
 ```
 
-Defined in: [llm/providers.ts:107](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L107)
+Defined in: [llm/providers.ts:107](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L107)
 
 ***
 
 ### LLMProvider
 
-Defined in: [llm/providers.ts:110](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L110)
+Defined in: [llm/providers.ts:110](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L110)
 
 #### Extended by
 
@@ -3152,7 +3152,7 @@ Defined in: [llm/providers.ts:110](https://github.com/AgentiX-E/entity-resolver/
 readonly id: string;
 ```
 
-Defined in: [llm/providers.ts:112](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L112)
+Defined in: [llm/providers.ts:112](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L112)
 
 Stable identifier used in provenance and reports.
 
@@ -3162,7 +3162,7 @@ Stable identifier used in provenance and reports.
 readonly model: string;
 ```
 
-Defined in: [llm/providers.ts:113](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L113)
+Defined in: [llm/providers.ts:113](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L113)
 
 #### Methods
 
@@ -3172,7 +3172,7 @@ Defined in: [llm/providers.ts:113](https://github.com/AgentiX-E/entity-resolver/
 complete(request): Promise<LLMResponse>;
 ```
 
-Defined in: [llm/providers.ts:114](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L114)
+Defined in: [llm/providers.ts:114](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L114)
 
 ###### Parameters
 
@@ -3188,7 +3188,7 @@ Defined in: [llm/providers.ts:114](https://github.com/AgentiX-E/entity-resolver/
 
 ### EmbeddingProviderConfig
 
-Defined in: [llm/providers.ts:117](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L117)
+Defined in: [llm/providers.ts:117](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L117)
 
 #### Properties
 
@@ -3198,7 +3198,7 @@ Defined in: [llm/providers.ts:117](https://github.com/AgentiX-E/entity-resolver/
 readonly kind: "openai-compatible" | "zhipu" | "openai" | "custom";
 ```
 
-Defined in: [llm/providers.ts:118](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L118)
+Defined in: [llm/providers.ts:118](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L118)
 
 ##### model
 
@@ -3206,7 +3206,7 @@ Defined in: [llm/providers.ts:118](https://github.com/AgentiX-E/entity-resolver/
 readonly model: string;
 ```
 
-Defined in: [llm/providers.ts:119](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L119)
+Defined in: [llm/providers.ts:119](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L119)
 
 ##### apiKey?
 
@@ -3214,7 +3214,7 @@ Defined in: [llm/providers.ts:119](https://github.com/AgentiX-E/entity-resolver/
 readonly apiKey?: string;
 ```
 
-Defined in: [llm/providers.ts:120](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L120)
+Defined in: [llm/providers.ts:120](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L120)
 
 ##### baseUrl?
 
@@ -3222,7 +3222,7 @@ Defined in: [llm/providers.ts:120](https://github.com/AgentiX-E/entity-resolver/
 readonly baseUrl?: string;
 ```
 
-Defined in: [llm/providers.ts:121](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L121)
+Defined in: [llm/providers.ts:121](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L121)
 
 ##### timeoutMs?
 
@@ -3230,7 +3230,7 @@ Defined in: [llm/providers.ts:121](https://github.com/AgentiX-E/entity-resolver/
 readonly timeoutMs?: number;
 ```
 
-Defined in: [llm/providers.ts:122](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L122)
+Defined in: [llm/providers.ts:122](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L122)
 
 ##### maxRetries?
 
@@ -3238,7 +3238,7 @@ Defined in: [llm/providers.ts:122](https://github.com/AgentiX-E/entity-resolver/
 readonly maxRetries?: number;
 ```
 
-Defined in: [llm/providers.ts:123](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L123)
+Defined in: [llm/providers.ts:123](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L123)
 
 ##### retryBaseMs?
 
@@ -3246,7 +3246,7 @@ Defined in: [llm/providers.ts:123](https://github.com/AgentiX-E/entity-resolver/
 readonly retryBaseMs?: number;
 ```
 
-Defined in: [llm/providers.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L124)
+Defined in: [llm/providers.ts:124](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L124)
 
 ##### maxRetryDelayMs?
 
@@ -3254,7 +3254,7 @@ Defined in: [llm/providers.ts:124](https://github.com/AgentiX-E/entity-resolver/
 readonly maxRetryDelayMs?: number;
 ```
 
-Defined in: [llm/providers.ts:125](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L125)
+Defined in: [llm/providers.ts:125](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L125)
 
 ##### minIntervalMs?
 
@@ -3262,7 +3262,7 @@ Defined in: [llm/providers.ts:125](https://github.com/AgentiX-E/entity-resolver/
 readonly minIntervalMs?: number;
 ```
 
-Defined in: [llm/providers.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L126)
+Defined in: [llm/providers.ts:126](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L126)
 
 ##### dimensions?
 
@@ -3270,13 +3270,13 @@ Defined in: [llm/providers.ts:126](https://github.com/AgentiX-E/entity-resolver/
 readonly dimensions?: number;
 ```
 
-Defined in: [llm/providers.ts:127](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L127)
+Defined in: [llm/providers.ts:127](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L127)
 
 ***
 
 ### EmbeddingProvider
 
-Defined in: [llm/providers.ts:130](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L130)
+Defined in: [llm/providers.ts:130](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L130)
 
 #### Properties
 
@@ -3286,7 +3286,7 @@ Defined in: [llm/providers.ts:130](https://github.com/AgentiX-E/entity-resolver/
 readonly id: string;
 ```
 
-Defined in: [llm/providers.ts:131](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L131)
+Defined in: [llm/providers.ts:131](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L131)
 
 ##### model
 
@@ -3294,7 +3294,7 @@ Defined in: [llm/providers.ts:131](https://github.com/AgentiX-E/entity-resolver/
 readonly model: string;
 ```
 
-Defined in: [llm/providers.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L132)
+Defined in: [llm/providers.ts:132](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L132)
 
 ##### dimensions
 
@@ -3302,7 +3302,7 @@ Defined in: [llm/providers.ts:132](https://github.com/AgentiX-E/entity-resolver/
 readonly dimensions: number;
 ```
 
-Defined in: [llm/providers.ts:133](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L133)
+Defined in: [llm/providers.ts:133](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L133)
 
 #### Methods
 
@@ -3312,7 +3312,7 @@ Defined in: [llm/providers.ts:133](https://github.com/AgentiX-E/entity-resolver/
 embed(texts): Promise<number[][]>;
 ```
 
-Defined in: [llm/providers.ts:134](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L134)
+Defined in: [llm/providers.ts:134](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L134)
 
 ###### Parameters
 
@@ -3332,7 +3332,7 @@ Defined in: [llm/providers.ts:134](https://github.com/AgentiX-E/entity-resolver/
 type FieldGold = Readonly<Record<string, readonly string[]>>;
 ```
 
-Defined in: [extract/document/evaluate.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L20)
+Defined in: [extract/document/evaluate.ts:20](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L20)
 
 ***
 
@@ -3342,7 +3342,7 @@ Defined in: [extract/document/evaluate.ts:20](https://github.com/AgentiX-E/entit
 type FieldPrediction = Readonly<Record<string, readonly string[]>>;
 ```
 
-Defined in: [extract/document/evaluate.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L22)
+Defined in: [extract/document/evaluate.ts:22](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L22)
 
 ***
 
@@ -3352,7 +3352,7 @@ Defined in: [extract/document/evaluate.ts:22](https://github.com/AgentiX-E/entit
 type PromptStyle = "explicit" | "compact";
 ```
 
-Defined in: [extract/document/extract-document.ts:264](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L264)
+Defined in: [extract/document/extract-document.ts:264](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L264)
 
 How the field contract is rendered into a request. See [DocumentExtractOptions.promptStyle](#promptstyle).
 
@@ -3364,7 +3364,7 @@ How the field contract is rendered into a request. See [DocumentExtractOptions.p
 type AlignmentStatus = "ok" | "unaligned" | "empty";
 ```
 
-Defined in: [extract/document/grounding.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/grounding.ts#L19)
+Defined in: [extract/document/grounding.ts:19](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/grounding.ts#L19)
 
 ***
 
@@ -3374,7 +3374,7 @@ Defined in: [extract/document/grounding.ts:19](https://github.com/AgentiX-E/enti
 type PhoneKind = "mobile" | "landline" | "service" | "international" | "unknown";
 ```
 
-Defined in: [extract/document/normalize.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L23)
+Defined in: [extract/document/normalize.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L23)
 
 Phone number classification used for confidence weighting.
 
@@ -3392,7 +3392,7 @@ type FieldStatus =
   | "missing";
 ```
 
-Defined in: [extract/document/types.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L12)
+Defined in: [extract/document/types.ts:12](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L12)
 
 Terminal state of a single field extraction.
 
@@ -3413,7 +3413,7 @@ type FieldType =
   | "id";
 ```
 
-Defined in: [extract/document/types.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/types.ts#L16)
+Defined in: [extract/document/types.ts:16](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/types.ts#L16)
 
 Semantic field type. Drives candidate generation and normalization.
 
@@ -3435,7 +3435,7 @@ type CoercionTarget =
   | "url";
 ```
 
-Defined in: [extract/normalization/type-coercion.ts:123](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L123)
+Defined in: [extract/normalization/type-coercion.ts:123](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L123)
 
 ***
 
@@ -3445,7 +3445,7 @@ Defined in: [extract/normalization/type-coercion.ts:123](https://github.com/Agen
 type ProviderKind = "openai-compatible" | "deepseek" | "zhipu" | "openai" | "custom";
 ```
 
-Defined in: [llm/providers.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L23)
+Defined in: [llm/providers.ts:23](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L23)
 
 ## Variables
 
@@ -3455,7 +3455,7 @@ Defined in: [llm/providers.ts:23](https://github.com/AgentiX-E/entity-resolver/b
 const extractVersion: "0.2.0" = '0.2.0';
 ```
 
-Defined in: [extract/index.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/index.ts#L69)
+Defined in: [extract/index.ts:69](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/index.ts#L69)
 
 ***
 
@@ -3465,7 +3465,7 @@ Defined in: [extract/index.ts:69](https://github.com/AgentiX-E/entity-resolver/b
 const PROVIDER_PRESETS: Readonly<Record<Exclude<ProviderKind, "custom">, Preset>>;
 ```
 
-Defined in: [llm/providers.ts:224](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L224)
+Defined in: [llm/providers.ts:224](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L224)
 
 Provider presets. Pricing is an estimate snapshot (`2026-12`) used only for
 reporting; override it per deployment to match your contract.
@@ -3478,7 +3478,7 @@ reporting; override it per deployment to match your contract.
 function registerIntent(intent): void;
 ```
 
-Defined in: [extract/context/intent-context.ts:280](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L280)
+Defined in: [extract/context/intent-context.ts:280](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L280)
 
 Register a custom intent definition.
 Overwrites existing intent with the same name.
@@ -3501,7 +3501,7 @@ Overwrites existing intent with the same name.
 function lookupIntent(name): IntentDefinition | undefined;
 ```
 
-Defined in: [extract/context/intent-context.ts:292](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L292)
+Defined in: [extract/context/intent-context.ts:292](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L292)
 
 Look up an intent by name or synonym.
 Returns undefined if no intent matches.
@@ -3524,7 +3524,7 @@ Returns undefined if no intent matches.
 function resolveIntent(intentHint?, text?): IntentContextResult | undefined;
 ```
 
-Defined in: [extract/context/intent-context.ts:301](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L301)
+Defined in: [extract/context/intent-context.ts:301](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L301)
 
 Resolve an intent from text or explicit name.
 Returns the best-matching intent or undefined.
@@ -3548,7 +3548,7 @@ Returns the best-matching intent or undefined.
 function applyIntentContext(confidence, context): Record<string, number>;
 ```
 
-Defined in: [extract/context/intent-context.ts:363](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L363)
+Defined in: [extract/context/intent-context.ts:363](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L363)
 
 Apply intent context to extraction results.
 Boosts confidence scores for intent-relevant fields.
@@ -3572,7 +3572,7 @@ Boosts confidence scores for intent-relevant fields.
 function applyDefaults(values, defaults): Record<string, unknown>;
 ```
 
-Defined in: [extract/context/intent-context.ts:380](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/intent-context.ts#L380)
+Defined in: [extract/context/intent-context.ts:380](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/intent-context.ts#L380)
 
 Merge default values into extraction results.
 Only fills fields that were not extracted from the text.
@@ -3599,7 +3599,7 @@ function detectModification(text, previousContext?): {
 };
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L64)
+Defined in: [extract/context/slot-inheritance.ts:64](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L64)
 
 Detect if text contains slot modification intent.
 Returns the field name being modified, or undefined.
@@ -3622,8 +3622,8 @@ Returns the field name being modified, or undefined.
 
 | Name | Type | Defined in |
 | ------ | ------ | ------ |
-| `isModification` | `boolean` | [extract/context/slot-inheritance.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L67) |
-| `changedField?` | `string` | [extract/context/slot-inheritance.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L67) |
+| `isModification` | `boolean` | [extract/context/slot-inheritance.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L67) |
+| `changedField?` | `string` | [extract/context/slot-inheritance.ts:67](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L67) |
 
 ***
 
@@ -3633,7 +3633,7 @@ Returns the field name being modified, or undefined.
 function detectCancellation(text): boolean;
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:101](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L101)
+Defined in: [extract/context/slot-inheritance.ts:101](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L101)
 
 Detect if the text indicates cancellation.
 
@@ -3655,7 +3655,7 @@ Detect if the text indicates cancellation.
 function detectCorrection(text): boolean;
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:108](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L108)
+Defined in: [extract/context/slot-inheritance.ts:108](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L108)
 
 Detect if the text contains a self-correction ("not X, Y").
 
@@ -3682,7 +3682,7 @@ function inheritSlots(
 ): InheritResult;
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:140](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L140)
+Defined in: [extract/context/slot-inheritance.ts:140](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L140)
 
 Inherit slots from a previous extraction context.
 
@@ -3720,7 +3720,7 @@ function buildExtractionContext(
 ): ExtractionContext;
 ```
 
-Defined in: [extract/context/slot-inheritance.ts:214](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L214)
+Defined in: [extract/context/slot-inheritance.ts:214](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/context/slot-inheritance.ts#L214)
 
 Build extraction context from a previous extraction result.
 
@@ -3746,7 +3746,7 @@ Build extraction context from a previous extraction result.
 function createBatchingProvider(options): BatchingProvider;
 ```
 
-Defined in: [extract/document/batching.ts:213](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/batching.ts#L213)
+Defined in: [extract/document/batching.ts:213](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/batching.ts#L213)
 
 Wrap a provider so that concurrent calls under one contract share a call.
 
@@ -3772,7 +3772,7 @@ single-document pipeline sends.
 function findEmails(text): Candidate[];
 ```
 
-Defined in: [extract/document/candidates.ts:203](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L203)
+Defined in: [extract/document/candidates.ts:203](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L203)
 
 Extract emails with validated syntax.
 
@@ -3794,7 +3794,7 @@ Extract emails with validated syntax.
 function findUrls(text): Candidate[];
 ```
 
-Defined in: [extract/document/candidates.ts:338](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L338)
+Defined in: [extract/document/candidates.ts:338](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L338)
 
 Extract URLs.
 
@@ -3816,7 +3816,7 @@ Extract URLs.
 function findPhones(text): Candidate[];
 ```
 
-Defined in: [extract/document/candidates.ts:383](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L383)
+Defined in: [extract/document/candidates.ts:383](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L383)
 
 Extract phone-number-like spans.
 
@@ -3842,7 +3842,7 @@ evidence: labelled context and a valid mobile prefix score higher.
 function findIdentifiers(text): Candidate[];
 ```
 
-Defined in: [extract/document/candidates.ts:451](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L451)
+Defined in: [extract/document/candidates.ts:451](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L451)
 
 Extract validated Chinese credit codes and resident IDs.
 
@@ -3864,7 +3864,7 @@ Extract validated Chinese credit codes and resident IDs.
 function findPersonNames(text): Candidate[];
 ```
 
-Defined in: [extract/document/candidates.ts:1730](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L1730)
+Defined in: [extract/document/candidates.ts:1730](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L1730)
 
 Heuristic person-name extraction for non-templated documents.
 
@@ -3886,7 +3886,7 @@ Heuristic person-name extraction for non-templated documents.
 function findOrganizations(text): Candidate[];
 ```
 
-Defined in: [extract/document/candidates.ts:2982](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L2982)
+Defined in: [extract/document/candidates.ts:2982](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L2982)
 
 Heuristic organization-name extraction.
 
@@ -3908,7 +3908,7 @@ Heuristic organization-name extraction.
 function candidatesForField(field, doc): Candidate[];
 ```
 
-Defined in: [extract/document/candidates.ts:4284](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/candidates.ts#L4284)
+Defined in: [extract/document/candidates.ts:4284](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/candidates.ts#L4284)
 
 Generate deterministic candidates for a field.
 
@@ -3934,7 +3934,7 @@ with model output and never treats them as ground truth.
 function irFromText(text): DocumentIR;
 ```
 
-Defined in: [extract/document/chunker.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L41)
+Defined in: [extract/document/chunker.ts:41](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L41)
 
 Build an IR for plain text (a single synthetic page).
 
@@ -3956,7 +3956,7 @@ Build an IR for plain text (a single synthetic page).
 function irFromPages(pages, source?): DocumentIR;
 ```
 
-Defined in: [extract/document/chunker.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L71)
+Defined in: [extract/document/chunker.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L71)
 
 Build an IR from positioned pages (parser or OCR output).
 
@@ -3982,7 +3982,7 @@ layouts produce coherent blocks instead of interleaved text.
 function chunkDocument(doc, options?): Chunk[];
 ```
 
-Defined in: [extract/document/chunker.ts:175](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L175)
+Defined in: [extract/document/chunker.ts:175](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L175)
 
 Chunk a document for extraction.
 
@@ -4008,7 +4008,7 @@ the document at least once.
 function pageAt(doc, offset): number | null;
 ```
 
-Defined in: [extract/document/chunker.ts:218](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L218)
+Defined in: [extract/document/chunker.ts:218](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L218)
 
 Page number containing a global offset, or null when unknown.
 
@@ -4031,7 +4031,7 @@ Page number containing a global offset, or null when unknown.
 function chunkCoverage(doc, chunks): number;
 ```
 
-Defined in: [extract/document/chunker.ts:228](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/chunker.ts#L228)
+Defined in: [extract/document/chunker.ts:228](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/chunker.ts#L228)
 
 Fraction of document characters covered by at least one chunk.
 
@@ -4054,7 +4054,7 @@ Fraction of document characters covered by at least one chunk.
 function canonicalize(value): string;
 ```
 
-Defined in: [extract/document/evaluate.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L44)
+Defined in: [extract/document/evaluate.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L44)
 
 Canonical form used for exact comparison after normalization.
 
@@ -4076,7 +4076,7 @@ Canonical form used for exact comparison after normalization.
 function scoreFields(predictions, gold): ScoreSummary;
 ```
 
-Defined in: [extract/document/evaluate.ts:93](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L93)
+Defined in: [extract/document/evaluate.ts:93](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L93)
 
 Score a batch of documents at field level.
 
@@ -4099,7 +4099,7 @@ Score a batch of documents at field level.
 function documentExactMatch(predictions, gold): number;
 ```
 
-Defined in: [extract/document/evaluate.ts:144](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L144)
+Defined in: [extract/document/evaluate.ts:144](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L144)
 
 Document-level exact match: every gold field is correct and nothing extra.
 
@@ -4122,7 +4122,7 @@ Document-level exact match: every gold field is correct and nothing extra.
 function expectedCalibrationError(points, bins?): number;
 ```
 
-Defined in: [extract/document/evaluate.ts:184](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L184)
+Defined in: [extract/document/evaluate.ts:184](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L184)
 
 Expected calibration error over equal-width confidence bins.
 
@@ -4145,7 +4145,7 @@ Expected calibration error over equal-width confidence bins.
 function createRng(seed): () => number;
 ```
 
-Defined in: [extract/document/evaluate.ts:208](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L208)
+Defined in: [extract/document/evaluate.ts:208](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L208)
 
 Deterministic PRNG (mulberry32) for reproducible resampling.
 
@@ -4172,7 +4172,7 @@ function bootstrapCI(
 ): ConfidenceInterval;
 ```
 
-Defined in: [extract/document/evaluate.ts:227](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L227)
+Defined in: [extract/document/evaluate.ts:227](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L227)
 
 Percentile bootstrap confidence interval for the mean.
 
@@ -4197,7 +4197,7 @@ Percentile bootstrap confidence interval for the mean.
 function mcnemarExact(a, b): number;
 ```
 
-Defined in: [extract/document/evaluate.ts:270](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/evaluate.ts#L270)
+Defined in: [extract/document/evaluate.ts:270](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/evaluate.ts#L270)
 
 Exact two-sided McNemar test.
 
@@ -4230,7 +4230,7 @@ function buildExtractionPrompt(
 };
 ```
 
-Defined in: [extract/document/extract-document.ts:365](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L365)
+Defined in: [extract/document/extract-document.ts:365](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L365)
 
 Build the compact prompt used for extraction.
 
@@ -4253,8 +4253,8 @@ Build the compact prompt used for extraction.
 
 | Name | Type | Defined in |
 | ------ | ------ | ------ |
-| `system` | `string` | [extract/document/extract-document.ts:369](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L369) |
-| `user` | `string` | [extract/document/extract-document.ts:369](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L369) |
+| `system` | `string` | [extract/document/extract-document.ts:369](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L369) |
+| `user` | `string` | [extract/document/extract-document.ts:369](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L369) |
 
 ***
 
@@ -4264,7 +4264,7 @@ Build the compact prompt used for extraction.
 function extractDocument(input, options): Promise<DocumentExtractionResult>;
 ```
 
-Defined in: [extract/document/extract-document.ts:723](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L723)
+Defined in: [extract/document/extract-document.ts:723](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L723)
 
 Extract fields from a document.
 
@@ -4294,7 +4294,7 @@ function extractDocumentFromPages(
 ): Promise<DocumentExtractionResult>;
 ```
 
-Defined in: [extract/document/extract-document.ts:1810](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/extract-document.ts#L1810)
+Defined in: [extract/document/extract-document.ts:1810](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/extract-document.ts#L1810)
 
 Convenience wrapper for positioned pages (PDF text layer, OCR output).
 
@@ -4318,7 +4318,7 @@ Convenience wrapper for positioned pages (PDF text layer, OCR output).
 function alignEvidence(source, evidence): Alignment;
 ```
 
-Defined in: [extract/document/grounding.ts:93](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/grounding.ts#L93)
+Defined in: [extract/document/grounding.ts:93](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/grounding.ts#L93)
 
 Align an evidence string against the document text.
 
@@ -4349,7 +4349,7 @@ function evidenceSupportsValue(
 ): boolean;
 ```
 
-Defined in: [extract/document/grounding.ts:127](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/grounding.ts#L127)
+Defined in: [extract/document/grounding.ts:127](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/grounding.ts#L127)
 
 Verify that a value occurs at the reported evidence offsets.
 
@@ -4378,7 +4378,7 @@ the value has does not.
 function normalizePhoneValue(raw, options?): NormalizedPhone;
 ```
 
-Defined in: [extract/document/normalize.ts:257](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L257)
+Defined in: [extract/document/normalize.ts:257](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L257)
 
 Normalize a phone number.
 
@@ -4416,7 +4416,7 @@ unequal to the text it was read from. Callers that know their data pass
 function normalizeEmailValue(raw): string | null;
 ```
 
-Defined in: [extract/document/normalize.ts:363](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L363)
+Defined in: [extract/document/normalize.ts:363](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L363)
 
 Normalize and validate an email address. Returns null when invalid.
 
@@ -4438,7 +4438,7 @@ Normalize and validate an email address. Returns null when invalid.
 function normalizePersonName(raw): string;
 ```
 
-Defined in: [extract/document/normalize.ts:426](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L426)
+Defined in: [extract/document/normalize.ts:426](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L426)
 
 Normalize a person name: strip honorifics, collapse whitespace.
 
@@ -4460,7 +4460,7 @@ Normalize a person name: strip honorifics, collapse whitespace.
 function looksLikeMailDomain(value): boolean;
 ```
 
-Defined in: [extract/document/normalize.ts:458](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L458)
+Defined in: [extract/document/normalize.ts:458](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L458)
 
 #### Parameters
 
@@ -4480,7 +4480,7 @@ Defined in: [extract/document/normalize.ts:458](https://github.com/AgentiX-E/ent
 function normalizeOrganization(raw): string;
 ```
 
-Defined in: [extract/document/normalize.ts:488](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L488)
+Defined in: [extract/document/normalize.ts:488](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L488)
 
 Normalize an organization name.
 
@@ -4502,7 +4502,7 @@ Normalize an organization name.
 function normalizeDateValue(raw): string | null;
 ```
 
-Defined in: [extract/document/normalize.ts:799](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L799)
+Defined in: [extract/document/normalize.ts:799](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L799)
 
 Normalize a date to ISO 8601 (`YYYY-MM-DD`).
 
@@ -4528,7 +4528,7 @@ dates (e.g. 2026-02-30) return null instead of rolling over.
 function isValidUscc(value): boolean;
 ```
 
-Defined in: [extract/document/normalize.ts:816](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L816)
+Defined in: [extract/document/normalize.ts:816](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L816)
 
 Validate a Unified Social Credit Code (GB 32100-2015).
 
@@ -4550,7 +4550,7 @@ Validate a Unified Social Credit Code (GB 32100-2015).
 function isValidCnId(value): boolean;
 ```
 
-Defined in: [extract/document/normalize.ts:835](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/normalize.ts#L835)
+Defined in: [extract/document/normalize.ts:835](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/normalize.ts#L835)
 
 Validate a mainland-China 18-digit resident identity number.
 
@@ -4572,7 +4572,7 @@ Validate a mainland-China 18-digit resident identity number.
 function unionBBox(items): BBox;
 ```
 
-Defined in: [extract/document/reading-order.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/reading-order.ts#L37)
+Defined in: [extract/document/reading-order.ts:37](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/reading-order.ts#L37)
 
 Union bounding box of a non-empty item list.
 
@@ -4594,7 +4594,7 @@ Union bounding box of a non-empty item list.
 function readingOrder(items, options?): TextItem[];
 ```
 
-Defined in: [extract/document/reading-order.ts:211](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/reading-order.ts#L211)
+Defined in: [extract/document/reading-order.ts:211](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/reading-order.ts#L211)
 
 Reconstruct reading order for a page's text items.
 
@@ -4620,7 +4620,7 @@ item is duplicated, which callers rely on for offset bookkeeping.
 function joinItems(items, options?): string;
 ```
 
-Defined in: [extract/document/reading-order.ts:228](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/reading-order.ts#L228)
+Defined in: [extract/document/reading-order.ts:228](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/reading-order.ts#L228)
 
 Join ordered items into page text.
 
@@ -4647,7 +4647,7 @@ hyphen-free word boundaries intact while preserving paragraph structure.
 function jsonTypeOf(type): "string" | "number";
 ```
 
-Defined in: [extract/document/schema.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L44)
+Defined in: [extract/document/schema.ts:44](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L44)
 
 JSON type for a field value.
 
@@ -4673,7 +4673,7 @@ function buildExtractionSchema(
 ): Record<string, unknown>;
 ```
 
-Defined in: [extract/document/schema.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L63)
+Defined in: [extract/document/schema.ts:63](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L63)
 
 Build the JSON Schema for a document extraction call.
 
@@ -4697,7 +4697,7 @@ Build the JSON Schema for a document extraction call.
 function parseJsonObject(raw): Record<string, unknown> | null;
 ```
 
-Defined in: [extract/document/schema.ts:150](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L150)
+Defined in: [extract/document/schema.ts:150](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L150)
 
 #### Parameters
 
@@ -4717,7 +4717,7 @@ Defined in: [extract/document/schema.ts:150](https://github.com/AgentiX-E/entity
 function validateExtractionPayload(payload, fields): ValidationResult;
 ```
 
-Defined in: [extract/document/schema.ts:252](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L252)
+Defined in: [extract/document/schema.ts:252](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L252)
 
 Validate a payload against the emitted schema subset.
 
@@ -4740,7 +4740,7 @@ Validate a payload against the emitted schema subset.
 function readPayloadFields(payload, fields): PayloadField[];
 ```
 
-Defined in: [extract/document/schema.ts:405](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/document/schema.ts#L405)
+Defined in: [extract/document/schema.ts:405](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/document/schema.ts#L405)
 
 Extract field entries from a validated payload.
 
@@ -4771,7 +4771,7 @@ function extract(
 ): ExtractionResult;
 ```
 
-Defined in: [extract/extractor.ts:142](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L142)
+Defined in: [extract/extractor.ts:142](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L142)
 
 Extract structured entities from unstructured text.
 
@@ -4814,7 +4814,7 @@ function extractAsync(
 ): Promise<ExtractionResult>;
 ```
 
-Defined in: [extract/extractor.ts:271](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/extractor.ts#L271)
+Defined in: [extract/extractor.ts:271](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/extractor.ts#L271)
 
 Asynchronous extraction with full cascade (Pattern, ONNX, LLM).
 Builds on the synchronous extract() by adding ONNX NER and LLM fallback
@@ -4840,7 +4840,7 @@ for fields that pattern matching could not extract.
 function resetLLMCircuitBreaker(): void;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L42)
+Defined in: [extract/llm/llm-extractor.ts:42](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L42)
 
 Reset circuit breaker state (useful for testing and for recovery hooks).
 
@@ -4856,7 +4856,7 @@ Reset circuit breaker state (useful for testing and for recovery hooks).
 function getCircuitBreakerState(): CircuitState;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L47)
+Defined in: [extract/llm/llm-extractor.ts:47](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L47)
 
 Current circuit breaker state (diagnostics).
 
@@ -4876,7 +4876,7 @@ function llmExtract(
 ): Promise<LLMExtractResult>;
 ```
 
-Defined in: [extract/llm/llm-extractor.ts:118](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L118)
+Defined in: [extract/llm/llm-extractor.ts:118](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/llm/llm-extractor.ts#L118)
 
 Extract entities with an LLM.
 
@@ -4903,7 +4903,7 @@ credentials is a configuration state, not an error.
 function coerce(value, targetType): CoercionResult;
 ```
 
-Defined in: [extract/normalization/type-coercion.ts:153](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L153)
+Defined in: [extract/normalization/type-coercion.ts:153](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L153)
 
 Coerce a value to a target type.
 
@@ -4928,7 +4928,7 @@ CoercionResult with success flag
 function coerceAll(fields, fieldTypes): Map<string, CoercionResult>;
 ```
 
-Defined in: [extract/normalization/type-coercion.ts:377](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L377)
+Defined in: [extract/normalization/type-coercion.ts:377](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/normalization/type-coercion.ts#L377)
 
 Coerce multiple field values at once.
 Returns a map of field → CoercionResult.
@@ -4952,7 +4952,7 @@ Returns a map of field → CoercionResult.
 function normalizeText(text): string;
 ```
 
-Defined in: [extract/normalization/value-normalizer.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/normalization/value-normalizer.ts#L34)
+Defined in: [extract/normalization/value-normalizer.ts:34](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/normalization/value-normalizer.ts#L34)
 
 Normalize input text for extraction.
 
@@ -4981,7 +4981,7 @@ Normalized text ready for pattern matching
 function onnxExtract(text, fields): Promise<OnnxExtractResult>;
 ```
 
-Defined in: [extract/onnx/ner-adapter.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L40)
+Defined in: [extract/onnx/ner-adapter.ts:40](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L40)
 
 Extract entities for the given fields using the ONNX model.
 
@@ -5004,7 +5004,7 @@ Extract entities for the given fields using the ONNX model.
 function isOnnxAvailable(): boolean;
 ```
 
-Defined in: [extract/onnx/ner-adapter.ts:96](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L96)
+Defined in: [extract/onnx/ner-adapter.ts:96](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L96)
 
 True when a model is loaded and the last load did not fail.
 
@@ -5020,7 +5020,7 @@ True when a model is loaded and the last load did not fail.
 function getOnnxError(): string | null;
 ```
 
-Defined in: [extract/onnx/ner-adapter.ts:101](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L101)
+Defined in: [extract/onnx/ner-adapter.ts:101](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L101)
 
 Last model-loading error, if any.
 
@@ -5036,7 +5036,7 @@ Last model-loading error, if any.
 function resetOnnxState(): void;
 ```
 
-Defined in: [extract/onnx/ner-adapter.ts:106](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L106)
+Defined in: [extract/onnx/ner-adapter.ts:106](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/onnx/ner-adapter.ts#L106)
 
 Clear all model state so the next call reloads.
 
@@ -5052,7 +5052,7 @@ Clear all model state so the next call reloads.
 function registerBuiltins(registry): void;
 ```
 
-Defined in: [extract/pattern/builtin-patterns.ts:499](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/builtin-patterns.ts#L499)
+Defined in: [extract/pattern/builtin-patterns.ts:499](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/builtin-patterns.ts#L499)
 
 Register all built-in matchers into a PatternRegistry.
 Call this once during initialization.
@@ -5080,7 +5080,7 @@ function extractPatterns(
 ): PatternExtractionResult;
 ```
 
-Defined in: [extract/pattern/pattern-extractor.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L60)
+Defined in: [extract/pattern/pattern-extractor.ts:60](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/pattern/pattern-extractor.ts#L60)
 
 Attempt to match a set of field definitions against the given text.
 
@@ -5106,7 +5106,7 @@ Extraction result with per-field matches
 function parseTemporal(text, options?): TemporalResult[];
 ```
 
-Defined in: [extract/temporal/parser.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/extract/temporal/parser.ts#L71)
+Defined in: [extract/temporal/parser.ts:71](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/extract/temporal/parser.ts#L71)
 
 Parse temporal expressions from text.
 Returns all temporal matches sorted by confidence (descending).
@@ -5130,7 +5130,7 @@ Returns all temporal matches sorted by confidence (descending).
 function estimateTokens(text): number;
 ```
 
-Defined in: [llm/providers.ts:258](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L258)
+Defined in: [llm/providers.ts:258](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L258)
 
 Rough token estimate used only when a provider omits usage data.
 
@@ -5152,7 +5152,7 @@ Rough token estimate used only when a provider omits usage data.
 function estimateCostUsd(usage, pricing): number;
 ```
 
-Defined in: [llm/providers.ts:276](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L276)
+Defined in: [llm/providers.ts:276](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L276)
 
 USD estimate for one call.
 
@@ -5181,7 +5181,7 @@ invoices.
 function createLLMProvider(config): LLMProvider;
 ```
 
-Defined in: [llm/providers.ts:402](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L402)
+Defined in: [llm/providers.ts:402](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L402)
 
 Create an OpenAI-chat-compatible provider.
 
@@ -5206,7 +5206,7 @@ this protocol, so one implementation covers hosted and self-hosted models.
 function createEmbeddingProvider(config): EmbeddingProvider;
 ```
 
-Defined in: [llm/providers.ts:527](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L527)
+Defined in: [llm/providers.ts:527](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L527)
 
 Create an OpenAI-embeddings-compatible provider.
 
@@ -5228,7 +5228,7 @@ Create an OpenAI-embeddings-compatible provider.
 function createHashingEmbeddingProvider(dimensions?): EmbeddingProvider;
 ```
 
-Defined in: [llm/providers.ts:627](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L627)
+Defined in: [llm/providers.ts:627](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L627)
 
 Offline lexical embedding provider.
 
@@ -5255,7 +5255,7 @@ privacy-sensitive deployments and for keeping benchmarks reproducible.
 function cosineSimilarity(a, b): number;
 ```
 
-Defined in: [llm/providers.ts:678](https://github.com/AgentiX-E/entity-resolver/blob/18af0ba6e17605bd3b74e9420261db5be2c43e6a/packages/entity-resolver/src/llm/providers.ts#L678)
+Defined in: [llm/providers.ts:678](https://github.com/AgentiX-E/entity-resolver/blob/cb24a4ae211a15b69c530c28b133f27e81912e68/packages/entity-resolver/src/llm/providers.ts#L678)
 
 Cosine similarity for chunk ranking.
 
