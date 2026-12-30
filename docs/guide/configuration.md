@@ -52,7 +52,8 @@ with single spaces in order to form the text that is embedded and compared.
 The measured best variant on the WDC Products pair-wise grid composes `title`
 and `description` on a ladder calibrated to the longer text's cosine range
 (`0.93 / 0.88 / 0.82 / 0.72 / 0.55`); on the same nine cells it improves 9/9
-with a much larger margin than the title-only view (see `BENCHMARKS.md`).
+with a much larger margin than the title-only view (see the ablations table
+in `BENCHMARKS.md`).
 
 ### Pipeline-fitted comparisons (`idf_cosine`, `embedding_cosine`)
 
@@ -137,7 +138,7 @@ without a configuration. A duplicate comparison key is rejected rather than
 merged. The benchmark embedding study builds its variants through this same
 preset, so the measured ladder and the shipped ladder are one constant.
 
-The benchmark numbers under `BENCHMARKS.md` were measured on this preset with
+The ablation numbers in `BENCHMARKS.md` were measured on these presets with
 the local ONNX encoder (`Xenova/bge-small-en-v1.5`): +0.0039 mean F1 on 8/9
 pair-wise cells for the title view, +0.0150 on 9/9 for the composite view.
 
@@ -215,7 +216,7 @@ Measured on the nine WDC Products multi-class cells (1,000 offers, 500
 reference clusters of exactly two offers each), `'unique'` gains **+0.0407 mean
 B³ at the best point (9/9 cells)** and **+0.0115 at the fixed connected-
 components cut (9/9)** with the identical ranking and zero model tokens (see
-`BENCHMARKS.md`). It is opt-in because one-to-one matching caps an entity at two
+the ablations table in `BENCHMARKS.md`). It is opt-in because one-to-one matching caps an entity at two
 records: on catalogues where one entity legitimately owns three or more records
 (authors, organisations, a product sold by many retailers), closure keeps those
 records together while `'unique'` leaves the extra records unmerged. Choose

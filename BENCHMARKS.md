@@ -103,6 +103,22 @@ corpus-scale studies are measured by the same harness. The shipped configuration
 uses the tolerant token passes; ranked `topk` retrieval (`scoring: 'bm25'`) with
 an optional embedding rerank is opt-in.
 
+## Ablations
+
+Measured on the zero-configuration pipeline by removing or replacing one
+component and holding the rest of the configuration fixed. The tuning and
+configuration guides cite these rows.
+
+| Component | Board | Effect |
+| --- | --- | --- |
+| Corpus-fitted `idf_cosine` | Abt-Buy | F1 0.4558 → **0.5603** (+10.5); Amazon-Google +2.3 |
+| Composite semantic view (`embedding_cosine` over `title + description`) | WDC Products pair-wise, nine cells | mean F1 +0.0150 (9/9 cells); title-only view +0.0039 (8/9); local ONNX encoder |
+| `mergePolicy: 'unique'` (greedy one-to-one) | WDC Products multi-class, nine cells | mean B³ +0.0407 at the best point (9/9); +0.0115 at the fixed connected-components cut (9/9) |
+| `cjk_org` → `jaro_winkler` / `cjk_pinyin` / `idf_cosine` | Chinese-Variants | F1 1.0000 → 0.8911 / 0.9730 / 0.9945 |
+| One blocking pass instead of five | Chinese-Variants | recall 0.6556, F1 0.7919 |
+| `cjk_romanize` → `cjk_fold` or `lowercase` | Japanese-Korean-Variants | recall 0.9444, F1 0.9714 |
+| `cjk_pinyin` → `jaro_winkler` on the name field | Japanese-Korean-Variants | F1 0.9357 (Splink 0.1550, GoldenMatch 0.1010) |
+
 ## Document extraction
 
 Pattern-first extraction with an optional model tier, measured on a labelled

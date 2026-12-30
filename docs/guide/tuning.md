@@ -286,7 +286,7 @@ spec declares a level with `isNull: true`, that level wins instead, matching
 Splink's contract. The implicit `missing` row is left out of the monotonic
 level ordering (PAVA), so an unobserved field cannot inflate or dilute a
 disagreement weight. Both the JavaScript matcher and the DuckDB SQL pushdown
-apply the same test; measured effects are in `BENCHMARKS.md`.
+apply the same test.
 
 ### Chinese, Japanese and Korean variants
 
@@ -362,8 +362,8 @@ scorer with `jaro_winkler` drops F1 to 0.8911, with `cjk_pinyin` to 0.9730,
 and with the bigram `idf_cosine` to 0.9945; with the organisation scorer
 correct the other fields are redundant on this fixture, so replacing any one of
 them leaves F1 at 1.0000. The first blocking pass alone reaches recall 0.6556
-(F1 0.7919), so the five passes stay. Full measurements and the corpus
-definition are in `BENCHMARKS.md`.
+(F1 0.7919), so the five passes stay. The corpus definition is
+`benchmarks/datasets/chinese-variants`.
 
 A separate per-field ambiguity board
 (`benchmarks/datasets/chinese-field-ambiguity`, 20 groups of five entities that
@@ -431,8 +431,8 @@ F1; replacing `cjk_romanize` with `cjk_fold` or `lowercase` in blocking drops
 recall to 0.9444 and F1 to 0.9714, and replacing the name `cjk_pinyin` scorer
 with `jaro_winkler` drops F1 to 0.9357. Splink 5.0.0 and GoldenMatch 3.28.0
 score 0.1550 and 0.1010 on the same fixture because neither normalises
-kana/Hangul. Full ablation rows and the corpus definition are in
-`BENCHMARKS.md`.
+kana/Hangul. The ablation rows are in `BENCHMARKS.md`; the corpus definition is
+`benchmarks/datasets/japanese-korean-variants`.
 
 ### Ensemble Scorer
 

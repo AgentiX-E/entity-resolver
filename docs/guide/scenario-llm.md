@@ -109,8 +109,7 @@ they were measured, not assumed:
   targets the re-read and caps its spend (pass 0 to re-ask every rejection). With the 0.999 floor the runner reads TGTM 0.9194 ->
   0.92375 accuracy, `script_eval` 0.9844 -> 0.9852 and analyst 0.9728 -> 0.9730
   at the same budget. `secondOpinion` itself stays off by default: an extra
-  paid read is opt-in. The measured runner reading is recorded in
-  `BENCHMARKS.md`.
+  paid read is opt-in.
 - `policy`: a **calibrated gate policy** (`calibrateGatePolicy`, exported),
   fitted from labelled audit rows of an earlier gated run. Miscalibration is
   not one global property: on the TGTM board 54 of the 60 above-margin
@@ -188,8 +187,7 @@ they were measured, not assumed:
   (none true) on analyst at 1.6x cost, no better than the same-run baseline;
   on `script_eval` GLM-4.7-Flash reviewed 170 and recovered 35 (2 true),
   dropping F1 from 0.9844 to 0.9731, while 59 of the 170 requests failed
-  (`reviewerRequestFailed`). `reviewer` therefore stays off by default; the
-  measured reading is recorded in `BENCHMARKS.md`.
+  (`reviewerRequestFailed`). `reviewer` therefore stays off by default.
 
 ### The report
 
@@ -328,8 +326,7 @@ returns five keys that block 25,000,000 pairs to 270,507 candidates (reduction
 candidates, so the arm is a measured negative result for shape-key blocking on
 reworded titles. Annotation columns such as `cluster_id` are excluded from the
 design payload and from execution, because a key on them would read the
-dataset's cluster labels. See `BENCHMARKS.md` for the tables and the per-key
-ablation.
+dataset's cluster labels.
 
 Blueprint's execution side is two anchored rounds, and the package exposes each
 part separately so a caller can run them without a board harness. The record
@@ -436,8 +433,7 @@ arm lifts harder: 800 boundary candidates read 0.9665 best F1 on analyst,
 and 0.9425 on temporal for $0.054–$0.162 per split. The documented reason is
 structural — Blueprint's execution is a local _model_ applying the identity
 card in record and entity rounds, not a threshold list. The APIs are exported
-and the benchmark arms stay opt-in and off by default. See `BENCHMARKS.md` for
-the full tables.
+and the benchmark arms stay opt-in and off by default.
 
 ## Why not a score band
 
