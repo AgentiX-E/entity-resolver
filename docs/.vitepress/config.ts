@@ -30,7 +30,7 @@ export default defineConfig({
         ],
       },
       {
-        text: 'v1.1.0',
+        text: 'v1.1.1',
         items: [
           { text: 'GitHub', link: 'https://github.com/AgentiX-E/entity-resolver' },
           { text: 'npm', link: 'https://www.npmjs.com/org/agentix-e' },
