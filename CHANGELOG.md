@@ -5,6 +5,58 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-30
+
+### Added
+
+- **LLM-assisted matching controls.** Per-pair scoring (`scoreWithLLM`) accepts
+  `promptStyle` (`similarity`, `anchored`, `rule-guided`, `rule-guided-card`),
+  an `identityCard` anchored prompt, `bidirectional` scoring that averages both
+  record orders, a `crossLingual` prompt note, and explicit `thinking` control;
+  provider calls share one retry, pacing and `Retry-After` policy.
+- **Boundary gate policy.** `calibrateGatePolicy` fits a per-stratum decision
+  policy with finite-sample bounds from labelled audit rows, beside the
+  two-sided boundary gate (`pairsPerRun`, `tokenBudget`), a second-opinion
+  re-ask on saturated rejections, and an optional cross-vendor reviewer.
+- **Rule distillation.** `distillRulePolicy` and `evaluateRulePolicy` design a
+  policy from a pseudonymized sample (payload projection and token-level leak
+  checks included), with shape-based blocking-key and entity-type design and
+  two-round anchored execution helpers (`buildNeighbourLists`,
+  `mutualNeighbourLists`, `buildAnchoredDecisionPrompt`,
+  `resolveAnchoredCandidates`).
+- **Comparators and blocking.** `cjk_stroke` (OCR-style glyph confusion),
+  `org_ensemble` (legal-form-stripped brand cores), `alias_set` (best alias
+  pair in multi-valued columns), `digit_token_set` (model codes),
+  `embedding_cosine` with `withSemanticView` / `withCompositeSemanticView`
+  presets, and the `transliterate`, `pinyin`, `stroke` and
+  `compact_boundaries` blocking transforms.
+- **Pipeline options.** `mergePolicy: 'unique'` (greedy one-to-one) dispatched
+  by `clusterScoredPairs`, label-free `withContinuousAggregation` /
+  `continuousAggregation`, `ScoredPair.weight` on linkage results, and
+  `toCanonicalResult` for deterministic JSON output.
+
+### Changed
+
+- **Unified version.** The npm package and the Rust crate share version 1.1.0;
+  runtime-reported versions (MCP `serverInfo`, `studioVersion`, serialized
+  model `producedBy`) now read one `PACKAGE_VERSION` constant that a test pins
+  to `package.json`.
+
+### Fixed
+
+- Provider rate limits are paced with exponential backoff and `Retry-After`
+  handling; Zhipu `thinking` is disabled for structured scoring; API embedding
+  requests declare `Content-Length` and surface HTTP status and body on failure.
+- Path containment checks use `relative()` and numeric inputs are bounded;
+  regex paths that could backtrack are replaced.
+
+### Documentation
+
+- The repository now carries only user-facing documentation: a rewritten README
+  with a task-oriented documentation index, an Architecture guide, a
+  Contributing guide, consolidated benchmark results in `BENCHMARKS.md`, and a
+  user guide whose navigation covers every page.
+
 ## [1.0.0] - 2026-12-17
 
 ### Single-package layout with subpath entry points — 2026-12-17

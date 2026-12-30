@@ -98,7 +98,7 @@ they were measured, not assumed:
   located: confident rejections of strong lexical matches (95 of 416 rejected
   above-cut pairs on the TGTM board were true matches, almost all with a verdict
   near 0), where more of the same question cannot help. Costs one extra request
-  per rejected pair, counted in the same token budget. The iteration-131 arm
+  per rejected pair, counted in the same token budget. A measured arm
   showed the re-ask alone does not move accuracy: on TGTM it recovers true
   aliases and false look-alikes in equal measure (0.9181-0.9194 against
   0.9194-0.9213 on the same pairs), and on analyst both of its recoveries were
@@ -106,8 +106,7 @@ they were measured, not assumed:
   rejections whose base posterior is at or above the floor: the audit found
   the recoverable error is one stratum — on the TGTM board 54 of the 60
   rejected pairs at base >= 0.999 are true matches — so the floor both
-  targets the re-read and caps its spend (pass 0 to re-ask every rejection,
-  the iteration-131 arm). With the 0.999 floor the runner reads TGTM 0.9194 ->
+  targets the re-read and caps its spend (pass 0 to re-ask every rejection). With the 0.999 floor the runner reads TGTM 0.9194 ->
   0.92375 accuracy, `script_eval` 0.9844 -> 0.9852 and analyst 0.9728 -> 0.9730
   at the same budget. `secondOpinion` itself stays off by default: an extra
   paid read is opt-in. The measured runner reading is recorded in
@@ -555,7 +554,7 @@ When you score one record pair per call — the shape the WDC Products and
 Billiger.de benchmarks use — four options change the reading. Each number
 below is a full-board measurement (4,427 labelled pairs, Billiger.de
 80cc/050un, `deepseek-chat` at temperature 0), not an assumption; the
-benchmark log in the repository's `BENCHMARKS.md` holds the reports.
+repository's `BENCHMARKS.md` holds the published readings.
 
 | Option                       | Reading                                                       | What it costs              |
 | ---------------------------- | ------------------------------------------------------------- | -------------------------- |

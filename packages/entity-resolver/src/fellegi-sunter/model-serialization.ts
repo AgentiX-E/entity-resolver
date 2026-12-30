@@ -4,6 +4,7 @@
 import type { FSParameters } from '../fellegi-sunter/parameters.js';
 import type { FieldPairInteraction } from './conditional-dependence.js';
 import { ParseError } from '../errors/hierarchy.js';
+import { PACKAGE_VERSION } from '../version.js';
 import { validateParameters } from '../fellegi-sunter/parameters.js';
 import type { EMResult } from '../fellegi-sunter/em.js';
 import type { ComparisonSpec } from '../matching/comparison.js';
@@ -95,7 +96,7 @@ export function serializeModel(
   const model: SerializedModel = {
     version: MODEL_VERSION,
     serializedAt: new Date().toISOString(),
-    producedBy: '1.0.0',
+    producedBy: PACKAGE_VERSION,
     parameters: serializeFSParams(emResult.parameters),
     comparisons: comparisons.map(serializeComparisonSpec),
     blocking: serializeBlockingConfig(blocking),

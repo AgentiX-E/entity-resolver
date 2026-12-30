@@ -30,7 +30,7 @@ export default defineConfig({
         ],
       },
       {
-        text: 'v1.0.0',
+        text: 'v1.1.0',
         items: [
           { text: 'GitHub', link: 'https://github.com/AgentiX-E/entity-resolver' },
           { text: 'npm', link: 'https://www.npmjs.com/org/agentix-e' },
@@ -41,24 +41,44 @@ export default defineConfig({
     sidebar: {
       '/guide/': [
         {
-          text: 'Guides',
+          text: 'Start here',
           items: [
             { text: 'Getting Started', link: '/guide/getting-started' },
             { text: 'Core Concepts', link: '/guide/core-concepts' },
+            { text: 'Architecture', link: '/guide/architecture' },
             { text: 'Configuration & Auto-Configure', link: '/guide/configuration' },
             { text: 'Results & Determinism', link: '/guide/results' },
-            { text: 'Review Workflow', link: '/guide/review-workflow' },
-            { text: 'Benchmark Reproduction', link: '/guide/benchmarks' },
-            { text: 'Storage Backends', link: '/guide/storage-backends' },
-            { text: 'Tuning Guide', link: '/guide/tuning' },
-            { text: 'FAQ', link: '/guide/faq' },
+          ],
+        },
+        {
+          text: 'Scenarios',
+          items: [
+            { text: 'Customer Deduplication', link: '/guide/scenario-dedupe' },
+            { text: 'Product Catalogue Linking', link: '/guide/scenario-linkage' },
+            { text: 'Gazetteer Linking', link: '/guide/link' },
             { text: 'Entity Extraction', link: '/guide/extract' },
             { text: 'Document Extraction', link: '/guide/document-extraction' },
-            { text: 'Gazetteer Linking', link: '/guide/link' },
+            { text: 'LLM-Assisted Matching', link: '/guide/scenario-llm' },
+            { text: 'PPRL', link: '/guide/scenario-pprl' },
+            { text: 'Review Workflow', link: '/guide/review-workflow' },
+          ],
+        },
+        {
+          text: 'Operating it',
+          items: [
+            { text: 'Storage Backends', link: '/guide/storage-backends' },
+            { text: 'Tuning Guide', link: '/guide/tuning' },
             { text: 'Production Deployment', link: '/guide/production' },
-            { text: 'Scenario: PPRL', link: '/guide/scenario-pprl' },
-            { text: 'Scenario: LLM-Assisted', link: '/guide/scenario-llm' },
+            { text: 'Security', link: '/guide/security' },
+            { text: 'FAQ', link: '/guide/faq' },
+          ],
+        },
+        {
+          text: 'Reference',
+          items: [
+            { text: 'Benchmark Reproduction', link: '/guide/benchmarks' },
             { text: 'Migrating from Splink / GoldenMatch', link: '/guide/migration' },
+            { text: 'Contributing', link: '/guide/contributing' },
           ],
         },
       ],

@@ -212,7 +212,7 @@ export interface LLMScorerProviderConfig {
    *
    * A sequential pair prompt is order-sensitive: the left record is read as
    * the query and the right as the candidate, and both the language direction
-   * of a cross-lingual pair (i161 en→de) and the position bias of pairwise
+   * of a cross-lingual pair (measured on en→de) and the position bias of pairwise
    * judging (WSDM winner solutions swap the two orders as test-time
    * augmentation) move the answer without the underlying evidence changing.
    * With `bidirectional` on, the pair is scored once as (A, B) and once as
@@ -230,7 +230,7 @@ export interface LLMScorerProviderConfig {
    * match (default: off).
    *
    * Cross-lingual pairs lose F1 on this benchmark when the pair is scored in
-   * one direction (i160 en→de -3.96, i162 frozen card -2.88), and the
+   * one direction (measured: en→de -3.96 single-pass, -2.88 with a frozen card), and the
    * multilingual-matching literature (arXiv:2510.10280, SUBSUB/SUBINJ) closes
    * part of that gap by putting a language bridge in the prompt. The switch
    * appends one framing-neutral sentence to whichever style is active, so the
@@ -582,7 +582,7 @@ export async function scoreWithLLM(
 
   // Thinking defaults on for GLM-4.7 and for DeepSeek's V4 Flash/Pro models; a
   // JSON verdict is not a reasoning task, so the scorer pins them off unless
-  // the caller asks for reasoning explicitly (i161 measured thinking at -9.1
+  // the caller asks for reasoning explicitly (measured: thinking loses 9.1
   // F1 and 2.0x cost on the per-pair protocol).
   const thinking =
     config.thinking ??

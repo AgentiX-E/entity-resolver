@@ -1,70 +1,55 @@
 # @agentix-e/entity-resolver
 
-> Entity Resolution engine for TypeScript. Stateless pure-computation core with WASM acceleration.
+> Entity resolution for Node.js and the browser — stateless, WASM-accelerated, TypeScript-first.
 
-## Quick Start
+## Quick start
 
-```typescript
-import { runPipeline, autoConfigure, toCanonicalResult } from '@agentix-e/entity-resolver';
+```ts
+import { runPipeline, autoConfigure } from '@agentix-e/entity-resolver';
 const { config } = autoConfigure(records);
 const result = await runPipeline(records, config);
-// result.clusters (Map), result.scoredPairs, result.diagnostics
+// result.clusters (Map<clusterId, Cluster>), result.scoredPairs, result.diagnostics
 // JSON.stringify(toCanonicalResult(result)) is deterministic across runs
 ```
 
-## Architecture
-
-- **Core**: Stateless engine `f(records) → {clusters, scores, diagnostics}`. Zero I/O, runs anywhere JS runs. Defines IEntityStore/IStorageProvider/StorageRegistry/resolveEntityStore contracts.
-- **Node**: DuckDBStore, PgEntityStore, MemoryEntityStore via resolveStorage (auto → duckdb); SQL backends DuckDbSqlBackend, NodeDuckDBBackend, PgSqlBackend
-- **Browser**: IndexedDbEntityStore (durable default) + DuckDBWasmStore (memory or OPFS with persistence:'opfs') + MemoryEntityStore via resolveBrowserStorage (auto → indexeddb); BrowserWorkerPool; BrowserApiEmbeddingProvider
-- **Storage layer**: core contracts + StorageRegistry; hosts inject a custom IEntityStore, IStorageProvider, or StorageRegistry; results carry backend/persistent/degraded metadata
-- **Server**: Hono REST + MCP JSON-RPC 2.0 + SSE transport (stateless)
-- **CLI**: dedupe, match, link, gazetteer, benchmark, autoconfigure
-- **Visual**: 3-layer (Data API + Headless + Web Components)
-
-## Key Features
-
-- **Fellegi-Sunter probabilistic model** with EM estimation, match weights, TF adjustments
-- **Continuous-score aggregation**: label-free exponential tilt of the chance score distribution over raw similarity scores (`withContinuousAggregation` / `continuousAggregation`), zero labels and zero provider calls, in-memory and SQL pushdown parity
-- **Merge policy**: `mergePolicy: 'connected'` (default, transitive closure) or `'unique'` (greedy one-to-one matching via `uniqueMapping`), dispatched by `clusterScoredPairs`; on the WDC Products multi-class grid `'unique'` gains +0.0407 mean B-cubed (9/9 cells) at the best point and +0.0115 at the fixed cut, zero tokens
-- **Path parity**: in-memory, SQL pushdown and streaming SQL source paths share one estimator (same candidate pairs, 40,000 independent uniform chance pairs `sampleChancePairs`, same prior clamp); 20cc-Unseen agrees on 17,621 pairs, B-cubed 0.7521, cut 3.5894 bits and max weight difference 1.4e-6, pinned by `sql-parity.test.ts` on a real DuckDB
-- **Chance-agreement variance**: `chanceAgreementVariance` returns per-level binomial standard error of `u`, the delta-method weight standard error `sqrt((1-u)/(n u))/ln 2` bits and its 95% half-width, plus the worst level's bound
-- **HTML character references**: preprocessing decodes decimal/hex/named HTML entities before normalisation (single-pass, non-recursive, own-property entity lookups) on both the in-memory and SQL paths
-- **Semantic view preset**: `withCompositeSemanticView` / `withSemanticView` append a calibrated `embedding_cosine` comparison (`TITLE_SEMANTIC_LEVELS`, `COMPOSED_SEMANTIC_LEVELS`); local ONNX encoder with a `maxTexts` budget
-- **8 blocking strategies**: Standard, Token, Sorted Neighborhood, Multi-pass, Meta-blocking, Suffix Arrays, Extended Q-Grams, TF-IDF
-- **24 scorers** (23 measures) with WASM acceleration (~5x faster), including CJK pinyin, organisation matching and digit model-code matching
-- **12 clustering algorithms**: Connected Components, DBSCAN, Unique Mapping, Center, BestMatch, MergeCenter, Correlation, Cut, Markov, KiralyMSM, RicochetSR, RowColumn
-- **3 blocking builders**: SuffixArrays, ExtendedSuffixArrays, ExtendedQGrams
-- **7 weighting schemes**: CBS, JACCARD, COSINE, DICE, ECBS, EJS, X²
-- **8 pruning methods**: WEP, CEP, CNP, RCNP, WNP, BLAST, RWNP, CP
-- **Streaming**: IDataSource interface with AsyncIterable
-- **Privacy**: PPRL Bloom filter encoding
-- **Boundary gate**: Optional model read of the pairs nearest the decision threshold. Gates only (a rejection removes a pair; a confirmation keeps the calibrated score), with `pairsPerRun` (default 400) and `tokenBudget` (200,000 in `buildPipelineConfig`) as explicit settings and per-run cost on `result.boundaryGate`. Provider-agnostic: DeepSeek, OpenAI, Anthropic, Ollama, any OpenAI-compatible endpoint. On the WDC Products multi-class grid it adds +0.0180..+0.0320 B-cubed at cap 200 and +0.0498..+0.0591 at cap 400 under the default connected merge, and stays positive (+0.0103..+0.0157 at cap 400) under `mergePolicy: 'unique'`: 18/18 arm-cells positive, the same-size drop-by-score control negative in 18/18, $0.064–$0.092 per 1,000 pairs.
-- **Active learning**: Uncertainty sampling + logistic classifier
-- **Golden record**: Field-level survivorship (most_popular, longest, source_priority)
-- **Pipeline optimization**: maxPairs candidate capping + maxEmPairs training sampling for large datasets
-
-## Interfaces
-
-```typescript
-interface IDataSource { read(options?: ReadOptions): AsyncIterable<Record<string, unknown>>; estimatedCount(): Promise<number> }
-interface IEntityStore { readonly degraded?: boolean; getEntity, queryNeighbors, upsertEntity, deleteEntity, applyMerge, applySplit }
-interface IConfigStore { load, save, list, delete }
-interface IStorageProvider<TConfig = unknown> { readonly name; readonly persistent; isPersistent?; create(config?): Promise<IEntityStore> }
-interface StorageRegistry { register, has, get, list, extend }
-interface IScorer { readonly name; readonly kernelized; score(a, b, field): number }
-interface ILogger { debug, info, warn, error }
+```bash
+npm install @agentix-e/entity-resolver
 ```
 
-## Error Hierarchy
+## Entry points
 
-14 typed error classes: ValidationError, ConfigurationError, IOError, ParseError, ResolutionError, BlockingError, ScoringError, ClusteringError, EvaluationError, ConvergenceError, LLMError, AuthError, RateLimitError, InternalError
+| Import | Runtime | Adds |
+| --- | --- | --- |
+| `@agentix-e/entity-resolver` | any JS runtime | core engine: pipeline, scorers, blocking, clustering, evaluation, PPRL, active learning |
+| `@agentix-e/entity-resolver/node` | Node.js | DuckDB / PostgreSQL stores, `resolveStorage` (auto → duckdb), SQL backends |
+| `@agentix-e/entity-resolver/browser` | browser | IndexedDB + DuckDB WASM stores, `resolveBrowserStorage` (auto → indexeddb), worker pool |
+| `@agentix-e/entity-resolver/extract` | any JS runtime | document and text entity extraction (patterns, optional ONNX, optional LLM) |
+| `@agentix-e/entity-resolver/visual` | browser / DOM | diagnostic data API, headless state machines, Web Components |
+| `@agentix-e/entity-resolver/studio` | browser / DOM | interactive pair-review session |
+| `@agentix-e/entity-resolver/server` | Node.js | stateless HTTP / MCP service |
+| `@agentix-e/entity-resolver/cli` | Node.js (`entity-resolver` bin) | command-line tool |
 
-## Repository
+The root has zero I/O and imports no database driver. Optional model runtimes
+(`@xenova/transformers`, `@huggingface/transformers`, `gliner`,
+`@duckdb/duckdb-wasm`) are optional peers, loaded lazily.
 
-- **URL**: https://github.com/AgentiX-E/entity-resolver
-- **License**: MIT
-- **Package manager**: pnpm 9.15.0
-- **Node**: >= 22.0.0
-- **CI**: Ubuntu + Windows + macOS, Node 22, verified coverage thresholds
-- **Author**: Lambertyan — AgentiX-E
+## Capabilities
+
+- **Fellegi-Sunter matching** with EM-estimated m/u, match weights in bits, and term-frequency adjustment.
+- **Comparators (27 entries, 26 measures)** including CJK pinyin/organisation/stroke scorers, digit model-code matching, ensemble scorers, and the corpus-fitted `idf_cosine` and `embedding_cosine`.
+- **Blocking**: 8 strategies (Standard, Token, Sorted Neighborhood, Multi-Pass, Meta-blocking, Suffix Arrays, Extended Q-Grams, TF-IDF); 3 blocking builders; 7 weighting schemes; 8 pruning methods.
+- **Clustering**: 12 algorithms (Connected Components, DBSCAN, Unique Mapping, plus Center, Best Match, Merge Center, Correlation, Cut, Markov, Kiraly MSM, Ricochet SR, Row-Column).
+- **Evaluation**: 12 metrics (pairwise, cluster, B-cubed precision/recall/F1, ARI, FMI, V-measure).
+- **Storage**: core contracts (`IEntityStore`, `IStorageProvider`, `StorageRegistry`, `resolveEntityStore`) with memory, IndexedDB, DuckDB, DuckDB WASM, and PostgreSQL implementations.
+- **Scale**: DuckDB SQL pushdown; in-memory, SQL pushdown and streaming paths estimate the same parameters.
+- **Privacy**: PPRL Bloom-filter linkage.
+- **Optional LLM**: per-pair scorer and boundary gate, provider-agnostic, off by default, explicit token budgets.
+- **Determinism**: `toCanonicalResult(result)` sorts every collection and drops wall-clock fields.
+- **Errors**: 14 typed error classes (ValidationError, ConfigurationError, IOError, ParseError, ResolutionError, BlockingError, ScoringError, ClusteringError, EvaluationError, ConvergenceError, LLMError, AuthError, RateLimitError, InternalError).
+
+## Docs
+
+- Guide: https://agentix-e.github.io/entity-resolver/guide/getting-started
+- API reference: https://agentix-e.github.io/entity-resolver/api/core/
+- Benchmarks and measured settings: https://github.com/AgentiX-E/entity-resolver/blob/master/BENCHMARKS.md
+- Repository: https://github.com/AgentiX-E/entity-resolver (MIT, author Lambertyan, Node >= 22, pnpm 9.15)

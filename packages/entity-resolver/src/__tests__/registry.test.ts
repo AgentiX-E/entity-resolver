@@ -72,11 +72,14 @@ describe('ScorerRegistry documentation consistency', () => {
       expect(readme).toContain(`\`${name}\``);
     }
 
-    const architecture = read('../../../../ARCHITECTURE.md');
+    const architecture = read('../../../../docs/guide/architecture.md');
     expect(architecture).toContain(`Comparators (${entries} entries, ${measures} measures)`);
     for (const name of names) {
       expect(architecture).toContain(`\`${name}\``);
     }
+
+    const llms = read('../../../../llms.txt');
+    expect(llms).toContain(`Comparators (${entries} entries, ${measures} measures)`);
 
     const coreConcepts = read('../../../../docs/guide/core-concepts.md');
     expect(coreConcepts).toContain(`${entries} entries, ${measures} distinct measures`);

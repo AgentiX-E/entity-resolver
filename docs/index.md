@@ -94,6 +94,6 @@ console.log(result.diagnostics);   // learned m/u parameters, weight histogram
 | Storage Backends | 5 (Memory, IndexedDB, DuckDB, PostgreSQL, DuckDB WASM) |
 | Benchmarked Datasets | 28 (FEBRL 5000, DBLP-ACM, DBLP-Scholar, Walmart-Amazon, iTunes-Amazon, Abt-Buy, Amazon-Google, WDC Products nine-cell pair-wise and nine-cell multi-class grids, WDC Offers, Cora + Synthetic 1M) |
 | Scalability | Linear O(N) scaling verified 1K→1M at ~400K rec/s (20% dup) |
-| Test Coverage (package) | 98.92% statements, 96.54% branches, 98.94% functions, 99.41% lines |
-| Total Tests | 4,600+ |
+| Test Coverage (package) | ≥95% per dimension (statements, branches, functions, lines), enforced by CI |
+| Total Tests | 5,400+ |
 | Linkage Mode | ✅ Two-source matching for Leipzig clean-clean datasets |

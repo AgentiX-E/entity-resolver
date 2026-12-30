@@ -504,7 +504,7 @@ are spent on names, titles and organizations.
 Whether the reasoning model earns its cost depends on whether the board still
 has headroom. On the tuned corpus the tier ties the chat model at 1.0000: the
 verifier refuses a title that appeared only inside another field's quote,
-purchase-order labels used as roles, and — since iteration 49 — a dated
+purchase-order labels used as roles, and a dated
 employer-first CV line read as a headline title (it had caused one stochastic
 `Staff Engineer` over-inclusion). On the reasoning corpus it separates:
 **0.9646 → 1.0000** at 2.4× the tokens and 3.7× the cost (the last passing gate

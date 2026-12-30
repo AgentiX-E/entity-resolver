@@ -20,13 +20,14 @@ import {
 } from './jsonrpc.js';
 import { getMcpTools, executeMcpTool, type McpTool } from './tools.js';
 import { getHealth } from '../logging/health.js';
+import { PACKAGE_VERSION } from '../../version.js';
 
 // ═══════════════════════════════════════════════════════════
 // MCP Server State
 // ═══════════════════════════════════════════════════════════
 
-/** Server version. */
-const SERVER_VERSION = '1.0.0';
+/** Server version, reported in the MCP initialize handshake. */
+const SERVER_VERSION = PACKAGE_VERSION;
 const SERVER_NAME = '@agentix-e/entity-resolver';
 
 /** Track initialization state for MCP lifecycle. */

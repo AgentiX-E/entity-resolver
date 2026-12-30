@@ -2,15 +2,14 @@
  * Calibrated gate policy: the labelled audit decides which model decisions to
  * trust.
  *
- * The gate's remaining error is not spread evenly. In the iteration-132 audit
+ * The gate's remaining error is not spread evenly. In a labelled audit
  * the same model, on the same question, was wrong about 90 % of the time it
  * rejected a saturated pair on one board (TGTM company names: 53 of 59
  * rejections with base >= 0.999 are true matches) and right about 95 % of the
  * time on another (OpenSanctions analyst: 2 true matches of 40 rejections in
  * the same stratum). No single global threshold serves both: `baseGuard`
  * (never reject a saturated pair) gained 1.3 points of accuracy on the first
- * and cost 1.4 F1 on the second, which is why it was rejected in iteration
- * 131. The lesson is the same one the conformal-prediction literature reports
+ * and cost 1.4 F1 on the second, which is why a single global guard was rejected. The lesson is the same one the conformal-prediction literature reports
  * for LLM extraction (arXiv:2603.00924): miscalibration is not a global model
  * property, so the threshold has to be fitted per stratum from labelled data
  * and carry a finite-sample bound.

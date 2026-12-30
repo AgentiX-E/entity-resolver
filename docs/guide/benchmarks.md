@@ -229,5 +229,4 @@ The linkage corpora live under `benchmarks/datasets/`:
 
 Document extraction corpora are JSONL files under
 `benchmarks/datasets/doc-extract/`; each file is labelled and versioned with the
-repository. See `BENCHMARKS.md` for the full per-iteration history and ablation
-tables.
+repository. See `BENCHMARKS.md` for the published result tables.
